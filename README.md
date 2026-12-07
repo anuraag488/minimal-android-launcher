@@ -1,30 +1,25 @@
-# Minimal Android Launcher (Kotlin + Jetpack Compose)
+# Minimal Android Launcher v2 (Kotlin + Jetpack Compose)
 
-A lightweight, wallpaper-aware Android home launcher built with Kotlin, Jetpack Compose, and Android Gradle Plugin 9, complete with a GitHub Actions workflow that compiles and uploads the debug APK.
+A lightweight, wallpaper-aware Android home launcher with a dedicated App Drawer, Home & Drawer Folders, **Linked Folders** when dragged from the Drawer to Home, Android Home Screen **Widget** hosting, and a GitHub Actions workflow that builds the debug APK.
 
 ## Features
 
-- **Home Launcher Integration:** Declares `CATEGORY_HOME` and `CATEGORY_DEFAULT` so Android recognizes it as a default home app.
-- **System Wallpaper Background:** Displays your active wallpaper behind a translucent scrim for legibility.
-- **Live Clock & Date Header:** Auto-updates on minute boundaries.
-- **Instant App Search:** Filter installed apps as you type; pressing Back clears the search bar.
-- **Long-Press App Actions:** Open Android App Info or launch the system Uninstall dialog.
-- **Live Package Sync:** Automatically refreshes the app list when apps are installed, updated, or removed.
+- **Separate Home Screen & App Drawer:** Swipe up from the bottom of the Home Screen (or tap the **All Apps** dock pill) to open the searchable App Drawer.
+- **Folders in Both Drawer & Home:** Create folders in either location with 2x2 mini-icon previews, renaming, and searchable multi-select app management.
+- **Linked Folders (Drawer -> Home):** Long-press and drag any folder from the App Drawer onto the Home Screen. Both icons reference the exact same underlying folder entity (`folderId`), so renaming or adding/removing apps in either place immediately updates both. Linked folders show a blue link badge and can be unlinked from one surface without deleting the other.
+- **Android Widget Support:** Full `AppWidgetHost` + `AppWidgetManager` integration with a searchable widget picker, `ACTION_APPWIDGET_BIND` permission handling, optional widget configuration activity support, and Home **Edit** mode to resize (`+`/`-` height), reorder, or remove widgets.
+- **Local Persistence:** Folders, links, Home shortcuts, and hosted widget IDs/sizes are saved automatically in `launcher_state.json`.
 
 ## Build on GitHub Actions
 
 1. Extract this archive and push all files (including `.github/workflows/build-debug-apk.yml`) to a GitHub repository.
 2. Push to `main` or `master`, or trigger **Build Debug APK** manually from the **Actions** tab.
-3. Download the compiled `app-debug.apk` from the **minimal-launcher-debug-apk** artifact on the completed workflow run.
+3. Download `app-debug.apk` from the **minimal-launcher-debug-apk** workflow artifact.
 
 ## Build Locally
 
-1. Open the folder in **Android Studio** (Rabbit / 2026.2+ recommended for AGP 9.5), or run with Gradle 9.6.0 and JDK 17:
+1. Open the folder in **Android Studio** (supporting AGP 9.5) or run with Gradle 9.6.0 and JDK 17:
    ```bash
    gradle assembleDebug
    ```
-2. Install the output APK located at `app/build/outputs/apk/debug/app-debug.apk`.
-3. To generate local `gradlew` wrapper scripts if desired, run:
-   ```bash
-   gradle wrapper --gradle-version 9.6.0
-   ```
+2. Install `app/build/outputs/apk/debug/app-debug.apk` and set **Minimal Launcher** as your default Home app.

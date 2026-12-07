@@ -1,4 +1,4 @@
-package com.example.minimallauncher
+package com.example.minimallauncher.data
 
 import android.content.Context
 import android.content.Intent
@@ -9,6 +9,7 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.example.minimallauncher.model.AppInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -47,18 +48,21 @@ object AppRepository {
                     icon = iconBitmap
                 )
             }
-            .distinctBy { "${it.packageName}/${it.activityName}" }
+            .distinctBy { it.key }
             .sortedBy { it.label.lowercase() }
             .toList()
     }
+}
 
-    private fun Drawable.toImageBitmap(sizePx: Int): ImageBitmap {
-        val width = intrinsicWidth.takeIf { it > 0 }?.coerceAtMost(sizePx * 2) ?: sizePx
-        val height = intrinsicHeight.takeIf { it > 0 }?.coerceAtMost(sizePx * 2) ?: sizePx
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        setBounds(0, 0, canvas.width, canvas.height)
-        draw(canvas)
-        return bitmap.asImageBitmap()
-    }
+internal fun Drawable.toImageBitmap(maxSizePx: Int): ImageBitmap {
+    val rawWidth = intrinsicWidth.takeIf { it > 0 } ?: maxSizePx
+    val rawHeight = intrinsicHeight.takeIf { it > 0 } ?: maxSizePx
+    val scale = minOf(1f, maxSizePx.toFloat() / maxOf(rawWidth, rawHeight).toFloat())
+    val width = (rawWidth * scale).toInt().coerceAtLeast(1)
+    val height = (rawHeight * scale).toInt().coerceAtLeast(1)
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    setBounds(0, 0, canvas.width, canvas.height)
+    draw(canvas)
+    return bitmap.asImageBitmap()
 }
