@@ -20,28 +20,45 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -51,15 +68,21 @@ import com.example.minimallauncher.data.LauncherStateHolder
 import com.example.minimallauncher.data.LauncherStorage
 import com.example.minimallauncher.model.ActiveDrag
 import com.example.minimallauncher.model.AppInfo
+import com.example.minimallauncher.model.AppShortcutItem
 import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.FolderLocation
 import com.example.minimallauncher.model.HomeItem
+import com.example.minimallauncher.model.HoverTarget
+import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.WidgetProviderItem
-import com.example.minimallauncher.ui.components.AppOptionsDialog
+import com.example.minimallauncher.ui.components.AppLongPressMenuDialog
 import com.example.minimallauncher.ui.components.CreateOrEditFolderAppsDialog
 import com.example.minimallauncher.ui.components.DragFloatingPreview
 import com.example.minimallauncher.ui.components.FolderOpenDialog
 import com.example.minimallauncher.ui.components.FolderOptionsDialog
+import com.example.minimallauncher.ui.components.HomeBackgroundMenuDialog
+import com.example.minimallauncher.ui.components.LauncherSettingsDialog
+import com.example.minimallauncher.ui.components.MoveToPageDialog
 import com.example.minimallauncher.ui.components.RenameFolderDialog
 import com.example.minimallauncher.ui.components.WidgetPickerDialog
 import com.example.minimallauncher.ui.screens.AppDrawerOverlay
@@ -67,6 +90,8 @@ import com.example.minimallauncher.ui.screens.HomeScreen
 import com.example.minimallauncher.ui.theme.MinimalLauncherTheme
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 import com.example.minimallauncher.widget.WidgetRepository
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -77,6 +102,7 @@ class MainActivity : ComponentActivity() {
 
     private var pendingWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
     private var pendingWidgetHeightDp: Int = 180
+    private var pendingWidgetPageIndex: Int = 0
     private var pendingProviderInfo: AppWidgetProviderInfo? = null
 
     private val bindWidgetLauncher = registerForActivityResult(
@@ -85,8 +111,9 @@ class MainActivity : ComponentActivity() {
         val widgetId = pendingWidgetId
         val provider = pendingProviderInfo
         val heightDp = pendingWidgetHeightDp
+        val pageIndex = pendingWidgetPageIndex
         if (result.resultCode == RESULT_OK && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID && provider != null) {
-            configureOrCompleteWidget(widgetId, provider, heightDp)
+            configureOrCompleteWidget(widgetId, provider, heightDp, pageIndex)
         } else {
             cleanupPendingWidget()
         }
@@ -116,8 +143,15 @@ class MainActivity : ComponentActivity() {
                     appWidgetManager = appWidgetManager,
                     onRequestAddWidget = ::startWidgetBindFlow,
                     onLaunchApp = ::launchApp,
+                    onLaunchShortcut = { shortcut ->
+                        if (!AppRepository.launchShortcut(this, shortcut)) {
+                            showToast("Unable to open shortcut")
+                        }
+                    },
                     onOpenAppInfo = ::openAppInfo,
                     onUninstallApp = ::uninstallApp,
+                    onChangeWallpaper = ::openWallpaperPicker,
+                    onOpenDefaultHomeSettings = ::openDefaultHomeSettings,
                     onShowToast = ::showToast
                 )
             }
@@ -141,9 +175,10 @@ class MainActivity : ComponentActivity() {
         if (requestCode == REQUEST_CONFIGURE_WIDGET) {
             val widgetId = pendingWidgetId
             val heightDp = pendingWidgetHeightDp
+            val pageIndex = pendingWidgetPageIndex
             clearPendingReferences()
             if (resultCode == RESULT_OK && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                stateHolder.addWidgetToHome(widgetId, heightDp)
+                stateHolder.addWidgetToHome(widgetId, heightDp, pageIndex)
                 showToast("Widget added to Home")
             } else if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
@@ -151,18 +186,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startWidgetBindFlow(item: WidgetProviderItem) {
+    private fun startWidgetBindFlow(item: WidgetProviderItem, pageIndex: Int) {
         val widgetId = appWidgetHost.allocateAppWidgetId()
         pendingWidgetId = widgetId
         pendingProviderInfo = item.providerInfo
         pendingWidgetHeightDp = item.defaultHeightDp
+        pendingWidgetPageIndex = pageIndex
 
         val allowed = appWidgetManager.bindAppWidgetIdIfAllowed(
             widgetId,
             item.providerInfo.provider
         )
         if (allowed) {
-            configureOrCompleteWidget(widgetId, item.providerInfo, item.defaultHeightDp)
+            configureOrCompleteWidget(widgetId, item.providerInfo, item.defaultHeightDp, pageIndex)
         } else {
             val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
@@ -180,7 +216,8 @@ class MainActivity : ComponentActivity() {
     private fun configureOrCompleteWidget(
         widgetId: Int,
         providerInfo: AppWidgetProviderInfo,
-        heightDp: Int
+        heightDp: Int,
+        pageIndex: Int
     ) {
         val isConfigOptional = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             (providerInfo.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL) != 0
@@ -199,12 +236,12 @@ class MainActivity : ComponentActivity() {
                 )
             }.onFailure {
                 clearPendingReferences()
-                stateHolder.addWidgetToHome(widgetId, heightDp)
+                stateHolder.addWidgetToHome(widgetId, heightDp, pageIndex)
                 showToast("Widget added to Home")
             }
         } else {
             clearPendingReferences()
-            stateHolder.addWidgetToHome(widgetId, heightDp)
+            stateHolder.addWidgetToHome(widgetId, heightDp, pageIndex)
             showToast("Widget added to Home")
         }
     }
@@ -247,6 +284,26 @@ class MainActivity : ComponentActivity() {
         runCatching { startActivity(intent) }
     }
 
+    private fun openWallpaperPicker() {
+        val intent = Intent(Intent.ACTION_SET_WALLPAPER)
+        runCatching {
+            startActivity(Intent.createChooser(intent, "Select Wallpaper"))
+        }.onFailure {
+            showToast("No wallpaper picker found")
+        }
+    }
+
+    private fun openDefaultHomeSettings() {
+        val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
     private fun showToast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
@@ -261,7 +318,7 @@ private data class FolderContextTarget(
     val location: FolderLocation
 )
 
-private data class AppOptionsTarget(
+private data class AppMenuTarget(
     val app: AppInfo,
     val homeItemId: String?
 )
@@ -271,33 +328,53 @@ private fun LauncherRoot(
     stateHolder: LauncherStateHolder,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
-    onRequestAddWidget: (WidgetProviderItem) -> Unit,
+    onRequestAddWidget: (WidgetProviderItem, Int) -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
+    onLaunchShortcut: (AppShortcutItem) -> Unit,
     onOpenAppInfo: (AppInfo) -> Unit,
     onUninstallApp: (AppInfo) -> Unit,
+    onChangeWallpaper: () -> Unit,
+    onOpenDefaultHomeSettings: () -> Unit,
     onShowToast: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val launcherState = stateHolder.state
+
+    val pagerState = rememberPagerState(
+        initialPage = 0,
+        pageCount = { launcherState.pages.size.coerceAtLeast(1) }
+    )
 
     var allApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
     var refreshTrigger by remember { mutableIntStateOf(0) }
 
     var isDrawerOpen by remember { mutableStateOf(false) }
     var drawerSearchQuery by remember { mutableStateOf("") }
-    var isHomeEditMode by remember { mutableStateOf(false) }
+    var resizingWidgetId by remember { mutableStateOf<String?>(null) }
 
-    // Drag-from-drawer-to-home state
+    // Drag state & tile bounds registries for drag-to-merge & drag-to-folder
     var activeDrag by remember { mutableStateOf<ActiveDrag?>(null) }
     var rootSize by remember { mutableStateOf(IntSize.Zero) }
+    val homeTileBounds = remember { mutableStateMapOf<String, Rect>() }
+    val drawerTileBounds = remember { mutableStateMapOf<String, Rect>() }
 
-    // Dialog states
+    // Dialog / menu states
+    var isHomeMenuOpen by remember { mutableStateOf(false) }
+    var isSettingsOpen by remember { mutableStateOf(false) }
+    var isClockHideConfirmOpen by remember { mutableStateOf(false) }
     var openFolderTarget by remember { mutableStateOf<FolderContextTarget?>(null) }
     var folderOptionsTarget by remember { mutableStateOf<FolderContextTarget?>(null) }
     var renameFolderId by remember { mutableStateOf<String?>(null) }
     var manageAppsFolderId by remember { mutableStateOf<String?>(null) }
     var creatingFolderLocation by remember { mutableStateOf<FolderLocation?>(null) }
-    var appOptionsTarget by remember { mutableStateOf<AppOptionsTarget?>(null) }
+    var movingWidgetId by remember { mutableStateOf<String?>(null) }
+
+    // App long-press popup & loaded shortcuts
+    var appMenuTarget by remember { mutableStateOf<AppMenuTarget?>(null) }
+    var appMenuShortcuts by remember { mutableStateOf<List<AppShortcutItem>>(emptyList()) }
+    var hasShortcutPermission by remember { mutableStateOf(false) }
 
     // Widget picker state
     var isWidgetPickerOpen by remember { mutableStateOf(false) }
@@ -306,7 +383,7 @@ private fun LauncherRoot(
 
     val appsByKey = remember(allApps) { allApps.associateBy { it.key } }
 
-    // Reload apps whenever packages are installed, removed, or changed
+    // Reload apps when installed packages change
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -334,6 +411,16 @@ private fun LauncherRoot(
         allApps = AppRepository.loadLaunchableApps(context)
     }
 
+    LaunchedEffect(appMenuTarget) {
+        val target = appMenuTarget
+        if (target == null) {
+            appMenuShortcuts = emptyList()
+        } else {
+            hasShortcutPermission = AppRepository.hasShortcutPermission(context)
+            appMenuShortcuts = AppRepository.loadAppShortcuts(context, target.app)
+        }
+    }
+
     LaunchedEffect(isWidgetPickerOpen) {
         if (isWidgetPickerOpen) {
             isLoadingWidgets = true
@@ -342,20 +429,248 @@ private fun LauncherRoot(
         }
     }
 
-    // Back press closes drawer, exits edit mode, or stays cleanly on Home
+    // Back press handling
     BackHandler(enabled = true) {
         when {
             activeDrag != null -> activeDrag = null
+            resizingWidgetId != null -> resizingWidgetId = null
             drawerSearchQuery.isNotEmpty() -> drawerSearchQuery = ""
             isDrawerOpen -> isDrawerOpen = false
-            isHomeEditMode -> isHomeEditMode = false
+            pagerState.currentPage != 0 -> scope.launch { pagerState.animateScrollToPage(0) }
         }
     }
 
-    val isDraggingToHome = activeDrag?.hasEnteredDropMode == true
-    val isOverCancelZone = activeDrag?.let { drag ->
-        drag.hasEnteredDropMode && rootSize.height > 0 && drag.currentPosition.y > rootSize.height * 0.84f
-    } ?: false
+    // Edge-hover auto page switching while dragging over the Home Screen
+    val edgeMarginPx = with(density) { 46.dp.toPx() }
+    val dragEdgeDirection = remember(activeDrag, rootSize, edgeMarginPx) {
+        val drag = activeDrag
+        if (drag == null || !drag.isOverHomeCanvas || rootSize.width <= 0) {
+            0
+        } else if (drag.currentPosition.x < edgeMarginPx) {
+            -1
+        } else if (drag.currentPosition.x > rootSize.width - edgeMarginPx) {
+            +1
+        } else {
+            0
+        }
+    }
+
+    LaunchedEffect(dragEdgeDirection, pagerState.currentPage, launcherState.pages.size) {
+        if (dragEdgeDirection == 0) return@LaunchedEffect
+        delay(550)
+        val current = pagerState.currentPage
+        if (dragEdgeDirection < 0 && current > 0) {
+            pagerState.animateScrollToPage(current - 1)
+        } else if (dragEdgeDirection > 0) {
+            if (current < launcherState.pages.lastIndex) {
+                pagerState.animateScrollToPage(current + 1)
+            } else if (launcherState.pages.size < 8) {
+                val newIdx = stateHolder.addHomePage()
+                pagerState.animateScrollToPage(newIdx)
+            }
+        }
+    }
+
+    val topZoneHeightPx = with(density) { 112.dp.toPx() }
+    val hoverTarget = remember(
+        activeDrag,
+        rootSize,
+        pagerState.currentPage,
+        launcherState.pages,
+        homeTileBounds.toMap(),
+        drawerTileBounds.toMap(),
+        topZoneHeightPx
+    ) {
+        computeHoverTarget(
+            drag = activeDrag,
+            state = launcherState,
+            currentPageIndex = pagerState.currentPage,
+            rootSize = rootSize,
+            topZoneHeightPx = topZoneHeightPx,
+            homeTileBounds = homeTileBounds,
+            drawerTileBounds = drawerTileBounds
+        )
+    }
+
+    val currentPageIndex = pagerState.currentPage.coerceIn(0, (launcherState.pages.size - 1).coerceAtLeast(0))
+
+    val draggedHomeItemId = when (val payload = activeDrag?.takeIf { it.hasEnteredDragMode }?.payload) {
+        is DragPayload.HomeApp -> payload.itemId
+        is DragPayload.HomeFolder -> payload.itemId
+        else -> null
+    }
+
+    val draggedDrawerAppKey = when (val payload = activeDrag?.takeIf { it.hasEnteredDragMode }?.payload) {
+        is DragPayload.DrawerApp -> payload.appKey
+        else -> null
+    }
+
+    fun handleDragEnd(wasShortLongPress: Boolean) {
+        val drag = activeDrag
+        activeDrag = null
+        if (drag == null) return
+
+        val finalHover = computeHoverTarget(
+            drag = drag,
+            state = launcherState,
+            currentPageIndex = currentPageIndex,
+            rootSize = rootSize,
+            topZoneHeightPx = topZoneHeightPx,
+            homeTileBounds = homeTileBounds,
+            drawerTileBounds = drawerTileBounds
+        )
+
+        if (wasShortLongPress) {
+            // Long-press without drag -> show contextual popup (Shortcuts + Actions)
+            when (val payload = drag.payload) {
+                is DragPayload.DrawerFolder -> {
+                    folderOptionsTarget = FolderContextTarget(payload.folderId, FolderLocation.DRAWER)
+                }
+                is DragPayload.HomeFolder -> {
+                    folderOptionsTarget = FolderContextTarget(payload.folderId, FolderLocation.HOME)
+                }
+                is DragPayload.DrawerApp -> {
+                    appsByKey[payload.appKey]?.let { app ->
+                        appMenuTarget = AppMenuTarget(app = app, homeItemId = null)
+                    }
+                }
+                is DragPayload.HomeApp -> {
+                    appsByKey[payload.appKey]?.let { app ->
+                        appMenuTarget = AppMenuTarget(app = app, homeItemId = payload.itemId)
+                    }
+                }
+            }
+            return
+        }
+
+        if (finalHover == HoverTarget.BottomCancelZone) return
+
+        when (val payload = drag.payload) {
+            is DragPayload.DrawerFolder -> {
+                val folder = launcherState.folders[payload.folderId]
+                val linked = stateHolder.linkFolderToHome(payload.folderId, currentPageIndex)
+                isDrawerOpen = false
+                drawerSearchQuery = ""
+                if (linked && folder != null) {
+                    onShowToast("Linked '${folder.name}' to Home Screen")
+                } else if (folder != null) {
+                    onShowToast("'${folder.name}' is already linked on Home")
+                }
+            }
+
+            is DragPayload.DrawerApp -> {
+                if (drag.promotedToHome || finalHover == HoverTarget.TopHomeDropZone) {
+                    isDrawerOpen = false
+                    drawerSearchQuery = ""
+                    when (finalHover) {
+                        is HoverTarget.HomeApp -> {
+                            stateHolder.mergeAppsIntoHomeFolder(
+                                draggedAppKey = payload.appKey,
+                                draggedHomeItemId = null,
+                                targetHomeItemId = finalHover.itemId,
+                                targetAppKey = finalHover.appKey,
+                                targetPageIndex = currentPageIndex
+                            )
+                            onShowToast("Created Home folder")
+                        }
+                        is HoverTarget.HomeFolder -> {
+                            stateHolder.dropAppIntoFolder(finalHover.folderId, payload.appKey)
+                            val name = launcherState.folders[finalHover.folderId]?.name ?: "folder"
+                            onShowToast("Added to $name")
+                        }
+                        else -> {
+                            val app = appsByKey[payload.appKey]
+                            val added = stateHolder.addAppToHome(payload.appKey, currentPageIndex)
+                            if (added && app != null) {
+                                onShowToast("Pinned '${app.label}' to Page ${currentPageIndex + 1}")
+                            } else if (app != null) {
+                                onShowToast("'${app.label}' is already on this page")
+                            }
+                        }
+                    }
+                } else {
+                    // Dropped inside App Drawer -> create drawer folder or add to drawer folder
+                    when (finalHover) {
+                        is HoverTarget.DrawerApp -> {
+                            stateHolder.mergeAppsIntoDrawerFolder(finalHover.appKey, payload.appKey)
+                            onShowToast("Created Drawer folder")
+                        }
+                        is HoverTarget.DrawerFolder -> {
+                            stateHolder.dropAppIntoFolder(finalHover.folderId, payload.appKey)
+                            val name = launcherState.folders[finalHover.folderId]?.name ?: "folder"
+                            onShowToast("Added to $name")
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+
+            is DragPayload.HomeApp -> {
+                when (finalHover) {
+                    HoverTarget.TopRemoveZone -> {
+                        stateHolder.removeHomeItem(payload.itemId)
+                        onShowToast("Removed from Home")
+                    }
+                    HoverTarget.TopUninstallZone -> {
+                        appsByKey[payload.appKey]?.let { onUninstallApp(it) }
+                    }
+                    is HoverTarget.HomeApp -> {
+                        stateHolder.mergeAppsIntoHomeFolder(
+                            draggedAppKey = payload.appKey,
+                            draggedHomeItemId = payload.itemId,
+                            targetHomeItemId = finalHover.itemId,
+                            targetAppKey = finalHover.appKey,
+                            targetPageIndex = currentPageIndex
+                        )
+                        onShowToast("Created folder")
+                    }
+                    is HoverTarget.HomeFolder -> {
+                        stateHolder.dropAppIntoFolder(
+                            folderId = finalHover.folderId,
+                            appKey = payload.appKey,
+                            draggedHomeItemId = payload.itemId
+                        )
+                        val name = launcherState.folders[finalHover.folderId]?.name ?: "folder"
+                        onShowToast("Added to $name")
+                    }
+                    else -> {
+                        if (payload.sourcePageIndex != currentPageIndex) {
+                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                        }
+                    }
+                }
+            }
+
+            is DragPayload.HomeFolder -> {
+                when (finalHover) {
+                    HoverTarget.TopRemoveZone -> {
+                        stateHolder.removeHomeItem(payload.itemId)
+                        val wasLinked = launcherState.isFolderLinked(payload.folderId)
+                        onShowToast(if (wasLinked) "Unlinked from Home" else "Removed folder")
+                    }
+                    is HoverTarget.HomeApp -> {
+                        if (payload.sourcePageIndex == currentPageIndex) {
+                            stateHolder.swapHomeItemsOnPage(currentPageIndex, payload.itemId, finalHover.itemId)
+                        } else {
+                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                        }
+                    }
+                    is HoverTarget.HomeFolder -> {
+                        if (payload.sourcePageIndex == currentPageIndex) {
+                            stateHolder.swapHomeItemsOnPage(currentPageIndex, payload.itemId, finalHover.itemId)
+                        } else {
+                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                        }
+                    }
+                    else -> {
+                        if (payload.sourcePageIndex != currentPageIndex) {
+                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -364,46 +679,85 @@ private fun LauncherRoot(
     ) {
         HomeScreen(
             state = launcherState,
+            pagerState = pagerState,
             appsByKey = appsByKey,
             appWidgetHost = appWidgetHost,
             appWidgetManager = appWidgetManager,
-            isEditMode = isHomeEditMode,
-            isDropTargetActive = isDraggingToHome && !isOverCancelZone,
-            onToggleEditMode = { isHomeEditMode = !isHomeEditMode },
-            onAddWidgetClick = { isWidgetPickerOpen = true },
-            onAddHomeFolderClick = { creatingFolderLocation = FolderLocation.HOME },
+            resizingWidgetId = resizingWidgetId,
+            draggedHomeItemId = draggedHomeItemId,
+            hoverTarget = hoverTarget,
+            isDropTargetActive = activeDrag?.isOverHomeCanvas == true && hoverTarget != HoverTarget.BottomCancelZone,
+            isDragActive = activeDrag?.hasEnteredDragMode == true,
+            onRegisterTileBounds = { pageIdx, itemId, rect ->
+                homeTileBounds["$pageIdx:$itemId"] = rect
+            },
+            onUnregisterTileBounds = { pageIdx, itemId ->
+                homeTileBounds.remove("$pageIdx:$itemId")
+            },
+            onLongPressEmptySpace = { isHomeMenuOpen = true },
+            onLongPressClock = { isClockHideConfirmOpen = true },
             onOpenDrawer = {
-                isHomeEditMode = false
+                resizingWidgetId = null
                 isDrawerOpen = true
             },
             onLaunchApp = onLaunchApp,
-            onAppLongClick = { homeShortcut, app ->
-                appOptionsTarget = AppOptionsTarget(app = app, homeItemId = homeShortcut.id)
-            },
             onFolderClick = { folder ->
                 openFolderTarget = FolderContextTarget(folder.id, FolderLocation.HOME)
             },
-            onFolderLongClick = { folder ->
-                folderOptionsTarget = FolderContextTarget(folder.id, FolderLocation.HOME)
+            onStartHomeDrag = { payload, startPos ->
+                resizingWidgetId = null
+                activeDrag = ActiveDrag(payload = payload, currentPosition = startPos)
             },
-            onRemoveHomeItem = { itemId -> stateHolder.removeHomeItem(itemId) },
-            onMoveWidget = { itemId, delta -> stateHolder.moveWidget(itemId, delta) },
-            onResizeWidget = { itemId, deltaDp -> stateHolder.resizeWidget(itemId, deltaDp) }
+            onHomeDragDelta = { delta ->
+                activeDrag = activeDrag?.let { current ->
+                    current.copy(
+                        currentPosition = current.currentPosition + delta,
+                        totalDistancePx = current.totalDistancePx + delta.getDistance()
+                    )
+                }
+            },
+            onEndHomeDrag = ::handleDragEnd,
+            onCancelHomeDrag = { activeDrag = null },
+            onLongPressWidget = { widgetId -> resizingWidgetId = widgetId },
+            onFinishResizeWidget = { resizingWidgetId = null },
+            onSetWidgetHeight = { id, h -> stateHolder.setWidgetHeight(id, h) },
+            onResizeWidgetDelta = { id, d -> stateHolder.resizeWidgetBy(id, d) },
+            onMoveWidgetOrder = { id, dir -> stateHolder.moveWidgetOrder(id, dir) },
+            onRequestMoveWidgetPage = { id -> movingWidgetId = id },
+            onRemoveHomeItem = { id ->
+                if (resizingWidgetId == id) resizingWidgetId = null
+                stateHolder.removeHomeItem(id)
+            }
         )
 
         if (isDrawerOpen) {
+            val isDraggingOverHome = activeDrag?.isOverHomeCanvas == true
+            val isDraggingDrawerAppInDrawer = activeDrag?.let {
+                it.hasEnteredDragMode && it.payload is DragPayload.DrawerApp && !it.promotedToHome
+            } == true
+
             AppDrawerOverlay(
                 state = launcherState,
                 allApps = allApps,
                 appsByKey = appsByKey,
                 searchQuery = drawerSearchQuery,
-                isDraggingToHome = isDraggingToHome,
+                isDraggingOverHome = isDraggingOverHome,
+                isDraggingDrawerAppInDrawer = isDraggingDrawerAppInDrawer,
+                draggedAppKey = draggedDrawerAppKey,
+                hoverTarget = hoverTarget,
+                onRegisterDrawerBounds = { key, rect ->
+                    drawerTileBounds[key] = rect
+                },
+                onUnregisterDrawerBounds = { key ->
+                    drawerTileBounds.remove(key)
+                },
                 onSearchQueryChange = { drawerSearchQuery = it },
                 onClose = {
                     drawerSearchQuery = ""
                     isDrawerOpen = false
                 },
                 onCreateDrawerFolder = { creatingFolderLocation = FolderLocation.DRAWER },
+                onOpenSettings = { isSettingsOpen = true },
                 onLaunchApp = { app ->
                     isDrawerOpen = false
                     drawerSearchQuery = ""
@@ -417,101 +771,169 @@ private fun LauncherRoot(
                 },
                 onDragDelta = { delta ->
                     activeDrag = activeDrag?.let { current ->
+                        val nextPos = current.currentPosition + delta
+                        val nextDist = current.totalDistancePx + delta.getDistance()
+                        // Promote DrawerApp to Home Screen once user drags into top drop bar
+                        val shouldPromote = current.promotedToHome ||
+                            (current.payload is DragPayload.DrawerApp && nextDist >= 28f && nextPos.y < topZoneHeightPx)
                         current.copy(
-                            currentPosition = current.currentPosition + delta,
-                            totalDistancePx = current.totalDistancePx + delta.getDistance()
+                            currentPosition = nextPos,
+                            totalDistancePx = nextDist,
+                            promotedToHome = shouldPromote
                         )
                     }
                 },
-                onEndDrag = { wasShortLongPress ->
-                    val drag = activeDrag
-                    activeDrag = null
-                    if (drag == null) return@AppDrawerOverlay
-
-                    if (wasShortLongPress) {
-                        // Long press without drag -> open options dialog
-                        when (val payload = drag.payload) {
-                            is DragPayload.DrawerFolder -> {
-                                folderOptionsTarget = FolderContextTarget(
-                                    folderId = payload.folderId,
-                                    location = FolderLocation.DRAWER
-                                )
-                            }
-                            is DragPayload.DrawerApp -> {
-                                appsByKey[payload.appKey]?.let { app ->
-                                    appOptionsTarget = AppOptionsTarget(app = app, homeItemId = null)
-                                }
-                            }
-                        }
-                    } else if (!(rootSize.height > 0 && drag.currentPosition.y > rootSize.height * 0.84f)) {
-                        // Dropped onto Home Screen!
-                        when (val payload = drag.payload) {
-                            is DragPayload.DrawerFolder -> {
-                                val folder = launcherState.folders[payload.folderId]
-                                val linked = stateHolder.linkFolderToHome(payload.folderId)
-                                isDrawerOpen = false
-                                drawerSearchQuery = ""
-                                if (linked && folder != null) {
-                                    onShowToast("Linked '${folder.name}' to Home Screen")
-                                } else if (folder != null) {
-                                    onShowToast("'${folder.name}' is already linked on Home")
-                                }
-                            }
-                            is DragPayload.DrawerApp -> {
-                                val app = appsByKey[payload.appKey]
-                                val added = stateHolder.addAppToHome(payload.appKey)
-                                isDrawerOpen = false
-                                drawerSearchQuery = ""
-                                if (added && app != null) {
-                                    onShowToast("Pinned '${app.label}' to Home Screen")
-                                } else if (app != null) {
-                                    onShowToast("'${app.label}' is already on Home")
-                                }
-                            }
-                        }
-                    }
-                },
+                onEndDrag = ::handleDragEnd,
                 onCancelDrag = { activeDrag = null }
             )
         }
 
-        // Cancel drop zone + floating drag preview while dragging from Drawer to Home
+        // Top Remove / Uninstall drop targets when dragging an item on Home Screen
         activeDrag?.let { drag ->
-            if (drag.hasEnteredDropMode) {
+            if (drag.hasEnteredDragMode && (drag.payload is DragPayload.HomeApp || drag.payload is DragPayload.HomeFolder)) {
+                val showUninstall = drag.payload is DragPayload.HomeApp
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
+                ) {
+                    TopDropZonePill(
+                        iconRes = R.drawable.ic_close,
+                        label = "Remove",
+                        isActive = hoverTarget == HoverTarget.TopRemoveZone,
+                        activeColor = Color(0xDDDC2626),
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (showUninstall) {
+                        TopDropZonePill(
+                            iconRes = R.drawable.ic_delete,
+                            label = "Uninstall",
+                            isActive = hoverTarget == HoverTarget.TopUninstallZone,
+                            activeColor = Color(0xDDB91C1C),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // Bottom Cancel pill when dragging from Drawer onto Home
+            if (drag.isOverHomeCanvas && (drag.payload is DragPayload.DrawerFolder || drag.payload is DragPayload.DrawerApp)) {
+                val isCancelling = hoverTarget == HoverTarget.BottomCancelZone
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .padding(bottom = 24.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(if (isOverCancelZone) Color(0xDDDC2626) else Color(0xBB1F2937))
+                        .background(if (isCancelling) Color(0xDDDC2626) else Color(0xBB1F2937))
                         .border(
                             width = 1.5.dp,
-                            color = if (isOverCancelZone) Color.White else Color(0x66FFFFFF),
+                            color = if (isCancelling) Color.White else Color(0x66FFFFFF),
                             shape = RoundedCornerShape(999.dp)
                         )
                         .padding(horizontal = 24.dp, vertical = 12.dp)
                 ) {
                     Text(
-                        text = if (isOverCancelZone) "Release to cancel" else "Drag here to cancel",
+                        text = if (isCancelling) "Release to cancel" else "Drag here to cancel",
                         style = MaterialTheme.typography.labelLarge,
                         color = Color.White
                     )
                 }
+            }
 
+            if (drag.hasEnteredDragMode) {
                 DragFloatingPreview(
                     payload = drag.payload,
+                    hoverTarget = hoverTarget,
                     folders = launcherState.folders,
                     appsByKey = appsByKey,
                     modifier = Modifier.offset {
                         IntOffset(
-                            x = (drag.currentPosition.x - 180f).roundToInt().coerceAtLeast(16),
-                            y = (drag.currentPosition.y - 120f).roundToInt().coerceAtLeast(16)
+                            x = (drag.currentPosition.x - 170f).roundToInt().coerceAtLeast(16),
+                            y = (drag.currentPosition.y - 125f).roundToInt().coerceAtLeast(16)
                         )
                     }
                 )
             }
         }
+    }
+
+    // Long-press empty wallpaper menu (Widgets, Folders, Pages, Wallpaper, Settings)
+    if (isHomeMenuOpen) {
+        HomeBackgroundMenuDialog(
+            currentPageIndex = currentPageIndex,
+            pageCount = launcherState.pages.size,
+            onDismiss = { isHomeMenuOpen = false },
+            onAddWidget = { isWidgetPickerOpen = true },
+            onAddFolder = { creatingFolderLocation = FolderLocation.HOME },
+            onAddPage = {
+                val newIdx = stateHolder.addHomePage()
+                scope.launch { pagerState.animateScrollToPage(newIdx) }
+            },
+            onRemoveCurrentPage = {
+                val targetPage = currentPageIndex
+                if (stateHolder.removeHomePage(targetPage)) {
+                    scope.launch {
+                        pagerState.scrollToPage((targetPage - 1).coerceAtLeast(0))
+                    }
+                }
+            },
+            onChangeWallpaper = onChangeWallpaper,
+            onOpenSettings = { isSettingsOpen = true }
+        )
+    }
+
+    // Launcher Settings dialog (Toggle Clock & Date, Toggle Hide Drawer Folder Apps, Default Home)
+    if (isSettingsOpen) {
+        LauncherSettingsDialog(
+            settings = launcherState.settings,
+            onDismiss = { isSettingsOpen = false },
+            onToggleClockAndDate = { stateHolder.setShowClockAndDate(it) },
+            onToggleHideDrawerFolderApps = { stateHolder.setHideAppsInDrawerFolders(it) },
+            onOpenDefaultHomeSettings = onOpenDefaultHomeSettings
+        )
+    }
+
+    // Quick hide clock confirmation when long-pressing the clock header
+    if (isClockHideConfirmOpen) {
+        AlertDialog(
+            onDismissRequest = { isClockHideConfirmOpen = false },
+            title = { Text("Hide clock & date?") },
+            text = { Text("You can re-enable it anytime via Long-press Home > Launcher settings.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        isClockHideConfirmOpen = false
+                        stateHolder.setShowClockAndDate(false)
+                    }
+                ) {
+                    Text("Hide")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { isClockHideConfirmOpen = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Move widget to another Home page dialog
+    movingWidgetId?.let { widgetItemId ->
+        MoveToPageDialog(
+            title = "Move widget to page",
+            pageCount = launcherState.pages.size,
+            currentPageIndex = currentPageIndex,
+            onDismiss = { movingWidgetId = null },
+            onSelectPage = { targetPage ->
+                stateHolder.moveHomeItemToPage(widgetItemId, targetPage)
+                resizingWidgetId = null
+                scope.launch { pagerState.animateScrollToPage(targetPage) }
+            }
+        )
     }
 
     // Open folder popup
@@ -535,7 +957,7 @@ private fun LauncherRoot(
                 onManageAppsClick = { manageAppsFolderId = folder.id },
                 onLinkToggle = {
                     if (target.location == FolderLocation.DRAWER) {
-                        if (stateHolder.linkFolderToHome(folder.id)) {
+                        if (stateHolder.linkFolderToHome(folder.id, currentPageIndex)) {
                             onShowToast("Linked '${folder.name}' to Home Screen")
                         }
                     } else {
@@ -562,7 +984,7 @@ private fun LauncherRoot(
         }
     }
 
-    // Folder context options menu
+    // Folder long-press options menu
     folderOptionsTarget?.let { target ->
         val folder = launcherState.folders[target.folderId]
         if (folder == null) {
@@ -578,7 +1000,7 @@ private fun LauncherRoot(
                 onManageApps = { manageAppsFolderId = folder.id },
                 onLinkToOther = {
                     if (target.location == FolderLocation.DRAWER) {
-                        if (stateHolder.linkFolderToHome(folder.id)) {
+                        if (stateHolder.linkFolderToHome(folder.id, currentPageIndex)) {
                             onShowToast("Linked '${folder.name}' to Home Screen")
                         }
                     } else {
@@ -604,7 +1026,7 @@ private fun LauncherRoot(
         }
     }
 
-    // Create new folder (Home or Drawer)
+    // Create new folder dialog
     creatingFolderLocation?.let { location ->
         CreateOrEditFolderAppsDialog(
             title = if (location == FolderLocation.DRAWER) "New Drawer Folder" else "New Home Folder",
@@ -617,14 +1039,14 @@ private fun LauncherRoot(
                 if (location == FolderLocation.DRAWER) {
                     stateHolder.createDrawerFolder(name, selectedKeys)
                 } else {
-                    stateHolder.createHomeFolder(name, selectedKeys)
+                    stateHolder.createHomeFolder(name, selectedKeys, currentPageIndex)
                 }
                 creatingFolderLocation = null
             }
         )
     }
 
-    // Manage apps inside an existing folder (syncs both Home & Drawer if linked)
+    // Manage apps in folder
     manageAppsFolderId?.let { folderId ->
         val folder = launcherState.folders[folderId]
         if (folder == null) {
@@ -645,7 +1067,7 @@ private fun LauncherRoot(
         }
     }
 
-    // Rename folder (syncs both Home & Drawer if linked)
+    // Rename folder
     renameFolderId?.let { folderId ->
         val folder = launcherState.folders[folderId]
         if (folder == null) {
@@ -662,21 +1084,27 @@ private fun LauncherRoot(
         }
     }
 
-    // App options dialog
-    appOptionsTarget?.let { target ->
-        AppOptionsDialog(
+    // App long-press popup (App Shortcuts + Quick Actions)
+    appMenuTarget?.let { target ->
+        AppLongPressMenuDialog(
             app = target.app,
+            shortcuts = appMenuShortcuts,
+            hasShortcutPermission = hasShortcutPermission,
             isOnHomeContext = target.homeItemId != null,
             folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
-            onDismiss = { appOptionsTarget = null },
+            onDismiss = { appMenuTarget = null },
+            onLaunchShortcut = { shortcut ->
+                isDrawerOpen = false
+                onLaunchShortcut(shortcut)
+            },
             onPinOrRemoveHome = {
                 if (target.homeItemId != null) {
                     stateHolder.removeHomeItem(target.homeItemId)
                 } else {
-                    val added = stateHolder.addAppToHome(target.app.key)
+                    val added = stateHolder.addAppToHome(target.app.key, currentPageIndex)
                     onShowToast(
-                        if (added) "Added '${target.app.label}' to Home"
-                        else "'${target.app.label}' is already on Home"
+                        if (added) "Pinned '${target.app.label}' to Page ${currentPageIndex + 1}"
+                        else "'${target.app.label}' is already on this page"
                     )
                 }
             },
@@ -698,8 +1126,119 @@ private fun LauncherRoot(
             onDismiss = { isWidgetPickerOpen = false },
             onSelectWidget = { item ->
                 isWidgetPickerOpen = false
-                onRequestAddWidget(item)
+                onRequestAddWidget(item, currentPageIndex)
             }
         )
     }
+}
+
+@Composable
+private fun TopDropZonePill(
+    iconRes: Int,
+    label: String,
+    isActive: Boolean,
+    activeColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (isActive) activeColor else Color(0xCC111827))
+            .border(
+                width = 1.5.dp,
+                color = if (isActive) Color.White else Color(0x55FFFFFF),
+                shape = RoundedCornerShape(999.dp)
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = label,
+            tint = Color.White,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = Color.White
+        )
+    }
+}
+
+private fun computeHoverTarget(
+    drag: ActiveDrag?,
+    state: LauncherState,
+    currentPageIndex: Int,
+    rootSize: IntSize,
+    topZoneHeightPx: Float,
+    homeTileBounds: Map<String, Rect>,
+    drawerTileBounds: Map<String, Rect>
+): HoverTarget? {
+    if (drag == null || !drag.hasEnteredDragMode) return null
+    val pos = drag.currentPosition
+
+    // 1. Drawer app staying inside Drawer (can drop on top Home strip, another Drawer app, or Drawer folder)
+    if (drag.payload is DragPayload.DrawerApp && !drag.promotedToHome) {
+        if (pos.y < topZoneHeightPx) {
+            return HoverTarget.TopHomeDropZone
+        }
+        for (folderId in state.drawerFolderIds) {
+            val rect = drawerTileBounds["folder:$folderId"] ?: continue
+            if (rect.contains(pos)) {
+                return HoverTarget.DrawerFolder(folderId)
+            }
+        }
+        for ((key, rect) in drawerTileBounds) {
+            if (!key.startsWith("app:")) continue
+            val appKey = key.removePrefix("app:")
+            if (appKey == drag.payload.appKey) continue
+            if (rect.contains(pos)) {
+                return HoverTarget.DrawerApp(appKey)
+            }
+        }
+        return null
+    }
+
+    // 2. Dragging over Home Screen canvas
+    if (drag.payload is DragPayload.DrawerFolder || drag.payload is DragPayload.DrawerApp) {
+        if (rootSize.height > 0 && pos.y > rootSize.height * 0.84f) {
+            return HoverTarget.BottomCancelZone
+        }
+    }
+
+    if (drag.payload is DragPayload.HomeApp || drag.payload is DragPayload.HomeFolder) {
+        if (pos.y < topZoneHeightPx) {
+            return if (drag.payload is DragPayload.HomeApp && rootSize.width > 0 && pos.x > rootSize.width * 0.5f) {
+                HoverTarget.TopUninstallZone
+            } else {
+                HoverTarget.TopRemoveZone
+            }
+        }
+    }
+
+    // Hit-test current Home page items (for drag-to-merge or drag-into-folder)
+    if (drag.payload is DragPayload.DrawerFolder) return null
+
+    val page = state.pages.getOrNull(currentPageIndex) ?: return null
+    val excludedItemId = when (drag.payload) {
+        is DragPayload.HomeApp -> drag.payload.itemId
+        is DragPayload.HomeFolder -> drag.payload.itemId
+        else -> null
+    }
+
+    for (item in page.items) {
+        if (item.id == excludedItemId) continue
+        val rect = homeTileBounds["$currentPageIndex:${item.id}"] ?: continue
+        if (rect.contains(pos)) {
+            return when (item) {
+                is HomeItem.AppShortcut -> HoverTarget.HomeApp(item.id, item.appKey)
+                is HomeItem.FolderRef -> HoverTarget.HomeFolder(item.id, item.folderId)
+                is HomeItem.Widget -> null
+            }
+        }
+    }
+    return null
 }

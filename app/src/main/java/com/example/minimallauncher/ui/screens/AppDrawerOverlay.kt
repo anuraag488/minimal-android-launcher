@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,8 +41,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.painterResource
@@ -50,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.example.minimallauncher.R
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.DragPayload
+import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.ui.components.AppIconImage
@@ -62,10 +66,16 @@ fun AppDrawerOverlay(
     allApps: List<AppInfo>,
     appsByKey: Map<String, AppInfo>,
     searchQuery: String,
-    isDraggingToHome: Boolean,
+    isDraggingOverHome: Boolean,
+    isDraggingDrawerAppInDrawer: Boolean,
+    draggedAppKey: String?,
+    hoverTarget: HoverTarget?,
+    onRegisterDrawerBounds: (key: String, rect: Rect) -> Unit,
+    onUnregisterDrawerBounds: (key: String) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onClose: () -> Unit,
     onCreateDrawerFolder: () -> Unit,
+    onOpenSettings: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onFolderClick: (LauncherFolder) -> Unit,
     onStartDrag: (DragPayload, Offset) -> Unit,
@@ -73,6 +83,10 @@ fun AppDrawerOverlay(
     onEndDrag: (wasShortLongPress: Boolean) -> Unit,
     onCancelDrag: () -> Unit
 ) {
+    val hiddenInFolders = remember(state.drawerFolderIds, state.folders, state.settings.hideAppsInDrawerFolders) {
+        state.appsHiddenInDrawer()
+    }
+
     val drawerFolders = remember(state.drawerFolderIds, state.folders, searchQuery) {
         val q = searchQuery.trim()
         state.drawerFolderIds
@@ -80,21 +94,21 @@ fun AppDrawerOverlay(
             .filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
     }
 
-    val filteredApps = remember(allApps, searchQuery) {
+    // When search is empty, hide apps already placed inside drawer folders (if setting is enabled).
+    // When searching, show all matching apps so nothing is ever unreachable.
+    val visibleApps = remember(allApps, hiddenInFolders, searchQuery) {
         val q = searchQuery.trim()
         if (q.isEmpty()) {
-            allApps
+            allApps.filterNot { it.key in hiddenInFolders }
         } else {
             allApps.filter { it.label.contains(q, ignoreCase = true) }
         }
     }
 
-    // While actively dragging a folder/app to Home, fade the drawer away so the live Home Screen
-    // appears directly beneath the user's finger for drop placement.
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .alpha(if (isDraggingToHome) 0f else 1f)
+            .alpha(if (isDraggingOverHome) 0f else 1f)
             .background(Color(0xEB0B1120))
             .systemBarsPadding()
             .imePadding()
@@ -106,87 +120,133 @@ fun AppDrawerOverlay(
         ) {
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Top bar: Search + Create Folder + Close
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.search_apps_placeholder),
-                            color = Color(0x99FFFFFF)
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_search),
-                            contentDescription = null,
-                            tint = Color(0xCCFFFFFF)
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchQueryChange("") }) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_close),
-                                    contentDescription = stringResource(R.string.cancel),
-                                    tint = Color(0xCCFFFFFF)
-                                )
-                            }
-                        }
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color(0x661F2937),
-                        unfocusedContainerColor = Color(0x441F2937),
-                        focusedBorderColor = Color(0x9993C5FD),
-                        unfocusedBorderColor = Color(0x33FFFFFF),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        cursorColor = Color.White
-                    )
-                )
-
-                IconButton(
-                    onClick = onCreateDrawerFolder,
+            if (isDraggingDrawerAppInDrawer) {
+                // Top drop strip to promote a dragged drawer app onto the Home Screen
+                val isHoveringHomeStrip = hoverTarget == HoverTarget.TopHomeDropZone
+                Row(
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0x661F2937))
-                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (isHoveringHomeStrip) Color(0xCC2563EB) else Color(0x771F2937))
+                        .border(
+                            width = 1.5.dp,
+                            color = if (isHoveringHomeStrip) Color.White else Color(0x8893C5FD),
+                            shape = RoundedCornerShape(16.dp)
+                        ),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_folder_add),
-                        contentDescription = "New drawer folder",
-                        tint = Color.White
+                        painter = painterResource(R.drawable.ic_home),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Drag here to place on Home Screen",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White
                     )
                 }
-
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0x441F2937))
+            } else {
+                // Top bar: Search + Create Folder + Settings + Close
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = "Close drawer",
-                        tint = Color.White
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.search_apps_placeholder),
+                                color = Color(0x99FFFFFF)
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_search),
+                                contentDescription = null,
+                                tint = Color(0xCCFFFFFF)
+                            )
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchQueryChange("") }) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_close),
+                                        contentDescription = stringResource(R.string.cancel),
+                                        tint = Color(0xCCFFFFFF)
+                                    )
+                                }
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color(0x661F2937),
+                            unfocusedContainerColor = Color(0x441F2937),
+                            focusedBorderColor = Color(0x9993C5FD),
+                            unfocusedBorderColor = Color(0x33FFFFFF),
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            cursorColor = Color.White
+                        )
                     )
+
+                    IconButton(
+                        onClick = onCreateDrawerFolder,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0x661F2937))
+                            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_folder_add),
+                            contentDescription = "New drawer folder",
+                            tint = Color.White
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0x441F2937))
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_settings),
+                            contentDescription = stringResource(R.string.settings),
+                            tint = Color.White
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0x441F2937))
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = "Close drawer",
+                            tint = Color.White
+                        )
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = "Long-press & drag a folder or app to place on Home (folders stay linked)",
+                text = "Drag apps onto each other to create folders • Drag folders to Home to link",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color(0x99FFFFFF),
                 modifier = Modifier.padding(horizontal = 4.dp)
@@ -194,7 +254,7 @@ fun AppDrawerOverlay(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            if (drawerFolders.isEmpty() && filteredApps.isEmpty()) {
+            if (drawerFolders.isEmpty() && visibleApps.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
@@ -227,8 +287,19 @@ fun AppDrawerOverlay(
                             items = drawerFolders,
                             key = { "folder_${it.id}" }
                         ) { folder ->
+                            val isHighlighted =
+                                hoverTarget is HoverTarget.DrawerFolder && hoverTarget.folderId == folder.id
                             DraggableDrawerTile(
                                 payload = DragPayload.DrawerFolder(folder.id),
+                                isBeingDragged = false,
+                                isMergeHighlighted = isHighlighted,
+                                boundsKey = "folder:${folder.id}",
+                                onBoundsChanged = { rect ->
+                                    onRegisterDrawerBounds("folder:${folder.id}", rect)
+                                },
+                                onDisposeBounds = {
+                                    onUnregisterDrawerBounds("folder:${folder.id}")
+                                },
                                 onClick = { onFolderClick(folder) },
                                 onStartDrag = onStartDrag,
                                 onDragDelta = onDragDelta,
@@ -246,22 +317,35 @@ fun AppDrawerOverlay(
                             }
                         }
 
-                        item(span = { GridItemSpan(4) }) {
-                            Text(
-                                text = "Apps",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xB3FFFFFF),
-                                modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp)
-                            )
+                        if (visibleApps.isNotEmpty()) {
+                            item(span = { GridItemSpan(4) }) {
+                                Text(
+                                    text = "Apps",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color(0xB3FFFFFF),
+                                    modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp)
+                                )
+                            }
                         }
                     }
 
                     items(
-                        items = filteredApps,
+                        items = visibleApps,
                         key = { "app_${it.key}" }
                     ) { app ->
+                        val isHighlighted =
+                            hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key
                         DraggableDrawerTile(
                             payload = DragPayload.DrawerApp(app.key),
+                            isBeingDragged = draggedAppKey == app.key,
+                            isMergeHighlighted = isHighlighted,
+                            boundsKey = "app:${app.key}",
+                            onBoundsChanged = { rect ->
+                                onRegisterDrawerBounds("app:${app.key}", rect)
+                            },
+                            onDisposeBounds = {
+                                onUnregisterDrawerBounds("app:${app.key}")
+                            },
                             onClick = { onLaunchApp(app) },
                             onStartDrag = onStartDrag,
                             onDragDelta = onDragDelta,
@@ -282,6 +366,11 @@ fun AppDrawerOverlay(
 @Composable
 private fun DraggableDrawerTile(
     payload: DragPayload,
+    boundsKey: String,
+    isBeingDragged: Boolean,
+    isMergeHighlighted: Boolean,
+    onBoundsChanged: (Rect) -> Unit,
+    onDisposeBounds: () -> Unit,
     onClick: () -> Unit,
     onStartDrag: (DragPayload, Offset) -> Unit,
     onDragDelta: (Offset) -> Unit,
@@ -295,14 +384,30 @@ private fun DraggableDrawerTile(
     val latestDelta by rememberUpdatedState(onDragDelta)
     val latestEnd by rememberUpdatedState(onEndDrag)
     val latestCancel by rememberUpdatedState(onCancelDrag)
+    val latestDispose by rememberUpdatedState(onDisposeBounds)
+
+    DisposableEffect(boundsKey) {
+        onDispose { latestDispose() }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(if (isBeingDragged) 0.28f else 1f)
             .onGloballyPositioned { coords ->
                 rootPosition = coords.positionInRoot()
+                onBoundsChanged(coords.boundsInRoot())
             }
             .clip(RoundedCornerShape(16.dp))
+            .then(
+                if (isMergeHighlighted) {
+                    Modifier
+                        .background(Color(0x446EE7B7))
+                        .border(2.dp, Color(0xFF6EE7B7), RoundedCornerShape(16.dp))
+                } else {
+                    Modifier
+                }
+            )
             .clickable(onClick = onClick)
             .pointerInput(payload) {
                 var movedDistance = 0f
@@ -317,7 +422,7 @@ private fun DraggableDrawerTile(
                         latestDelta(dragAmount)
                     },
                     onDragEnd = {
-                        latestEnd(movedDistance < 32f)
+                        latestEnd(movedDistance < 28f)
                     },
                     onDragCancel = {
                         latestCancel()

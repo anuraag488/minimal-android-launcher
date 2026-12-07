@@ -30,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,9 +51,471 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.minimallauncher.R
 import com.example.minimallauncher.model.AppInfo
+import com.example.minimallauncher.model.AppShortcutItem
 import com.example.minimallauncher.model.FolderLocation
 import com.example.minimallauncher.model.LauncherFolder
+import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.WidgetProviderItem
+
+/**
+ * Long-press contextual popup for an App icon:
+ * Displays dynamic/static App Shortcuts (via LauncherApps) + quick icon actions.
+ */
+@Composable
+fun AppLongPressMenuDialog(
+    app: AppInfo,
+    shortcuts: List<AppShortcutItem>,
+    hasShortcutPermission: Boolean,
+    isOnHomeContext: Boolean,
+    folders: List<LauncherFolder>,
+    onDismiss: () -> Unit,
+    onLaunchShortcut: (AppShortcutItem) -> Unit,
+    onPinOrRemoveHome: () -> Unit,
+    onAddToFolder: (String) -> Unit,
+    onAppInfo: () -> Unit,
+    onUninstall: () -> Unit
+) {
+    var pickingFolder by remember { mutableStateOf(false) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.86f)
+                .heightIn(max = 580.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xF5111827)
+        ) {
+            Column(
+                modifier = Modifier
+                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .padding(16.dp)
+            ) {
+                // App Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AppIconImage(app = app, size = 40.dp)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = app.label,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = app.packageName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0x88FFFFFF),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (pickingFolder) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    HorizontalDivider(color = Color(0x22FFFFFF))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Add to folder",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFF93C5FD),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                    ) {
+                        items(folders, key = { it.id }) { folder ->
+                            val alreadyIn = app.key in folder.appKeys
+                            ActionMenuRow(
+                                iconRes = R.drawable.ic_folder,
+                                label = if (alreadyIn) "${folder.name} (already inside)" else folder.name,
+                                onClick = {
+                                    onAddToFolder(folder.id)
+                                    onDismiss()
+                                }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { pickingFolder = false }) {
+                            Text("Back")
+                        }
+                    }
+                } else {
+                    // Quick Actions Pill Bar (App Info, Pin/Remove, Folder, Uninstall)
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0x661F2937))
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        QuickIconAction(
+                            iconRes = if (isOnHomeContext) R.drawable.ic_close else R.drawable.ic_home,
+                            label = if (isOnHomeContext) "Remove" else "To Home",
+                            onClick = {
+                                onPinOrRemoveHome()
+                                onDismiss()
+                            }
+                        )
+                        if (folders.isNotEmpty()) {
+                            QuickIconAction(
+                                iconRes = R.drawable.ic_folder_add,
+                                label = "Folder",
+                                onClick = { pickingFolder = true }
+                            )
+                        }
+                        QuickIconAction(
+                            iconRes = R.drawable.ic_info,
+                            label = "Info",
+                            onClick = {
+                                onAppInfo()
+                                onDismiss()
+                            }
+                        )
+                        QuickIconAction(
+                            iconRes = R.drawable.ic_delete,
+                            label = "Uninstall",
+                            tint = Color(0xFFFCA5A5),
+                            onClick = {
+                                onUninstall()
+                                onDismiss()
+                            }
+                        )
+                    }
+
+                    // Dynamic / Static App Shortcuts section
+                    if (shortcuts.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = Color(0x22FFFFFF))
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Shortcuts",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0x99FFFFFF),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            shortcuts.forEach { item ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            onDismiss()
+                                            onLaunchShortcut(item)
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (item.icon != null) {
+                                        Image(
+                                            bitmap = item.icon,
+                                            contentDescription = item.label,
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(Color(0x33FFFFFF)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_shortcut),
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(
+                                        text = item.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    } else if (!hasShortcutPermission) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "Set Minimal Launcher as your default Home app to view app shortcuts.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0x88FFFFFF),
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickIconAction(
+    iconRes: Int,
+    label: String,
+    tint: Color = Color.White,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = tint
+        )
+    }
+}
+
+/**
+ * Long-press menu when pressing empty wallpaper space on Home Screen.
+ * Replaces top toolbar buttons with a clean contextual sheet.
+ */
+@Composable
+fun HomeBackgroundMenuDialog(
+    currentPageIndex: Int,
+    pageCount: Int,
+    onDismiss: () -> Unit,
+    onAddWidget: () -> Unit,
+    onAddFolder: () -> Unit,
+    onAddPage: () -> Unit,
+    onRemoveCurrentPage: () -> Unit,
+    onChangeWallpaper: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.86f),
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xF5111827)
+        ) {
+            Column(
+                modifier = Modifier
+                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .padding(18.dp)
+            ) {
+                Text(
+                    text = "Home Screen (Page ${currentPageIndex + 1} of $pageCount)",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                ActionMenuRow(R.drawable.ic_widgets, "Add widget") {
+                    onDismiss()
+                    onAddWidget()
+                }
+                ActionMenuRow(R.drawable.ic_folder_add, "Create Home folder") {
+                    onDismiss()
+                    onAddFolder()
+                }
+                ActionMenuRow(R.drawable.ic_page_add, "Add new Home page") {
+                    onDismiss()
+                    onAddPage()
+                }
+                if (pageCount > 1) {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_delete,
+                        label = "Remove this page",
+                        tint = Color(0xFFFCA5A5)
+                    ) {
+                        onDismiss()
+                        onRemoveCurrentPage()
+                    }
+                }
+                HorizontalDivider(
+                    color = Color(0x22FFFFFF),
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
+                ActionMenuRow(R.drawable.ic_wallpaper, "Change wallpaper") {
+                    onDismiss()
+                    onChangeWallpaper()
+                }
+                ActionMenuRow(R.drawable.ic_settings, "Launcher settings") {
+                    onDismiss()
+                    onOpenSettings()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LauncherSettingsDialog(
+    settings: LauncherSettings,
+    onDismiss: () -> Unit,
+    onToggleClockAndDate: (Boolean) -> Unit,
+    onToggleHideDrawerFolderApps: (Boolean) -> Unit,
+    onOpenDefaultHomeSettings: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.9f),
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xF5111827)
+        ) {
+            Column(
+                modifier = Modifier
+                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .padding(20.dp)
+            ) {
+                Text(
+                    text = "Launcher Settings",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+
+                SettingToggleRow(
+                    title = "Show clock & date",
+                    subtitle = "Display the time and date header on the first Home page",
+                    checked = settings.showClockAndDate,
+                    onCheckedChange = onToggleClockAndDate
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                SettingToggleRow(
+                    title = "Hide apps in drawer folders",
+                    subtitle = "Keep drawer apps hidden from the main list once placed in a drawer folder (still searchable)",
+                    checked = settings.hideAppsInDrawerFolders,
+                    onCheckedChange = onToggleHideDrawerFolderApps
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = Color(0x22FFFFFF))
+                Spacer(modifier = Modifier.height(8.dp))
+
+                ActionMenuRow(
+                    iconRes = R.drawable.ic_home,
+                    label = "Default Home app settings"
+                ) {
+                    onDismiss()
+                    onOpenDefaultHomeSettings()
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.done))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0x99FFFFFF)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
+    }
+}
+
+@Composable
+fun MoveToPageDialog(
+    title: String,
+    pageCount: Int,
+    currentPageIndex: Int,
+    onDismiss: () -> Unit,
+    onSelectPage: (Int) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (i in 0 until pageCount) {
+                    val label = if (i == currentPageIndex) "Page ${i + 1} (current)" else "Page ${i + 1}"
+                    OptionRow(label = label) {
+                        onSelectPage(i)
+                        onDismiss()
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
 
 @Composable
 fun FolderOpenDialog(
@@ -468,76 +931,6 @@ fun FolderOptionsDialog(
 }
 
 @Composable
-fun AppOptionsDialog(
-    app: AppInfo,
-    isOnHomeContext: Boolean,
-    folders: List<LauncherFolder>,
-    onDismiss: () -> Unit,
-    onPinOrRemoveHome: () -> Unit,
-    onAddToFolder: (String) -> Unit,
-    onAppInfo: () -> Unit,
-    onUninstall: () -> Unit
-) {
-    var pickingFolder by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(app.label) },
-        text = {
-            if (pickingFolder) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "Choose a folder:",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xCCFFFFFF)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    folders.forEach { folder ->
-                        val alreadyIn = app.key in folder.appKeys
-                        OptionRow(
-                            label = if (alreadyIn) "${folder.name} (added)" else folder.name
-                        ) {
-                            onAddToFolder(folder.id)
-                            onDismiss()
-                        }
-                    }
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OptionRow(
-                        if (isOnHomeContext) "Remove from Home Screen" else "Add to Home Screen"
-                    ) {
-                        onPinOrRemoveHome()
-                        onDismiss()
-                    }
-                    if (folders.isNotEmpty()) {
-                        OptionRow("Add to folder…") {
-                            pickingFolder = true
-                        }
-                    }
-                    OptionRow(stringResource(R.string.app_info)) {
-                        onAppInfo()
-                        onDismiss()
-                    }
-                    OptionRow(
-                        label = stringResource(R.string.uninstall),
-                        tint = Color(0xFFFCA5A5)
-                    ) {
-                        onUninstall()
-                        onDismiss()
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        }
-    )
-}
-
-@Composable
 fun WidgetPickerDialog(
     widgets: List<WidgetProviderItem>,
     isLoading: Boolean,
@@ -702,6 +1095,36 @@ fun WidgetPickerDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ActionMenuRow(
+    iconRes: Int,
+    label: String,
+    tint: Color = Color.White,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(
+            text = label,
+            color = tint,
+            style = MaterialTheme.typography.bodyLarge
+        )
     }
 }
 

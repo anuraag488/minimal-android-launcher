@@ -11,8 +11,6 @@
     <string name="save">Save</string>
     <string name="create">Create</string>
     <string name="done">Done</string>
-    <string name="edit">Edit</string>
     <string name="apps_drawer_label">All Apps</string>
-    <string name="add_widget">Widget</string>
-    <string name="add_folder">Folder</string>
+    <string name="settings">Settings</string>
 </resources>

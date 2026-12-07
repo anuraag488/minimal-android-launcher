@@ -4,9 +4,12 @@ import android.appwidget.AppWidgetManager
 import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,6 +40,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,14 +53,21 @@ import com.example.minimallauncher.R
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.HomeItem
+import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
+import com.example.minimallauncher.widget.LauncherAppWidgetHostView
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ClockHeader(modifier: Modifier = Modifier) {
+fun ClockHeader(
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
     val dateFormatter = remember { DateTimeFormatter.ofPattern("EEEE, MMM d") }
@@ -67,7 +80,15 @@ fun ClockHeader(modifier: Modifier = Modifier) {
         }
     }
 
-    Column(modifier = modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .combinedClickable(
+                onClick = {},
+                onLongClick = onLongClick
+            )
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+    ) {
         Text(
             text = now.format(timeFormatter),
             style = MaterialTheme.typography.displayMedium,
@@ -212,50 +233,68 @@ fun GridTileLabel(text: String) {
     )
 }
 
+/**
+ * Widget card with long-press activated resize & management frame (no top edit button needed).
+ * Users long-press a widget to show inline controls + a draggable bottom resize handle.
+ */
 @Composable
 fun WidgetHostCard(
     widgetItem: HomeItem.Widget,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
-    isEditMode: Boolean,
+    isResizing: Boolean,
+    pageCount: Int,
+    onLongPressWidget: () -> Unit,
+    onFinishResize: () -> Unit,
+    onSetHeightDp: (Int) -> Unit,
+    onResizeDeltaDp: (Int) -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
-    onDecreaseHeight: () -> Unit,
-    onIncreaseHeight: () -> Unit,
+    onMovePageClick: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val providerInfo = remember(widgetItem.appWidgetId) {
         appWidgetManager.getAppWidgetInfo(widgetItem.appWidgetId)
     }
+    val density = LocalDensity.current
+    var liveDragHeightDp by remember(widgetItem.id, widgetItem.heightDp) {
+        mutableFloatStateOf(widgetItem.heightDp.toFloat())
+    }
+    val effectiveHeightDp = if (isResizing) {
+        liveDragHeightDp.roundToInt().coerceIn(90, 560)
+    } else {
+        widgetItem.heightDp
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(if (isEditMode) Color(0x66111827) else Color(0x2E000000))
+            .background(if (isResizing) Color(0x88111827) else Color(0x24000000))
             .border(
-                width = if (isEditMode) 1.dp else 0.5.dp,
-                color = if (isEditMode) Color(0xAA93C5FD) else Color(0x26FFFFFF),
+                width = if (isResizing) 2.dp else 0.5.dp,
+                color = if (isResizing) Color(0xFF93C5FD) else Color(0x22FFFFFF),
                 shape = RoundedCornerShape(20.dp)
             )
             .padding(6.dp)
     ) {
-        if (isEditMode) {
+        if (isResizing) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Widget (${widgetItem.heightDp}dp)",
+                    text = "${effectiveHeightDp}dp",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFFE5E7EB)
+                    color = Color(0xFF93C5FD),
+                    fontWeight = FontWeight.Medium
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDecreaseHeight, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = { onResizeDeltaDp(-36) }, modifier = Modifier.size(32.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_remove),
                             contentDescription = "Shorter",
@@ -263,7 +302,7 @@ fun WidgetHostCard(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    IconButton(onClick = onIncreaseHeight, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = { onResizeDeltaDp(+36) }, modifier = Modifier.size(32.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_add),
                             contentDescription = "Taller",
@@ -287,11 +326,29 @@ fun WidgetHostCard(
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                    if (pageCount > 1) {
+                        IconButton(onClick = onMovePageClick, modifier = Modifier.size(32.dp)) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_page_add),
+                                contentDescription = "Move to page",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                     IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_delete),
                             contentDescription = "Remove widget",
                             tint = Color(0xFFFCA5A5),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(onClick = onFinishResize, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_check),
+                            contentDescription = "Done resizing",
+                            tint = Color(0xFF6EE7B7),
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -303,7 +360,7 @@ fun WidgetHostCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(96.dp),
+                    .height(92.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -328,36 +385,85 @@ fun WidgetHostCard(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(widgetItem.heightDp.dp)
+                    .height(effectiveHeightDp.dp)
             ) {
                 val widthDp = maxWidth.value.toInt().coerceAtLeast(100)
-                val heightDp = widgetItem.heightDp
 
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
                         appWidgetHost.createView(ctx, widgetItem.appWidgetId, providerInfo).apply {
                             setAppWidget(widgetItem.appWidgetId, providerInfo)
+                            if (this is LauncherAppWidgetHostView) {
+                                onWidgetLongPress = onLongPressWidget
+                            }
                         }
                     },
                     update = { hostView ->
+                        if (hostView is LauncherAppWidgetHostView) {
+                            hostView.onWidgetLongPress = onLongPressWidget
+                        }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             hostView.updateAppWidgetSize(
                                 Bundle(),
-                                listOf(SizeF(widthDp.toFloat(), heightDp.toFloat()))
+                                listOf(SizeF(widthDp.toFloat(), effectiveHeightDp.toFloat()))
                             )
                         } else {
                             @Suppress("DEPRECATION")
                             hostView.updateAppWidgetSize(
                                 Bundle(),
                                 widthDp,
-                                heightDp,
+                                effectiveHeightDp,
                                 widthDp,
-                                heightDp
+                                effectiveHeightDp
                             )
                         }
                     }
                 )
+            }
+        }
+
+        if (isResizing) {
+            // Draggable bottom handle for smooth direct resizing
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(26.dp)
+                    .pointerInput(widgetItem.id, density) {
+                        detectVerticalDragGestures(
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                val deltaDp = dragAmount / density.density
+                                liveDragHeightDp = (liveDragHeightDp + deltaDp).coerceIn(90f, 560f)
+                            },
+                            onDragEnd = {
+                                onSetHeightDp(liveDragHeightDp.roundToInt())
+                            },
+                            onDragCancel = {
+                                onSetHeightDp(liveDragHeightDp.roundToInt())
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(44.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color(0xCC93C5FD))
+                    )
+                    Icon(
+                        painter = painterResource(R.drawable.ic_resize),
+                        contentDescription = "Drag to resize",
+                        tint = Color(0xCC93C5FD),
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
             }
         }
     }
@@ -366,19 +472,49 @@ fun WidgetHostCard(
 @Composable
 fun DragFloatingPreview(
     payload: DragPayload,
+    hoverTarget: HoverTarget?,
     folders: Map<String, LauncherFolder>,
     appsByKey: Map<String, AppInfo>,
     modifier: Modifier = Modifier
 ) {
+    val subtitle = when (hoverTarget) {
+        is HoverTarget.DrawerApp -> "Drop to create drawer folder"
+        is HoverTarget.HomeApp -> "Drop to create folder"
+        is HoverTarget.DrawerFolder -> {
+            val name = folders[hoverTarget.folderId]?.name ?: "folder"
+            "Drop to add to $name"
+        }
+        is HoverTarget.HomeFolder -> {
+            val name = folders[hoverTarget.folderId]?.name ?: "folder"
+            "Drop to add to $name"
+        }
+        HoverTarget.TopHomeDropZone -> "Release or move onto Home"
+        HoverTarget.TopRemoveZone -> "Release to remove"
+        HoverTarget.TopUninstallZone -> "Release to uninstall"
+        HoverTarget.BottomCancelZone -> "Release to cancel"
+        null -> when (payload) {
+            is DragPayload.DrawerFolder -> "Drop on Home to link"
+            is DragPayload.DrawerApp -> "Drop on app to fold, or drag up for Home"
+            is DragPayload.HomeApp -> "Drop on app to fold, or drag to edges/top"
+            is DragPayload.HomeFolder -> "Drag to edges for pages, or top to remove"
+        }
+    }
+
+    val accentColor = when (hoverTarget) {
+        HoverTarget.TopRemoveZone, HoverTarget.TopUninstallZone, HoverTarget.BottomCancelZone -> Color(0xFFFCA5A5)
+        is HoverTarget.DrawerApp, is HoverTarget.HomeApp, is HoverTarget.DrawerFolder, is HoverTarget.HomeFolder -> Color(0xFF6EE7B7)
+        else -> Color(0xFF93C5FD)
+    }
+
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
-        color = Color(0xE61F2937),
+        color = Color(0xEB111827),
         shadowElevation = 12.dp
     ) {
         Row(
             modifier = Modifier
-                .border(1.5.dp, Color(0xFF93C5FD), RoundedCornerShape(18.dp))
+                .border(1.5.dp, accentColor, RoundedCornerShape(18.dp))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -386,47 +522,56 @@ fun DragFloatingPreview(
                 is DragPayload.DrawerFolder -> {
                     val folder = folders[payload.folderId]
                     if (folder != null) {
-                        FolderPreviewIcon(
-                            folder = folder,
-                            appsByKey = appsByKey,
-                            isLinked = true,
-                            size = 42.dp
-                        )
+                        FolderPreviewIcon(folder, appsByKey, isLinked = true, size = 40.dp)
                         Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = folder.name,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "Drop on Home to link",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF93C5FD)
-                            )
-                        }
+                        DragPreviewLabels(folder.name, subtitle, accentColor)
+                    }
+                }
+                is DragPayload.HomeFolder -> {
+                    val folder = folders[payload.folderId]
+                    if (folder != null) {
+                        FolderPreviewIcon(folder, appsByKey, isLinked = false, size = 40.dp)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        DragPreviewLabels(folder.name, subtitle, accentColor)
                     }
                 }
                 is DragPayload.DrawerApp -> {
                     val app = appsByKey[payload.appKey]
                     if (app != null) {
-                        AppIconImage(app = app, size = 40.dp)
+                        AppIconImage(app = app, size = 38.dp)
                         Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = app.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "Drop on Home to pin",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF93C5FD)
-                            )
-                        }
+                        DragPreviewLabels(app.label, subtitle, accentColor)
+                    }
+                }
+                is DragPayload.HomeApp -> {
+                    val app = appsByKey[payload.appKey]
+                    if (app != null) {
+                        AppIconImage(app = app, size = 38.dp)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        DragPreviewLabels(app.label, subtitle, accentColor)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DragPreviewLabels(title: String, subtitle: String, accentColor: Color) {
+    Column {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.labelSmall,
+            color = accentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

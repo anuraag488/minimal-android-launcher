@@ -7,12 +7,16 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.util.DisplayMetrics
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.TextView
 import com.example.minimallauncher.data.toImageBitmap
 import com.example.minimallauncher.model.WidgetProviderItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.hypot
 
 class LauncherAppWidgetHost(
     context: Context,
@@ -32,7 +36,60 @@ class LauncherAppWidgetHost(
     }
 }
 
+/**
+ * Custom AppWidgetHostView that detects long-press gestures cleanly without breaking
+ * normal widget clicks or scrolling inside widgets.
+ */
 class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
+
+    var onWidgetLongPress: (() -> Unit)? = null
+
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val longPressTimeoutMs = ViewConfiguration.getLongPressTimeout().toLong()
+    private var downX = 0f
+    private var downY = 0f
+    private var hasPerformedLongPress = false
+
+    private val longPressRunnable = Runnable {
+        hasPerformedLongPress = true
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        onWidgetLongPress?.invoke()
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (hasPerformedLongPress && ev.actionMasked != MotionEvent.ACTION_DOWN) {
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+                hasPerformedLongPress = false
+            }
+            return true
+        }
+
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                hasPerformedLongPress = false
+                downX = ev.x
+                downY = ev.y
+                removeCallbacks(longPressRunnable)
+                postDelayed(longPressRunnable, longPressTimeoutMs)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dist = hypot((ev.x - downX).toDouble(), (ev.y - downY).toDouble())
+                if (dist > touchSlop) {
+                    removeCallbacks(longPressRunnable)
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(longPressRunnable)
+            }
+        }
+        return false
+    }
+
+    override fun cancelLongPress() {
+        super.cancelLongPress()
+        removeCallbacks(longPressRunnable)
+        hasPerformedLongPress = false
+    }
 
     override fun getErrorView(): View {
         return TextView(context).apply {
