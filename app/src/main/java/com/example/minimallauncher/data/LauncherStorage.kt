@@ -1,5 +1,6 @@
 package com.example.minimallauncher.data
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.GridRect
@@ -28,12 +29,15 @@ class LauncherStorage(context: Context) {
 
     fun save(state: LauncherState) {
         runCatching {
-            stateFile.writeText(toJsonObject(state).toString(), Charsets.UTF_8)
+            stateFile.writeText(toJsonObject(state, resolveProvider = null).toString(), Charsets.UTF_8)
         }
     }
 
-    fun exportBackupJson(state: LauncherState): String {
-        val root = toJsonObject(state)
+    fun exportBackupJson(
+        state: LauncherState,
+        resolveProvider: (Int) -> String?
+    ): String {
+        val root = toJsonObject(state, resolveProvider = resolveProvider)
         root.put("backupFormat", BACKUP_FORMAT)
         root.put("backupVersion", BACKUP_VERSION)
         root.put("exportedAtMillis", System.currentTimeMillis())
@@ -56,10 +60,22 @@ class LauncherStorage(context: Context) {
             require(hasRecognizedKey) { "File is not a valid Minimal Launcher backup" }
         }
 
+        // Legacy v1-v3 files stored full-cell integers (scale = 1); v4 stores half-cell sub-grid units (scale = 2)
+        val unitScale = root.optInt("gridUnitScale", 1).coerceIn(1, HomeGridConfig.SUBGRID_SCALE)
+        val factor = HomeGridConfig.SUBGRID_SCALE / unitScale
+
         val settingsObj = root.optJSONObject("settings")
         val settings = LauncherSettings(
             showClockAndDate = settingsObj?.optBoolean("showClockAndDate", true) ?: true,
-            hideAppsInDrawerFolders = settingsObj?.optBoolean("hideAppsInDrawerFolders", true) ?: true
+            hideAppsInDrawerFolders = settingsObj?.optBoolean("hideAppsInDrawerFolders", true) ?: true,
+            homeColumns = (settingsObj?.optInt("homeColumns", HomeGridConfig.DEFAULT_COLUMNS)
+                ?: HomeGridConfig.DEFAULT_COLUMNS).coerceIn(HomeGridConfig.MIN_COLUMNS, HomeGridConfig.MAX_COLUMNS),
+            homeRows = (settingsObj?.optInt("homeRows", HomeGridConfig.DEFAULT_ROWS)
+                ?: HomeGridConfig.DEFAULT_ROWS).coerceIn(HomeGridConfig.MIN_ROWS, HomeGridConfig.MAX_ROWS),
+            drawerColumns = (settingsObj?.optInt("drawerColumns", HomeGridConfig.DEFAULT_DRAWER_COLUMNS)
+                ?: HomeGridConfig.DEFAULT_DRAWER_COLUMNS)
+                .coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS),
+            subGridPositioning = settingsObj?.optBoolean("subGridPositioning", true) ?: true
         )
 
         val foldersMap = linkedMapOf<String, LauncherFolder>()
@@ -81,10 +97,18 @@ class LauncherStorage(context: Context) {
                 for (j in 0 until wArr.length()) {
                     val wObj = wArr.optJSONObject(j) ?: continue
                     val wId = wObj.optString("id").ifBlank { UUID.randomUUID().toString() }
-                    val appWidgetId = wObj.optInt("appWidgetId", -1)
+                    val appWidgetId = wObj.optInt("appWidgetId", AppWidgetManager.INVALID_APPWIDGET_ID)
                     val heightDp = wObj.optInt("heightDp", 160).coerceIn(90, 480)
-                    if (appWidgetId != -1) {
-                        add(FolderWidget(id = wId, appWidgetId = appWidgetId, heightDp = heightDp))
+                    val providerComponent = wObj.optString("providerComponent").takeIf { it.isNotBlank() }
+                    if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID || providerComponent != null) {
+                        add(
+                            FolderWidget(
+                                id = wId,
+                                appWidgetId = appWidgetId,
+                                heightDp = heightDp,
+                                providerComponent = providerComponent
+                            )
+                        )
                     }
                 }
             }
@@ -111,12 +135,12 @@ class LauncherStorage(context: Context) {
                     val pageObj = pagesArray.optJSONObject(p) ?: continue
                     val pageId = pageObj.optString("id").ifBlank { UUID.randomUUID().toString() }
                     val itemsArr = pageObj.optJSONArray("items") ?: JSONArray()
-                    add(HomePage(id = pageId, items = parseHomeItems(itemsArr, foldersMap)))
+                    add(HomePage(id = pageId, items = parseHomeItems(itemsArr, foldersMap, settings, factor)))
                 }
             }
         } else {
             val legacyArr = root.optJSONArray("homeItems") ?: JSONArray()
-            listOf(HomePage(id = "page_default", items = parseHomeItems(legacyArr, foldersMap)))
+            listOf(HomePage(id = "page_default", items = parseHomeItems(legacyArr, foldersMap, settings, factor)))
         }.ifEmpty {
             listOf(HomePage(id = "page_default"))
         }
@@ -131,8 +155,13 @@ class LauncherStorage(context: Context) {
 
     private fun parseHomeItems(
         arr: JSONArray,
-        foldersMap: Map<String, LauncherFolder>
+        foldersMap: Map<String, LauncherFolder>,
+        settings: LauncherSettings,
+        factor: Int
     ): List<HomeItem> {
+        val subCols = settings.subColumns
+        val subRows = settings.subRows
+        val iconSpan = HomeGridConfig.SUBGRID_SCALE
         val placed = mutableListOf<HomeItem>()
         val occupied = mutableListOf<GridRect>()
 
@@ -142,24 +171,31 @@ class LauncherStorage(context: Context) {
             colSpan: Int,
             rowSpan: Int
         ): GridRect {
-            val cSpan = colSpan.coerceIn(1, HomeGridConfig.COLUMNS)
-            val rSpan = rowSpan.coerceIn(1, HomeGridConfig.ROWS)
+            val cSpan = colSpan.coerceIn(1, subCols)
+            val rSpan = rowSpan.coerceIn(1, subRows)
             if (requestedCol != null && requestedRow != null) {
-                val c = requestedCol.coerceIn(0, HomeGridConfig.COLUMNS - cSpan)
-                val r = requestedRow.coerceIn(0, HomeGridConfig.ROWS - rSpan)
+                val c = requestedCol.coerceIn(0, subCols - cSpan)
+                val r = requestedRow.coerceIn(0, subRows - rSpan)
                 val candidate = GridRect(c, r, cSpan, rSpan)
                 if (occupied.none { it.overlaps(candidate) }) {
                     occupied.add(candidate)
                     return candidate
                 }
             }
-            for (r in 0..(HomeGridConfig.ROWS - rSpan)) {
-                for (c in 0..(HomeGridConfig.COLUMNS - cSpan)) {
-                    val candidate = GridRect(c, r, cSpan, rSpan)
-                    if (occupied.none { it.overlaps(candidate) }) {
-                        occupied.add(candidate)
-                        return candidate
+            // Prefer whole-cell aligned free slots first, then any sub-grid free slot
+            for (step in listOf(HomeGridConfig.SUBGRID_SCALE, 1)) {
+                var r = 0
+                while (r <= subRows - rSpan) {
+                    var c = 0
+                    while (c <= subCols - cSpan) {
+                        val candidate = GridRect(c, r, cSpan, rSpan)
+                        if (occupied.none { it.overlaps(candidate) }) {
+                            occupied.add(candidate)
+                            return candidate
+                        }
+                        c += step
                     }
+                    r += step
                 }
             }
             val fallback = GridRect(0, 0, cSpan, rSpan)
@@ -171,39 +207,40 @@ class LauncherStorage(context: Context) {
             val obj = arr.optJSONObject(i) ?: continue
             val id = obj.optString("id")
             if (id.isBlank()) continue
-            val reqCol = if (obj.has("col")) obj.optInt("col") else null
-            val reqRow = if (obj.has("row")) obj.optInt("row") else null
+            val reqCol = if (obj.has("col")) obj.optInt("col") * factor else null
+            val reqRow = if (obj.has("row")) obj.optInt("row") * factor else null
 
             when (obj.optString("type")) {
                 "app" -> {
                     val appKey = obj.optString("appKey")
                     if (appKey.isNotBlank()) {
-                        val rect = allocateRect(reqCol, reqRow, 1, 1)
+                        val rect = allocateRect(reqCol, reqRow, iconSpan, iconSpan)
                         placed.add(HomeItem.AppShortcut(id = id, appKey = appKey, col = rect.col, row = rect.row))
                     }
                 }
                 "folder" -> {
                     val folderId = obj.optString("folderId")
                     if (folderId in foldersMap) {
-                        val rect = allocateRect(reqCol, reqRow, 1, 1)
+                        val rect = allocateRect(reqCol, reqRow, iconSpan, iconSpan)
                         placed.add(HomeItem.FolderRef(id = id, folderId = folderId, col = rect.col, row = rect.row))
                     }
                 }
                 "widget" -> {
-                    val appWidgetId = obj.optInt("appWidgetId", -1)
+                    val appWidgetId = obj.optInt("appWidgetId", AppWidgetManager.INVALID_APPWIDGET_ID)
+                    val providerComponent = obj.optString("providerComponent").takeIf { it.isNotBlank() }
                     val heightDp = obj.optInt("heightDp", 180).coerceIn(80, 600)
                     val colSpan = if (obj.has("colSpan")) {
-                        obj.optInt("colSpan", 4)
+                        obj.optInt("colSpan", 4) * factor
                     } else {
-                        4
-                    }.coerceIn(1, HomeGridConfig.COLUMNS)
+                        subCols
+                    }.coerceIn(1, subCols)
                     val rowSpan = if (obj.has("rowSpan")) {
-                        obj.optInt("rowSpan", 2)
+                        obj.optInt("rowSpan", 2) * factor
                     } else {
-                        (heightDp / 95f).roundToInt().coerceIn(1, 4)
-                    }.coerceIn(1, HomeGridConfig.ROWS)
+                        ((heightDp / 95f).roundToInt().coerceIn(1, 4)) * HomeGridConfig.SUBGRID_SCALE
+                    }.coerceIn(1, subRows)
 
-                    if (appWidgetId != -1) {
+                    if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID || providerComponent != null) {
                         val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
                         placed.add(
                             HomeItem.Widget(
@@ -213,14 +250,23 @@ class LauncherStorage(context: Context) {
                                 row = rect.row,
                                 colSpan = rect.colSpan,
                                 rowSpan = rect.rowSpan,
-                                heightDp = heightDp
+                                heightDp = heightDp,
+                                providerComponent = providerComponent
                             )
                         )
                     }
                 }
                 "notification_card" -> {
-                    val colSpan = obj.optInt("colSpan", 4).coerceIn(2, HomeGridConfig.COLUMNS)
-                    val rowSpan = obj.optInt("rowSpan", 2).coerceIn(1, HomeGridConfig.ROWS)
+                    val colSpan = if (obj.has("colSpan")) {
+                        obj.optInt("colSpan", 4) * factor
+                    } else {
+                        subCols
+                    }.coerceIn(3, subCols)
+                    val rowSpan = if (obj.has("rowSpan")) {
+                        obj.optInt("rowSpan", 2) * factor
+                    } else {
+                        2 * HomeGridConfig.SUBGRID_SCALE
+                    }.coerceIn(2, subRows)
                     val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
                     placed.add(
                         HomeItem.NotificationCard(
@@ -233,7 +279,7 @@ class LauncherStorage(context: Context) {
                     )
                 }
                 "lock_shortcut" -> {
-                    val rect = allocateRect(reqCol, reqRow, 1, 1)
+                    val rect = allocateRect(reqCol, reqRow, iconSpan, iconSpan)
                     placed.add(
                         HomeItem.LockScreenShortcut(
                             id = id,
@@ -247,12 +293,20 @@ class LauncherStorage(context: Context) {
         return placed
     }
 
-    private fun toJsonObject(state: LauncherState): JSONObject {
+    private fun toJsonObject(
+        state: LauncherState,
+        resolveProvider: ((Int) -> String?)?
+    ): JSONObject {
         val root = JSONObject()
+        root.put("gridUnitScale", HomeGridConfig.SUBGRID_SCALE)
 
         val settingsObj = JSONObject().apply {
             put("showClockAndDate", state.settings.showClockAndDate)
             put("hideAppsInDrawerFolders", state.settings.hideAppsInDrawerFolders)
+            put("homeColumns", state.settings.homeColumns)
+            put("homeRows", state.settings.homeRows)
+            put("drawerColumns", state.settings.drawerColumns)
+            put("subGridPositioning", state.settings.subGridPositioning)
         }
         root.put("settings", settingsObj)
 
@@ -264,10 +318,14 @@ class LauncherStorage(context: Context) {
             obj.put("appKeys", JSONArray(folder.appKeys))
             val widgetsArr = JSONArray()
             folder.widgets.forEach { fw ->
+                val provider = fw.providerComponent ?: resolveProvider?.invoke(fw.appWidgetId)
                 val wObj = JSONObject()
                 wObj.put("id", fw.id)
                 wObj.put("appWidgetId", fw.appWidgetId)
                 wObj.put("heightDp", fw.heightDp)
+                if (!provider.isNullOrBlank()) {
+                    wObj.put("providerComponent", provider)
+                }
                 widgetsArr.put(wObj)
             }
             obj.put("widgets", widgetsArr)
@@ -296,11 +354,15 @@ class LauncherStorage(context: Context) {
                         obj.put("folderId", item.folderId)
                     }
                     is HomeItem.Widget -> {
+                        val provider = item.providerComponent ?: resolveProvider?.invoke(item.appWidgetId)
                         obj.put("type", "widget")
                         obj.put("appWidgetId", item.appWidgetId)
                         obj.put("colSpan", item.colSpan)
                         obj.put("rowSpan", item.rowSpan)
                         obj.put("heightDp", item.heightDp)
+                        if (!provider.isNullOrBlank()) {
+                            obj.put("providerComponent", provider)
+                        }
                     }
                     is HomeItem.NotificationCard -> {
                         obj.put("type", "notification_card")
@@ -323,6 +385,6 @@ class LauncherStorage(context: Context) {
 
     companion object {
         const val BACKUP_FORMAT = "minimal-launcher-backup"
-        const val BACKUP_VERSION = 3
+        const val BACKUP_VERSION = 4
     }
 }

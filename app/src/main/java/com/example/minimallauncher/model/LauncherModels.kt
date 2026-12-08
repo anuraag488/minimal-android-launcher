@@ -6,15 +6,38 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 
 object HomeGridConfig {
-    const val COLUMNS = 4
-    const val ROWS = 6
+    const val SUBGRID_SCALE = 2 // 1 full grid cell = 2 sub-grid units (0.5-cell precision)
+
+    const val DEFAULT_COLUMNS = 4
+    const val MIN_COLUMNS = 3
+    const val MAX_COLUMNS = 8
+
+    const val DEFAULT_ROWS = 6
+    const val MIN_ROWS = 4
+    const val MAX_ROWS = 10
+
+    const val DEFAULT_DRAWER_COLUMNS = 4
+    const val MIN_DRAWER_COLUMNS = 3
+    const val MAX_DRAWER_COLUMNS = 6
+
+    fun formatSubSpan(subUnits: Int): String {
+        val whole = subUnits / SUBGRID_SCALE
+        val rem = subUnits % SUBGRID_SCALE
+        return if (rem == 0) "$whole" else "$whole.5"
+    }
 }
 
+/**
+ * Coordinates in sub-grid units (1 full cell = [HomeGridConfig.SUBGRID_SCALE] units).
+ */
 data class GridCell(
     val col: Int,
     val row: Int
 )
 
+/**
+ * Rectangle in sub-grid units (1 full cell = [HomeGridConfig.SUBGRID_SCALE] units).
+ */
 data class GridRect(
     val col: Int,
     val row: Int,
@@ -28,9 +51,9 @@ data class GridRect(
             row + rowSpan > other.row
     }
 
-    fun isWithinGrid(columns: Int = HomeGridConfig.COLUMNS, rows: Int = HomeGridConfig.ROWS): Boolean {
+    fun isWithinGrid(subColumns: Int, subRows: Int): Boolean {
         return col >= 0 && row >= 0 && colSpan >= 1 && rowSpan >= 1 &&
-            col + colSpan <= columns && row + rowSpan <= rows
+            col + colSpan <= subColumns && row + rowSpan <= subRows
     }
 }
 
@@ -51,11 +74,13 @@ data class AppShortcutItem(
 
 /**
  * Widget hosted directly inside a folder.
+ * [providerComponent] is persisted in backups so widgets can be re-bound in-place after a clean restore.
  */
 data class FolderWidget(
     val id: String,
     val appWidgetId: Int,
-    val heightDp: Int = 160
+    val heightDp: Int = 160,
+    val providerComponent: String? = null
 )
 
 /**
@@ -70,6 +95,10 @@ data class LauncherFolder(
     val widgets: List<FolderWidget> = emptyList()
 )
 
+/**
+ * All [col], [row], [colSpan], [rowSpan] values are stored in sub-grid units
+ * where 2 units = 1 full grid cell (0.5-cell precision).
+ */
 sealed interface HomeItem {
     val id: String
     val col: Int
@@ -85,8 +114,8 @@ sealed interface HomeItem {
         override val col: Int = 0,
         override val row: Int = 0
     ) : HomeItem {
-        override val colSpan: Int get() = 1
-        override val rowSpan: Int get() = 1
+        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
     }
 
     data class FolderRef(
@@ -95,8 +124,8 @@ sealed interface HomeItem {
         override val col: Int = 0,
         override val row: Int = 0
     ) : HomeItem {
-        override val colSpan: Int get() = 1
-        override val rowSpan: Int get() = 1
+        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
     }
 
     data class Widget(
@@ -104,17 +133,18 @@ sealed interface HomeItem {
         val appWidgetId: Int,
         override val col: Int = 0,
         override val row: Int = 0,
-        override val colSpan: Int = 4,
-        override val rowSpan: Int = 2,
-        val heightDp: Int = 180
+        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
+        override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
+        val heightDp: Int = 180,
+        val providerComponent: String? = null
     ) : HomeItem
 
     data class NotificationCard(
         override val id: String,
         override val col: Int = 0,
         override val row: Int = 0,
-        override val colSpan: Int = 4,
-        override val rowSpan: Int = 2
+        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
+        override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE
     ) : HomeItem
 
     data class LockScreenShortcut(
@@ -122,8 +152,8 @@ sealed interface HomeItem {
         override val col: Int = 0,
         override val row: Int = 0
     ) : HomeItem {
-        override val colSpan: Int get() = 1
-        override val rowSpan: Int get() = 1
+        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
     }
 }
 
@@ -134,8 +164,15 @@ data class HomePage(
 
 data class LauncherSettings(
     val showClockAndDate: Boolean = true,
-    val hideAppsInDrawerFolders: Boolean = true
-)
+    val hideAppsInDrawerFolders: Boolean = true,
+    val homeColumns: Int = HomeGridConfig.DEFAULT_COLUMNS,
+    val homeRows: Int = HomeGridConfig.DEFAULT_ROWS,
+    val drawerColumns: Int = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
+    val subGridPositioning: Boolean = true
+) {
+    val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
+    val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE
+}
 
 data class LauncherState(
     val folders: Map<String, LauncherFolder> = emptyMap(),
@@ -143,6 +180,9 @@ data class LauncherState(
     val pages: List<HomePage> = listOf(HomePage(id = "page_default")),
     val settings: LauncherSettings = LauncherSettings()
 ) {
+    val subColumns: Int get() = settings.subColumns
+    val subRows: Int get() = settings.subRows
+
     fun isFolderInDrawer(folderId: String): Boolean = folderId in drawerFolderIds
 
     fun isFolderOnHome(folderId: String): Boolean =
@@ -165,8 +205,8 @@ data class WidgetProviderItem(
     val label: String,
     val appName: String,
     val defaultHeightDp: Int,
-    val defaultColSpan: Int = 4,
-    val defaultRowSpan: Int = 2,
+    val defaultColSpan: Int = 4, // in full grid cells for display
+    val defaultRowSpan: Int = 2, // in full grid cells for display
     val preview: ImageBitmap?
 )
 
@@ -178,6 +218,8 @@ enum class FolderLocation {
 sealed interface WidgetDestination {
     data class HomePageTarget(val pageIndex: Int) : WidgetDestination
     data class FolderTarget(val folderId: String) : WidgetDestination
+    data class RebindHomeWidget(val itemId: String) : WidgetDestination
+    data class RebindFolderWidget(val folderId: String, val folderWidgetId: String) : WidgetDestination
 }
 
 sealed interface DragPayload {
