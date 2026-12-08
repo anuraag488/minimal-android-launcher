@@ -186,6 +186,9 @@ fun BuiltInNotificationCard(
                     bottom = if (isResizing) 10.dp else 8.dp
                 )
         ) {
+            var notificationsExpanded by remember(item.id) { mutableStateOf(true) }
+            val hasTopSections = showWeather || showCalendar
+
             // Card Header (long-press to resize/move; drag grip when in resize mode)
             if (isResizing) {
                 Row(
@@ -267,7 +270,11 @@ fun BuiltInNotificationCard(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .combinedClickable(
-                            onClick = {},
+                            onClick = {
+                                if (!hasTopSections) {
+                                    notificationsExpanded = !notificationsExpanded
+                                }
+                            },
                             onLongClick = onLongPressCard
                         )
                         .padding(horizontal = 4.dp, vertical = 2.dp),
@@ -294,16 +301,26 @@ fun BuiltInNotificationCard(
                         )
                     }
 
-                    if (hasNotificationAccess && clearableCount > 0) {
-                        TextButton(
-                            onClick = onClearAllClearable,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            modifier = Modifier.height(26.dp)
-                        ) {
-                            Text(
-                                text = "Clear all",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.primary
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (hasNotificationAccess && clearableCount > 0) {
+                            TextButton(
+                                onClick = onClearAllClearable,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.height(26.dp)
+                            ) {
+                                Text(
+                                    text = "Clear all",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.primary
+                                )
+                            }
+                        }
+                        if (!hasTopSections) {
+                            Icon(
+                                painter = painterResource(if (notificationsExpanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+                                contentDescription = if (notificationsExpanded) "Collapse notifications" else "Expand notifications",
+                                tint = palette.textMuted,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -312,10 +329,7 @@ fun BuiltInNotificationCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Unified scrollable body: Weather (Google Weather API) + Upcoming Calendar Events + Notifications
-            var calendarExpanded by remember(item.id) { mutableStateOf(true) }
-            val hasTopSections = showWeather || showCalendar
-
+            // Unified scrollable body: Weather (Google Weather API) + Upcoming Calendar Events + Collapsible Active Notifications
             if (useDynamicSizing) {
                 Column(
                     modifier = Modifier
@@ -330,8 +344,6 @@ fun BuiltInNotificationCard(
                             showCalendar = showCalendar,
                             hasCalendarPermission = hasCalendarPermission,
                             upcomingEvents = upcomingEvents,
-                            calendarExpanded = calendarExpanded,
-                            onToggleCalendarExpanded = { calendarExpanded = !calendarExpanded },
                             onRefreshWeather = onRefreshWeather,
                             onConfigureWeather = onConfigureWeather,
                             onRequestLocationPermission = onRequestLocationPermission,
@@ -347,38 +359,42 @@ fun BuiltInNotificationCard(
                         NotificationsSectionHeader(
                             count = notifications.size,
                             hasAccess = hasNotificationAccess,
+                            expanded = notificationsExpanded,
+                            onToggleExpanded = { notificationsExpanded = !notificationsExpanded },
                             onLongPress = onLongPressCard
                         )
                     }
 
-                    when {
-                        !hasNotificationAccess -> {
-                            NotificationAccessPromptRow(
-                                compact = hasTopSections,
-                                onRequestAccess = onRequestNotificationAccess,
-                                onLongPress = onLongPressCard
-                            )
-                        }
-                        notifications.isEmpty() -> {
-                            EmptyNotificationsRow(
-                                hiddenOngoingCount = hiddenOngoingCount,
-                                onLongPress = onLongPressCard
-                            )
-                        }
-                        else -> {
-                            notifications.forEach { notif ->
-                                key(notif.key) {
-                                    SwipeableNotificationRow(
-                                        notification = notif,
-                                        swipeToCancelEnabled = swipeToCancelEnabled,
-                                        closeButtonOnLeft = closeButtonOnLeft,
-                                        onOpen = { onOpenNotification(notif) },
-                                        onTriggerAction = { action -> onTriggerAction(notif, action) },
-                                        onSendDirectReply = { action, replyText, fromChoice ->
-                                            onSendDirectReply(notif, action, replyText, fromChoice)
-                                        },
-                                        onDismiss = { onDismissNotification(notif.key) }
-                                    )
+                    if (notificationsExpanded) {
+                        when {
+                            !hasNotificationAccess -> {
+                                NotificationAccessPromptRow(
+                                    compact = hasTopSections,
+                                    onRequestAccess = onRequestNotificationAccess,
+                                    onLongPress = onLongPressCard
+                                )
+                            }
+                            notifications.isEmpty() -> {
+                                EmptyNotificationsRow(
+                                    hiddenOngoingCount = hiddenOngoingCount,
+                                    onLongPress = onLongPressCard
+                                )
+                            }
+                            else -> {
+                                notifications.forEach { notif ->
+                                    key(notif.key) {
+                                        SwipeableNotificationRow(
+                                            notification = notif,
+                                            swipeToCancelEnabled = swipeToCancelEnabled,
+                                            closeButtonOnLeft = closeButtonOnLeft,
+                                            onOpen = { onOpenNotification(notif) },
+                                            onTriggerAction = { action -> onTriggerAction(notif, action) },
+                                            onSendDirectReply = { action, replyText, fromChoice ->
+                                                onSendDirectReply(notif, action, replyText, fromChoice)
+                                            },
+                                            onDismiss = { onDismissNotification(notif.key) }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -402,8 +418,6 @@ fun BuiltInNotificationCard(
                                 showCalendar = showCalendar,
                                 hasCalendarPermission = hasCalendarPermission,
                                 upcomingEvents = upcomingEvents,
-                                calendarExpanded = calendarExpanded,
-                                onToggleCalendarExpanded = { calendarExpanded = !calendarExpanded },
                                 onRefreshWeather = onRefreshWeather,
                                 onConfigureWeather = onConfigureWeather,
                                 onRequestLocationPermission = onRequestLocationPermission,
@@ -421,45 +435,49 @@ fun BuiltInNotificationCard(
                             NotificationsSectionHeader(
                                 count = notifications.size,
                                 hasAccess = hasNotificationAccess,
+                                expanded = notificationsExpanded,
+                                onToggleExpanded = { notificationsExpanded = !notificationsExpanded },
                                 onLongPress = onLongPressCard
                             )
                         }
                     }
 
-                    when {
-                        !hasNotificationAccess -> {
-                            item(key = "notif_permission_prompt") {
-                                NotificationAccessPromptRow(
-                                    compact = hasTopSections,
-                                    onRequestAccess = onRequestNotificationAccess,
-                                    onLongPress = onLongPressCard
-                                )
+                    if (notificationsExpanded) {
+                        when {
+                            !hasNotificationAccess -> {
+                                item(key = "notif_permission_prompt") {
+                                    NotificationAccessPromptRow(
+                                        compact = hasTopSections,
+                                        onRequestAccess = onRequestNotificationAccess,
+                                        onLongPress = onLongPressCard
+                                    )
+                                }
                             }
-                        }
-                        notifications.isEmpty() -> {
-                            item(key = "notif_empty") {
-                                EmptyNotificationsRow(
-                                    hiddenOngoingCount = hiddenOngoingCount,
-                                    onLongPress = onLongPressCard
-                                )
+                            notifications.isEmpty() -> {
+                                item(key = "notif_empty") {
+                                    EmptyNotificationsRow(
+                                        hiddenOngoingCount = hiddenOngoingCount,
+                                        onLongPress = onLongPressCard
+                                    )
+                                }
                             }
-                        }
-                        else -> {
-                            items(
-                                items = notifications,
-                                key = { it.key }
-                            ) { notif ->
-                                SwipeableNotificationRow(
-                                    notification = notif,
-                                    swipeToCancelEnabled = swipeToCancelEnabled,
-                                    closeButtonOnLeft = closeButtonOnLeft,
-                                    onOpen = { onOpenNotification(notif) },
-                                    onTriggerAction = { action -> onTriggerAction(notif, action) },
-                                    onSendDirectReply = { action, replyText, fromChoice ->
-                                        onSendDirectReply(notif, action, replyText, fromChoice)
-                                    },
-                                    onDismiss = { onDismissNotification(notif.key) }
-                                )
+                            else -> {
+                                items(
+                                    items = notifications,
+                                    key = { it.key }
+                                ) { notif ->
+                                    SwipeableNotificationRow(
+                                        notification = notif,
+                                        swipeToCancelEnabled = swipeToCancelEnabled,
+                                        closeButtonOnLeft = closeButtonOnLeft,
+                                        onOpen = { onOpenNotification(notif) },
+                                        onTriggerAction = { action -> onTriggerAction(notif, action) },
+                                        onSendDirectReply = { action, replyText, fromChoice ->
+                                            onSendDirectReply(notif, action, replyText, fromChoice)
+                                        },
+                                        onDismiss = { onDismissNotification(notif.key) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1206,8 +1224,6 @@ private fun WeatherCalendarCombinedCard(
     showCalendar: Boolean,
     hasCalendarPermission: Boolean,
     upcomingEvents: List<UpcomingCalendarEvent>,
-    calendarExpanded: Boolean,
-    onToggleCalendarExpanded: () -> Unit,
     onRefreshWeather: () -> Unit,
     onConfigureWeather: () -> Unit,
     onRequestLocationPermission: () -> Unit,
@@ -1265,12 +1281,11 @@ private fun WeatherCalendarCombinedCard(
                     CalendarSidePane(
                         hasCalendarPermission = hasCalendarPermission,
                         events = upcomingEvents,
-                        expanded = calendarExpanded,
                         compact = true,
-                        onToggleExpanded = onToggleCalendarExpanded,
                         onRequestPermission = onRequestCalendarPermission,
                         onOpenEvent = onOpenCalendarEvent,
                         onOpenCalendarApp = onOpenCalendarApp,
+                        onLongPress = onLongPress,
                         modifier = Modifier
                             .weight(1f)
                             .padding(start = 8.dp)
@@ -1298,12 +1313,11 @@ private fun WeatherCalendarCombinedCard(
                     CalendarSidePane(
                         hasCalendarPermission = hasCalendarPermission,
                         events = upcomingEvents,
-                        expanded = calendarExpanded,
                         compact = false,
-                        onToggleExpanded = onToggleCalendarExpanded,
                         onRequestPermission = onRequestCalendarPermission,
                         onOpenEvent = onOpenCalendarEvent,
                         onOpenCalendarApp = onOpenCalendarApp,
+                        onLongPress = onLongPress,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -1326,12 +1340,11 @@ private fun WeatherCalendarCombinedCard(
                 CalendarSidePane(
                     hasCalendarPermission = hasCalendarPermission,
                     events = upcomingEvents,
-                    expanded = calendarExpanded,
                     compact = false,
-                    onToggleExpanded = onToggleCalendarExpanded,
                     onRequestPermission = onRequestCalendarPermission,
                     onOpenEvent = onOpenCalendarEvent,
                     onOpenCalendarApp = onOpenCalendarApp,
+                    onLongPress = onLongPress,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1906,16 +1919,16 @@ private fun WeatherLoadedContent(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CalendarSidePane(
     hasCalendarPermission: Boolean,
     events: List<UpcomingCalendarEvent>,
-    expanded: Boolean,
     compact: Boolean,
-    onToggleExpanded: () -> Unit,
     onRequestPermission: () -> Unit,
     onOpenEvent: (UpcomingCalendarEvent) -> Unit,
     onOpenCalendarApp: () -> Unit,
+    onLongPress: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
@@ -1925,146 +1938,137 @@ private fun CalendarSidePane(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onToggleExpanded)
-                .padding(vertical = 1.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_calendar),
-                    contentDescription = null,
-                    tint = palette.secondary,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = if (hasCalendarPermission && events.isNotEmpty()) {
-                        "Upcoming (${events.size})"
-                    } else {
-                        "Calendar"
+                .combinedClickable(
+                    onClick = {
+                        if (hasCalendarPermission) onOpenCalendarApp() else onRequestPermission()
                     },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    onLongClick = onLongPress
                 )
-            }
-
+                .padding(vertical = 1.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Icon(
-                painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
-                contentDescription = if (expanded) "Collapse calendar" else "Expand calendar",
-                tint = palette.textMuted,
-                modifier = Modifier.size(15.dp)
+                painter = painterResource(R.drawable.ic_calendar),
+                contentDescription = null,
+                tint = palette.secondary,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = if (hasCalendarPermission && events.isNotEmpty()) {
+                    "Upcoming (${events.size})"
+                } else {
+                    "Calendar"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textPrimary,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
-        if (expanded) {
-            Spacer(modifier = Modifier.height(5.dp))
-            when {
-                !hasCalendarPermission -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onRequestPermission)
-                            .padding(vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "Grant Calendar access for upcoming events",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(palette.pillBackground)
-                                .clickable(onClick = onRequestPermission)
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = "Enable",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.primary,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-                }
+        Spacer(modifier = Modifier.height(5.dp))
 
-                events.isEmpty() -> {
+        when {
+            !hasCalendarPermission -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onRequestPermission)
+                        .padding(vertical = 2.dp)
+                ) {
                     Text(
-                        text = "No upcoming events",
+                        text = "Grant Calendar access for upcoming events",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textMuted,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onOpenCalendarApp)
-                            .padding(vertical = 3.dp)
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.pillBackground)
+                            .clickable(onClick = onRequestPermission)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "Enable",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.primary,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
+            }
 
-                else -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        events.forEach { event ->
-                            key("${event.eventId}_${event.beginMillis}") {
-                                val scheduleText = remember(event, compact) {
-                                    if (compact) {
-                                        CalendarRepository.formatCompactEventSchedule(event)
-                                    } else {
-                                        CalendarRepository.formatEventSchedule(event)
-                                    }
-                                }
-                                val barColor = if (event.displayColor != 0) {
-                                    Color(event.displayColor or (0xFF shl 24))
+            events.isEmpty() -> {
+                Text(
+                    text = "No upcoming events",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onOpenCalendarApp)
+                        .padding(vertical = 3.dp)
+                )
+            }
+
+            else -> {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    events.forEach { event ->
+                        key("${event.eventId}_${event.beginMillis}") {
+                            val scheduleText = remember(event, compact) {
+                                if (compact) {
+                                    CalendarRepository.formatCompactEventSchedule(event)
                                 } else {
-                                    palette.primary
+                                    CalendarRepository.formatEventSchedule(event)
                                 }
-                                Row(
+                            }
+                            val barColor = if (event.displayColor != 0) {
+                                Color(event.displayColor or (0xFF shl 24))
+                            } else {
+                                palette.primary
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(palette.cardSurfaceSubtle.copy(alpha = 0.65f))
+                                    .clickable { onOpenEvent(event) }
+                                    .padding(
+                                        horizontal = if (compact) 6.dp else 8.dp,
+                                        vertical = if (compact) 4.dp else 5.dp
+                                    ),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(7.dp))
-                                        .background(palette.cardSurfaceSubtle.copy(alpha = 0.65f))
-                                        .clickable { onOpenEvent(event) }
-                                        .padding(
-                                            horizontal = if (compact) 6.dp else 8.dp,
-                                            vertical = if (compact) 4.dp else 5.dp
-                                        ),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(3.dp)
-                                            .height(13.dp)
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(barColor)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = event.title,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textPrimary,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = scheduleText,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textMuted,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
+                                        .width(3.dp)
+                                        .height(13.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(barColor)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = event.title,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textPrimary,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = scheduleText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textMuted,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                     }
@@ -2079,21 +2083,34 @@ private fun CalendarSidePane(
 private fun NotificationsSectionHeader(
     count: Int,
     hasAccess: Boolean,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
     onLongPress: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = {}, onLongClick = onLongPress)
-            .padding(horizontal = 4.dp, vertical = 1.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .clip(RoundedCornerShape(8.dp))
+            .combinedClickable(
+                onClick = onToggleExpanded,
+                onLongClick = onLongPress
+            )
+            .padding(horizontal = 4.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             text = if (hasAccess && count > 0) "Active notifications ($count)" else "Active notifications",
             style = MaterialTheme.typography.labelSmall,
-            color = palette.textHint,
-            fontWeight = FontWeight.Medium
+            color = palette.textMuted,
+            fontWeight = FontWeight.SemiBold
+        )
+        Icon(
+            painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+            contentDescription = if (expanded) "Collapse active notifications" else "Expand active notifications",
+            tint = palette.textMuted,
+            modifier = Modifier.size(16.dp)
         )
     }
 }
