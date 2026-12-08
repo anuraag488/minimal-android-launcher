@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -572,18 +573,24 @@ fun AppDrawerOverlay(
             } else {
                 val drawerTilePadding = state.settings.iconTilePaddingDp.dp
                 val drawerLabelGap = (drawerTilePadding * 0.6f + 3.dp).coerceIn(2.dp, 8.dp)
-                val baseDrawerIconSize = if (drawerCols >= 6) 40.dp else if (drawerCols == 5) 44.dp else 50.dp
-                val drawerIconSize = (baseDrawerIconSize * (state.settings.iconSizePercent / 100f)).coerceIn(28.dp, 72.dp)
+                val drawerHorizontalSpacing = (drawerTilePadding + 4.dp).coerceIn(2.dp, 18.dp)
                 val iconShape = state.settings.iconShape
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(drawerCols),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .nestedScroll(swipeDownToCloseConnection),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy((drawerTilePadding * 1.5f + 6.dp).coerceIn(4.dp, 26.dp)),
-                    horizontalArrangement = Arrangement.spacedBy((drawerTilePadding + 4.dp).coerceIn(2.dp, 18.dp))
-                ) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val drawerColWidth = ((maxWidth - drawerHorizontalSpacing * (drawerCols - 1)) / drawerCols)
+                        .coerceAtLeast(36.dp)
+                    val maxSafeDrawerIconSize = (drawerColWidth - (drawerTilePadding * 2)).coerceAtLeast(28.dp)
+                    val baseDrawerIconSize = if (drawerCols >= 6) 42.dp else if (drawerCols == 5) 48.dp else 54.dp
+                    val drawerIconSize = (baseDrawerIconSize * (state.settings.iconSizePercent / 100f))
+                        .coerceIn(28.dp, minOf(92.dp, maxSafeDrawerIconSize))
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(drawerCols),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .nestedScroll(swipeDownToCloseConnection),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy((drawerTilePadding * 1.5f + 6.dp).coerceIn(4.dp, 26.dp)),
+                        horizontalArrangement = Arrangement.spacedBy(drawerHorizontalSpacing)
+                    ) {
                     if (mostUsedApps.isNotEmpty()) {
                         item(span = { GridItemSpan(drawerCols) }) {
                             Text(
@@ -782,6 +789,7 @@ fun AppDrawerOverlay(
                             Spacer(modifier = Modifier.height(drawerLabelGap))
                             GridTileLabel(app.label)
                         }
+                    }
                     }
                 }
             }

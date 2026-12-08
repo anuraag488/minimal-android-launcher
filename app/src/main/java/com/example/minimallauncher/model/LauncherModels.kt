@@ -116,7 +116,7 @@ enum class IconShapeOption(
 object IconAppearanceConfig {
     const val DEFAULT_SIZE_PERCENT = 100
     const val MIN_SIZE_PERCENT = 70
-    const val MAX_SIZE_PERCENT = 135
+    const val MAX_SIZE_PERCENT = 180
     const val SIZE_STEP_PERCENT = 5
 }
 

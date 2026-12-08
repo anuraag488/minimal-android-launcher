@@ -792,14 +792,15 @@ fun LauncherSettingsDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                GridStepperRow(
+                SettingSliderRow(
                     title = "Icon size",
+                    subtitle = "Scale icons across Home, Drawer, and Folders (auto-fits cell width)",
                     value = settings.iconSizePercent,
                     min = IconAppearanceConfig.MIN_SIZE_PERCENT,
                     max = IconAppearanceConfig.MAX_SIZE_PERCENT,
                     step = IconAppearanceConfig.SIZE_STEP_PERCENT,
                     valueSuffix = "%",
-                    onChange = onIconSizePercentChange
+                    onValueChange = onIconSizePercentChange
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1289,7 +1290,7 @@ fun FolderOpenOverlay(
     val folderShortcuts = remember(folder.shortcutIds, pinnedShortcuts) {
         folder.shortcutIds.mapNotNull { pinnedShortcuts[it] }
     }
-    val folderIconSize = (46.dp * (iconSizePercent / 100f)).coerceIn(32.dp, 64.dp)
+    val folderIconSize = (46.dp * (iconSizePercent / 100f)).coerceIn(32.dp, 76.dp)
     var editingWidgetId by remember(folder.id) { mutableStateOf<String?>(null) }
 
     Box(

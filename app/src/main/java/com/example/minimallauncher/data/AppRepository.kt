@@ -53,8 +53,8 @@ object AppRepository {
         }
 
         val selfPackage = context.packageName
-        // Render at crisp 72dp so scaling icons up to 135% stays sharp
-        val iconSizePx = (72 * context.resources.displayMetrics.density).toInt().coerceIn(72, 256)
+        // Render at crisp 96dp so scaling icons up to 180% stays sharp
+        val iconSizePx = (96 * context.resources.displayMetrics.density).toInt().coerceIn(96, 320)
 
         resolveInfos
             .asSequence()
@@ -227,7 +227,7 @@ object AppRepository {
         val launcherApps = context.getSystemService(LauncherApps::class.java)
         val hasHostPerm = launcherApps != null && runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)
         val densityDpi = context.resources.displayMetrics.densityDpi
-        val iconSizePx = (72 * context.resources.displayMetrics.density).toInt().coerceIn(72, 256)
+        val iconSizePx = (96 * context.resources.displayMetrics.density).toInt().coerceIn(96, 320)
         val userHandle = Process.myUserHandle()
 
         // Batch-fetch live ShortcutInfo per package for launcher shortcuts

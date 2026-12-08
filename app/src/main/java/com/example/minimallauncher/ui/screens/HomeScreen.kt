@@ -256,13 +256,13 @@ fun HomeScreen(
                         val subCellHeightDp = maxHeight / state.subRows
                         val subCellWidthPx = with(density) { subCellWidthDp.toPx() }
                         val subCellHeightPx = with(density) { subCellHeightDp.toPx() }
-                        val baseIconSize = (minOf(cellWidthDp, cellHeightDp) * 0.56f).coerceIn(30.dp, 54.dp)
+                        val baseIconSize = (minOf(cellWidthDp, cellHeightDp) * 0.64f).coerceIn(32.dp, 60.dp)
                         val maxSafeIconSize = minOf(
                             cellWidthDp - (tilePadding * 2),
-                            cellHeightDp - (tilePadding * 2 + tileLabelGap + 14.dp)
+                            cellHeightDp - (tilePadding * 2 + tileLabelGap + 16.dp)
                         ).coerceAtLeast(24.dp)
                         val adaptiveIconSize = (baseIconSize * (state.settings.iconSizePercent / 100f))
-                            .coerceIn(24.dp, minOf(76.dp, maxSafeIconSize))
+                            .coerceIn(24.dp, minOf(96.dp, maxSafeIconSize))
                         val iconShape = state.settings.iconShape
 
                         // Subtle grid cell guides while dragging over this page
