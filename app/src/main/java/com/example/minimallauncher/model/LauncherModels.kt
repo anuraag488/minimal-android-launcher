@@ -175,6 +175,22 @@ data class AppShortcutItem(
     val icon: ImageBitmap?
 )
 
+data class AvailableAppShortcutItem(
+    val shortcutInfo: ShortcutInfo,
+    val label: String,
+    val appName: String,
+    val packageName: String,
+    val icon: ImageBitmap?
+)
+
+data class CreateShortcutActivityItem(
+    val label: String,
+    val appName: String,
+    val packageName: String,
+    val activityName: String,
+    val icon: ImageBitmap?
+)
+
 /**
  * Canonical pinned shortcut stored in launcher state.
  * Supports both Android 8+ [LauncherApps] shortcuts ([shortcutId] != null)
@@ -296,6 +312,7 @@ data class HomePage(
 
 data class LauncherSettings(
     val showClockAndDate: Boolean = true,
+    val showPageIndicator: Boolean = true,
     val hideAppsInDrawerFolders: Boolean = true,
     val homeColumns: Int = HomeGridConfig.DEFAULT_COLUMNS,
     val homeRows: Int = HomeGridConfig.DEFAULT_ROWS,
@@ -330,6 +347,7 @@ data class LauncherSettings(
 data class LauncherState(
     val folders: Map<String, LauncherFolder> = emptyMap(),
     val drawerFolderIds: List<String> = emptyList(),
+    val drawerShortcutIds: List<String> = emptyList(),
     val pages: List<HomePage> = listOf(HomePage(id = "page_default")),
     val settings: LauncherSettings = LauncherSettings(),
     val appUsageStats: Map<String, AppUsageStats> = emptyMap(),
@@ -382,6 +400,8 @@ data class LauncherState(
     fun isFolderOnHome(folderId: String): Boolean =
         pages.any { page -> page.items.any { it is HomeItem.FolderRef && it.folderId == folderId } }
 
+    fun isShortcutInDrawer(shortcutId: String): Boolean = shortcutId in drawerShortcutIds
+
     fun isFolderLinked(folderId: String): Boolean =
         isFolderInDrawer(folderId) && isFolderOnHome(folderId)
 
@@ -419,6 +439,7 @@ sealed interface WidgetDestination {
 sealed interface DragPayload {
     data class DrawerFolder(val folderId: String) : DragPayload
     data class DrawerApp(val appKey: String) : DragPayload
+    data class DrawerShortcut(val shortcutId: String) : DragPayload
     data class HomeApp(val itemId: String, val appKey: String, val sourcePageIndex: Int) : DragPayload
     data class HomeFolder(val itemId: String, val folderId: String, val sourcePageIndex: Int) : DragPayload
     data class HomeWidget(
@@ -448,6 +469,7 @@ sealed interface DragPayload {
 sealed interface PinDestination {
     data class HomePageTarget(val pageIndex: Int) : PinDestination
     data class FolderTarget(val folderId: String) : PinDestination
+    data object DrawerTarget : PinDestination
 }
 
 sealed interface HoverTarget {
@@ -484,5 +506,6 @@ data class ActiveDrag(
             is DragPayload.HomePinnedShortcut -> hasEnteredDragMode
             is DragPayload.DrawerFolder -> hasEnteredDragMode
             is DragPayload.DrawerApp -> hasEnteredDragMode && promotedToHome
+            is DragPayload.DrawerShortcut -> hasEnteredDragMode && promotedToHome
         }
 }

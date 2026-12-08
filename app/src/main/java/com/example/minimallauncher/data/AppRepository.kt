@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.AppShortcutItem
+import com.example.minimallauncher.model.AvailableAppShortcutItem
+import com.example.minimallauncher.model.CreateShortcutActivityItem
 import com.example.minimallauncher.model.IconShapeOption
 import com.example.minimallauncher.model.PinnedShortcut
 import java.io.ByteArrayOutputStream
@@ -292,6 +294,189 @@ object AppRepository {
                 null
             }
         }
+    }
+
+    suspend fun loadAllAvailableAppShortcuts(
+        context: Context
+    ): List<AvailableAppShortcutItem> = withContext(Dispatchers.IO) {
+        val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return@withContext emptyList()
+        if (!runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)) {
+            return@withContext emptyList()
+        }
+
+        val pm = context.packageManager
+        val userHandle = Process.myUserHandle()
+        val flags = LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
+            LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+            LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
+
+        val query = LauncherApps.ShortcutQuery().apply {
+            setQueryFlags(flags)
+        }
+        val rawShortcuts = runCatching {
+            launcherApps.getShortcuts(query, userHandle).orEmpty()
+        }.getOrDefault(emptyList())
+
+        val densityDpi = context.resources.displayMetrics.densityDpi
+        val iconSizePx = (36 * context.resources.displayMetrics.density).toInt().coerceAtLeast(36)
+        val appLabelCache = HashMap<String, String>()
+        val selfPkg = context.packageName
+
+        rawShortcuts
+            .asSequence()
+            .filter { it.isEnabled && it.`package` != selfPkg }
+            .distinctBy { "${it.`package`}/${it.id}" }
+            .map { info ->
+                val label = (info.shortLabel ?: info.longLabel)?.toString()?.trim().orEmpty()
+                    .ifEmpty { "Shortcut" }
+                val pkg = info.`package`
+                val appName = appLabelCache.getOrPut(pkg) {
+                    runCatching {
+                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                    }.getOrDefault(pkg)
+                }
+                val icon = runCatching {
+                    launcherApps.getShortcutIconDrawable(info, densityDpi)?.toImageBitmap(iconSizePx)
+                }.getOrNull()
+                AvailableAppShortcutItem(
+                    shortcutInfo = info,
+                    label = label,
+                    appName = appName,
+                    packageName = pkg,
+                    icon = icon
+                )
+            }
+            .sortedWith(
+                compareBy<AvailableAppShortcutItem> { it.appName.lowercase() }
+                    .thenBy { it.label.lowercase() }
+            )
+            .toList()
+    }
+
+    suspend fun loadCreateShortcutActivities(
+        context: Context
+    ): List<CreateShortcutActivityItem> = withContext(Dispatchers.IO) {
+        val pm = context.packageManager
+        val intent = Intent(Intent.ACTION_CREATE_SHORTCUT)
+        val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0L))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(intent, 0)
+        }
+
+        val selfPkg = context.packageName
+        val iconSizePx = (40 * context.resources.displayMetrics.density).toInt().coerceAtLeast(40)
+        val appLabelCache = HashMap<String, String>()
+
+        resolveInfos
+            .asSequence()
+            .filter { it.activityInfo != null && it.activityInfo.packageName != selfPkg && it.activityInfo.exported }
+            .map { info ->
+                val pkg = info.activityInfo.packageName
+                val cls = info.activityInfo.name
+                val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkg }
+                val appName = appLabelCache.getOrPut(pkg) {
+                    runCatching {
+                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                    }.getOrDefault(pkg)
+                }
+                val icon = runCatching { info.loadIcon(pm)?.toImageBitmap(iconSizePx) }.getOrNull()
+                CreateShortcutActivityItem(
+                    label = label,
+                    appName = appName,
+                    packageName = pkg,
+                    activityName = cls,
+                    icon = icon
+                )
+            }
+            .distinctBy { "${it.packageName}/${it.activityName}" }
+            .sortedWith(
+                compareBy<CreateShortcutActivityItem> { it.appName.lowercase() }
+                    .thenBy { it.label.lowercase() }
+            )
+            .toList()
+    }
+
+    @Suppress("DEPRECATION")
+    fun buildPinnedShortcutFromCreateResult(
+        context: Context,
+        resultData: Intent,
+        fallbackPackage: String
+    ): PinnedShortcut? {
+        val shortcutIntent: Intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            resultData.getParcelableExtra(Intent.EXTRA_SHORTCUT_INTENT, Intent::class.java)
+        } else {
+            resultData.getParcelableExtra(Intent.EXTRA_SHORTCUT_INTENT)
+        } ?: return null
+
+        val name = resultData.getStringExtra(Intent.EXTRA_SHORTCUT_NAME)?.trim().orEmpty()
+            .ifEmpty { "Shortcut" }
+
+        val iconBitmap: Bitmap? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            resultData.getParcelableExtra(Intent.EXTRA_SHORTCUT_ICON, Bitmap::class.java)
+        } else {
+            resultData.getParcelableExtra(Intent.EXTRA_SHORTCUT_ICON)
+        }
+
+        val iconBase64: String? = if (iconBitmap != null) {
+            bitmapToBase64Png(iconBitmap, 144)
+        } else {
+            val iconRes: Intent.ShortcutIconResource? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                resultData.getParcelableExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE, Intent.ShortcutIconResource::class.java)
+            } else {
+                resultData.getParcelableExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE)
+            }
+            if (iconRes != null) {
+                runCatching {
+                    val res = context.packageManager.getResourcesForApplication(iconRes.packageName)
+                    val resId = res.getIdentifier(iconRes.resourceName, null, null)
+                    if (resId != 0) {
+                        val drawable = res.getDrawable(resId, null)
+                        drawable?.let { drawableToBase64Png(it, 144) }
+                    } else {
+                        null
+                    }
+                }.getOrNull()
+            } else {
+                null
+            }
+        }
+
+        val targetPackage = shortcutIntent.component?.packageName
+            ?: shortcutIntent.`package`
+            ?: fallbackPackage
+        val intentUri = runCatching { shortcutIntent.toUri(Intent.URI_INTENT_SCHEME) }.getOrNull()
+            ?: return null
+
+        return PinnedShortcut(
+            id = UUID.randomUUID().toString(),
+            label = name,
+            packageName = targetPackage,
+            shortcutId = null,
+            intentUri = intentUri,
+            iconBase64 = iconBase64
+        )
+    }
+
+    fun bitmapToBase64Png(bitmap: Bitmap, maxSizePx: Int = 144): String? {
+        return runCatching {
+            val maxDim = maxOf(bitmap.width, bitmap.height).coerceAtLeast(1)
+            val scaled = if (maxDim > maxSizePx) {
+                val scale = maxSizePx.toFloat() / maxDim.toFloat()
+                Bitmap.createScaledBitmap(
+                    bitmap,
+                    (bitmap.width * scale).toInt().coerceAtLeast(1),
+                    (bitmap.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                bitmap
+            }
+            val baos = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.PNG, 100, baos)
+            Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        }.getOrNull()
     }
 
     fun drawableToBase64Png(drawable: Drawable, maxSizePx: Int = 144): String? {

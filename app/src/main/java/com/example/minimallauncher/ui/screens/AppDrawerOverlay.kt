@@ -76,10 +76,12 @@ import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherState
+import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.ui.components.AppIconImage
 import com.example.minimallauncher.ui.components.FolderPreviewIcon
 import com.example.minimallauncher.ui.components.GridTileLabel
+import com.example.minimallauncher.ui.components.PinnedShortcutIcon
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.delay
 
@@ -95,6 +97,7 @@ fun AppDrawerOverlay(
     isDraggingOverHome: Boolean,
     isDraggingDrawerAppInDrawer: Boolean,
     draggedAppKey: String?,
+    draggedShortcutId: String? = null,
     hoverTarget: HoverTarget?,
     onSearchAutoFocusConsumed: () -> Unit,
     onRegisterDrawerBounds: (key: String, rect: Rect) -> Unit,
@@ -102,10 +105,12 @@ fun AppDrawerOverlay(
     onSearchQueryChange: (String) -> Unit,
     onClose: () -> Unit,
     onCreateDrawerFolder: () -> Unit,
+    onAddDrawerShortcut: () -> Unit,
     onOpenSettings: () -> Unit,
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
+    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onFolderClick: (LauncherFolder) -> Unit,
     onStartDrag: (DragPayload, Offset) -> Unit,
     onDragDelta: (Offset) -> Unit,
@@ -181,6 +186,13 @@ fun AppDrawerOverlay(
         }
     }
 
+    val drawerShortcuts = remember(state.drawerShortcutIds, state.pinnedShortcuts, searchQuery) {
+        val q = searchQuery.trim()
+        state.drawerShortcutIds
+            .mapNotNull { state.pinnedShortcuts[it] }
+            .filter { q.isEmpty() || it.label.contains(q, ignoreCase = true) }
+    }
+
     val visibleApps = remember(allApps, hiddenInFolders, searchQuery) {
         val q = searchQuery.trim()
         if (q.isEmpty()) {
@@ -194,7 +206,10 @@ fun AppDrawerOverlay(
         }
     }
 
-    val isAnyDragActive = isDraggingOverHome || isDraggingDrawerAppInDrawer || draggedAppKey != null
+    val isAnyDragActive = isDraggingOverHome ||
+        isDraggingDrawerAppInDrawer ||
+        draggedAppKey != null ||
+        draggedShortcutId != null
 
     // Swipe down at the top of the app grid to close the drawer
     val swipeDownToCloseConnection = remember(onClose, isAnyDragActive) {
@@ -365,11 +380,16 @@ fun AppDrawerOverlay(
                                     keyboardActions = KeyboardActions(
                                         onSearch = {
                                             val firstApp = visibleApps.firstOrNull()
+                                            val firstShortcut = drawerShortcuts.firstOrNull()
                                             val firstFolder = drawerFolders.firstOrNull()
                                             when {
                                                 firstApp != null -> {
                                                     keyboardController?.hide()
                                                     onLaunchApp(firstApp)
+                                                }
+                                                firstShortcut != null -> {
+                                                    keyboardController?.hide()
+                                                    onLaunchPinnedShortcut(firstShortcut)
                                                 }
                                                 firstFolder != null -> {
                                                     keyboardController?.hide()
@@ -442,6 +462,20 @@ fun AppDrawerOverlay(
                                     }
                                 )
                                 DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.add_shortcut)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_shortcut),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowMenuExpanded = false
+                                        onAddDrawerShortcut()
+                                    }
+                                )
+                                DropdownMenuItem(
                                     text = { Text(stringResource(R.string.settings)) },
                                     leadingIcon = {
                                         Icon(
@@ -506,7 +540,7 @@ fun AppDrawerOverlay(
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
-            if (drawerFolders.isEmpty() && visibleApps.isEmpty()) {
+            if (drawerFolders.isEmpty() && drawerShortcuts.isEmpty() && visibleApps.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -645,15 +679,69 @@ fun AppDrawerOverlay(
                             }
                         }
 
-                        if (visibleApps.isNotEmpty()) {
-                            item(span = { GridItemSpan(drawerCols) }) {
-                                Text(
-                                    text = "Apps",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = palette.textMuted,
-                                    modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp)
+                    }
+
+                    if (drawerShortcuts.isNotEmpty()) {
+                        item(span = { GridItemSpan(drawerCols) }) {
+                            Text(
+                                text = "Shortcuts",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.secondary,
+                                modifier = Modifier.padding(
+                                    start = 4.dp,
+                                    top = if (drawerFolders.isNotEmpty()) 6.dp else 0.dp,
+                                    bottom = 2.dp
                                 )
+                            )
+                        }
+
+                        items(
+                            items = drawerShortcuts,
+                            key = { "shortcut_${it.id}" }
+                        ) { sc ->
+                            val parentIcon = appsByKey.values
+                                .firstOrNull { it.packageName == sc.packageName }?.icon
+                            DraggableDrawerTile(
+                                payload = DragPayload.DrawerShortcut(sc.id),
+                                isBeingDragged = draggedShortcutId == sc.id,
+                                isMergeHighlighted = false,
+                                boundsKey = "shortcut:${sc.id}",
+                                onBoundsChanged = { rect ->
+                                    onRegisterDrawerBounds("shortcut:${sc.id}", rect)
+                                },
+                                onDisposeBounds = {
+                                    onUnregisterDrawerBounds("shortcut:${sc.id}")
+                                },
+                                onClick = {
+                                    keyboardController?.hide()
+                                    onLaunchPinnedShortcut(sc)
+                                },
+                                onStartDrag = onStartDrag,
+                                onDragDelta = onDragDelta,
+                                onEndDrag = onEndDrag,
+                                onCancelDrag = onCancelDrag
+                            ) {
+                                PinnedShortcutIcon(
+                                    shortcut = sc,
+                                    icon = shortcutIcons[sc.id],
+                                    parentAppIcon = parentIcon,
+                                    size = drawerIconSize,
+                                    iconShape = iconShape
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                GridTileLabel(sc.label)
                             }
+                        }
+                    }
+
+                    if ((drawerFolders.isNotEmpty() || drawerShortcuts.isNotEmpty()) && visibleApps.isNotEmpty()) {
+                        item(span = { GridItemSpan(drawerCols) }) {
+                            Text(
+                                text = "Apps",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textMuted,
+                                modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp)
+                            )
                         }
                     }
 

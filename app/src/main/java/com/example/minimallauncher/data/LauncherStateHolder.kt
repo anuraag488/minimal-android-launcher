@@ -59,6 +59,7 @@ class LauncherStateHolder(
             current.folders.values.forEach { folder ->
                 folder.shortcutIds.forEach { add(it) }
             }
+            current.drawerShortcutIds.forEach { add(it) }
         }
         if (referenced.size == current.pinnedShortcuts.size && current.pinnedShortcuts.keys.all { it in referenced }) {
             return current
@@ -309,6 +310,10 @@ class LauncherStateHolder(
 
     fun setShowClockAndDate(show: Boolean) {
         update { it.copy(settings = it.settings.copy(showClockAndDate = show)) }
+    }
+
+    fun setShowPageIndicator(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showPageIndicator = show)) }
     }
 
     fun setHideAppsInDrawerFolders(hide: Boolean) {
@@ -1188,10 +1193,72 @@ class LauncherStateHolder(
         return true
     }
 
+    fun addPinnedShortcutToDrawer(shortcut: PinnedShortcut) {
+        update { current ->
+            val nextDrawer = if (shortcut.id in current.drawerShortcutIds) {
+                current.drawerShortcutIds
+            } else {
+                current.drawerShortcutIds + shortcut.id
+            }
+            current.copy(
+                pinnedShortcuts = current.pinnedShortcuts + (shortcut.id to shortcut),
+                drawerShortcutIds = nextDrawer
+            )
+        }
+    }
+
+    fun linkPinnedShortcutToDrawer(shortcutId: String): Boolean {
+        if (shortcutId !in state.pinnedShortcuts) return false
+        if (shortcutId in state.drawerShortcutIds) return false
+        update { current ->
+            current.copy(drawerShortcutIds = current.drawerShortcutIds + shortcutId)
+        }
+        return true
+    }
+
+    fun removeShortcutFromDrawer(shortcutId: String) {
+        if (shortcutId !in state.drawerShortcutIds) return
+        update { current ->
+            current.copy(drawerShortcutIds = current.drawerShortcutIds.filterNot { it == shortcutId })
+        }
+    }
+
+    fun pinDrawerShortcutToHome(
+        shortcutId: String,
+        pageIndex: Int,
+        preferredCell: GridCell? = null
+    ): Boolean {
+        if (shortcutId !in state.pinnedShortcuts) return false
+        val targetIdx = safePageIndex(state, pageIndex)
+        val alreadyOnPage = state.pages[targetIdx].items.any {
+            it is HomeItem.PinnedShortcutRef && it.shortcutId == shortcutId
+        }
+        if (alreadyOnPage) return false
+        val iconSpan = HomeGridConfig.SUBGRID_SCALE
+        update { current ->
+            placeItemWithOverflowPage(
+                current = current,
+                targetPageIndex = pageIndex,
+                colSpan = iconSpan,
+                rowSpan = iconSpan,
+                preferred = preferredCell
+            ) { rect ->
+                HomeItem.PinnedShortcutRef(
+                    id = UUID.randomUUID().toString(),
+                    shortcutId = shortcutId,
+                    col = rect.col,
+                    row = rect.row
+                )
+            }
+        }
+        return true
+    }
+
     fun dropPinnedShortcutIntoFolder(
         folderId: String,
         shortcutId: String,
-        draggedHomeItemId: String? = null
+        draggedHomeItemId: String? = null,
+        removeFromDrawer: Boolean = false
     ): Boolean {
         if (SmartFolders.isSmartFolder(folderId)) return false
         if (folderId !in state.folders || shortcutId !in state.pinnedShortcuts) return false
@@ -1205,8 +1272,14 @@ class LauncherStateHolder(
             } else {
                 current.pages
             }
+            val nextDrawer = if (removeFromDrawer) {
+                current.drawerShortcutIds.filterNot { it == shortcutId }
+            } else {
+                current.drawerShortcutIds
+            }
             current.copy(
                 folders = current.folders + (folderId to folder.copy(shortcutIds = nextIds)),
+                drawerShortcutIds = nextDrawer,
                 pages = nextPages
             )
         }

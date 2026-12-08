@@ -76,6 +76,7 @@ class LauncherStorage(context: Context) {
         val settingsObj = root.optJSONObject("settings")
         val settings = LauncherSettings(
             showClockAndDate = settingsObj?.optBoolean("showClockAndDate", true) ?: true,
+            showPageIndicator = settingsObj?.optBoolean("showPageIndicator", true) ?: true,
             hideAppsInDrawerFolders = settingsObj?.optBoolean("hideAppsInDrawerFolders", true) ?: true,
             homeColumns = (settingsObj?.optInt("homeColumns", HomeGridConfig.DEFAULT_COLUMNS)
                 ?: HomeGridConfig.DEFAULT_COLUMNS).coerceIn(HomeGridConfig.MIN_COLUMNS, HomeGridConfig.MAX_COLUMNS),
@@ -204,6 +205,14 @@ class LauncherStorage(context: Context) {
             }
         }
 
+        val drawerShortcutIds = buildList {
+            val arr = root.optJSONArray("drawerShortcutIds") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val id = arr.optString(i)
+                if (id in shortcutsMap) add(id)
+            }
+        }
+
         val pagesArray = root.optJSONArray("pages")
         val pages = if (pagesArray != null && pagesArray.length() > 0) {
             buildList {
@@ -262,6 +271,7 @@ class LauncherStorage(context: Context) {
         LauncherState(
             folders = foldersMap,
             drawerFolderIds = drawerFolderIds,
+            drawerShortcutIds = drawerShortcutIds,
             pages = pages,
             settings = settings,
             appUsageStats = usageStats,
@@ -439,6 +449,7 @@ class LauncherStorage(context: Context) {
 
         val settingsObj = JSONObject().apply {
             put("showClockAndDate", state.settings.showClockAndDate)
+            put("showPageIndicator", state.settings.showPageIndicator)
             put("hideAppsInDrawerFolders", state.settings.hideAppsInDrawerFolders)
             put("homeColumns", state.settings.homeColumns)
             put("homeRows", state.settings.homeRows)
@@ -495,6 +506,7 @@ class LauncherStorage(context: Context) {
         }
         root.put("folders", foldersArray)
         root.put("drawerFolderIds", JSONArray(state.drawerFolderIds))
+        root.put("drawerShortcutIds", JSONArray(state.drawerShortcutIds))
 
         val pagesArray = JSONArray()
         state.pages.forEach { page ->

@@ -1044,6 +1044,7 @@ fun DragFloatingPreview(
         null -> when (payload) {
             is DragPayload.DrawerFolder -> "Drop anywhere on Home to link"
             is DragPayload.DrawerApp -> "Drop on app to fold, or drag up for Home"
+            is DragPayload.DrawerShortcut -> "Drop on folder, or drag up for Home"
             is DragPayload.HomeApp -> "Drop anywhere on grid, on app to fold, or top to remove"
             is DragPayload.HomeFolder -> "Drop anywhere on grid, or top to remove"
             is DragPayload.HomeWidget -> "Drop on grid, onto a folder, or top to remove"
@@ -1146,6 +1147,21 @@ fun DragFloatingPreview(
                     LockScreenShortcutIcon(size = 38.dp, iconShape = iconShape)
                     Spacer(modifier = Modifier.width(10.dp))
                     DragPreviewLabels("Lock Screen", subtitle, accentColor)
+                }
+                is DragPayload.DrawerShortcut -> {
+                    val sc = pinnedShortcuts[payload.shortcutId]
+                    if (sc != null) {
+                        val parentIcon = appsByKey.values.firstOrNull { it.packageName == sc.packageName }?.icon
+                        PinnedShortcutIcon(
+                            shortcut = sc,
+                            icon = shortcutIcons[sc.id],
+                            parentAppIcon = parentIcon,
+                            size = 38.dp,
+                            iconShape = iconShape
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        DragPreviewLabels(sc.label, subtitle, accentColor)
+                    }
                 }
                 is DragPayload.HomePinnedShortcut -> {
                     val sc = pinnedShortcuts[payload.shortcutId]

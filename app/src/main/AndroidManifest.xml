@@ -17,6 +17,9 @@
         <intent>
             <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.CREATE_SHORTCUT" />
+        </intent>
     </queries>
 
     <application

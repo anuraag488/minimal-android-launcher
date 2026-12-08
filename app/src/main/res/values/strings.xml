@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Minimal Launcher</string>
-    <string name="search_apps_placeholder">Search apps &amp; folders…</string>
+    <string name="search_apps_placeholder">Search apps, shortcuts &amp; folders…</string>
     <string name="search_widgets_placeholder">Search widgets…</string>
     <string name="no_apps_found">No matching apps</string>
     <string name="no_widgets_found">No widgets available</string>
+    <string name="add_shortcut">Add shortcut</string>
+    <string name="search_shortcuts_placeholder">Search shortcuts &amp; apps…</string>
+    <string name="no_shortcuts_found">No shortcuts available</string>
     <string name="app_info">App info</string>
     <string name="uninstall">Uninstall</string>
     <string name="cancel">Cancel</string>

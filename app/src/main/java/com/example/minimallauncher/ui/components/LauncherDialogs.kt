@@ -61,6 +61,8 @@ import com.example.minimallauncher.R
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.CalendarWidgetConfig
 import com.example.minimallauncher.model.AppShortcutItem
+import com.example.minimallauncher.model.AvailableAppShortcutItem
+import com.example.minimallauncher.model.CreateShortcutActivityItem
 import com.example.minimallauncher.model.FolderLocation
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.HomeGridConfig
@@ -90,6 +92,7 @@ fun AppLongPressMenuOverlay(
     onDismiss: () -> Unit,
     onLaunchShortcut: (AppShortcutItem) -> Unit,
     onPinShortcutToHome: (AppShortcutItem) -> Unit,
+    onPinShortcutToDrawer: (AppShortcutItem) -> Unit,
     onPinShortcutToFolder: (AppShortcutItem, String) -> Unit,
     onPinOrRemoveHome: () -> Unit,
     onRemoveFromCurrentFolder: (() -> Unit)?,
@@ -345,6 +348,20 @@ fun AppLongPressMenuOverlay(
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
+                                    IconButton(
+                                        onClick = {
+                                            onPinShortcutToDrawer(item)
+                                            onDismiss()
+                                        },
+                                        modifier = Modifier.size(30.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_apps),
+                                            contentDescription = "Add shortcut to App Drawer",
+                                            tint = LocalLauncherPalette.current.tertiary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                     if (folders.isNotEmpty()) {
                                         IconButton(
                                             onClick = { pickingFolderForShortcut = item },
@@ -412,6 +429,7 @@ fun HomeBackgroundMenuDialog(
     hasMostUsedFolderOnHome: Boolean,
     onDismiss: () -> Unit,
     onAddWidget: () -> Unit,
+    onAddShortcut: () -> Unit,
     onAddNotificationCard: () -> Unit,
     onAddLockShortcut: () -> Unit,
     onAddMostUsedFolder: () -> Unit,
@@ -449,6 +467,10 @@ fun HomeBackgroundMenuDialog(
                 ActionMenuRow(R.drawable.ic_widgets, "Add widget") {
                     onDismiss()
                     onAddWidget()
+                }
+                ActionMenuRow(R.drawable.ic_shortcut, stringResource(R.string.add_shortcut)) {
+                    onDismiss()
+                    onAddShortcut()
                 }
                 ActionMenuRow(R.drawable.ic_notifications, stringResource(R.string.add_notification_card)) {
                     onDismiss()
@@ -506,6 +528,7 @@ fun LauncherSettingsDialog(
     hasLockAccessibility: Boolean,
     onDismiss: () -> Unit,
     onToggleClockAndDate: (Boolean) -> Unit,
+    onTogglePageIndicator: (Boolean) -> Unit,
     onToggleHideDrawerFolderApps: (Boolean) -> Unit,
     onToggleSubGridPositioning: (Boolean) -> Unit,
     onToggleShowMostUsedAppsInDrawer: (Boolean) -> Unit,
@@ -654,6 +677,15 @@ fun LauncherSettingsDialog(
                     subtitle = "Display the time and date header on the first Home page",
                     checked = settings.showClockAndDate,
                     onCheckedChange = onToggleClockAndDate
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                SettingToggleRow(
+                    title = "Show page indicator",
+                    subtitle = "Display page indicator dots at the bottom of multi-page Home screens",
+                    checked = settings.showPageIndicator,
+                    onCheckedChange = onTogglePageIndicator
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -2114,11 +2146,14 @@ fun PinnedShortcutOptionsOverlay(
     parentAppIcon: ImageBitmap?,
     iconShape: IconShapeOption,
     isOnHomeContext: Boolean,
+    isInDrawerContext: Boolean = false,
+    isAlreadyInDrawer: Boolean = false,
     isPointerStillDown: Boolean,
     folders: List<LauncherFolder>,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onMoveToHome: (() -> Unit)?,
+    onAddToDrawer: (() -> Unit)? = null,
     onMoveToFolder: (String) -> Unit,
     onRemove: () -> Unit
 ) {
@@ -2240,18 +2275,28 @@ fun PinnedShortcutOptionsOverlay(
                         onOpen()
                     }
                     if (!isOnHomeContext && onMoveToHome != null) {
-                        OptionRow("Move to Home Screen") {
+                        OptionRow(if (isInDrawerContext) "Pin to Home Screen" else "Move to Home Screen") {
                             onDismiss()
                             onMoveToHome()
                         }
                     }
-                    if (isOnHomeContext && folders.isNotEmpty()) {
+                    if (!isInDrawerContext && !isAlreadyInDrawer && onAddToDrawer != null) {
+                        OptionRow("Add to App Drawer") {
+                            onDismiss()
+                            onAddToDrawer()
+                        }
+                    }
+                    if ((isOnHomeContext || isInDrawerContext) && folders.isNotEmpty()) {
                         OptionRow("Move to folder") {
                             pickingFolder = true
                         }
                     }
                     OptionRow(
-                        label = if (isOnHomeContext) "Remove from Home" else "Remove from folder",
+                        label = when {
+                            isOnHomeContext -> "Remove from Home"
+                            isInDrawerContext -> "Remove from App Drawer"
+                            else -> "Remove from folder"
+                        },
                         tint = LocalLauncherPalette.current.danger
                     ) {
                         onDismiss()
@@ -2390,6 +2435,16 @@ fun ConfirmExternalPinDialog(
                         tint = LocalLauncherPalette.current.primary
                     ) {
                         onConfirm(PinDestination.HomePageTarget(currentPageIndex))
+                    }
+
+                    if (!isWidget) {
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_apps,
+                            label = "Add to App Drawer",
+                            tint = LocalLauncherPalette.current.tertiary
+                        ) {
+                            onConfirm(PinDestination.DrawerTarget)
+                        }
                     }
 
                     if (folders.isNotEmpty()) {
@@ -2617,6 +2672,290 @@ fun WeatherConfigDialog(
                         }
                     ) {
                         Text(stringResource(R.string.save))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ShortcutPickerDialog(
+    title: String = "Add Shortcut",
+    appShortcuts: List<AvailableAppShortcutItem>,
+    createActivities: List<CreateShortcutActivityItem>,
+    hasShortcutPermission: Boolean,
+    isLoading: Boolean,
+    onDismiss: () -> Unit,
+    onSelectAppShortcut: (AvailableAppShortcutItem) -> Unit,
+    onSelectCreateActivity: (CreateShortcutActivityItem) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    var query by remember { mutableStateOf("") }
+
+    val filteredAppShortcuts = remember(appShortcuts, query) {
+        val q = query.trim()
+        if (q.isEmpty()) {
+            appShortcuts
+        } else {
+            appShortcuts.filter {
+                it.label.contains(q, ignoreCase = true) ||
+                    it.appName.contains(q, ignoreCase = true)
+            }
+        }
+    }
+
+    val filteredCreateActivities = remember(createActivities, query) {
+        val q = query.trim()
+        if (q.isEmpty()) {
+            createActivities
+        } else {
+            createActivities.filter {
+                it.label.contains(q, ignoreCase = true) ||
+                    it.appName.contains(q, ignoreCase = true)
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .heightIn(max = 640.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = palette.dialogSurface
+        ) {
+            Column(
+                modifier = Modifier
+                    .border(1.dp, palette.borderSubtle, RoundedCornerShape(24.dp))
+                    .padding(18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.cancel),
+                            tint = palette.textPrimary
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    placeholder = { Text(stringResource(R.string.search_shortcuts_placeholder)) }
+                )
+
+                if (!hasShortcutPermission && !isLoading) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Set Minimal Launcher as your default Home app to list all app shortcuts. Custom shortcuts below are always available.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                when {
+                    isLoading -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("Loading shortcuts…", color = palette.textSecondary)
+                        }
+                    }
+
+                    filteredAppShortcuts.isEmpty() && filteredCreateActivities.isEmpty() -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.no_shortcuts_found),
+                                color = palette.textSecondary
+                            )
+                        }
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 420.dp),
+                            contentPadding = PaddingValues(vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (filteredAppShortcuts.isNotEmpty()) {
+                                item(key = "header_app_shortcuts") {
+                                    Text(
+                                        text = "App Shortcuts (${filteredAppShortcuts.size})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = palette.primary,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                    )
+                                }
+                                items(
+                                    items = filteredAppShortcuts,
+                                    key = { "app_sc_${it.packageName}_${it.shortcutInfo.id}" }
+                                ) { item ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(palette.cardSurfaceSubtle)
+                                            .clickable { onSelectAppShortcut(item) }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (item.icon != null) {
+                                            Image(
+                                                bitmap = item.icon,
+                                                contentDescription = item.label,
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                            )
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(palette.borderSubtle),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_shortcut),
+                                                    contentDescription = null,
+                                                    tint = palette.textPrimary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.label,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = palette.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = item.appName,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = palette.textMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (filteredCreateActivities.isNotEmpty()) {
+                                item(key = "header_create_shortcuts") {
+                                    Text(
+                                        text = "Custom Shortcuts (${filteredCreateActivities.size})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = palette.secondary,
+                                        modifier = Modifier.padding(
+                                            start = 4.dp,
+                                            top = if (filteredAppShortcuts.isNotEmpty()) 10.dp else 2.dp,
+                                            bottom = 2.dp
+                                        )
+                                    )
+                                }
+                                items(
+                                    items = filteredCreateActivities,
+                                    key = { "create_sc_${it.packageName}_${it.activityName}" }
+                                ) { item ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(palette.cardSurfaceSubtle)
+                                            .clickable { onSelectCreateActivity(item) }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (item.icon != null) {
+                                            Image(
+                                                bitmap = item.icon,
+                                                contentDescription = item.label,
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                            )
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(palette.borderSubtle),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_shortcut),
+                                                    contentDescription = null,
+                                                    tint = palette.textPrimary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.label,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = palette.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val sub = if (item.appName.equals(item.label, ignoreCase = true)) {
+                                                "Tap to configure"
+                                            } else {
+                                                "${item.appName} • Tap to configure"
+                                            }
+                                            Text(
+                                                text = sub,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = palette.textMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -640,14 +640,14 @@ fun HomeScreen(
                 }
             }
 
-            // Clean bottom area: multi-page dots only (no "All Apps" button)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(26.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                if (state.pages.size > 1) {
+            // Optional multi-page dot indicator (completely hidden & reclaimed when toggled off)
+            if (state.settings.showPageIndicator && state.pages.size > 1) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(26.dp),
+                    contentAlignment = Alignment.Center
+                ) {
                     Row(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
