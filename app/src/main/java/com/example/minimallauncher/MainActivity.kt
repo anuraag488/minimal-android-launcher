@@ -1622,6 +1622,8 @@ private fun LauncherRoot(
                 val fName = launcherState.folders[dest.folderId]?.name ?: "Folder"
                 "Add Widget to $fName"
             }
+            is WidgetDestination.RebindHomeWidget -> "Restore Widget"
+            is WidgetDestination.RebindFolderWidget -> "Restore Folder Widget"
         }
         WidgetPickerDialog(
             title = pickerTitle,
