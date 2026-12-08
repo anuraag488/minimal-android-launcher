@@ -386,6 +386,8 @@ fun LauncherSettingsDialog(
     onDismiss: () -> Unit,
     onToggleClockAndDate: (Boolean) -> Unit,
     onToggleHideDrawerFolderApps: (Boolean) -> Unit,
+    onBackupLayout: () -> Unit,
+    onRestoreLayout: () -> Unit,
     onOpenDefaultHomeSettings: () -> Unit
 ) {
     Dialog(
@@ -428,6 +430,27 @@ fun LauncherSettingsDialog(
                 Spacer(modifier = Modifier.height(14.dp))
                 HorizontalDivider(color = Color(0x22FFFFFF))
                 Spacer(modifier = Modifier.height(8.dp))
+
+                ActionMenuRow(
+                    iconRes = R.drawable.ic_backup,
+                    label = stringResource(R.string.backup_layout)
+                ) {
+                    onDismiss()
+                    onBackupLayout()
+                }
+
+                ActionMenuRow(
+                    iconRes = R.drawable.ic_restore,
+                    label = stringResource(R.string.restore_layout)
+                ) {
+                    onDismiss()
+                    onRestoreLayout()
+                }
+
+                HorizontalDivider(
+                    color = Color(0x22FFFFFF),
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
 
                 ActionMenuRow(
                     iconRes = R.drawable.ic_home,

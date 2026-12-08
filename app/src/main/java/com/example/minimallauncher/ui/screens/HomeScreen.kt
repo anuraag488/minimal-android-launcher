@@ -18,14 +18,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,12 +48,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import com.example.minimallauncher.R
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.HomeItem
@@ -100,22 +95,36 @@ fun HomeScreen(
     onRequestMoveWidgetPage: (String) -> Unit,
     onRemoveHomeItem: (String) -> Unit
 ) {
-    // Open app drawer when user swipes up past the bottom of a Home page
+    // Open app drawer when user swipes up anywhere on a Home page
     val swipeUpConnection = remember(onOpenDrawer, isDragActive, resizingWidgetId) {
+        var accumulatedUp = 0f
         object : NestedScrollConnection {
             override fun onPostScroll(
                 consumed: Offset,
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                if (!isDragActive && resizingWidgetId == null && source == NestedScrollSource.UserInput && available.y < -48f) {
-                    onOpenDrawer()
+                if (isDragActive || resizingWidgetId != null) {
+                    accumulatedUp = 0f
+                    return Offset.Zero
+                }
+                if (source == NestedScrollSource.UserInput) {
+                    if (available.y < 0f && consumed.y == 0f) {
+                        accumulatedUp += -available.y
+                        if (accumulatedUp >= 72f) {
+                            accumulatedUp = 0f
+                            onOpenDrawer()
+                        }
+                    } else if (available.y > 0f || consumed.y != 0f) {
+                        accumulatedUp = 0f
+                    }
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (!isDragActive && resizingWidgetId == null && available.y < -700f) {
+                accumulatedUp = 0f
+                if (!isDragActive && resizingWidgetId == null && available.y < -600f) {
                     onOpenDrawer()
                 }
                 return Velocity.Zero
@@ -333,7 +342,7 @@ fun HomeScreen(
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Swipe up for App Drawer • Drag apps together to form folders",
+                                    text = "Swipe up anywhere for App Drawer • Drag apps together to form folders",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0x99FFFFFF),
                                     textAlign = TextAlign.Center,
@@ -347,40 +356,19 @@ fun HomeScreen(
                 }
             }
 
-            // Multi-page indicator dots
-            if (state.pages.size > 1) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    repeat(state.pages.size) { index ->
-                        val active = pagerState.currentPage == index
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp)
-                                .size(if (active) 8.dp else 6.dp)
-                                .clip(CircleShape)
-                                .background(if (active) Color.White else Color(0x55FFFFFF))
-                        )
-                    }
-                }
-            }
-
-            // Bottom App Drawer Dock Pill (tap or swipe up)
+            // Clean bottom area: page dots (only when multiple pages) + invisible swipe-up trigger zone
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp)
-                    .pointerInput(onOpenDrawer) {
+                    .height(28.dp)
+                    .pointerInput(onOpenDrawer, isDragActive, resizingWidgetId) {
                         var accumulated = 0f
                         detectVerticalDragGestures(
                             onDragStart = { accumulated = 0f },
                             onVerticalDrag = { _, dragAmount ->
+                                if (isDragActive || resizingWidgetId != null) return@detectVerticalDragGestures
                                 accumulated += dragAmount
-                                if (accumulated < -40f) {
+                                if (accumulated < -36f) {
                                     accumulated = 0f
                                     onOpenDrawer()
                                 }
@@ -389,27 +377,22 @@ fun HomeScreen(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0x88111827))
-                        .border(1.dp, Color(0x3DFFFFFF), RoundedCornerShape(999.dp))
-                        .clickable(onClick = onOpenDrawer)
-                        .padding(horizontal = 22.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_apps),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.apps_drawer_label),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.White
-                    )
+                if (state.pages.size > 1) {
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(state.pages.size) { index ->
+                            val active = pagerState.currentPage == index
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .size(if (active) 8.dp else 6.dp)
+                                    .clip(CircleShape)
+                                    .background(if (active) Color.White else Color(0x55FFFFFF))
+                            )
+                        }
+                    }
                 }
             }
         }

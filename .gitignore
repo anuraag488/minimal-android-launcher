@@ -35,3 +35,6 @@ captures/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Termux patch backups
+.patch-backups/

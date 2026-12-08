@@ -9,6 +9,12 @@ import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherState
 import java.util.UUID
 
+data class RestoreSummary(
+    val pageCount: Int,
+    val folderCount: Int,
+    val skippedUnboundWidgets: Int
+)
+
 class LauncherStateHolder(
     private val storage: LauncherStorage,
     private val onDeleteWidgetId: (Int) -> Unit
@@ -24,6 +30,62 @@ class LauncherStateHolder(
 
     private fun safePageIndex(current: LauncherState, requested: Int): Int {
         return requested.coerceIn(0, (current.pages.size - 1).coerceAtLeast(0))
+    }
+
+    // -----------------------------------------------------------------------
+    // Backup & Restore
+    // -----------------------------------------------------------------------
+
+    fun exportBackupJson(): String = storage.exportBackupJson(state)
+
+    fun restoreFromBackupJson(
+        rawJson: String,
+        isWidgetBound: (Int) -> Boolean
+    ): Result<RestoreSummary> {
+        val parsed = storage.parseBackupJson(rawJson)
+        val restoredRaw = parsed.getOrElse { return Result.failure(it) }
+
+        var skippedWidgets = 0
+        val cleanedPages = restoredRaw.pages.map { page ->
+            val keptItems = page.items.filter { item ->
+                if (item is HomeItem.Widget) {
+                    val bound = isWidgetBound(item.appWidgetId)
+                    if (!bound) skippedWidgets++
+                    bound
+                } else {
+                    true
+                }
+            }
+            page.copy(items = keptItems)
+        }.ifEmpty { listOf(HomePage(id = "page_default")) }
+
+        val restoredWidgetIds = cleanedPages
+            .asSequence()
+            .flatMap { it.items.asSequence() }
+            .filterIsInstance<HomeItem.Widget>()
+            .map { it.appWidgetId }
+            .toSet()
+
+        // Clean up any widgets currently on Home that are not part of the restored layout
+        state.pages
+            .asSequence()
+            .flatMap { it.items.asSequence() }
+            .filterIsInstance<HomeItem.Widget>()
+            .map { it.appWidgetId }
+            .filterNot { it in restoredWidgetIds }
+            .forEach { onDeleteWidgetId(it) }
+
+        val cleanedState = restoredRaw.copy(pages = cleanedPages)
+        state = cleanedState
+        storage.save(cleanedState)
+
+        return Result.success(
+            RestoreSummary(
+                pageCount = cleanedState.pages.size,
+                folderCount = cleanedState.folders.size,
+                skippedUnboundWidgets = skippedWidgets
+            )
+        )
     }
 
     // -----------------------------------------------------------------------
@@ -113,11 +175,6 @@ class LauncherStateHolder(
         return folder
     }
 
-    /**
-     * Merges a dragged app onto an existing Home app shortcut to create a new Home Folder
-     * at the target's position on [targetPageIndex].
-     * If [draggedHomeItemId] is non-null, that shortcut is removed from its source page.
-     */
     fun mergeAppsIntoHomeFolder(
         draggedAppKey: String,
         draggedHomeItemId: String?,
@@ -166,9 +223,6 @@ class LauncherStateHolder(
         return folder
     }
 
-    /**
-     * Merges two apps inside the App Drawer into a brand-new Drawer Folder.
-     */
     fun mergeAppsIntoDrawerFolder(
         firstAppKey: String,
         secondAppKey: String,
@@ -181,10 +235,6 @@ class LauncherStateHolder(
         )
     }
 
-    /**
-     * Drops a dragged app onto an existing folder (syncs Home & Drawer automatically if linked).
-     * If [draggedHomeItemId] is non-null, removes the standalone Home shortcut.
-     */
     fun dropAppIntoFolder(
         folderId: String,
         appKey: String,
@@ -211,10 +261,6 @@ class LauncherStateHolder(
         }
     }
 
-    /**
-     * Links an existing folder (e.g., dragged from the App Drawer) onto the specified Home Screen page.
-     * Both locations reference the exact same [folderId] in [LauncherState.folders].
-     */
     fun linkFolderToHome(folderId: String, pageIndex: Int): Boolean {
         if (folderId !in state.folders) return false
         if (state.isFolderOnHome(folderId)) return false

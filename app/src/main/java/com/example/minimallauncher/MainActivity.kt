@@ -92,6 +92,8 @@ import com.example.minimallauncher.widget.LauncherAppWidgetHost
 import com.example.minimallauncher.widget.WidgetRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -116,6 +118,48 @@ class MainActivity : ComponentActivity() {
             configureOrCompleteWidget(widgetId, provider, heightDp, pageIndex)
         } else {
             cleanupPendingWidget()
+        }
+    }
+
+    private val backupDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            val json = stateHolder.exportBackupJson()
+            contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(json.toByteArray(Charsets.UTF_8))
+                out.flush()
+            } ?: error("Could not open destination file")
+        }.onSuccess {
+            showToast("Backup saved")
+        }.onFailure { err ->
+            showToast("Backup failed: ${err.localizedMessage ?: "unknown error"}")
+        }
+    }
+
+    private val restoreDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: error("Could not read selected file")
+        }.onSuccess { rawJson ->
+            stateHolder.restoreFromBackupJson(rawJson) { widgetId ->
+                appWidgetManager.getAppWidgetInfo(widgetId) != null
+            }.onSuccess { summary ->
+                val note = if (summary.skippedUnboundWidgets > 0) {
+                    " (${summary.skippedUnboundWidgets} unbound widget(s) skipped)"
+                } else {
+                    ""
+                }
+                showToast("Restored ${summary.pageCount} page(s), ${summary.folderCount} folder(s)$note")
+            }.onFailure { err ->
+                showToast("Restore failed: ${err.localizedMessage ?: "invalid backup"}")
+            }
+        }.onFailure { err ->
+            showToast("Restore failed: ${err.localizedMessage ?: "unable to open file"}")
         }
     }
 
@@ -152,6 +196,8 @@ class MainActivity : ComponentActivity() {
                     onUninstallApp = ::uninstallApp,
                     onChangeWallpaper = ::openWallpaperPicker,
                     onOpenDefaultHomeSettings = ::openDefaultHomeSettings,
+                    onBackupLayout = ::startBackupExport,
+                    onRestoreLayout = ::startBackupImport,
                     onShowToast = ::showToast
                 )
             }
@@ -304,6 +350,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun startBackupExport() {
+        val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmm").format(LocalDateTime.now())
+        runCatching {
+            backupDocumentLauncher.launch("minimal-launcher-backup-$stamp.json")
+        }.onFailure {
+            showToast("Unable to open file picker")
+        }
+    }
+
+    private fun startBackupImport() {
+        runCatching {
+            restoreDocumentLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        }.onFailure {
+            showToast("Unable to open file picker")
+        }
+    }
+
     private fun showToast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
@@ -335,6 +398,8 @@ private fun LauncherRoot(
     onUninstallApp: (AppInfo) -> Unit,
     onChangeWallpaper: () -> Unit,
     onOpenDefaultHomeSettings: () -> Unit,
+    onBackupLayout: () -> Unit,
+    onRestoreLayout: () -> Unit,
     onShowToast: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -346,6 +411,13 @@ private fun LauncherRoot(
         initialPage = 0,
         pageCount = { launcherState.pages.size.coerceAtLeast(1) }
     )
+
+    LaunchedEffect(launcherState.pages.size) {
+        val maxPage = (launcherState.pages.size - 1).coerceAtLeast(0)
+        if (pagerState.currentPage > maxPage) {
+            pagerState.scrollToPage(maxPage)
+        }
+    }
 
     var allApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
     var refreshTrigger by remember { mutableIntStateOf(0) }
@@ -758,6 +830,8 @@ private fun LauncherRoot(
                 },
                 onCreateDrawerFolder = { creatingFolderLocation = FolderLocation.DRAWER },
                 onOpenSettings = { isSettingsOpen = true },
+                onBackupLayout = onBackupLayout,
+                onRestoreLayout = onRestoreLayout,
                 onLaunchApp = { app ->
                     isDrawerOpen = false
                     drawerSearchQuery = ""
@@ -893,6 +967,8 @@ private fun LauncherRoot(
             onDismiss = { isSettingsOpen = false },
             onToggleClockAndDate = { stateHolder.setShowClockAndDate(it) },
             onToggleHideDrawerFolderApps = { stateHolder.setHideAppsInDrawerFolders(it) },
+            onBackupLayout = onBackupLayout,
+            onRestoreLayout = onRestoreLayout,
             onOpenDefaultHomeSettings = onOpenDefaultHomeSettings
         )
     }
