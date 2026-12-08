@@ -1,5 +1,6 @@
 package com.example.minimallauncher
 
+import android.Manifest
 import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.app.RemoteInput
@@ -7,6 +8,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -18,6 +20,7 @@ import android.util.DisplayMetrics
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.CalendarContract
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -80,6 +83,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.example.minimallauncher.data.AppRepository
+import com.example.minimallauncher.data.CalendarRepository
+import com.example.minimallauncher.data.UpcomingCalendarEvent
+import com.example.minimallauncher.data.WeatherRepository
+import com.example.minimallauncher.data.WeatherUiState
 import com.example.minimallauncher.data.LauncherStateHolder
 import com.example.minimallauncher.data.LauncherStorage
 import com.example.minimallauncher.data.toImageBitmap
@@ -120,6 +127,7 @@ import com.example.minimallauncher.ui.components.LockShortcutOptionsOverlay
 import com.example.minimallauncher.ui.components.PinnedShortcutOptionsOverlay
 import com.example.minimallauncher.ui.components.PickFolderForWidgetDialog
 import com.example.minimallauncher.ui.components.RenameFolderDialog
+import com.example.minimallauncher.ui.components.WeatherConfigDialog
 import com.example.minimallauncher.ui.components.WidgetPickerDialog
 import com.example.minimallauncher.ui.screens.AppDrawerOverlay
 import com.example.minimallauncher.ui.screens.HomeScreen
@@ -148,6 +156,25 @@ class MainActivity : ComponentActivity() {
     private var pendingWidgetDestination: WidgetDestination = WidgetDestination.HomePageTarget(0)
     private var pendingProviderInfo: AppWidgetProviderInfo? = null
     private var resumeTick by mutableIntStateOf(0)
+    private var permissionTick by mutableIntStateOf(0)
+
+    private val locationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionTick++
+        if (!granted) {
+            showToast("Location denied — you can enter a city in Weather settings")
+        }
+    }
+
+    private val calendarPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionTick++
+        if (!granted) {
+            showToast("Calendar permission denied")
+        }
+    }
     private var pendingSystemPinRequest by mutableStateOf<LauncherApps.PinItemRequest?>(null)
 
     private val bindWidgetLauncher = registerForActivityResult(
@@ -275,6 +302,16 @@ class MainActivity : ComponentActivity() {
                     resumeTick = resumeTick,
                     onBackupLayout = ::startBackupExport,
                     onRestoreLayout = ::startBackupImport,
+                    permissionTick = permissionTick,
+                    onRequestLocationPermission = {
+                        locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    },
+                    onRequestCalendarPermission = {
+                        calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                    },
+                    onOpenCalendarEvent = ::openCalendarEvent,
+                    onOpenCalendarApp = ::openCalendarApp,
+                    onOpenWeatherDetails = ::openWeatherDetails,
                     onOpenNotificationAccessSettings = ::openNotificationAccessSettings,
                     onOpenAccessibilitySettings = ::openAccessibilitySettings,
                     onOpenNotification = ::openNotificationContent,
@@ -687,6 +724,45 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun openCalendarEvent(event: UpcomingCalendarEvent) {
+        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.eventId)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            data = uri
+            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.beginMillis)
+            putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.endMillis)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure { openCalendarApp() }
+    }
+
+    private fun openCalendarApp() {
+        val uri = CalendarContract.CONTENT_URI.buildUpon()
+            .appendPath("time")
+            .appendPath(System.currentTimeMillis().toString())
+            .build()
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            showToast("No calendar app found")
+        }
+    }
+
+    private fun openWeatherDetails(locationName: String?) {
+        val query = if (!locationName.isNullOrBlank() && locationName != "Local Weather") {
+            "weather $locationName"
+        } else {
+            "weather"
+        }
+        val uri = Uri.parse("https://www.google.com/search?q=${Uri.encode(query)}")
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            showToast("Unable to open weather forecast")
+        }
+    }
+
     private fun openNotificationAccessSettings() {
         val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -861,6 +937,12 @@ private fun LauncherRoot(
     onChangeWallpaper: () -> Unit,
     onOpenDefaultHomeSettings: () -> Unit,
     resumeTick: Int,
+    permissionTick: Int,
+    onRequestLocationPermission: () -> Unit,
+    onRequestCalendarPermission: () -> Unit,
+    onOpenCalendarEvent: (UpcomingCalendarEvent) -> Unit,
+    onOpenCalendarApp: () -> Unit,
+    onOpenWeatherDetails: (String?) -> Unit,
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
     onOpenNotificationAccessSettings: () -> Unit,
@@ -907,6 +989,7 @@ private fun LauncherRoot(
     // Dialog / menu states
     var isHomeMenuOpen by remember { mutableStateOf(false) }
     var isSettingsOpen by remember { mutableStateOf(false) }
+    var isWeatherConfigOpen by remember { mutableStateOf(false) }
     var isClockHideConfirmOpen by remember { mutableStateOf(false) }
     var openFolderTarget by remember { mutableStateOf<FolderContextTarget?>(null) }
     var folderOptionsTarget by remember { mutableStateOf<FolderContextTarget?>(null) }
@@ -941,6 +1024,92 @@ private fun LauncherRoot(
     }
     val hasLockAccessibility = remember(resumeTick) {
         LauncherAccessibilityService.isServiceEnabled(context)
+    }
+
+    // Weather (Google Weather API) & Upcoming Calendar Events for the upgraded Notification Card
+    val hasCalendarPermission = remember(resumeTick, permissionTick) {
+        CalendarRepository.hasCalendarPermission(context)
+    }
+    val hasLocationPermission = remember(resumeTick, permissionTick) {
+        WeatherRepository.hasLocationPermission(context)
+    }
+    var weatherRefreshTick by remember { mutableIntStateOf(0) }
+    var weatherState by remember { mutableStateOf<WeatherUiState>(WeatherUiState.MissingApiKey) }
+    var lastWeatherFetchKey by remember { mutableStateOf("") }
+    var upcomingCalendarEvents by remember { mutableStateOf<List<UpcomingCalendarEvent>>(emptyList()) }
+
+    val hasNotificationCardOnHome = remember(launcherState.pages) {
+        launcherState.pages.any { page -> page.items.any { it is HomeItem.NotificationCard } }
+    }
+
+    LaunchedEffect(
+        hasNotificationCardOnHome,
+        launcherState.settings.showWeatherInNotificationCard,
+        launcherState.settings.weatherApiKey,
+        launcherState.settings.weatherUseFahrenheit,
+        launcherState.settings.weatherManualLocation,
+        hasLocationPermission,
+        weatherRefreshTick,
+        resumeTick
+    ) {
+        val settings = launcherState.settings
+        if (!hasNotificationCardOnHome || !settings.showWeatherInNotificationCard) return@LaunchedEffect
+
+        val configKey = "${settings.weatherApiKey}|${settings.weatherUseFahrenheit}|${settings.weatherManualLocation}|$hasLocationPermission"
+        val prevSnapshot = when (val cur = weatherState) {
+            is WeatherUiState.Loaded -> cur.snapshot
+            is WeatherUiState.Error -> cur.previous
+            is WeatherUiState.Loading -> cur.previous
+            else -> null
+        }
+
+        val isConfigChanged = configKey != lastWeatherFetchKey
+        val isStale = prevSnapshot == null ||
+            (System.currentTimeMillis() - prevSnapshot.fetchedAtMillis) >= WeatherRepository.REFRESH_INTERVAL_MS
+
+        if (weatherRefreshTick == 0 && !isConfigChanged && !isStale && weatherState is WeatherUiState.Loaded) {
+            return@LaunchedEffect
+        }
+
+        if (settings.weatherApiKey.isBlank()) {
+            lastWeatherFetchKey = configKey
+            weatherState = WeatherUiState.MissingApiKey
+            return@LaunchedEffect
+        }
+
+        if (settings.weatherManualLocation.isBlank() && !hasLocationPermission) {
+            lastWeatherFetchKey = configKey
+            weatherState = WeatherUiState.NeedsLocation
+            return@LaunchedEffect
+        }
+
+        lastWeatherFetchKey = configKey
+        weatherState = WeatherUiState.Loading(previous = if (isConfigChanged) null else prevSnapshot)
+        weatherState = WeatherRepository.fetchCurrentWeather(
+            context = context,
+            apiKey = settings.weatherApiKey,
+            useFahrenheit = settings.weatherUseFahrenheit,
+            manualLocation = settings.weatherManualLocation,
+            previous = if (isConfigChanged) null else prevSnapshot
+        )
+    }
+
+    LaunchedEffect(
+        hasNotificationCardOnHome,
+        launcherState.settings.showCalendarInNotificationCard,
+        launcherState.settings.calendarEventCount,
+        hasCalendarPermission,
+        resumeTick,
+        permissionTick
+    ) {
+        if (!hasNotificationCardOnHome || !launcherState.settings.showCalendarInNotificationCard || !hasCalendarPermission) {
+            upcomingCalendarEvents = emptyList()
+            return@LaunchedEffect
+        }
+        upcomingCalendarEvents = CalendarRepository.loadUpcomingEvents(
+            context = context,
+            limit = launcherState.settings.calendarEventCount
+        )
     }
 
     // App long-press popup & loaded shortcuts
@@ -1546,6 +1715,9 @@ private fun LauncherRoot(
             notifications = visibleNotifications,
             hiddenOngoingCount = hiddenOngoingCount,
             hasNotificationAccess = hasNotificationAccess,
+            weatherState = weatherState,
+            hasCalendarPermission = hasCalendarPermission,
+            upcomingCalendarEvents = upcomingCalendarEvents,
             resizingWidgetId = resizingWidgetId,
             draggedHomeItemId = draggedHomeItemId,
             hoverTarget = hoverTarget,
@@ -1633,6 +1805,16 @@ private fun LauncherRoot(
                 if (resizingWidgetId == id) resizingWidgetId = null
                 stateHolder.removeHomeItem(id)
             },
+            onRefreshWeather = { weatherRefreshTick++ },
+            onConfigureWeather = { isWeatherConfigOpen = true },
+            onRequestLocationPermission = onRequestLocationPermission,
+            onOpenWeatherDetails = {
+                val loc = (weatherState as? WeatherUiState.Loaded)?.snapshot?.locationName
+                onOpenWeatherDetails(loc)
+            },
+            onRequestCalendarPermission = onRequestCalendarPermission,
+            onOpenCalendarEvent = onOpenCalendarEvent,
+            onOpenCalendarApp = onOpenCalendarApp,
             onRequestNotificationAccess = onOpenNotificationAccessSettings,
             onOpenNotification = onOpenNotification,
             onTriggerNotificationAction = onTriggerNotificationAction,
@@ -2293,6 +2475,10 @@ private fun LauncherRoot(
             onNotificationMaxHeightChange = { stateHolder.setNotificationMaxHeightDp(it) },
             onToggleNotificationSwipeToCancel = { stateHolder.setNotificationSwipeToCancel(it) },
             onToggleNotificationCloseButtonOnLeft = { stateHolder.setNotificationCloseButtonOnLeft(it) },
+            onToggleShowWeatherInNotificationCard = { stateHolder.setShowWeatherInNotificationCard(it) },
+            onConfigureWeatherClick = { isWeatherConfigOpen = true },
+            onToggleShowCalendarInNotificationCard = { stateHolder.setShowCalendarInNotificationCard(it) },
+            onCalendarEventCountChange = { stateHolder.setCalendarEventCount(it) },
             onHomeGridSizeChange = { cols, rows -> stateHolder.setHomeGridSize(cols, rows) },
             onDrawerColumnsChange = { cols -> stateHolder.setDrawerColumns(cols) },
             onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,
@@ -2300,6 +2486,22 @@ private fun LauncherRoot(
             onBackupLayout = onBackupLayout,
             onRestoreLayout = onRestoreLayout,
             onOpenDefaultHomeSettings = onOpenDefaultHomeSettings
+        )
+    }
+
+    // Google Weather API key & location dialog
+    if (isWeatherConfigOpen) {
+        WeatherConfigDialog(
+            currentApiKey = launcherState.settings.weatherApiKey,
+            currentManualLocation = launcherState.settings.weatherManualLocation,
+            currentUseFahrenheit = launcherState.settings.weatherUseFahrenheit,
+            hasLocationPermission = hasLocationPermission,
+            onDismiss = { isWeatherConfigOpen = false },
+            onRequestLocationPermission = onRequestLocationPermission,
+            onSave = { key, location, fahrenheit ->
+                stateHolder.setWeatherConfig(key, location, fahrenheit)
+                weatherRefreshTick++
+            }
         )
     }
 

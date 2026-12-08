@@ -3,6 +3,7 @@ package com.example.minimallauncher.data
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import com.example.minimallauncher.model.AppUsageStats
+import com.example.minimallauncher.model.CalendarWidgetConfig
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.GridRect
 import com.example.minimallauncher.model.HomeGridConfig
@@ -104,7 +105,16 @@ class LauncherStorage(context: Context) {
             transparentStatusBar = settingsObj?.optBoolean("transparentStatusBar", true) ?: true,
             transparentNavigationBar = settingsObj?.optBoolean("transparentNavigationBar", true) ?: true,
             themeMode = ThemeModeOption.fromStorageKey(settingsObj?.optString("themeMode")),
-            wallpaperThemeVariant = WallpaperThemeVariant.fromStorageKey(settingsObj?.optString("wallpaperThemeVariant"))
+            wallpaperThemeVariant = WallpaperThemeVariant.fromStorageKey(settingsObj?.optString("wallpaperThemeVariant")),
+            showWeatherInNotificationCard = settingsObj?.optBoolean("showWeatherInNotificationCard", true) ?: true,
+            weatherApiKey = settingsObj?.optString("weatherApiKey", "") ?: "",
+            weatherUseFahrenheit = settingsObj?.optBoolean("weatherUseFahrenheit", false) ?: false,
+            weatherManualLocation = settingsObj?.optString("weatherManualLocation", "") ?: "",
+            showCalendarInNotificationCard = settingsObj?.optBoolean("showCalendarInNotificationCard", true) ?: true,
+            calendarEventCount = (
+                settingsObj?.optInt("calendarEventCount", CalendarWidgetConfig.DEFAULT_EVENT_COUNT)
+                    ?: CalendarWidgetConfig.DEFAULT_EVENT_COUNT
+                ).coerceIn(CalendarWidgetConfig.MIN_EVENT_COUNT, CalendarWidgetConfig.MAX_EVENT_COUNT)
         )
 
         val shortcutsMap = linkedMapOf<String, PinnedShortcut>()
@@ -449,6 +459,12 @@ class LauncherStorage(context: Context) {
             put("transparentNavigationBar", state.settings.transparentNavigationBar)
             put("themeMode", state.settings.themeMode.storageKey)
             put("wallpaperThemeVariant", state.settings.wallpaperThemeVariant.storageKey)
+            put("showWeatherInNotificationCard", state.settings.showWeatherInNotificationCard)
+            put("weatherApiKey", state.settings.weatherApiKey)
+            put("weatherUseFahrenheit", state.settings.weatherUseFahrenheit)
+            put("weatherManualLocation", state.settings.weatherManualLocation)
+            put("showCalendarInNotificationCard", state.settings.showCalendarInNotificationCard)
+            put("calendarEventCount", state.settings.calendarEventCount)
         }
         root.put("settings", settingsObj)
 

@@ -127,6 +127,12 @@ object NotificationWidgetConfig {
     const val HEIGHT_STEP_DP = 40
 }
 
+object CalendarWidgetConfig {
+    const val DEFAULT_EVENT_COUNT = 6
+    const val MIN_EVENT_COUNT = 3
+    const val MAX_EVENT_COUNT = 8
+}
+
 data class GridCell(
     val col: Int,
     val row: Int
@@ -309,7 +315,13 @@ data class LauncherSettings(
     val transparentStatusBar: Boolean = true,
     val transparentNavigationBar: Boolean = true,
     val themeMode: ThemeModeOption = ThemeModeOption.DARK,
-    val wallpaperThemeVariant: WallpaperThemeVariant = WallpaperThemeVariant.SYSTEM
+    val wallpaperThemeVariant: WallpaperThemeVariant = WallpaperThemeVariant.SYSTEM,
+    val showWeatherInNotificationCard: Boolean = true,
+    val weatherApiKey: String = "",
+    val weatherUseFahrenheit: Boolean = false,
+    val weatherManualLocation: String = "",
+    val showCalendarInNotificationCard: Boolean = true,
+    val calendarEventCount: Int = CalendarWidgetConfig.DEFAULT_EVENT_COUNT
 ) {
     val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
     val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE

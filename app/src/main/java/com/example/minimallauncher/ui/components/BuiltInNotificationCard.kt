@@ -71,6 +71,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.minimallauncher.R
+import com.example.minimallauncher.data.CalendarRepository
+import com.example.minimallauncher.data.UpcomingCalendarEvent
+import com.example.minimallauncher.data.WeatherSnapshot
+import com.example.minimallauncher.data.WeatherUiState
 import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.GridRect
 import com.example.minimallauncher.model.HomeGridConfig
@@ -106,10 +110,22 @@ fun BuiltInNotificationCard(
     swipeToCancelEnabled: Boolean,
     closeButtonOnLeft: Boolean,
     removeOuterPadding: Boolean = false,
+    showWeather: Boolean = true,
+    weatherState: WeatherUiState = WeatherUiState.MissingApiKey,
+    showCalendar: Boolean = true,
+    hasCalendarPermission: Boolean = false,
+    upcomingEvents: List<UpcomingCalendarEvent> = emptyList(),
     maxSubColumns: Int,
     maxSubRows: Int,
     subCellWidthPx: Float,
     subCellHeightPx: Float,
+    onRefreshWeather: () -> Unit = {},
+    onConfigureWeather: () -> Unit = {},
+    onRequestLocationPermission: () -> Unit = {},
+    onOpenWeatherDetails: () -> Unit = {},
+    onRequestCalendarPermission: () -> Unit = {},
+    onOpenCalendarEvent: (UpcomingCalendarEvent) -> Unit = {},
+    onOpenCalendarApp: () -> Unit = {},
     onRequestNotificationAccess: () -> Unit,
     onOpenNotification: (ActiveNotificationItem) -> Unit,
     onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
@@ -293,87 +309,151 @@ fun BuiltInNotificationCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Card Body
-            when {
-                !hasNotificationAccess -> {
-                    Box(
-                        modifier = if (useDynamicSizing) {
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 10.dp)
-                        } else {
-                            Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                        }.combinedClickable(
-                            onClick = onRequestNotificationAccess,
-                            onLongClick = onLongPressCard
-                        ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(horizontal = 10.dp)
-                        ) {
-                            Text(
-                                text = "Grant Notification Access to show live notifications here",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textSecondary
+            // Unified scrollable body: Weather (Google Weather API) + Upcoming Calendar Events + Notifications
+            var calendarExpanded by remember(item.id) { mutableStateOf(true) }
+            val hasTopSections = showWeather || showCalendar
+
+            if (useDynamicSizing) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (showWeather) {
+                        WeatherStripSection(
+                            weatherState = weatherState,
+                            onRefresh = onRefreshWeather,
+                            onConfigure = onConfigureWeather,
+                            onRequestLocation = onRequestLocationPermission,
+                            onOpenDetails = onOpenWeatherDetails,
+                            onLongPress = onLongPressCard
+                        )
+                    }
+
+                    if (showCalendar) {
+                        CalendarUpcomingSection(
+                            hasCalendarPermission = hasCalendarPermission,
+                            events = upcomingEvents,
+                            expanded = calendarExpanded,
+                            onToggleExpanded = { calendarExpanded = !calendarExpanded },
+                            onRequestPermission = onRequestCalendarPermission,
+                            onOpenEvent = onOpenCalendarEvent,
+                            onOpenCalendarApp = onOpenCalendarApp
+                        )
+                    }
+
+                    if (hasTopSections) {
+                        NotificationsSectionHeader(
+                            count = notifications.size,
+                            hasAccess = hasNotificationAccess,
+                            onLongPress = onLongPressCard
+                        )
+                    }
+
+                    when {
+                        !hasNotificationAccess -> {
+                            NotificationAccessPromptRow(
+                                compact = hasTopSections,
+                                onRequestAccess = onRequestNotificationAccess,
+                                onLongPress = onLongPressCard
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Button(
-                                onClick = onRequestNotificationAccess,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.primary,
-                                    contentColor = palette.onPrimary
-                                ),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                                modifier = Modifier.height(34.dp)
-                            ) {
-                                Text("Enable Access", style = MaterialTheme.typography.labelMedium)
+                        }
+                        notifications.isEmpty() -> {
+                            EmptyNotificationsRow(
+                                hiddenOngoingCount = hiddenOngoingCount,
+                                onLongPress = onLongPressCard
+                            )
+                        }
+                        else -> {
+                            notifications.forEach { notif ->
+                                key(notif.key) {
+                                    SwipeableNotificationRow(
+                                        notification = notif,
+                                        swipeToCancelEnabled = swipeToCancelEnabled,
+                                        closeButtonOnLeft = closeButtonOnLeft,
+                                        onOpen = { onOpenNotification(notif) },
+                                        onTriggerAction = { action -> onTriggerAction(notif, action) },
+                                        onSendDirectReply = { action, replyText, fromChoice ->
+                                            onSendDirectReply(notif, action, replyText, fromChoice)
+                                        },
+                                        onDismiss = { onDismissNotification(notif.key) }
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
-                notifications.isEmpty() -> {
-                    Box(
-                        modifier = if (useDynamicSizing) {
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp)
-                        } else {
-                            Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                        }.combinedClickable(
-                            onClick = {},
-                            onLongClick = onLongPressCard
-                        ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (hiddenOngoingCount > 0) {
-                                "No clearable notifications ($hiddenOngoingCount ongoing hidden)"
-                            } else {
-                                "No active notifications"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textMuted
-                        )
+                    Spacer(modifier = Modifier.height(2.dp))
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(bottom = 4.dp)
+                ) {
+                    if (showWeather) {
+                        item(key = "weather_strip") {
+                            WeatherStripSection(
+                                weatherState = weatherState,
+                                onRefresh = onRefreshWeather,
+                                onConfigure = onConfigureWeather,
+                                onRequestLocation = onRequestLocationPermission,
+                                onOpenDetails = onOpenWeatherDetails,
+                                onLongPress = onLongPressCard
+                            )
+                        }
                     }
-                }
 
-                useDynamicSizing -> {
-                    // Dynamic wrap-content height up to maxHeightDp, scrolling cleanly once capped
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        notifications.forEach { notif ->
-                            key(notif.key) {
+                    if (showCalendar) {
+                        item(key = "calendar_upcoming") {
+                            CalendarUpcomingSection(
+                                hasCalendarPermission = hasCalendarPermission,
+                                events = upcomingEvents,
+                                expanded = calendarExpanded,
+                                onToggleExpanded = { calendarExpanded = !calendarExpanded },
+                                onRequestPermission = onRequestCalendarPermission,
+                                onOpenEvent = onOpenCalendarEvent,
+                                onOpenCalendarApp = onOpenCalendarApp
+                            )
+                        }
+                    }
+
+                    if (hasTopSections) {
+                        item(key = "notifications_divider") {
+                            NotificationsSectionHeader(
+                                count = notifications.size,
+                                hasAccess = hasNotificationAccess,
+                                onLongPress = onLongPressCard
+                            )
+                        }
+                    }
+
+                    when {
+                        !hasNotificationAccess -> {
+                            item(key = "notif_permission_prompt") {
+                                NotificationAccessPromptRow(
+                                    compact = hasTopSections,
+                                    onRequestAccess = onRequestNotificationAccess,
+                                    onLongPress = onLongPressCard
+                                )
+                            }
+                        }
+                        notifications.isEmpty() -> {
+                            item(key = "notif_empty") {
+                                EmptyNotificationsRow(
+                                    hiddenOngoingCount = hiddenOngoingCount,
+                                    onLongPress = onLongPressCard
+                                )
+                            }
+                        }
+                        else -> {
+                            items(
+                                items = notifications,
+                                key = { it.key }
+                            ) { notif ->
                                 SwipeableNotificationRow(
                                     notification = notif,
                                     swipeToCancelEnabled = swipeToCancelEnabled,
@@ -386,34 +466,6 @@ fun BuiltInNotificationCard(
                                     onDismiss = { onDismissNotification(notif.key) }
                                 )
                             }
-                        }
-                        Spacer(modifier = Modifier.height(2.dp))
-                    }
-                }
-
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        contentPadding = PaddingValues(bottom = 4.dp)
-                    ) {
-                        items(
-                            items = notifications,
-                            key = { it.key }
-                        ) { notif ->
-                            SwipeableNotificationRow(
-                                notification = notif,
-                                swipeToCancelEnabled = swipeToCancelEnabled,
-                                closeButtonOnLeft = closeButtonOnLeft,
-                                onOpen = { onOpenNotification(notif) },
-                                onTriggerAction = { action -> onTriggerAction(notif, action) },
-                                onSendDirectReply = { action, replyText, fromChoice ->
-                                    onSendDirectReply(notif, action, replyText, fromChoice)
-                                },
-                                onDismiss = { onDismissNotification(notif.key) }
-                            )
                         }
                     }
                 }
@@ -1150,5 +1202,639 @@ private fun MessageBubbleBody(
                 color = textColor.copy(alpha = 0.56f)
             )
         }
+    }
+}
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun WeatherStripSection(
+    weatherState: WeatherUiState,
+    onRefresh: () -> Unit,
+    onConfigure: () -> Unit,
+    onRequestLocation: () -> Unit,
+    onOpenDetails: () -> Unit,
+    onLongPress: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(palette.cardSurfaceElevated)
+            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+            .combinedClickable(
+                onClick = {
+                    when (weatherState) {
+                        is WeatherUiState.MissingApiKey -> onConfigure()
+                        is WeatherUiState.NeedsLocation -> onRequestLocation()
+                        is WeatherUiState.Loaded -> onOpenDetails()
+                        is WeatherUiState.Error -> onRefresh()
+                        is WeatherUiState.Loading -> Unit
+                    }
+                },
+                onLongClick = onLongPress
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        when (weatherState) {
+            is WeatherUiState.MissingApiKey -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_weather),
+                            contentDescription = null,
+                            tint = palette.tertiary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "Google Weather",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = palette.textPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Tap to add your Google Weather API key",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = onConfigure,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier.height(28.dp)
+                    ) {
+                        Text("Setup", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+                    }
+                }
+            }
+
+            is WeatherUiState.NeedsLocation -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_weather),
+                            contentDescription = null,
+                            tint = palette.tertiary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "Weather location needed",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Allow location or enter a city",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = onRequestLocation,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            modifier = Modifier.height(28.dp)
+                        ) {
+                            Text("Allow", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+                        }
+                        TextButton(
+                            onClick = onConfigure,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            modifier = Modifier.height(28.dp)
+                        ) {
+                            Text("City", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                        }
+                    }
+                }
+            }
+
+            is WeatherUiState.Loading -> {
+                val prev = weatherState.previous
+                if (prev != null) {
+                    WeatherLoadedRow(
+                        snapshot = prev,
+                        isRefreshing = true,
+                        onRefresh = onRefresh,
+                        onConfigure = onConfigure
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_weather),
+                            contentDescription = null,
+                            tint = palette.tertiary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Updating weather…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                    }
+                }
+            }
+
+            is WeatherUiState.Loaded -> {
+                WeatherLoadedRow(
+                    snapshot = weatherState.snapshot,
+                    isRefreshing = false,
+                    onRefresh = onRefresh,
+                    onConfigure = onConfigure
+                )
+            }
+
+            is WeatherUiState.Error -> {
+                val prev = weatherState.previous
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (prev != null) {
+                        WeatherLoadedRow(
+                            snapshot = prev,
+                            isRefreshing = false,
+                            onRefresh = onRefresh,
+                            onConfigure = onConfigure
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = weatherState.message,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.danger,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_weather),
+                                    contentDescription = null,
+                                    tint = palette.danger,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = weatherState.message,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.danger,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = onRefresh, modifier = Modifier.size(26.dp)) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_refresh),
+                                        contentDescription = "Retry weather",
+                                        tint = palette.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                IconButton(onClick = onConfigure, modifier = Modifier.size(26.dp)) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_settings),
+                                        contentDescription = "Weather settings",
+                                        tint = palette.textMuted,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeatherLoadedRow(
+    snapshot: WeatherSnapshot,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    onConfigure: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val tempDisplay = "${snapshot.temperatureDegrees.roundToInt()}${snapshot.unitSymbol}"
+    val detailsLine = remember(snapshot) {
+        buildList {
+            snapshot.feelsLikeDegrees?.let { add("Feels ${it.roundToInt()}°") }
+            if (snapshot.maxTempDegrees != null && snapshot.minTempDegrees != null) {
+                add("H:${snapshot.maxTempDegrees.roundToInt()}° L:${snapshot.minTempDegrees.roundToInt()}°")
+            }
+            snapshot.rainProbabilityPercent?.let { if (it > 0) add("Rain $it%") }
+            snapshot.humidityPercent?.let { add("$it% RH") }
+        }.joinToString(" • ")
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (snapshot.iconBitmap != null) {
+            Image(
+                bitmap = snapshot.iconBitmap,
+                contentDescription = snapshot.conditionText,
+                modifier = Modifier.size(32.dp)
+            )
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.ic_weather),
+                contentDescription = snapshot.conditionText,
+                tint = palette.tertiary,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        Text(
+            text = tempDisplay,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.textPrimary
+        )
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = snapshot.conditionText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (snapshot.locationName.isNotBlank()) {
+                    Text(
+                        text = " • ${snapshot.locationName}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (detailsLine.isNotEmpty()) {
+                Text(
+                    text = detailsLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        IconButton(
+            onClick = onRefresh,
+            modifier = Modifier.size(26.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_refresh),
+                contentDescription = "Refresh weather",
+                tint = if (isRefreshing) palette.primary else palette.textMuted,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        IconButton(
+            onClick = onConfigure,
+            modifier = Modifier.size(24.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_settings),
+                contentDescription = "Weather settings",
+                tint = palette.textHint,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CalendarUpcomingSection(
+    hasCalendarPermission: Boolean,
+    events: List<UpcomingCalendarEvent>,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onRequestPermission: () -> Unit,
+    onOpenEvent: (UpcomingCalendarEvent) -> Unit,
+    onOpenCalendarApp: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(palette.cardSurfaceElevated)
+            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onToggleExpanded)
+                .padding(vertical = 1.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_calendar),
+                    contentDescription = null,
+                    tint = palette.secondary,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (hasCalendarPermission && events.isNotEmpty()) {
+                        "Upcoming (${events.size})"
+                    } else {
+                        "Upcoming Calendar"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (hasCalendarPermission) {
+                    Text(
+                        text = "Open",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onOpenCalendarApp)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                Icon(
+                    painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+                    contentDescription = if (expanded) "Collapse calendar" else "Expand calendar",
+                    tint = palette.textMuted,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        if (expanded) {
+            Spacer(modifier = Modifier.height(5.dp))
+            when {
+                !hasCalendarPermission -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onRequestPermission)
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Grant Calendar access to view upcoming events",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        TextButton(
+                            onClick = onRequestPermission,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.height(28.dp)
+                        ) {
+                            Text("Enable", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+                        }
+                    }
+                }
+
+                events.isEmpty() -> {
+                    Text(
+                        text = "No upcoming events in the next 30 days",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted,
+                        modifier = Modifier.padding(vertical = 3.dp)
+                    )
+                }
+
+                else -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        events.forEach { event ->
+                            key("${event.eventId}_${event.beginMillis}") {
+                                val scheduleText = remember(event) {
+                                    CalendarRepository.formatEventSchedule(event)
+                                }
+                                val barColor = if (event.displayColor != 0) {
+                                    Color(event.displayColor or (0xFF shl 24))
+                                } else {
+                                    palette.primary
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(palette.cardSurfaceSubtle.copy(alpha = 0.65f))
+                                        .clickable { onOpenEvent(event) }
+                                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(3.dp)
+                                            .height(24.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(barColor)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = event.title,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = palette.textPrimary,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        val subLine = if (event.location.isNotEmpty()) {
+                                            "$scheduleText • ${event.location}"
+                                        } else {
+                                            scheduleText
+                                        }
+                                        Text(
+                                            text = subLine,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun NotificationsSectionHeader(
+    count: Int,
+    hasAccess: Boolean,
+    onLongPress: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = {}, onLongClick = onLongPress)
+            .padding(horizontal = 4.dp, vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = if (hasAccess && count > 0) "Active notifications ($count)" else "Active notifications",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textHint,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun NotificationAccessPromptRow(
+    compact: Boolean,
+    onRequestAccess: () -> Unit,
+    onLongPress: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    if (compact) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.cardSurfaceElevated)
+                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                .combinedClickable(onClick = onRequestAccess, onLongClick = onLongPress)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Enable Notification Access for live notifications",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textSecondary,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            TextButton(
+                onClick = onRequestAccess,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.height(28.dp)
+            ) {
+                Text("Enable", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+            }
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp)
+                .combinedClickable(onClick = onRequestAccess, onLongClick = onLongPress),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(horizontal = 10.dp)
+            ) {
+                Text(
+                    text = "Grant Notification Access to show live notifications here",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = onRequestAccess,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.primary,
+                        contentColor = palette.onPrimary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier.height(34.dp)
+                ) {
+                    Text("Enable Access", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun EmptyNotificationsRow(
+    hiddenOngoingCount: Int,
+    onLongPress: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = {}, onLongClick = onLongPress)
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = if (hiddenOngoingCount > 0) {
+                "No clearable notifications ($hiddenOngoingCount ongoing hidden)"
+            } else {
+                "No active notifications"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted
+        )
     }
 }

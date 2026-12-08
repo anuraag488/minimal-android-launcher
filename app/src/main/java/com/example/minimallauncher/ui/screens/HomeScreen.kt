@@ -54,6 +54,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.example.minimallauncher.data.UpcomingCalendarEvent
+import com.example.minimallauncher.data.WeatherUiState
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.GridRect
@@ -89,6 +91,9 @@ fun HomeScreen(
     notifications: List<ActiveNotificationItem>,
     hiddenOngoingCount: Int,
     hasNotificationAccess: Boolean,
+    weatherState: WeatherUiState,
+    hasCalendarPermission: Boolean,
+    upcomingCalendarEvents: List<UpcomingCalendarEvent>,
     resizingWidgetId: String?,
     draggedHomeItemId: String?,
     hoverTarget: HoverTarget?,
@@ -117,6 +122,13 @@ fun HomeScreen(
     onMoveWidgetToFolderClick: (itemId: String) -> Unit,
     onRebindHomeWidgetClick: (HomeItem.Widget) -> Unit,
     onRemoveHomeItem: (String) -> Unit,
+    onRefreshWeather: () -> Unit,
+    onConfigureWeather: () -> Unit,
+    onRequestLocationPermission: () -> Unit,
+    onOpenWeatherDetails: () -> Unit,
+    onRequestCalendarPermission: () -> Unit,
+    onOpenCalendarEvent: (UpcomingCalendarEvent) -> Unit,
+    onOpenCalendarApp: () -> Unit,
     onRequestNotificationAccess: () -> Unit,
     onOpenNotification: (ActiveNotificationItem) -> Unit,
     onTriggerNotificationAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
@@ -493,10 +505,22 @@ fun HomeScreen(
                                                 swipeToCancelEnabled = state.settings.notificationSwipeToCancel,
                                                 closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
                                                 removeOuterPadding = state.settings.removeWidgetPadding,
+                                                showWeather = state.settings.showWeatherInNotificationCard,
+                                                weatherState = weatherState,
+                                                showCalendar = state.settings.showCalendarInNotificationCard,
+                                                hasCalendarPermission = hasCalendarPermission,
+                                                upcomingEvents = upcomingCalendarEvents,
                                                 maxSubColumns = state.subColumns,
                                                 maxSubRows = state.subRows,
                                                 subCellWidthPx = subCellWidthPx,
                                                 subCellHeightPx = subCellHeightPx,
+                                                onRefreshWeather = onRefreshWeather,
+                                                onConfigureWeather = onConfigureWeather,
+                                                onRequestLocationPermission = onRequestLocationPermission,
+                                                onOpenWeatherDetails = onOpenWeatherDetails,
+                                                onRequestCalendarPermission = onRequestCalendarPermission,
+                                                onOpenCalendarEvent = onOpenCalendarEvent,
+                                                onOpenCalendarApp = onOpenCalendarApp,
                                                 onRequestNotificationAccess = onRequestNotificationAccess,
                                                 onOpenNotification = onOpenNotification,
                                                 onTriggerAction = onTriggerNotificationAction,

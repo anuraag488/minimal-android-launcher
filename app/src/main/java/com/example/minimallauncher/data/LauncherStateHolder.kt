@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.minimallauncher.model.AppUsageStats
+import com.example.minimallauncher.model.CalendarWidgetConfig
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.GridCell
 import com.example.minimallauncher.model.GridRect
@@ -384,6 +385,42 @@ class LauncherStateHolder(
 
     fun setWallpaperThemeVariant(variant: WallpaperThemeVariant) {
         update { it.copy(settings = it.settings.copy(wallpaperThemeVariant = variant)) }
+    }
+
+    fun setShowWeatherInNotificationCard(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showWeatherInNotificationCard = show)) }
+    }
+
+    fun setWeatherConfig(
+        apiKey: String,
+        manualLocation: String,
+        useFahrenheit: Boolean
+    ) {
+        update {
+            it.copy(
+                settings = it.settings.copy(
+                    weatherApiKey = apiKey.trim(),
+                    weatherManualLocation = manualLocation.trim(),
+                    weatherUseFahrenheit = useFahrenheit
+                )
+            )
+        }
+    }
+
+    fun setWeatherUseFahrenheit(useFahrenheit: Boolean) {
+        update { it.copy(settings = it.settings.copy(weatherUseFahrenheit = useFahrenheit)) }
+    }
+
+    fun setShowCalendarInNotificationCard(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showCalendarInNotificationCard = show)) }
+    }
+
+    fun setCalendarEventCount(count: Int) {
+        val clamped = count.coerceIn(
+            CalendarWidgetConfig.MIN_EVENT_COUNT,
+            CalendarWidgetConfig.MAX_EVENT_COUNT
+        )
+        update { it.copy(settings = it.settings.copy(calendarEventCount = clamped)) }
     }
 
     fun toggleHomeWidgetPadding(itemId: String) {

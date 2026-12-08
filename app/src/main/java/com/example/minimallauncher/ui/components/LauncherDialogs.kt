@@ -59,6 +59,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.minimallauncher.R
 import com.example.minimallauncher.model.AppInfo
+import com.example.minimallauncher.model.CalendarWidgetConfig
 import com.example.minimallauncher.model.AppShortcutItem
 import com.example.minimallauncher.model.FolderLocation
 import com.example.minimallauncher.model.FolderWidget
@@ -523,6 +524,10 @@ fun LauncherSettingsDialog(
     onNotificationMaxHeightChange: (Int) -> Unit,
     onToggleNotificationSwipeToCancel: (Boolean) -> Unit,
     onToggleNotificationCloseButtonOnLeft: (Boolean) -> Unit,
+    onToggleShowWeatherInNotificationCard: (Boolean) -> Unit,
+    onConfigureWeatherClick: () -> Unit,
+    onToggleShowCalendarInNotificationCard: (Boolean) -> Unit,
+    onCalendarEventCountChange: (Int) -> Unit,
     onHomeGridSizeChange: (columns: Int, rows: Int) -> Unit,
     onDrawerColumnsChange: (Int) -> Unit,
     onOpenNotificationAccessSettings: () -> Unit,
@@ -805,6 +810,54 @@ fun LauncherSettingsDialog(
                     checked = settings.notificationCloseButtonOnLeft,
                     onCheckedChange = onToggleNotificationCloseButtonOnLeft
                 )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                SettingToggleRow(
+                    title = "Show weather (Google Weather API)",
+                    subtitle = "Display live temperature, conditions & rain chance at the top of the Notification card",
+                    checked = settings.showWeatherInNotificationCard,
+                    onCheckedChange = onToggleShowWeatherInNotificationCard
+                )
+
+                if (settings.showWeatherInNotificationCard) {
+                    val weatherConfigLabel = buildString {
+                        append("Google Weather API & location (")
+                        append(if (settings.weatherApiKey.isNotBlank()) "Key set" else "Set API key")
+                        if (settings.weatherManualLocation.isNotBlank()) {
+                            append(" • ${settings.weatherManualLocation}")
+                        }
+                        append(if (settings.weatherUseFahrenheit) " • °F)" else " • °C)")
+                    }
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_weather,
+                        label = weatherConfigLabel,
+                        tint = LocalLauncherPalette.current.primary
+                    ) {
+                        onDismiss()
+                        onConfigureWeatherClick()
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                SettingToggleRow(
+                    title = "Show upcoming calendar events",
+                    subtitle = "Display your next upcoming calendar events inside the Notification card",
+                    checked = settings.showCalendarInNotificationCard,
+                    onCheckedChange = onToggleShowCalendarInNotificationCard
+                )
+
+                if (settings.showCalendarInNotificationCard) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    GridStepperRow(
+                        title = "Upcoming events shown",
+                        value = settings.calendarEventCount,
+                        min = CalendarWidgetConfig.MIN_EVENT_COUNT,
+                        max = CalendarWidgetConfig.MAX_EVENT_COUNT,
+                        onChange = onCalendarEventCountChange
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(14.dp))
                 HorizontalDivider(color = LocalLauncherPalette.current.divider)
@@ -2441,6 +2494,131 @@ private fun WallpaperVariantPickerRow(
                     color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
                     maxLines = 1
                 )
+            }
+        }
+    }
+}
+@Composable
+fun WeatherConfigDialog(
+    currentApiKey: String,
+    currentManualLocation: String,
+    currentUseFahrenheit: Boolean,
+    hasLocationPermission: Boolean,
+    onDismiss: () -> Unit,
+    onRequestLocationPermission: () -> Unit,
+    onSave: (apiKey: String, manualLocation: String, useFahrenheit: Boolean) -> Unit
+) {
+    var apiKey by remember(currentApiKey) { mutableStateOf(currentApiKey) }
+    var manualLocation by remember(currentManualLocation) { mutableStateOf(currentManualLocation) }
+    var useFahrenheit by remember(currentUseFahrenheit) { mutableStateOf(currentUseFahrenheit) }
+    val palette = LocalLauncherPalette.current
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .heightIn(max = 620.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = palette.dialogSurface
+        ) {
+            Column(
+                modifier = Modifier
+                    .border(1.dp, palette.borderSubtle, RoundedCornerShape(24.dp))
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_weather),
+                        contentDescription = null,
+                        tint = palette.tertiary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Google Weather Settings",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.textPrimary
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Uses Google Maps Platform Weather API (weather.googleapis.com/v1/currentConditions:lookup). Enable \"Weather API\" on your Google Cloud project and paste your API key below.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Google Weather API Key") },
+                    placeholder = { Text("AIza...") }
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = manualLocation,
+                    onValueChange = { manualLocation = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("City or lat,lon (optional)") },
+                    placeholder = { Text("Leave blank for device location") }
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = if (manualLocation.isBlank()) {
+                        if (hasLocationPermission) {
+                            "Using automatic device location."
+                        } else {
+                            "Location permission is not granted yet — allow Location or enter a city name."
+                        }
+                    } else {
+                        "Using manual location: $manualLocation"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted
+                )
+
+                if (manualLocation.isBlank() && !hasLocationPermission) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TextButton(onClick = onRequestLocationPermission) {
+                        Text("Grant Location permission")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                SettingToggleRow(
+                    title = "Use Fahrenheit (°F)",
+                    subtitle = "Switch between Metric (°C) and Imperial (°F) units",
+                    checked = useFahrenheit,
+                    onCheckedChange = { useFahrenheit = it }
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    TextButton(
+                        onClick = {
+                            onSave(apiKey.trim(), manualLocation.trim(), useFahrenheit)
+                            onDismiss()
+                        }
+                    ) {
+                        Text(stringResource(R.string.save))
+                    }
+                }
             }
         }
     }
