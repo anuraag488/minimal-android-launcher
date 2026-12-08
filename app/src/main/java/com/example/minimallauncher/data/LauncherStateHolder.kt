@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.example.minimallauncher.model.AppUsageStats
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.GridCell
 import com.example.minimallauncher.model.GridRect
@@ -362,17 +363,23 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(reshapeLegacyIcons = reshape)) }
     }
 
-    fun recordAppLaunch(appKey: String) {
+    fun recordAppLaunch(appKey: String, nowMillis: Long = System.currentTimeMillis()) {
         if (appKey.isBlank()) return
         update { current ->
-            val nextCount = (current.appLaunchCounts[appKey] ?: 0) + 1
-            current.copy(appLaunchCounts = current.appLaunchCounts + (appKey to nextCount))
+            val existing = current.appUsageStats[appKey]
+            val decayedScore = existing?.effectiveScore(nowMillis) ?: 0.0
+            val nextStats = AppUsageStats(
+                score = decayedScore + 1.0,
+                lastLaunchMillis = nowMillis,
+                totalLaunches = (existing?.totalLaunches ?: 0) + 1
+            )
+            current.copy(appUsageStats = current.appUsageStats + (appKey to nextStats))
         }
     }
 
     fun clearAppLaunchCounts() {
         update { current ->
-            current.copy(appLaunchCounts = emptyMap())
+            current.copy(appUsageStats = emptyMap())
         }
     }
 

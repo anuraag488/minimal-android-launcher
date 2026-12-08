@@ -652,7 +652,7 @@ fun LauncherSettingsDialog(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "Most Used (Local Click Tracking)",
+                    text = "Most Used (Recency-Weighted)",
                     style = MaterialTheme.typography.labelMedium,
                     color = Color(0xFF93C5FD)
                 )
@@ -660,7 +660,7 @@ fun LauncherSettingsDialog(
 
                 SettingToggleRow(
                     title = "Show Most Used apps in Drawer",
-                    subtitle = "Pin a row of your most-clicked apps at the top of the App Drawer (no usage-stats permission needed)",
+                    subtitle = "Pin a row of your frequently & recently launched apps at the top of the App Drawer (7-day half-life, includes pinned shortcuts)",
                     checked = settings.showMostUsedAppsInDrawer,
                     onCheckedChange = onToggleShowMostUsedAppsInDrawer
                 )
@@ -669,7 +669,7 @@ fun LauncherSettingsDialog(
 
                 SettingToggleRow(
                     title = "Show Most Used folder in Drawer",
-                    subtitle = "Display an auto-updated Most Used smart folder (can also be pinned to Home)",
+                    subtitle = "Display an auto-updated Most Used smart folder ranked by recency-weighted score (can also be pinned to Home)",
                     checked = settings.showMostUsedFolderInDrawer,
                     onCheckedChange = onToggleShowMostUsedFolderInDrawer
                 )
@@ -1047,7 +1047,7 @@ fun FolderOpenOverlay(
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = "Auto-updated from launched apps",
+                                    text = "Recency-weighted • 7-day half-life",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFFDE68A)
                                 )
@@ -1559,7 +1559,7 @@ fun FolderOptionsOverlay(
                 )
                 val subtitleText = when {
                     isPointerStillDown -> "Lift to select • Drag to move"
-                    isSmart -> "Auto-updated from launched apps"
+                    isSmart -> "Recency-weighted • 7-day half-life"
                     isLinked -> "Linked between Drawer & Home"
                     else -> null
                 }

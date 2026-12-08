@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.pm.ShortcutInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import kotlin.math.pow
 
 object HomeGridConfig {
     const val SUBGRID_SCALE = 2 // 1 full grid cell = 2 sub-grid units (0.5-cell precision)
@@ -30,6 +31,31 @@ object HomeGridConfig {
 /**
  * Coordinates in sub-grid units (1 full cell = [HomeGridConfig.SUBGRID_SCALE] units).
  */
+object MostUsedConfig {
+    const val HALF_LIFE_DAYS = 7.0
+    const val HALF_LIFE_MILLIS = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0
+    const val MIN_EFFECTIVE_SCORE = 0.001
+}
+
+/**
+ * Exponentially decaying recency-weighted usage entry for a single app.
+ * Effective score at time t is `score * 2^(-(t - lastLaunchMillis) / HALF_LIFE_MILLIS)`.
+ * Updating on a new launch with `newScore = effectiveScore(now) + 1.0` equals the exact
+ * sum of decayed weights across all past launches in O(1) storage per app.
+ */
+data class AppUsageStats(
+    val score: Double,
+    val lastLaunchMillis: Long,
+    val totalLaunches: Int = 1
+) {
+    fun effectiveScore(nowMillis: Long = System.currentTimeMillis()): Double {
+        if (score <= 0.0 || !score.isFinite()) return 0.0
+        val elapsedMs = (nowMillis - lastLaunchMillis).coerceAtLeast(0L).toDouble()
+        val halfLives = elapsedMs / MostUsedConfig.HALF_LIFE_MILLIS
+        return score * 2.0.pow(-halfLives)
+    }
+}
+
 object SmartFolders {
     const val MOST_USED_ID = "__smart_most_used__"
     const val MOST_USED_NAME = "Most Used"
@@ -256,7 +282,7 @@ data class LauncherState(
     val drawerFolderIds: List<String> = emptyList(),
     val pages: List<HomePage> = listOf(HomePage(id = "page_default")),
     val settings: LauncherSettings = LauncherSettings(),
-    val appLaunchCounts: Map<String, Int> = emptyMap(),
+    val appUsageStats: Map<String, AppUsageStats> = emptyMap(),
     val pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap()
 ) {
     val subColumns: Int get() = settings.subColumns
@@ -264,28 +290,34 @@ data class LauncherState(
 
     fun topMostUsedAppKeys(
         limit: Int,
-        availableAppKeys: Set<String>? = null
+        availableAppKeys: Set<String>? = null,
+        nowMillis: Long = System.currentTimeMillis()
     ): List<String> {
-        return appLaunchCounts.entries
+        return appUsageStats.entries
             .asSequence()
-            .filter { (key, count) ->
-                count > 0 && (availableAppKeys == null || key in availableAppKeys)
-            }
-            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .filter { (key, _) -> availableAppKeys == null || key in availableAppKeys }
+            .map { (key, stats) -> Triple(key, stats.effectiveScore(nowMillis), stats.lastLaunchMillis) }
+            .filter { (_, decayed, _) -> decayed >= MostUsedConfig.MIN_EFFECTIVE_SCORE }
+            .sortedWith(
+                compareByDescending<Triple<String, Double, Long>> { it.second }
+                    .thenByDescending { it.third }
+                    .thenBy { it.first }
+            )
             .take(limit.coerceAtLeast(0))
-            .map { it.key }
+            .map { it.first }
             .toList()
     }
 
     fun resolveFolder(
         folderId: String,
-        availableAppKeys: Set<String>? = null
+        availableAppKeys: Set<String>? = null,
+        nowMillis: Long = System.currentTimeMillis()
     ): LauncherFolder? {
         if (folderId == SmartFolders.MOST_USED_ID) {
             return LauncherFolder(
                 id = SmartFolders.MOST_USED_ID,
                 name = SmartFolders.MOST_USED_NAME,
-                appKeys = topMostUsedAppKeys(SmartFolders.SMART_FOLDER_APP_LIMIT, availableAppKeys),
+                appKeys = topMostUsedAppKeys(SmartFolders.SMART_FOLDER_APP_LIMIT, availableAppKeys, nowMillis),
                 widgets = emptyList()
             )
         }

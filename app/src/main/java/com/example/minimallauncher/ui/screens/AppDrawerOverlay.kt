@@ -90,6 +90,7 @@ fun AppDrawerOverlay(
     shortcutIcons: Map<String, ImageBitmap?>,
     searchQuery: String,
     autoFocusSearch: Boolean,
+    refreshKey: Int = 0,
     isDraggingOverHome: Boolean,
     isDraggingDrawerAppInDrawer: Boolean,
     draggedAppKey: String?,
@@ -130,18 +131,26 @@ fun AppDrawerOverlay(
         state.appsHiddenInDrawer()
     }
 
+    val nowMillis = remember(state.appUsageStats, refreshKey, searchQuery) {
+        System.currentTimeMillis()
+    }
+
     val mostUsedApps = remember(
-        state.appLaunchCounts,
+        state.appUsageStats,
         state.settings.showMostUsedAppsInDrawer,
         appsByKey,
         drawerCols,
-        searchQuery
+        searchQuery,
+        nowMillis
     ) {
         if (!state.settings.showMostUsedAppsInDrawer || searchQuery.isNotBlank()) {
             emptyList()
         } else {
-            state.topMostUsedAppKeys(limit = drawerCols, availableAppKeys = appsByKey.keys)
-                .mapNotNull { appsByKey[it] }
+            state.topMostUsedAppKeys(
+                limit = drawerCols,
+                availableAppKeys = appsByKey.keys,
+                nowMillis = nowMillis
+            ).mapNotNull { appsByKey[it] }
         }
     }
 
@@ -149,14 +158,15 @@ fun AppDrawerOverlay(
         state.drawerFolderIds,
         state.folders,
         state.settings.showMostUsedFolderInDrawer,
-        state.appLaunchCounts,
+        state.appUsageStats,
         appsByKey,
-        searchQuery
+        searchQuery,
+        nowMillis
     ) {
         val q = searchQuery.trim()
         buildList {
             if (state.settings.showMostUsedFolderInDrawer) {
-                state.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys)?.let { smart ->
+                state.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys, nowMillis)?.let { smart ->
                     if (q.isEmpty() || smart.name.contains(q, ignoreCase = true)) {
                         add(smart)
                     }

@@ -1058,6 +1058,41 @@ private fun LauncherRoot(
         onLaunchApp(app)
     }
 
+    fun resolveAppKeyForPinnedShortcut(shortcut: PinnedShortcut): String? {
+        if (!shortcut.intentUri.isNullOrBlank()) {
+            val parsed = runCatching {
+                Intent.parseUri(shortcut.intentUri, Intent.URI_INTENT_SCHEME)
+            }.getOrNull()
+            val comp = parsed?.component
+            if (comp != null) {
+                val exactKey = "${comp.packageName}/${comp.className}"
+                if (exactKey in appsByKey) return exactKey
+                val byCompPkg = allApps.firstOrNull { it.packageName == comp.packageName }
+                if (byCompPkg != null) return byCompPkg.key
+            }
+            val resolvedPkg = parsed?.let {
+                runCatching {
+                    context.packageManager.resolveActivity(it, 0)?.activityInfo?.packageName
+                }.getOrNull()
+            }
+            if (!resolvedPkg.isNullOrBlank()) {
+                val byResolved = allApps.firstOrNull { it.packageName == resolvedPkg }
+                if (byResolved != null) return byResolved.key
+            }
+        }
+        if (shortcut.packageName.isNotBlank()) {
+            return allApps.firstOrNull { it.packageName == shortcut.packageName }?.key
+        }
+        return null
+    }
+
+    fun launchTrackedPinnedShortcut(shortcut: PinnedShortcut) {
+        resolveAppKeyForPinnedShortcut(shortcut)?.let { appKey ->
+            stateHolder.recordAppLaunch(appKey)
+        }
+        onLaunchPinnedShortcut(shortcut)
+    }
+
     fun showImmediateLongPressOverlay(payload: DragPayload) {
         when (payload) {
             is DragPayload.DrawerFolder -> {
@@ -1460,7 +1495,7 @@ private fun LauncherRoot(
                 isDrawerOpen = true
             },
             onLaunchApp = ::launchTrackedApp,
-            onLaunchPinnedShortcut = onLaunchPinnedShortcut,
+            onLaunchPinnedShortcut = ::launchTrackedPinnedShortcut,
             onFolderClick = { folder ->
                 openFolderTarget = FolderContextTarget(folder.id, FolderLocation.HOME)
             },
@@ -1531,6 +1566,7 @@ private fun LauncherRoot(
                 shortcutIcons = shortcutIcons,
                 searchQuery = drawerSearchQuery,
                 autoFocusSearch = drawerAutoFocusSearch,
+                refreshKey = resumeTick,
                 isDraggingOverHome = isDraggingOverHome,
                 isDraggingDrawerAppInDrawer = isDraggingDrawerAppInDrawer,
                 draggedAppKey = draggedDrawerAppKey,
@@ -1655,7 +1691,7 @@ private fun LauncherRoot(
             }
 
             if (drag.hasEnteredDragMode) {
-                val foldersWithSmart = remember(launcherState.folders, launcherState.appLaunchCounts, appsByKey) {
+                val foldersWithSmart = remember(launcherState.folders, launcherState.appUsageStats, appsByKey, resumeTick) {
                     val smart = launcherState.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys)
                     if (smart != null) launcherState.folders + (smart.id to smart) else launcherState.folders
                 }
@@ -1714,7 +1750,7 @@ private fun LauncherRoot(
                     onLaunchPinnedShortcut = { sc ->
                         isDrawerOpen = false
                         drawerAutoFocusSearch = false
-                        onLaunchPinnedShortcut(sc)
+                        launchTrackedPinnedShortcut(sc)
                     },
                     onLongPressPinnedShortcut = { sc ->
                         shortcutMenuTarget = PinnedShortcutMenuTarget(
@@ -1933,7 +1969,7 @@ private fun LauncherRoot(
                     onOpen = {
                         openFolderTarget = null
                         isDrawerOpen = false
-                        onLaunchPinnedShortcut(sc)
+                        launchTrackedPinnedShortcut(sc)
                     },
                     onMoveToHome = if (target.folderId != null) {
                         {

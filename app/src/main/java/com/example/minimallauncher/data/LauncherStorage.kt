@@ -2,6 +2,7 @@ package com.example.minimallauncher.data
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import com.example.minimallauncher.model.AppUsageStats
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.GridRect
 import com.example.minimallauncher.model.HomeGridConfig
@@ -197,15 +198,40 @@ class LauncherStorage(context: Context) {
             listOf(HomePage(id = "page_default"))
         }
 
-        val launchCounts = linkedMapOf<String, Int>()
-        val countsObj = root.optJSONObject("appLaunchCounts")
-        if (countsObj != null) {
-            val keys = countsObj.keys()
+        val usageStats = linkedMapOf<String, AppUsageStats>()
+        val nowMillis = System.currentTimeMillis()
+        val statsObj = root.optJSONObject("appUsageStats")
+        if (statsObj != null) {
+            val keys = statsObj.keys()
             while (keys.hasNext()) {
                 val appKey = keys.next()
-                val count = countsObj.optInt(appKey, 0)
-                if (appKey.isNotBlank() && count > 0) {
-                    launchCounts[appKey] = count
+                val entry = statsObj.optJSONObject(appKey) ?: continue
+                val score = entry.optDouble("score", 0.0)
+                val lastLaunch = entry.optLong("lastLaunchMillis", nowMillis).coerceAtLeast(0L)
+                val total = entry.optInt("totalLaunches", 1).coerceAtLeast(1)
+                if (appKey.isNotBlank() && score.isFinite() && score > 0.0) {
+                    usageStats[appKey] = AppUsageStats(
+                        score = score,
+                        lastLaunchMillis = lastLaunch,
+                        totalLaunches = total
+                    )
+                }
+            }
+        } else {
+            // Migrate legacy all-time appLaunchCounts seamlessly into recency-weighted entries
+            val countsObj = root.optJSONObject("appLaunchCounts")
+            if (countsObj != null) {
+                val keys = countsObj.keys()
+                while (keys.hasNext()) {
+                    val appKey = keys.next()
+                    val count = countsObj.optInt(appKey, 0)
+                    if (appKey.isNotBlank() && count > 0) {
+                        usageStats[appKey] = AppUsageStats(
+                            score = count.toDouble(),
+                            lastLaunchMillis = nowMillis,
+                            totalLaunches = count
+                        )
+                    }
                 }
             }
         }
@@ -215,7 +241,7 @@ class LauncherStorage(context: Context) {
             drawerFolderIds = drawerFolderIds,
             pages = pages,
             settings = settings,
-            appLaunchCounts = launchCounts,
+            appUsageStats = usageStats,
             pinnedShortcuts = shortcutsMap
         )
     }
@@ -477,13 +503,18 @@ class LauncherStorage(context: Context) {
         }
         root.put("pages", pagesArray)
 
-        val countsObj = JSONObject()
-        state.appLaunchCounts.forEach { (appKey, count) ->
-            if (appKey.isNotBlank() && count > 0) {
-                countsObj.put(appKey, count)
+        val statsObj = JSONObject()
+        state.appUsageStats.forEach { (appKey, stats) ->
+            if (appKey.isNotBlank() && stats.score.isFinite() && stats.score > 0.0) {
+                val entry = JSONObject().apply {
+                    put("score", stats.score)
+                    put("lastLaunchMillis", stats.lastLaunchMillis)
+                    put("totalLaunches", stats.totalLaunches)
+                }
+                statsObj.put(appKey, entry)
             }
         }
-        root.put("appLaunchCounts", countsObj)
+        root.put("appUsageStats", statsObj)
 
         val shortcutsArr = JSONArray()
         state.pinnedShortcuts.values.forEach { sc ->
