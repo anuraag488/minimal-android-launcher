@@ -13,6 +13,7 @@ import com.example.minimallauncher.model.HomePage
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.LauncherState
+import com.example.minimallauncher.model.NotificationWidgetConfig
 import java.util.UUID
 
 data class RestoreSummary(
@@ -280,6 +281,26 @@ class LauncherStateHolder(
 
     fun setHideOngoingNotifications(hide: Boolean) {
         update { it.copy(settings = it.settings.copy(hideOngoingNotifications = hide)) }
+    }
+
+    fun setNotificationDynamicHeight(enabled: Boolean) {
+        update { it.copy(settings = it.settings.copy(notificationDynamicHeight = enabled)) }
+    }
+
+    fun setNotificationMaxHeightDp(maxHeightDp: Int) {
+        val clamped = maxHeightDp.coerceIn(
+            NotificationWidgetConfig.MIN_MAX_HEIGHT_DP,
+            NotificationWidgetConfig.MAX_MAX_HEIGHT_DP
+        )
+        update { it.copy(settings = it.settings.copy(notificationMaxHeightDp = clamped)) }
+    }
+
+    fun setNotificationSwipeToCancel(enabled: Boolean) {
+        update { it.copy(settings = it.settings.copy(notificationSwipeToCancel = enabled)) }
+    }
+
+    fun setNotificationCloseButtonOnLeft(onLeft: Boolean) {
+        update { it.copy(settings = it.settings.copy(notificationCloseButtonOnLeft = onLeft)) }
     }
 
     fun setDrawerColumns(columns: Int) {

@@ -58,6 +58,7 @@ import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
+import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.model.WidgetProviderItem
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 
@@ -393,6 +394,10 @@ fun LauncherSettingsDialog(
     onToggleHideDrawerFolderApps: (Boolean) -> Unit,
     onToggleSubGridPositioning: (Boolean) -> Unit,
     onToggleHideOngoingNotifications: (Boolean) -> Unit,
+    onToggleNotificationDynamicHeight: (Boolean) -> Unit,
+    onNotificationMaxHeightChange: (Int) -> Unit,
+    onToggleNotificationSwipeToCancel: (Boolean) -> Unit,
+    onToggleNotificationCloseButtonOnLeft: (Boolean) -> Unit,
     onHomeGridSizeChange: (columns: Int, rows: Int) -> Unit,
     onDrawerColumnsChange: (Int) -> Unit,
     onOpenNotificationAccessSettings: () -> Unit,
@@ -483,11 +488,62 @@ fun LauncherSettingsDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = Color(0x22FFFFFF))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = "Notification Widget",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF93C5FD)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
                 SettingToggleRow(
                     title = "Hide ongoing & non-clearable notifications",
-                    subtitle = "Filter persistent, foreground, and non-dismissible notifications out of the Notification widget",
+                    subtitle = "Hide persistent & foreground items (media notifications always stay visible at the top)",
                     checked = settings.hideOngoingNotifications,
                     onCheckedChange = onToggleHideOngoingNotifications
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                SettingToggleRow(
+                    title = "Dynamic widget height",
+                    subtitle = "Auto-size the Notification widget to fit active items up to the max height below",
+                    checked = settings.notificationDynamicHeight,
+                    onCheckedChange = onToggleNotificationDynamicHeight
+                )
+
+                if (settings.notificationDynamicHeight) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    GridStepperRow(
+                        title = "Max height",
+                        value = settings.notificationMaxHeightDp,
+                        min = NotificationWidgetConfig.MIN_MAX_HEIGHT_DP,
+                        max = NotificationWidgetConfig.MAX_MAX_HEIGHT_DP,
+                        step = NotificationWidgetConfig.HEIGHT_STEP_DP,
+                        valueSuffix = "dp",
+                        onChange = onNotificationMaxHeightChange
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                SettingToggleRow(
+                    title = "Swipe to cancel notification",
+                    subtitle = "Swipe left or right on clearable notifications to dismiss them",
+                    checked = settings.notificationSwipeToCancel,
+                    onCheckedChange = onToggleNotificationSwipeToCancel
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                SettingToggleRow(
+                    title = "Close button on left side",
+                    subtitle = "Move the dismiss × button from the right side to the left of each notification",
+                    checked = settings.notificationCloseButtonOnLeft,
+                    onCheckedChange = onToggleNotificationCloseButtonOnLeft
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -572,6 +628,8 @@ private fun GridStepperRow(
     value: Int,
     min: Int,
     max: Int,
+    step: Int = 1,
+    valueSuffix: String = "",
     onChange: (Int) -> Unit
 ) {
     Row(
@@ -588,7 +646,7 @@ private fun GridStepperRow(
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
-                onClick = { if (value > min) onChange(value - 1) },
+                onClick = { if (value > min) onChange((value - step).coerceAtLeast(min)) },
                 enabled = value > min,
                 modifier = Modifier.size(34.dp)
             ) {
@@ -600,14 +658,14 @@ private fun GridStepperRow(
                 )
             }
             Text(
-                text = value.toString(),
+                text = "$value$valueSuffix",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = Color(0xFF93C5FD),
                 modifier = Modifier.padding(horizontal = 10.dp)
             )
             IconButton(
-                onClick = { if (value < max) onChange(value + 1) },
+                onClick = { if (value < max) onChange((value + step).coerceAtMost(max)) },
                 enabled = value < max,
                 modifier = Modifier.size(34.dp)
             ) {

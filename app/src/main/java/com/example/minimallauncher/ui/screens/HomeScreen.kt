@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -105,6 +106,7 @@ fun HomeScreen(
     onRequestNotificationAccess: () -> Unit,
     onOpenNotification: (ActiveNotificationItem) -> Unit,
     onTriggerNotificationAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
+    onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
     onDismissNotification: (String) -> Unit,
     onClearAllClearableNotifications: () -> Unit,
     onLockScreenClick: () -> Unit
@@ -418,8 +420,23 @@ fun HomeScreen(
                                     }
 
                                     is HomeItem.NotificationCard -> {
+                                        val isCardResizing = resizingWidgetId == item.id
+                                        val useDynamic = state.settings.notificationDynamicHeight && !isCardResizing
+                                        val availableBelowDp = (maxHeight - (subCellHeightDp * item.row)).coerceAtLeast(120.dp)
+                                        val effectiveMaxHeightDp = minOf(
+                                            state.settings.notificationMaxHeightDp.dp,
+                                            availableBelowDp
+                                        )
+                                        val cardContainerModifier = if (useDynamic) {
+                                            Modifier
+                                                .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row)
+                                                .width(subCellWidthDp * item.colSpan)
+                                                .wrapContentHeight()
+                                        } else {
+                                            itemModifier
+                                        }
                                         Box(
-                                            modifier = itemModifier.alpha(
+                                            modifier = cardContainerModifier.alpha(
                                                 if (draggedHomeItemId == item.id) 0.28f else 1f
                                             )
                                         ) {
@@ -429,12 +446,17 @@ fun HomeScreen(
                                                 notifications = notifications,
                                                 hiddenOngoingCount = hiddenOngoingCount,
                                                 hasNotificationAccess = hasNotificationAccess,
-                                                isResizing = resizingWidgetId == item.id,
+                                                isResizing = isCardResizing,
+                                                dynamicHeight = state.settings.notificationDynamicHeight,
+                                                maxHeightDp = effectiveMaxHeightDp,
+                                                swipeToCancelEnabled = state.settings.notificationSwipeToCancel,
+                                                closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
                                                 subCellWidthPx = subCellWidthPx,
                                                 subCellHeightPx = subCellHeightPx,
                                                 onRequestNotificationAccess = onRequestNotificationAccess,
                                                 onOpenNotification = onOpenNotification,
                                                 onTriggerAction = onTriggerNotificationAction,
+                                                onSendDirectReply = onSendDirectReply,
                                                 onDismissNotification = onDismissNotification,
                                                 onClearAllClearable = onClearAllClearableNotifications,
                                                 onLongPressCard = { onLongPressWidget(item.id) },

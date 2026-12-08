@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,15 +30,21 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,7 +64,9 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.minimallauncher.R
@@ -75,9 +84,9 @@ import kotlin.math.roundToInt
 
 /**
  * Built-in Home Screen Notification Widget component.
- * - Shows active notifications with app icon, title, message, timestamp, and action buttons.
- * - Swipe left or right on any clearable notification to dismiss it.
- * - Long-press the header to move across the grid/pages or drag the bottom-right corner handle to resize.
+ * - Shows complete notification text, media controls pinned at top, and inline Direct Reply.
+ * - Supports dynamic height (up to a configurable max height) or fixed sub-grid sizing.
+ * - Supports toggling swipe-to-dismiss and placing the close button on either left or right.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -88,11 +97,16 @@ fun BuiltInNotificationCard(
     hiddenOngoingCount: Int,
     hasNotificationAccess: Boolean,
     isResizing: Boolean,
+    dynamicHeight: Boolean,
+    maxHeightDp: Dp,
+    swipeToCancelEnabled: Boolean,
+    closeButtonOnLeft: Boolean,
     subCellWidthPx: Float,
     subCellHeightPx: Float,
     onRequestNotificationAccess: () -> Unit,
     onOpenNotification: (ActiveNotificationItem) -> Unit,
     onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
+    onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
     onDismissNotification: (String) -> Unit,
     onClearAllClearable: () -> Unit,
     onLongPressCard: () -> Unit,
@@ -114,11 +128,21 @@ fun BuiltInNotificationCard(
     val latestCancelDrag by rememberUpdatedState(onCancelDrag)
     val latestResizeSpan by rememberUpdatedState(onResizeSpan)
 
-    val clearableCount = remember(notifications) { notifications.count { it.isClearable } }
+    val clearableCount = remember(notifications) {
+        notifications.count { it.isClearable && !it.isMedia && !it.isOngoing }
+    }
+    val useDynamicSizing = dynamicHeight && !isResizing
+
+    val cardSizeModifier = if (useDynamicSizing) {
+        modifier
+            .fillMaxWidth()
+            .heightIn(max = maxHeightDp)
+    } else {
+        modifier.fillMaxSize()
+    }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
+        modifier = cardSizeModifier
             .padding(4.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(if (isResizing) Color(0xCC0F172A) else Color(0x990F172A))
@@ -129,7 +153,9 @@ fun BuiltInNotificationCard(
             )
             .padding(8.dp)
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
+        ) {
             // Card Header (long-press to resize/move; drag grip when in resize mode)
             if (isResizing) {
                 Row(
@@ -260,13 +286,18 @@ fun BuiltInNotificationCard(
             when {
                 !hasNotificationAccess -> {
                     Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .combinedClickable(
-                                onClick = onRequestNotificationAccess,
-                                onLongClick = onLongPressCard
-                            ),
+                        modifier = if (useDynamicSizing) {
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp)
+                        } else {
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        }.combinedClickable(
+                            onClick = onRequestNotificationAccess,
+                            onLongClick = onLongPressCard
+                        ),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
@@ -296,13 +327,18 @@ fun BuiltInNotificationCard(
 
                 notifications.isEmpty() -> {
                     Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .combinedClickable(
-                                onClick = {},
-                                onLongClick = onLongPressCard
-                            ),
+                        modifier = if (useDynamicSizing) {
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp)
+                        } else {
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        }.combinedClickable(
+                            onClick = {},
+                            onLongClick = onLongPressCard
+                        ),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -314,6 +350,33 @@ fun BuiltInNotificationCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0x99FFFFFF)
                         )
+                    }
+                }
+
+                useDynamicSizing -> {
+                    // Dynamic wrap-content height up to maxHeightDp, scrolling cleanly once capped
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        notifications.forEach { notif ->
+                            key(notif.key) {
+                                SwipeableNotificationRow(
+                                    notification = notif,
+                                    swipeToCancelEnabled = swipeToCancelEnabled,
+                                    closeButtonOnLeft = closeButtonOnLeft,
+                                    onOpen = { onOpenNotification(notif) },
+                                    onTriggerAction = { action -> onTriggerAction(notif, action) },
+                                    onSendDirectReply = { action, replyText, fromChoice ->
+                                        onSendDirectReply(notif, action, replyText, fromChoice)
+                                    },
+                                    onDismiss = { onDismissNotification(notif.key) }
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
                     }
                 }
 
@@ -331,8 +394,13 @@ fun BuiltInNotificationCard(
                         ) { notif ->
                             SwipeableNotificationRow(
                                 notification = notif,
+                                swipeToCancelEnabled = swipeToCancelEnabled,
+                                closeButtonOnLeft = closeButtonOnLeft,
                                 onOpen = { onOpenNotification(notif) },
                                 onTriggerAction = { action -> onTriggerAction(notif, action) },
+                                onSendDirectReply = { action, replyText, fromChoice ->
+                                    onSendDirectReply(notif, action, replyText, fromChoice)
+                                },
                                 onDismiss = { onDismissNotification(notif.key) }
                             )
                         }
@@ -406,8 +474,11 @@ fun BuiltInNotificationCard(
 @Composable
 private fun SwipeableNotificationRow(
     notification: ActiveNotificationItem,
+    swipeToCancelEnabled: Boolean,
+    closeButtonOnLeft: Boolean,
     onOpen: () -> Unit,
     onTriggerAction: (NotificationActionItem) -> Unit,
+    onSendDirectReply: (NotificationActionItem, String, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -415,11 +486,22 @@ private fun SwipeableNotificationRow(
     var rowWidthPx by remember { mutableFloatStateOf(300f) }
     val latestOnDismiss by rememberUpdatedState(onDismiss)
 
+    var activeReplyActionIndex by remember(notification.key) { mutableStateOf<Int?>(null) }
+    var replyDraft by remember(notification.key) { mutableStateOf("") }
+
     val timeLabel = remember(notification.postTime) {
         SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(notification.postTime))
     }
 
-    val swipeProgress = (abs(offsetX.value) / (rowWidthPx * 0.45f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+    val allowSwipe = swipeToCancelEnabled && notification.isClearable
+    val swipeProgress = if (allowSwipe) {
+        (abs(offsetX.value) / (rowWidthPx * 0.45f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    val rowBackground = if (notification.isMedia) Color(0xCC172554) else Color(0xB81E293B)
+    val rowBorder = if (notification.isMedia) Color(0x6693C5FD) else Color(0x28FFFFFF)
 
     Box(
         modifier = Modifier
@@ -427,14 +509,14 @@ private fun SwipeableNotificationRow(
             .onSizeChanged { rowWidthPx = it.width.toFloat().coerceAtLeast(1f) }
             .clip(RoundedCornerShape(14.dp))
             .background(
-                if (notification.isClearable && abs(offsetX.value) > 4f) {
+                if (allowSwipe && abs(offsetX.value) > 4f) {
                     Color(0xCCDC2626).copy(alpha = 0.25f + 0.65f * swipeProgress)
                 } else {
                     Color.Transparent
                 }
             )
     ) {
-        if (notification.isClearable && abs(offsetX.value) > 12f) {
+        if (allowSwipe && abs(offsetX.value) > 12f) {
             Row(
                 modifier = Modifier
                     .matchParentSize()
@@ -454,14 +536,14 @@ private fun SwipeableNotificationRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .offset { IntOffset(if (allowSwipe) offsetX.value.roundToInt() else 0, 0) }
                 .alpha(1f - 0.35f * swipeProgress)
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xB81E293B))
-                .border(0.5.dp, Color(0x28FFFFFF), RoundedCornerShape(14.dp))
+                .background(rowBackground)
+                .border(0.75.dp, rowBorder, RoundedCornerShape(14.dp))
                 .then(
-                    if (notification.isClearable) {
-                        Modifier.pointerInput(notification.key) {
+                    if (allowSwipe) {
+                        Modifier.pointerInput(notification.key, allowSwipe) {
                             detectHorizontalDragGestures(
                                 onHorizontalDrag = { change, dragAmount ->
                                     change.consume()
@@ -499,6 +581,21 @@ private fun SwipeableNotificationRow(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (notification.isClearable && closeButtonOnLeft) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(22.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = "Cancel notification",
+                            tint = Color(0xBBFFFFFF),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+
                 if (notification.appIcon != null) {
                     Image(
                         bitmap = notification.appIcon,
@@ -527,13 +624,29 @@ private fun SwipeableNotificationRow(
                     modifier = Modifier.weight(1f)
                 )
 
+                if (notification.isMedia) {
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color(0x552563EB))
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = "Media",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFBFDBFE)
+                        )
+                    }
+                }
+
                 Text(
                     text = timeLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0x80FFFFFF)
                 )
 
-                if (notification.isClearable) {
+                if (notification.isClearable && !closeButtonOnLeft) {
                     Spacer(modifier = Modifier.width(4.dp))
                     IconButton(
                         onClick = onDismiss,
@@ -551,22 +664,20 @@ private fun SwipeableNotificationRow(
 
             Spacer(modifier = Modifier.height(3.dp))
 
+            // Complete title & notification body text (no truncation)
             Text(
                 text = notification.title,
                 style = MaterialTheme.typography.labelLarge,
                 color = Color.White,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                fontWeight = FontWeight.Medium
             )
 
             if (notification.text.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = notification.text,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xCCFFFFFF),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    color = Color(0xDDFFFFFF)
                 )
             }
 
@@ -576,24 +687,158 @@ private fun SwipeableNotificationRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    notification.actions.forEach { action ->
-                        Box(
+                    notification.actions.forEachIndexed { idx, action ->
+                        val isReplyOpen = activeReplyActionIndex == idx
+                        Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(Color(0x442563EB))
-                                .border(0.75.dp, Color(0x8893C5FD), RoundedCornerShape(999.dp))
-                                .clickable { onTriggerAction(action) }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .background(if (isReplyOpen) Color(0x992563EB) else Color(0x442563EB))
+                                .border(
+                                    0.75.dp,
+                                    if (isReplyOpen) Color.White else Color(0x8893C5FD),
+                                    RoundedCornerShape(999.dp)
+                                )
+                                .clickable {
+                                    if (action.hasRemoteInput) {
+                                        activeReplyActionIndex = if (isReplyOpen) null else idx
+                                    } else {
+                                        onTriggerAction(action)
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Text(
-                                text = action.title,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFE0F2FE),
-                                maxLines = 1
-                            )
+                            if (action.icon != null) {
+                                Image(
+                                    bitmap = action.icon,
+                                    contentDescription = action.title.ifEmpty { "Action" },
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            if (action.title.isNotEmpty()) {
+                                Text(
+                                    text = action.title,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFE0F2FE),
+                                    maxLines = 1
+                                )
+                            }
                         }
+                    }
+                }
+            }
+
+            // Inline Direct Reply composer when user taps a reply action
+            val replyAction = activeReplyActionIndex?.let { notification.actions.getOrNull(it) }
+            if (replyAction != null && replyAction.hasRemoteInput) {
+                Spacer(modifier = Modifier.height(8.dp))
+
+                if (replyAction.replyChoices.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        replyAction.replyChoices.forEach { choice ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color(0x55334155))
+                                    .border(0.75.dp, Color(0x6693C5FD), RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        activeReplyActionIndex = null
+                                        replyDraft = ""
+                                        onSendDirectReply(replyAction, choice, true)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = choice,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+
+                val submitReply = {
+                    val trimmed = replyDraft.trim()
+                    if (trimmed.isNotEmpty()) {
+                        activeReplyActionIndex = null
+                        replyDraft = ""
+                        onSendDirectReply(replyAction, trimmed, false)
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedTextField(
+                        value = replyDraft,
+                        onValueChange = { replyDraft = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(color = Color.White),
+                        shape = RoundedCornerShape(12.dp),
+                        placeholder = {
+                            Text(
+                                text = replyAction.replyPlaceholder ?: "Write a reply…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0x88FFFFFF),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { submitReply() }),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color(0x660F172A),
+                            unfocusedContainerColor = Color(0x440F172A),
+                            focusedBorderColor = Color(0xFF93C5FD),
+                            unfocusedBorderColor = Color(0x44FFFFFF),
+                            cursorColor = Color.White
+                        )
+                    )
+
+                    IconButton(
+                        onClick = submitReply,
+                        enabled = replyDraft.isNotBlank(),
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (replyDraft.isNotBlank()) Color(0xFF2563EB) else Color(0x33FFFFFF))
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_send),
+                            contentDescription = "Send reply",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = {
+                            activeReplyActionIndex = null
+                            replyDraft = ""
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = "Cancel reply",
+                            tint = Color(0xBBFFFFFF),
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                 }
             }

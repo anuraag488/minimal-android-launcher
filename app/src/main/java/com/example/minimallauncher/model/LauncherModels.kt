@@ -30,6 +30,13 @@ object HomeGridConfig {
 /**
  * Coordinates in sub-grid units (1 full cell = [HomeGridConfig.SUBGRID_SCALE] units).
  */
+object NotificationWidgetConfig {
+    const val DEFAULT_MAX_HEIGHT_DP = 360
+    const val MIN_MAX_HEIGHT_DP = 160
+    const val MAX_MAX_HEIGHT_DP = 640
+    const val HEIGHT_STEP_DP = 40
+}
+
 data class GridCell(
     val col: Int,
     val row: Int
@@ -169,7 +176,11 @@ data class LauncherSettings(
     val homeRows: Int = HomeGridConfig.DEFAULT_ROWS,
     val drawerColumns: Int = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
     val subGridPositioning: Boolean = true,
-    val hideOngoingNotifications: Boolean = false
+    val hideOngoingNotifications: Boolean = false,
+    val notificationDynamicHeight: Boolean = false,
+    val notificationMaxHeightDp: Int = NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP,
+    val notificationSwipeToCancel: Boolean = true,
+    val notificationCloseButtonOnLeft: Boolean = false
 ) {
     val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
     val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE

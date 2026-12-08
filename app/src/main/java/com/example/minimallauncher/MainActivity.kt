@@ -1,5 +1,8 @@
 package com.example.minimallauncher
 
+import android.app.ActivityOptions
+import android.app.PendingIntent
+import android.app.RemoteInput
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.BroadcastReceiver
@@ -236,6 +239,7 @@ class MainActivity : ComponentActivity() {
                     onOpenAccessibilitySettings = ::openAccessibilitySettings,
                     onOpenNotification = ::openNotificationContent,
                     onTriggerNotificationAction = ::triggerNotificationAction,
+                    onSendDirectReply = ::sendDirectReply,
                     onLockScreen = ::performLockScreen,
                     onShowToast = ::showToast
                 )
@@ -511,10 +515,41 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun buildPendingIntentOptions(): Bundle? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
+        val options = ActivityOptions.makeBasic()
+        val mode = if (Build.VERSION.SDK_INT >= 36) {
+            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
+        } else {
+            @Suppress("DEPRECATION")
+            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+        }
+        options.setPendingIntentBackgroundActivityStartMode(mode)
+        return options.toBundle()
+    }
+
+    private fun sendPendingIntentCompat(
+        pendingIntent: PendingIntent,
+        fillInIntent: Intent? = null
+    ) {
+        val options = buildPendingIntentOptions()
+        when {
+            fillInIntent != null -> {
+                pendingIntent.send(this, 0, fillInIntent, null, null, null, options)
+            }
+            options != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> {
+                pendingIntent.send(options)
+            }
+            else -> {
+                pendingIntent.send()
+            }
+        }
+    }
+
     private fun openNotificationContent(item: ActiveNotificationItem) {
         val pending = item.contentIntent
         if (pending != null) {
-            runCatching { pending.send() }.onFailure {
+            runCatching { sendPendingIntentCompat(pending) }.onFailure {
                 val launch = packageManager.getLaunchIntentForPackage(item.packageName)
                 if (launch != null) runCatching { startActivity(launch) }
             }
@@ -529,13 +564,49 @@ class MainActivity : ComponentActivity() {
         action: NotificationActionItem
     ) {
         if (action.hasRemoteInput) {
-            // Actions needing inline text input (e.g. direct reply) open the app cleanly
             openNotificationContent(item)
             return
         }
         runCatching {
-            action.actionIntent.send()
+            sendPendingIntentCompat(action.actionIntent)
+        }.onSuccess {
+            window.decorView.postDelayed({ NotificationHub.refresh() }, 350L)
         }.onFailure {
+            openNotificationContent(item)
+        }
+    }
+
+    private fun sendDirectReply(
+        item: ActiveNotificationItem,
+        action: NotificationActionItem,
+        replyText: String,
+        fromChoice: Boolean
+    ) {
+        val trimmed = replyText.trim()
+        if (trimmed.isEmpty()) return
+        if (action.remoteInputs.isEmpty()) {
+            triggerNotificationAction(item, action)
+            return
+        }
+        val fillInIntent = Intent()
+        val results = Bundle()
+        action.remoteInputs.forEach { remoteInput ->
+            results.putCharSequence(remoteInput.resultKey, trimmed)
+        }
+        RemoteInput.addResultsToIntent(action.remoteInputs.toTypedArray(), fillInIntent, results)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            RemoteInput.setResultsSource(
+                fillInIntent,
+                if (fromChoice) RemoteInput.SOURCE_CHOICE else RemoteInput.SOURCE_FREE_FORM_INPUT
+            )
+        }
+        runCatching {
+            sendPendingIntentCompat(action.actionIntent, fillInIntent)
+        }.onSuccess {
+            showToast("Reply sent")
+            window.decorView.postDelayed({ NotificationHub.refresh() }, 450L)
+        }.onFailure {
+            showToast("Unable to send reply directly; opening app")
             openNotificationContent(item)
         }
     }
@@ -592,6 +663,7 @@ private fun LauncherRoot(
     onOpenAccessibilitySettings: () -> Unit,
     onOpenNotification: (ActiveNotificationItem) -> Unit,
     onTriggerNotificationAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
+    onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
     onLockScreen: () -> Unit,
     onShowToast: (String) -> Unit
 ) {
@@ -643,11 +715,16 @@ private fun LauncherRoot(
         activeNotifications,
         launcherState.settings.hideOngoingNotifications
     ) {
-        if (launcherState.settings.hideOngoingNotifications) {
-            activeNotifications.filter { it.isClearable && !it.isOngoing }
+        val filtered = if (launcherState.settings.hideOngoingNotifications) {
+            // Media notifications always stay visible even if ongoing or non-clearable
+            activeNotifications.filter { it.isMedia || (it.isClearable && !it.isOngoing) }
         } else {
             activeNotifications
         }
+        filtered.sortedWith(
+            compareByDescending<ActiveNotificationItem> { it.isMedia }
+                .thenByDescending { it.postTime }
+        )
     }
     val hiddenOngoingCount = (activeNotifications.size - visibleNotifications.size).coerceAtLeast(0)
     val hasNotificationAccess = remember(resumeTick, activeNotifications) {
@@ -1158,6 +1235,7 @@ private fun LauncherRoot(
             onRequestNotificationAccess = onOpenNotificationAccessSettings,
             onOpenNotification = onOpenNotification,
             onTriggerNotificationAction = onTriggerNotificationAction,
+            onSendDirectReply = onSendDirectReply,
             onDismissNotification = { key -> NotificationHub.dismiss(key) },
             onClearAllClearableNotifications = { NotificationHub.clearAllClearable() },
             onLockScreenClick = onLockScreen
@@ -1345,6 +1423,10 @@ private fun LauncherRoot(
             onToggleHideDrawerFolderApps = { stateHolder.setHideAppsInDrawerFolders(it) },
             onToggleSubGridPositioning = { stateHolder.setSubGridPositioning(it) },
             onToggleHideOngoingNotifications = { stateHolder.setHideOngoingNotifications(it) },
+            onToggleNotificationDynamicHeight = { stateHolder.setNotificationDynamicHeight(it) },
+            onNotificationMaxHeightChange = { stateHolder.setNotificationMaxHeightDp(it) },
+            onToggleNotificationSwipeToCancel = { stateHolder.setNotificationSwipeToCancel(it) },
+            onToggleNotificationCloseButtonOnLeft = { stateHolder.setNotificationCloseButtonOnLeft(it) },
             onHomeGridSizeChange = { cols, rows -> stateHolder.setHomeGridSize(cols, rows) },
             onDrawerColumnsChange = { cols -> stateHolder.setDrawerColumns(cols) },
             onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,

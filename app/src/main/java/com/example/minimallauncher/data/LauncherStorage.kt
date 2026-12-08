@@ -10,6 +10,7 @@ import com.example.minimallauncher.model.HomePage
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.LauncherState
+import com.example.minimallauncher.model.NotificationWidgetConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -76,7 +77,14 @@ class LauncherStorage(context: Context) {
                 ?: HomeGridConfig.DEFAULT_DRAWER_COLUMNS)
                 .coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS),
             subGridPositioning = settingsObj?.optBoolean("subGridPositioning", true) ?: true,
-            hideOngoingNotifications = settingsObj?.optBoolean("hideOngoingNotifications", false) ?: false
+            hideOngoingNotifications = settingsObj?.optBoolean("hideOngoingNotifications", false) ?: false,
+            notificationDynamicHeight = settingsObj?.optBoolean("notificationDynamicHeight", false) ?: false,
+            notificationMaxHeightDp = (
+                settingsObj?.optInt("notificationMaxHeightDp", NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP)
+                    ?: NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP
+                ).coerceIn(NotificationWidgetConfig.MIN_MAX_HEIGHT_DP, NotificationWidgetConfig.MAX_MAX_HEIGHT_DP),
+            notificationSwipeToCancel = settingsObj?.optBoolean("notificationSwipeToCancel", true) ?: true,
+            notificationCloseButtonOnLeft = settingsObj?.optBoolean("notificationCloseButtonOnLeft", false) ?: false
         )
 
         val foldersMap = linkedMapOf<String, LauncherFolder>()
@@ -309,6 +317,10 @@ class LauncherStorage(context: Context) {
             put("drawerColumns", state.settings.drawerColumns)
             put("subGridPositioning", state.settings.subGridPositioning)
             put("hideOngoingNotifications", state.settings.hideOngoingNotifications)
+            put("notificationDynamicHeight", state.settings.notificationDynamicHeight)
+            put("notificationMaxHeightDp", state.settings.notificationMaxHeightDp)
+            put("notificationSwipeToCancel", state.settings.notificationSwipeToCancel)
+            put("notificationCloseButtonOnLeft", state.settings.notificationCloseButtonOnLeft)
         }
         root.put("settings", settingsObj)
 
