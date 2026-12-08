@@ -1519,7 +1519,7 @@ private fun LauncherRoot(
             drag = drag,
             state = liveState,
             stateHolder = stateHolder,
-            livePageIndex = livePageIndex,
+            currentPageIndex = livePageIndex,
             rootSize = rootSize,
             topZoneHeightPx = topZoneHeightPx,
             gridBounds = pageGridBounds[livePageIndex],
