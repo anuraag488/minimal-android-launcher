@@ -620,7 +620,6 @@ fun HomeScreen(
                                                     isBeingDragged = draggedHomeItemId == item.id,
                                                     isMergeHighlighted = false,
                                                     tilePadding = tilePadding,
-                                                tilePadding = tilePadding,
                                                     onBoundsChanged = { rect ->
                                                         onRegisterTileBounds(pageIndex, item.id, rect)
                                                     },
