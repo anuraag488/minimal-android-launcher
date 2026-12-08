@@ -63,6 +63,7 @@ import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
+import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 import com.example.minimallauncher.widget.LauncherAppWidgetHostView
 import kotlinx.coroutines.delay
@@ -155,6 +156,7 @@ fun FolderPreviewIcon(
         folder.appKeys.mapNotNull { appsByKey[it] }.take(4)
     }
     val hasWidgets = folder.widgets.isNotEmpty()
+    val isSmart = SmartFolders.isSmartFolder(folder.id)
 
     Box(modifier = modifier.size(size)) {
         Box(
@@ -164,7 +166,11 @@ fun FolderPreviewIcon(
                 .background(Color(0x66111827))
                 .border(
                     width = 1.dp,
-                    color = if (isLinked) Color(0xAA93C5FD) else Color(0x44FFFFFF),
+                    color = when {
+                        isSmart -> Color(0xCCFBBF24)
+                        isLinked -> Color(0xAA93C5FD)
+                        else -> Color(0x44FFFFFF)
+                    },
                     shape = RoundedCornerShape(16.dp)
                 )
                 .padding(5.dp),
@@ -179,9 +185,9 @@ fun FolderPreviewIcon(
                 )
             } else if (previewApps.isEmpty()) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_folder),
+                    painter = painterResource(if (isSmart) R.drawable.ic_star else R.drawable.ic_folder),
                     contentDescription = folder.name,
-                    tint = Color(0xCCFFFFFF),
+                    tint = if (isSmart) Color(0xFFFBBF24) else Color(0xCCFFFFFF),
                     modifier = Modifier.size(26.dp)
                 )
             } else {
@@ -220,7 +226,24 @@ fun FolderPreviewIcon(
             }
         }
 
-        if (hasWidgets) {
+        if (isSmart) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(17.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFD97706))
+                    .border(1.dp, Color.White, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_star),
+                    contentDescription = "Most used folder",
+                    tint = Color.White,
+                    modifier = Modifier.size(10.dp)
+                )
+            }
+        } else if (hasWidgets) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)

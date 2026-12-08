@@ -23,18 +23,21 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,9 +47,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -54,8 +62,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.example.minimallauncher.R
@@ -64,9 +75,11 @@ import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherState
+import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.ui.components.AppIconImage
 import com.example.minimallauncher.ui.components.FolderPreviewIcon
 import com.example.minimallauncher.ui.components.GridTileLabel
+import kotlinx.coroutines.delay
 
 @Composable
 fun AppDrawerOverlay(
@@ -74,10 +87,12 @@ fun AppDrawerOverlay(
     allApps: List<AppInfo>,
     appsByKey: Map<String, AppInfo>,
     searchQuery: String,
+    autoFocusSearch: Boolean,
     isDraggingOverHome: Boolean,
     isDraggingDrawerAppInDrawer: Boolean,
     draggedAppKey: String?,
     hoverTarget: HoverTarget?,
+    onSearchAutoFocusConsumed: () -> Unit,
     onRegisterDrawerBounds: (key: String, rect: Rect) -> Unit,
     onUnregisterDrawerBounds: (key: String) -> Unit,
     onSearchQueryChange: (String) -> Unit,
@@ -94,16 +109,62 @@ fun AppDrawerOverlay(
     onCancelDrag: () -> Unit
 ) {
     var overflowMenuExpanded by remember { mutableStateOf(false) }
+    var isSearchFocused by remember { mutableStateOf(false) }
+    val searchFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(autoFocusSearch) {
+        if (autoFocusSearch) {
+            delay(80)
+            runCatching { searchFocusRequester.requestFocus() }
+            keyboardController?.show()
+            onSearchAutoFocusConsumed()
+        }
+    }
+
+    val drawerCols = state.settings.drawerColumns
 
     val hiddenInFolders = remember(state.drawerFolderIds, state.folders, state.settings.hideAppsInDrawerFolders) {
         state.appsHiddenInDrawer()
     }
 
-    val drawerFolders = remember(state.drawerFolderIds, state.folders, searchQuery) {
+    val mostUsedApps = remember(
+        state.appLaunchCounts,
+        state.settings.showMostUsedAppsInDrawer,
+        appsByKey,
+        drawerCols,
+        searchQuery
+    ) {
+        if (!state.settings.showMostUsedAppsInDrawer || searchQuery.isNotBlank()) {
+            emptyList()
+        } else {
+            state.topMostUsedAppKeys(limit = drawerCols, availableAppKeys = appsByKey.keys)
+                .mapNotNull { appsByKey[it] }
+        }
+    }
+
+    val drawerFolders = remember(
+        state.drawerFolderIds,
+        state.folders,
+        state.settings.showMostUsedFolderInDrawer,
+        state.appLaunchCounts,
+        appsByKey,
+        searchQuery
+    ) {
         val q = searchQuery.trim()
-        state.drawerFolderIds
-            .mapNotNull { state.folders[it] }
-            .filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
+        buildList {
+            if (state.settings.showMostUsedFolderInDrawer) {
+                state.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys)?.let { smart ->
+                    if (q.isEmpty() || smart.name.contains(q, ignoreCase = true)) {
+                        add(smart)
+                    }
+                }
+            }
+            state.drawerFolderIds
+                .mapNotNull { state.folders[it] }
+                .filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
+                .forEach { add(it) }
+        }
     }
 
     val visibleApps = remember(allApps, hiddenInFolders, searchQuery) {
@@ -111,7 +172,11 @@ fun AppDrawerOverlay(
         if (q.isEmpty()) {
             allApps.filterNot { it.key in hiddenInFolders }
         } else {
-            allApps.filter { it.label.contains(q, ignoreCase = true) }
+            val starts = allApps.filter { it.label.startsWith(q, ignoreCase = true) }
+            val contains = allApps.filter {
+                !it.label.startsWith(q, ignoreCase = true) && it.label.contains(q, ignoreCase = true)
+            }
+            starts + contains
         }
     }
 
@@ -135,6 +200,7 @@ fun AppDrawerOverlay(
                         accumulatedDown += available.y
                         if (accumulatedDown >= 120f) {
                             accumulatedDown = 0f
+                            keyboardController?.hide()
                             onClose()
                         }
                     } else if (available.y < 0f || consumed.y != 0f) {
@@ -147,6 +213,7 @@ fun AppDrawerOverlay(
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 accumulatedDown = 0f
                 if (!isAnyDragActive && available.y > 700f) {
+                    keyboardController?.hide()
                     onClose()
                 }
                 return Velocity.Zero
@@ -181,6 +248,7 @@ fun AppDrawerOverlay(
                                     pullDown += dragAmount
                                     if (pullDown >= 72f) {
                                         pullDown = 0f
+                                        keyboardController?.hide()
                                         onClose()
                                     }
                                 } else {
@@ -193,7 +261,7 @@ fun AppDrawerOverlay(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = 6.dp),
+                        .padding(top = 8.dp, bottom = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
@@ -210,13 +278,13 @@ fun AppDrawerOverlay(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(54.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .height(50.dp)
+                            .clip(RoundedCornerShape(25.dp))
                             .background(if (isHoveringHomeStrip) Color(0xCC2563EB) else Color(0x771F2937))
                             .border(
                                 width = 1.5.dp,
                                 color = if (isHoveringHomeStrip) Color.White else Color(0x8893C5FD),
-                                shape = RoundedCornerShape(16.dp)
+                                shape = RoundedCornerShape(25.dp)
                             ),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
@@ -235,61 +303,104 @@ fun AppDrawerOverlay(
                         )
                     }
                 } else {
-                    // Clean top bar: Search + single 3-dot overflow menu
+                    // Sleek pill-shaped glass Search Bar + circular 3-dot overflow button
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = onSearchQueryChange,
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            placeholder = {
-                                Text(
-                                    text = stringResource(R.string.search_apps_placeholder),
-                                    color = Color(0x99FFFFFF)
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(if (isSearchFocused) Color(0x991E293B) else Color(0x661E293B))
+                                .border(
+                                    width = if (isSearchFocused) 1.5.dp else 1.dp,
+                                    color = if (isSearchFocused) Color(0xCC93C5FD) else Color(0x33FFFFFF),
+                                    shape = RoundedCornerShape(24.dp)
                                 )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_search),
-                                    contentDescription = null,
-                                    tint = Color(0xCCFFFFFF)
+                                .padding(start = 14.dp, end = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_search),
+                                contentDescription = null,
+                                tint = if (isSearchFocused) Color(0xFF93C5FD) else Color(0xAAFFFFFF),
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.search_apps_placeholder),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color(0x88FFFFFF)
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = onSearchQueryChange,
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
+                                    cursorBrush = SolidColor(Color(0xFF93C5FD)),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(
+                                        onSearch = {
+                                            val firstApp = visibleApps.firstOrNull()
+                                            val firstFolder = drawerFolders.firstOrNull()
+                                            when {
+                                                firstApp != null -> {
+                                                    keyboardController?.hide()
+                                                    onLaunchApp(firstApp)
+                                                }
+                                                firstFolder != null -> {
+                                                    keyboardController?.hide()
+                                                    onFolderClick(firstFolder)
+                                                }
+                                            }
+                                        }
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(searchFocusRequester)
+                                        .onFocusChanged { isSearchFocused = it.isFocused }
                                 )
-                            },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { onSearchQueryChange("") }) {
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { onSearchQueryChange("") },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0x33FFFFFF)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
                                         Icon(
                                             painter = painterResource(R.drawable.ic_close),
                                             contentDescription = stringResource(R.string.cancel),
-                                            tint = Color(0xCCFFFFFF)
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
                                         )
                                     }
                                 }
-                            },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color(0x661F2937),
-                                unfocusedContainerColor = Color(0x441F2937),
-                                focusedBorderColor = Color(0x9993C5FD),
-                                unfocusedBorderColor = Color(0x33FFFFFF),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
-                                cursorColor = Color.White
-                            )
-                        )
+                            }
+                        }
 
                         Box {
                             IconButton(
                                 onClick = { overflowMenuExpanded = true },
                                 modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0x551F2937))
-                                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+                                    .size(46.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0x661E293B))
+                                    .border(1.dp, Color(0x33FFFFFF), CircleShape)
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_more_vert),
@@ -366,11 +477,16 @@ fun AppDrawerOverlay(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
+                val hintText = if (searchQuery.isNotBlank() && visibleApps.isNotEmpty()) {
+                    "Tap Search on keyboard to open ${visibleApps.first().label}"
+                } else {
+                    "Swipe down to close • Drag apps together for folders • Drag folders to Home to link"
+                }
                 Text(
-                    text = "Swipe down to close • Drag apps together for folders • Drag folders to Home to link",
+                    text = hintText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0x99FFFFFF),
-                    modifier = Modifier.padding(horizontal = 4.dp)
+                    color = if (searchQuery.isNotBlank() && visibleApps.isNotEmpty()) Color(0xFF93C5FD) else Color(0x88FFFFFF),
+                    modifier = Modifier.padding(horizontal = 6.dp)
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -389,6 +505,7 @@ fun AppDrawerOverlay(
                                         pullDown += dragAmount
                                         if (pullDown >= 80f) {
                                             pullDown = 0f
+                                            keyboardController?.hide()
                                             onClose()
                                         }
                                     }
@@ -404,7 +521,6 @@ fun AppDrawerOverlay(
                     )
                 }
             } else {
-                val drawerCols = state.settings.drawerColumns
                 val drawerIconSize = if (drawerCols >= 6) 40.dp else if (drawerCols == 5) 44.dp else 50.dp
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(drawerCols),
@@ -415,6 +531,54 @@ fun AppDrawerOverlay(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (mostUsedApps.isNotEmpty()) {
+                        item(span = { GridItemSpan(drawerCols) }) {
+                            Text(
+                                text = "Most Used",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color(0xFFFBBF24),
+                                modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                            )
+                        }
+
+                        items(
+                            items = mostUsedApps,
+                            key = { "most_used_${it.key}" }
+                        ) { app ->
+                            DraggableDrawerTile(
+                                payload = DragPayload.DrawerApp(app.key),
+                                isBeingDragged = draggedAppKey == app.key,
+                                isMergeHighlighted = false,
+                                boundsKey = "most_used:${app.key}",
+                                onBoundsChanged = { rect ->
+                                    onRegisterDrawerBounds("most_used:${app.key}", rect)
+                                },
+                                onDisposeBounds = {
+                                    onUnregisterDrawerBounds("most_used:${app.key}")
+                                },
+                                onClick = {
+                                    keyboardController?.hide()
+                                    onLaunchApp(app)
+                                },
+                                onStartDrag = onStartDrag,
+                                onDragDelta = onDragDelta,
+                                onEndDrag = onEndDrag,
+                                onCancelDrag = onCancelDrag
+                            ) {
+                                AppIconImage(app = app, size = drawerIconSize)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                GridTileLabel(app.label)
+                            }
+                        }
+
+                        item(span = { GridItemSpan(drawerCols) }) {
+                            HorizontalDivider(
+                                color = Color(0x22FFFFFF),
+                                modifier = Modifier.padding(vertical = 2.dp)
+                            )
+                        }
+                    }
+
                     if (drawerFolders.isNotEmpty()) {
                         item(span = { GridItemSpan(drawerCols) }) {
                             Text(
@@ -442,7 +606,10 @@ fun AppDrawerOverlay(
                                 onDisposeBounds = {
                                     onUnregisterDrawerBounds("folder:${folder.id}")
                                 },
-                                onClick = { onFolderClick(folder) },
+                                onClick = {
+                                    keyboardController?.hide()
+                                    onFolderClick(folder)
+                                },
                                 onStartDrag = onStartDrag,
                                 onDragDelta = onDragDelta,
                                 onEndDrag = onEndDrag,
@@ -488,7 +655,10 @@ fun AppDrawerOverlay(
                             onDisposeBounds = {
                                 onUnregisterDrawerBounds("app:${app.key}")
                             },
-                            onClick = { onLaunchApp(app) },
+                            onClick = {
+                                keyboardController?.hide()
+                                onLaunchApp(app)
+                            },
                             onStartDrag = onStartDrag,
                             onDragDelta = onDragDelta,
                             onEndDrag = onEndDrag,
@@ -520,6 +690,7 @@ private fun DraggableDrawerTile(
     onCancelDrag: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     var rootPosition by remember { mutableStateOf(Offset.Zero) }
     val latestPayload by rememberUpdatedState(payload)
     val latestStart by rememberUpdatedState(onStartDrag)
@@ -556,6 +727,7 @@ private fun DraggableDrawerTile(
                 detectDragGesturesAfterLongPress(
                     onDragStart = { localOffset ->
                         movedDistance = 0f
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         latestStart(latestPayload, rootPosition + localOffset)
                     },
                     onDrag = { change, dragAmount ->

@@ -30,6 +30,14 @@ object HomeGridConfig {
 /**
  * Coordinates in sub-grid units (1 full cell = [HomeGridConfig.SUBGRID_SCALE] units).
  */
+object SmartFolders {
+    const val MOST_USED_ID = "__smart_most_used__"
+    const val MOST_USED_NAME = "Most Used"
+    const val SMART_FOLDER_APP_LIMIT = 12
+
+    fun isSmartFolder(folderId: String): Boolean = folderId == MOST_USED_ID
+}
+
 object NotificationWidgetConfig {
     const val DEFAULT_MAX_HEIGHT_DP = 360
     const val MIN_MAX_HEIGHT_DP = 160
@@ -180,7 +188,9 @@ data class LauncherSettings(
     val notificationDynamicHeight: Boolean = false,
     val notificationMaxHeightDp: Int = NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP,
     val notificationSwipeToCancel: Boolean = true,
-    val notificationCloseButtonOnLeft: Boolean = false
+    val notificationCloseButtonOnLeft: Boolean = false,
+    val showMostUsedAppsInDrawer: Boolean = true,
+    val showMostUsedFolderInDrawer: Boolean = true
 ) {
     val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
     val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE
@@ -190,12 +200,46 @@ data class LauncherState(
     val folders: Map<String, LauncherFolder> = emptyMap(),
     val drawerFolderIds: List<String> = emptyList(),
     val pages: List<HomePage> = listOf(HomePage(id = "page_default")),
-    val settings: LauncherSettings = LauncherSettings()
+    val settings: LauncherSettings = LauncherSettings(),
+    val appLaunchCounts: Map<String, Int> = emptyMap()
 ) {
     val subColumns: Int get() = settings.subColumns
     val subRows: Int get() = settings.subRows
 
-    fun isFolderInDrawer(folderId: String): Boolean = folderId in drawerFolderIds
+    fun topMostUsedAppKeys(
+        limit: Int,
+        availableAppKeys: Set<String>? = null
+    ): List<String> {
+        return appLaunchCounts.entries
+            .asSequence()
+            .filter { (key, count) ->
+                count > 0 && (availableAppKeys == null || key in availableAppKeys)
+            }
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .take(limit.coerceAtLeast(0))
+            .map { it.key }
+            .toList()
+    }
+
+    fun resolveFolder(
+        folderId: String,
+        availableAppKeys: Set<String>? = null
+    ): LauncherFolder? {
+        if (folderId == SmartFolders.MOST_USED_ID) {
+            return LauncherFolder(
+                id = SmartFolders.MOST_USED_ID,
+                name = SmartFolders.MOST_USED_NAME,
+                appKeys = topMostUsedAppKeys(SmartFolders.SMART_FOLDER_APP_LIMIT, availableAppKeys),
+                widgets = emptyList()
+            )
+        }
+        return folders[folderId]
+    }
+
+    fun isFolderInDrawer(folderId: String): Boolean = when (folderId) {
+        SmartFolders.MOST_USED_ID -> settings.showMostUsedFolderInDrawer
+        else -> folderId in drawerFolderIds
+    }
 
     fun isFolderOnHome(folderId: String): Boolean =
         pages.any { page -> page.items.any { it is HomeItem.FolderRef && it.folderId == folderId } }

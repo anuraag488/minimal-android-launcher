@@ -14,6 +14,7 @@ import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.NotificationWidgetConfig
+import com.example.minimallauncher.model.SmartFolders
 import java.util.UUID
 
 data class RestoreSummary(
@@ -303,6 +304,28 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(notificationCloseButtonOnLeft = onLeft)) }
     }
 
+    fun setShowMostUsedAppsInDrawer(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showMostUsedAppsInDrawer = show)) }
+    }
+
+    fun setShowMostUsedFolderInDrawer(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showMostUsedFolderInDrawer = show)) }
+    }
+
+    fun recordAppLaunch(appKey: String) {
+        if (appKey.isBlank()) return
+        update { current ->
+            val nextCount = (current.appLaunchCounts[appKey] ?: 0) + 1
+            current.copy(appLaunchCounts = current.appLaunchCounts + (appKey to nextCount))
+        }
+    }
+
+    fun clearAppLaunchCounts() {
+        update { current ->
+            current.copy(appLaunchCounts = emptyMap())
+        }
+    }
+
     fun setDrawerColumns(columns: Int) {
         val clamped = columns.coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS)
         update { it.copy(settings = it.settings.copy(drawerColumns = clamped)) }
@@ -533,6 +556,7 @@ class LauncherStateHolder(
         appKey: String,
         draggedHomeItemId: String? = null
     ) {
+        if (SmartFolders.isSmartFolder(folderId)) return
         val existing = state.folders[folderId] ?: return
         val updatedFolder = if (appKey in existing.appKeys) {
             existing
@@ -559,7 +583,7 @@ class LauncherStateHolder(
         pageIndex: Int,
         preferredCell: GridCell? = null
     ): Boolean {
-        if (folderId !in state.folders) return false
+        if (folderId !in state.folders && !SmartFolders.isSmartFolder(folderId)) return false
         if (state.isFolderOnHome(folderId)) return false
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
         update { current ->
@@ -582,12 +606,28 @@ class LauncherStateHolder(
     }
 
     fun linkFolderToDrawer(folderId: String): Boolean {
+        if (folderId == SmartFolders.MOST_USED_ID) {
+            if (state.settings.showMostUsedFolderInDrawer) return false
+            setShowMostUsedFolderInDrawer(true)
+            return true
+        }
         if (folderId !in state.folders) return false
         if (state.isFolderInDrawer(folderId)) return false
         update { current ->
             current.copy(drawerFolderIds = current.drawerFolderIds + folderId)
         }
         return true
+    }
+
+    fun removeAppFromFolder(folderId: String, appKey: String) {
+        if (SmartFolders.isSmartFolder(folderId)) return
+        val existing = state.folders[folderId] ?: return
+        if (appKey !in existing.appKeys) return
+        update { current ->
+            current.copy(
+                folders = current.folders + (folderId to existing.copy(appKeys = existing.appKeys.filterNot { it == appKey }))
+            )
+        }
     }
 
     fun renameFolder(folderId: String, newName: String) {
@@ -637,6 +677,10 @@ class LauncherStateHolder(
     }
 
     fun unlinkFolderFromDrawer(folderId: String) {
+        if (folderId == SmartFolders.MOST_USED_ID) {
+            setShowMostUsedFolderInDrawer(false)
+            return
+        }
         val existing = state.folders[folderId]
         val stillOnHome = state.isFolderOnHome(folderId)
         if (!stillOnHome && existing != null) {
@@ -657,6 +701,11 @@ class LauncherStateHolder(
     }
 
     fun deleteFolderEverywhere(folderId: String) {
+        if (folderId == SmartFolders.MOST_USED_ID) {
+            unlinkFolderFromHome(folderId)
+            setShowMostUsedFolderInDrawer(false)
+            return
+        }
         state.folders[folderId]?.widgets?.forEach { safeDeleteWidgetId(it.appWidgetId) }
         update { current ->
             val nextPages = current.pages.map { page ->

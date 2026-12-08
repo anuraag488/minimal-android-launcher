@@ -4,7 +4,11 @@ import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -59,35 +65,64 @@ import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.NotificationWidgetConfig
+import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.WidgetProviderItem
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 
 @Composable
-fun AppLongPressMenuDialog(
+fun AppLongPressMenuOverlay(
     app: AppInfo,
     shortcuts: List<AppShortcutItem>,
     hasShortcutPermission: Boolean,
     isOnHomeContext: Boolean,
+    inUserFolderName: String?,
+    isPointerStillDown: Boolean,
     folders: List<LauncherFolder>,
     onDismiss: () -> Unit,
     onLaunchShortcut: (AppShortcutItem) -> Unit,
     onPinOrRemoveHome: () -> Unit,
+    onRemoveFromCurrentFolder: (() -> Unit)?,
     onAddToFolder: (String) -> Unit,
     onAppInfo: () -> Unit,
     onUninstall: () -> Unit
 ) {
-    var pickingFolder by remember { mutableStateOf(false) }
+    var pickingFolder by remember(app.key) { mutableStateOf(false) }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(if (isPointerStillDown) Color(0x55000000) else Color(0x88000000))
+            .then(
+                if (!isPointerStillDown) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+        contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.86f)
-                .heightIn(max = 580.dp),
+                .heightIn(max = 580.dp)
+                .then(
+                    if (!isPointerStillDown) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xF5111827)
+            color = Color(0xF5111827),
+            shadowElevation = 16.dp
         ) {
             Column(
                 modifier = Modifier
@@ -110,9 +145,13 @@ fun AppLongPressMenuDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = app.packageName,
+                            text = if (isPointerStillDown) {
+                                "Lift to select • Drag to move"
+                            } else {
+                                app.packageName
+                            },
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0x88FFFFFF),
+                            color = if (isPointerStillDown) Color(0xFF93C5FD) else Color(0x88FFFFFF),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -172,6 +211,17 @@ fun AppLongPressMenuDialog(
                                 onDismiss()
                             }
                         )
+                        if (onRemoveFromCurrentFolder != null && inUserFolderName != null) {
+                            QuickIconAction(
+                                iconRes = R.drawable.ic_remove,
+                                label = "Unfolder",
+                                tint = Color(0xFFFDE68A),
+                                onClick = {
+                                    onRemoveFromCurrentFolder()
+                                    onDismiss()
+                                }
+                            )
+                        }
                         if (folders.isNotEmpty()) {
                             QuickIconAction(
                                 iconRes = R.drawable.ic_folder_add,
@@ -305,10 +355,12 @@ private fun QuickIconAction(
 fun HomeBackgroundMenuDialog(
     currentPageIndex: Int,
     pageCount: Int,
+    hasMostUsedFolderOnHome: Boolean,
     onDismiss: () -> Unit,
     onAddWidget: () -> Unit,
     onAddNotificationCard: () -> Unit,
     onAddLockShortcut: () -> Unit,
+    onAddMostUsedFolder: () -> Unit,
     onAddFolder: () -> Unit,
     onAddPage: () -> Unit,
     onRemoveCurrentPage: () -> Unit,
@@ -320,13 +372,16 @@ fun HomeBackgroundMenuDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(0.86f),
+            modifier = Modifier
+                .fillMaxWidth(0.86f)
+                .heightIn(max = 620.dp),
             shape = RoundedCornerShape(24.dp),
             color = Color(0xF5111827)
         ) {
             Column(
                 modifier = Modifier
                     .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .verticalScroll(rememberScrollState())
                     .padding(18.dp)
             ) {
                 Text(
@@ -348,6 +403,12 @@ fun HomeBackgroundMenuDialog(
                 ActionMenuRow(R.drawable.ic_lock, stringResource(R.string.add_lock_shortcut)) {
                     onDismiss()
                     onAddLockShortcut()
+                }
+                if (!hasMostUsedFolderOnHome) {
+                    ActionMenuRow(R.drawable.ic_star, "Add Most Used folder") {
+                        onDismiss()
+                        onAddMostUsedFolder()
+                    }
                 }
                 ActionMenuRow(R.drawable.ic_folder_add, "Create Home folder") {
                     onDismiss()
@@ -393,6 +454,9 @@ fun LauncherSettingsDialog(
     onToggleClockAndDate: (Boolean) -> Unit,
     onToggleHideDrawerFolderApps: (Boolean) -> Unit,
     onToggleSubGridPositioning: (Boolean) -> Unit,
+    onToggleShowMostUsedAppsInDrawer: (Boolean) -> Unit,
+    onToggleShowMostUsedFolderInDrawer: (Boolean) -> Unit,
+    onResetMostUsedHistory: () -> Unit,
     onToggleHideOngoingNotifications: (Boolean) -> Unit,
     onToggleNotificationDynamicHeight: (Boolean) -> Unit,
     onNotificationMaxHeightChange: (Int) -> Unit,
@@ -486,9 +550,42 @@ fun LauncherSettingsDialog(
                     onCheckedChange = onToggleHideDrawerFolderApps
                 )
 
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = Color(0x22FFFFFF))
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = "Most Used (Local Click Tracking)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF93C5FD)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                SettingToggleRow(
+                    title = "Show Most Used apps in Drawer",
+                    subtitle = "Pin a row of your most-clicked apps at the top of the App Drawer (no usage-stats permission needed)",
+                    checked = settings.showMostUsedAppsInDrawer,
+                    onCheckedChange = onToggleShowMostUsedAppsInDrawer
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                SettingToggleRow(
+                    title = "Show Most Used folder in Drawer",
+                    subtitle = "Display an auto-updated Most Used smart folder (can also be pinned to Home)",
+                    checked = settings.showMostUsedFolderInDrawer,
+                    onCheckedChange = onToggleShowMostUsedFolderInDrawer
+                )
+
+                ActionMenuRow(
+                    iconRes = R.drawable.ic_delete,
+                    label = "Reset most-used history",
+                    tint = Color(0xFFFCA5A5)
+                ) {
+                    onResetMostUsedHistory()
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
                 HorizontalDivider(color = Color(0x22FFFFFF))
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -751,10 +848,12 @@ fun PickFolderForWidgetDialog(
 }
 
 /**
- * Folder popup displaying both live hosted widgets (if any) and the folder's app grid.
+ * In-window Folder overlay displaying live hosted widgets (if any) and the folder's app grid.
+ * Supports long-pressing any app icon inside the folder to open its contextual menu immediately.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun FolderOpenDialog(
+fun FolderOpenOverlay(
     folder: LauncherFolder,
     isLinked: Boolean,
     location: FolderLocation,
@@ -763,6 +862,7 @@ fun FolderOpenDialog(
     appWidgetManager: AppWidgetManager,
     onDismiss: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
+    onLongPressApp: (AppInfo) -> Unit,
     onRenameClick: () -> Unit,
     onManageAppsClick: () -> Unit,
     onAddWidgetClick: () -> Unit,
@@ -771,23 +871,39 @@ fun FolderOpenDialog(
     onRebindFolderWidget: (FolderWidget) -> Unit,
     onRemoveFolderWidget: (folderWidgetId: String) -> Unit,
     onLinkToggle: () -> Unit,
-    onDeleteOrUnlinkClick: () -> Unit
+    onDeleteOrUnlinkClick: () -> Unit,
+    onResetMostUsedClick: (() -> Unit)? = null
 ) {
+    val haptic = LocalHapticFeedback.current
+    val isSmart = SmartFolders.isSmartFolder(folder.id)
     val folderApps = remember(folder.appKeys, appsByKey) {
         folder.appKeys.mapNotNull { appsByKey[it] }
     }
     var editingWidgetId by remember(folder.id) { mutableStateOf<String?>(null) }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0x88000000))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            ),
+        contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .heightIn(max = 640.dp),
+                .heightIn(max = 640.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                ),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xF2111827)
+            color = Color(0xF2111827),
+            shadowElevation = 14.dp
         ) {
             Column(
                 modifier = Modifier
@@ -807,7 +923,29 @@ fun FolderOpenDialog(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (isLinked) {
+                        if (isSmart) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color(0x33D97706))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_star),
+                                    contentDescription = null,
+                                    tint = Color(0xFFFBBF24),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Auto-updated from launched apps",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFFDE68A)
+                                )
+                            }
+                        } else if (isLinked) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -832,27 +970,29 @@ fun FolderOpenDialog(
                         }
                     }
 
-                    Row {
-                        IconButton(onClick = onAddWidgetClick) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_widgets),
-                                contentDescription = stringResource(R.string.add_widget_to_folder),
-                                tint = Color(0xCC6EE7B7)
-                            )
-                        }
-                        IconButton(onClick = onRenameClick) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_edit),
-                                contentDescription = "Rename folder",
-                                tint = Color(0xCCFFFFFF)
-                            )
-                        }
-                        IconButton(onClick = onManageAppsClick) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_add),
-                                contentDescription = "Manage apps",
-                                tint = Color(0xCCFFFFFF)
-                            )
+                    if (!isSmart) {
+                        Row {
+                            IconButton(onClick = onAddWidgetClick) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_widgets),
+                                    contentDescription = stringResource(R.string.add_widget_to_folder),
+                                    tint = Color(0xCC6EE7B7)
+                                )
+                            }
+                            IconButton(onClick = onRenameClick) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_edit),
+                                    contentDescription = "Rename folder",
+                                    tint = Color(0xCCFFFFFF)
+                                )
+                            }
+                            IconButton(onClick = onManageAppsClick) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_add),
+                                    contentDescription = "Manage apps",
+                                    tint = Color(0xCCFFFFFF)
+                                )
+                            }
                         }
                     }
                 }
@@ -866,12 +1006,20 @@ fun FolderOpenDialog(
                             .height(140.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            TextButton(onClick = onManageAppsClick) {
-                                Text("Add apps to folder")
-                            }
-                            TextButton(onClick = onAddWidgetClick) {
-                                Text("Add widget to folder")
+                        if (isSmart) {
+                            Text(
+                                text = "Launch apps from Home or Drawer and your most-used ones will appear here automatically.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xB3FFFFFF)
+                            )
+                        } else {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                TextButton(onClick = onManageAppsClick) {
+                                    Text("Add apps to folder")
+                                }
+                                TextButton(onClick = onAddWidgetClick) {
+                                    Text("Add widget to folder")
+                                }
                             }
                         }
                     }
@@ -917,7 +1065,7 @@ fun FolderOpenDialog(
                             )
                         }
 
-                        // Apps grid inside this folder
+                        // Apps grid inside this folder (supports tap AND long-press)
                         if (folderApps.isNotEmpty()) {
                             val rows = remember(folderApps) { folderApps.chunked(4) }
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -931,10 +1079,16 @@ fun FolderOpenDialog(
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .clip(RoundedCornerShape(14.dp))
-                                                    .clickable {
-                                                        onDismiss()
-                                                        onLaunchApp(app)
-                                                    }
+                                                    .combinedClickable(
+                                                        onClick = {
+                                                            onDismiss()
+                                                            onLaunchApp(app)
+                                                        },
+                                                        onLongClick = {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            onLongPressApp(app)
+                                                        }
+                                                    )
                                                     .padding(vertical = 6.dp, horizontal = 4.dp),
                                                 horizontalAlignment = Alignment.CenterHorizontally
                                             ) {
@@ -966,9 +1120,9 @@ fun FolderOpenDialog(
                         TextButton(onClick = onLinkToggle) {
                             Text(
                                 text = if (location == FolderLocation.DRAWER) {
-                                    "Link to Home"
+                                    if (isSmart) "Pin to Home" else "Link to Home"
                                 } else {
-                                    "Link to Drawer"
+                                    if (isSmart) "Show in Drawer" else "Link to Drawer"
                                 }
                             )
                         }
@@ -976,9 +1130,9 @@ fun FolderOpenDialog(
                         TextButton(onClick = onDeleteOrUnlinkClick) {
                             Text(
                                 text = if (location == FolderLocation.HOME) {
-                                    "Unlink from Home"
+                                    if (isSmart) "Remove from Home" else "Unlink from Home"
                                 } else {
-                                    "Unlink from Drawer"
+                                    if (isSmart) "Hide in Drawer" else "Unlink from Drawer"
                                 },
                                 color = Color(0xFFFCA5A5)
                             )
@@ -986,7 +1140,11 @@ fun FolderOpenDialog(
                     }
 
                     Row {
-                        if (!isLinked) {
+                        if (isSmart && onResetMostUsedClick != null && folderApps.isNotEmpty()) {
+                            TextButton(onClick = onResetMostUsedClick) {
+                                Text("Reset", color = Color(0xFFFCA5A5))
+                            }
+                        } else if (!isLinked && !isSmart) {
                             TextButton(onClick = onDeleteOrUnlinkClick) {
                                 Text("Delete", color = Color(0xFFFCA5A5))
                             }
@@ -1173,10 +1331,11 @@ fun RenameFolderDialog(
 }
 
 @Composable
-fun FolderOptionsDialog(
+fun FolderOptionsOverlay(
     folder: LauncherFolder,
     location: FolderLocation,
     isLinked: Boolean,
+    isPointerStillDown: Boolean,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onAddWidget: () -> Unit,
@@ -1184,58 +1343,114 @@ fun FolderOptionsDialog(
     onManageApps: () -> Unit,
     onLinkToOther: () -> Unit,
     onUnlinkCurrent: () -> Unit,
-    onDeleteEverywhere: () -> Unit
+    onDeleteEverywhere: () -> Unit,
+    onResetMostUsed: (() -> Unit)? = null
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Column {
-                Text(folder.name)
-                if (isLinked) {
+    val isSmart = SmartFolders.isSmartFolder(folder.id)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(if (isPointerStillDown) Color(0x55000000) else Color(0x88000000))
+            .then(
+                if (!isPointerStillDown) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.84f)
+                .then(
+                    if (!isPointerStillDown) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xF5111827),
+            shadowElevation = 16.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .padding(18.dp)
+            ) {
+                Text(
+                    text = folder.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold
+                )
+                val subtitleText = when {
+                    isPointerStillDown -> "Lift to select • Drag to move"
+                    isSmart -> "Auto-updated from launched apps"
+                    isLinked -> "Linked between Drawer & Home"
+                    else -> null
+                }
+                if (subtitleText != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Linked between Drawer & Home",
+                        text = subtitleText,
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFF93C5FD)
+                        color = if (isSmart && !isPointerStillDown) Color(0xFFFDE68A) else Color(0xFF93C5FD)
                     )
                 }
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+
+                Spacer(modifier = Modifier.height(10.dp))
                 OptionRow("Open folder") { onDismiss(); onOpen() }
-                OptionRow("Add widget to folder") { onDismiss(); onAddWidget() }
-                OptionRow("Rename folder") { onDismiss(); onRename() }
-                OptionRow("Add / remove apps") { onDismiss(); onManageApps() }
+                if (!isSmart) {
+                    OptionRow("Add widget to folder") { onDismiss(); onAddWidget() }
+                    OptionRow("Rename folder") { onDismiss(); onRename() }
+                    OptionRow("Add / remove apps") { onDismiss(); onManageApps() }
+                }
                 if (!isLinked) {
                     val linkLabel = if (location == FolderLocation.DRAWER) {
-                        "Link to Home Screen"
+                        if (isSmart) "Pin to Home Screen" else "Link to Home Screen"
                     } else {
-                        "Link to App Drawer"
+                        if (isSmart) "Show in App Drawer" else "Link to App Drawer"
                     }
                     OptionRow(linkLabel) { onDismiss(); onLinkToOther() }
                 } else {
                     val unlinkLabel = if (location == FolderLocation.HOME) {
-                        "Unlink from Home (keep in Drawer)"
+                        if (isSmart) "Remove from Home" else "Unlink from Home (keep in Drawer)"
                     } else {
-                        "Unlink from Drawer (keep on Home)"
+                        if (isSmart) "Hide in App Drawer" else "Unlink from Drawer (keep on Home)"
                     }
                     OptionRow(unlinkLabel) { onDismiss(); onUnlinkCurrent() }
                 }
-                OptionRow(
-                    label = if (isLinked) "Delete folder everywhere" else "Delete folder",
-                    tint = Color(0xFFFCA5A5)
-                ) {
-                    onDismiss()
-                    onDeleteEverywhere()
+                if (isSmart && onResetMostUsed != null) {
+                    OptionRow(
+                        label = "Reset most-used history",
+                        tint = Color(0xFFFCA5A5)
+                    ) {
+                        onDismiss()
+                        onResetMostUsed()
+                    }
+                } else if (!isSmart) {
+                    OptionRow(
+                        label = if (isLinked) "Delete folder everywhere" else "Delete folder",
+                        tint = Color(0xFFFCA5A5)
+                    ) {
+                        onDismiss()
+                        onDeleteEverywhere()
+                    }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
         }
-    )
+    }
 }
 
 @Composable
@@ -1459,18 +1674,69 @@ private fun OptionRow(
 }
 
 @Composable
-fun LockShortcutOptionsDialog(
+fun LockShortcutOptionsOverlay(
     hasAccessibilityEnabled: Boolean,
+    isPointerStillDown: Boolean,
     onDismiss: () -> Unit,
     onLockNow: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onRemoveFromHome: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Lock Screen Shortcut") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(if (isPointerStillDown) Color(0x55000000) else Color(0x88000000))
+            .then(
+                if (!isPointerStillDown) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.84f)
+                .then(
+                    if (!isPointerStillDown) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xF5111827),
+            shadowElevation = 16.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .padding(18.dp)
+            ) {
+                Text(
+                    text = "Lock Screen Shortcut",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (isPointerStillDown) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Lift to select • Drag to move",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFF93C5FD)
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
                 OptionRow("Lock screen now") {
                     onDismiss()
                     onLockNow()
@@ -1493,11 +1759,6 @@ fun LockShortcutOptionsDialog(
                     onRemoveFromHome()
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
         }
-    )
+    }
 }

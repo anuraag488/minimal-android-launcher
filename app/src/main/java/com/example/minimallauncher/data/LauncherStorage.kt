@@ -11,6 +11,7 @@ import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.NotificationWidgetConfig
+import com.example.minimallauncher.model.SmartFolders
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -84,7 +85,9 @@ class LauncherStorage(context: Context) {
                     ?: NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP
                 ).coerceIn(NotificationWidgetConfig.MIN_MAX_HEIGHT_DP, NotificationWidgetConfig.MAX_MAX_HEIGHT_DP),
             notificationSwipeToCancel = settingsObj?.optBoolean("notificationSwipeToCancel", true) ?: true,
-            notificationCloseButtonOnLeft = settingsObj?.optBoolean("notificationCloseButtonOnLeft", false) ?: false
+            notificationCloseButtonOnLeft = settingsObj?.optBoolean("notificationCloseButtonOnLeft", false) ?: false,
+            showMostUsedAppsInDrawer = settingsObj?.optBoolean("showMostUsedAppsInDrawer", true) ?: true,
+            showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true
         )
 
         val foldersMap = linkedMapOf<String, LauncherFolder>()
@@ -154,11 +157,25 @@ class LauncherStorage(context: Context) {
             listOf(HomePage(id = "page_default"))
         }
 
+        val launchCounts = linkedMapOf<String, Int>()
+        val countsObj = root.optJSONObject("appLaunchCounts")
+        if (countsObj != null) {
+            val keys = countsObj.keys()
+            while (keys.hasNext()) {
+                val appKey = keys.next()
+                val count = countsObj.optInt(appKey, 0)
+                if (appKey.isNotBlank() && count > 0) {
+                    launchCounts[appKey] = count
+                }
+            }
+        }
+
         LauncherState(
             folders = foldersMap,
             drawerFolderIds = drawerFolderIds,
             pages = pages,
-            settings = settings
+            settings = settings,
+            appLaunchCounts = launchCounts
         )
     }
 
@@ -229,7 +246,7 @@ class LauncherStorage(context: Context) {
                 }
                 "folder" -> {
                     val folderId = obj.optString("folderId")
-                    if (folderId in foldersMap) {
+                    if (folderId in foldersMap || SmartFolders.isSmartFolder(folderId)) {
                         val rect = allocateRect(reqCol, reqRow, iconSpan, iconSpan)
                         placed.add(HomeItem.FolderRef(id = id, folderId = folderId, col = rect.col, row = rect.row))
                     }
@@ -321,6 +338,8 @@ class LauncherStorage(context: Context) {
             put("notificationMaxHeightDp", state.settings.notificationMaxHeightDp)
             put("notificationSwipeToCancel", state.settings.notificationSwipeToCancel)
             put("notificationCloseButtonOnLeft", state.settings.notificationCloseButtonOnLeft)
+            put("showMostUsedAppsInDrawer", state.settings.showMostUsedAppsInDrawer)
+            put("showMostUsedFolderInDrawer", state.settings.showMostUsedFolderInDrawer)
         }
         root.put("settings", settingsObj)
 
@@ -393,6 +412,14 @@ class LauncherStorage(context: Context) {
             pagesArray.put(pageObj)
         }
         root.put("pages", pagesArray)
+
+        val countsObj = JSONObject()
+        state.appLaunchCounts.forEach { (appKey, count) ->
+            if (appKey.isNotBlank() && count > 0) {
+                countsObj.put(appKey, count)
+            }
+        }
+        root.put("appLaunchCounts", countsObj)
 
         return root
     }

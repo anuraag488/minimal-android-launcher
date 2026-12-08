@@ -47,7 +47,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.minimallauncher.model.AppInfo
@@ -91,6 +93,7 @@ fun HomeScreen(
     onLongPressEmptySpace: () -> Unit,
     onLongPressClock: () -> Unit,
     onOpenDrawer: () -> Unit,
+    onOpenSearch: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onFolderClick: (LauncherFolder) -> Unit,
     onStartHomeDrag: (DragPayload, Offset) -> Unit,
@@ -145,20 +148,30 @@ fun HomeScreen(
                     }
                 )
             }
-            .pointerInput(onOpenDrawer, isDragActive, resizingWidgetId) {
+            .pointerInput(onOpenDrawer, onOpenSearch, isDragActive, resizingWidgetId) {
                 var accumulatedUp = 0f
+                var accumulatedDown = 0f
                 detectVerticalDragGestures(
-                    onDragStart = { accumulatedUp = 0f },
+                    onDragStart = {
+                        accumulatedUp = 0f
+                        accumulatedDown = 0f
+                    },
                     onVerticalDrag = { _, dragAmount ->
                         if (isDragActive || resizingWidgetId != null) return@detectVerticalDragGestures
                         if (dragAmount < 0f) {
+                            accumulatedDown = 0f
                             accumulatedUp += -dragAmount
                             if (accumulatedUp >= 64f) {
                                 accumulatedUp = 0f
                                 onOpenDrawer()
                             }
-                        } else {
+                        } else if (dragAmount > 0f) {
                             accumulatedUp = 0f
+                            accumulatedDown += dragAmount
+                            if (accumulatedDown >= 64f) {
+                                accumulatedDown = 0f
+                                onOpenSearch()
+                            }
                         }
                     }
                 )
@@ -274,7 +287,7 @@ fun HomeScreen(
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = "Swipe up for App Drawer • Place icons & widgets anywhere on the grid",
+                                        text = "Swipe up for App Drawer • Swipe down to search • Long-press icons for options",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color(0x99FFFFFF),
                                         textAlign = TextAlign.Center,
@@ -371,7 +384,7 @@ fun HomeScreen(
                                     }
 
                                     is HomeItem.FolderRef -> {
-                                        val folder = state.folders[item.folderId]
+                                        val folder = state.resolveFolder(item.folderId, appsByKey.keys)
                                         if (folder != null) {
                                             val isHighlighted =
                                                 hoverTarget is HoverTarget.HomeFolder && hoverTarget.itemId == item.id
@@ -563,6 +576,7 @@ private fun DraggableHomeTile(
     onCancelDrag: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     var rootPosition by remember { mutableStateOf(Offset.Zero) }
     val latestPayload by rememberUpdatedState(payload)
     val latestStart by rememberUpdatedState(onStartDrag)
@@ -599,6 +613,7 @@ private fun DraggableHomeTile(
                 detectDragGesturesAfterLongPress(
                     onDragStart = { localOffset ->
                         movedDistance = 0f
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         latestStart(latestPayload, rootPosition + localOffset)
                     },
                     onDrag = { change, dragAmount ->
