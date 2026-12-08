@@ -63,8 +63,8 @@ fun createIconMaskPath(shape: IconShapeOption, sizePx: Float): AndroidPath {
                 val theta = (2.0 * PI * i) / steps
                 val ct = cos(theta)
                 val st = sin(theta)
-                val x = half + half * sign(ct) * abs(ct).pow(exponent).toFloat()
-                val y = half + half * sign(st) * abs(st).pow(exponent).toFloat()
+                val x = (half + half * sign(ct) * abs(ct).pow(exponent)).toFloat()
+                val y = (half + half * sign(st) * abs(st).pow(exponent)).toFloat()
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             path.close()
