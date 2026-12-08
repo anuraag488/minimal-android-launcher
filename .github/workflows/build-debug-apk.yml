@@ -29,6 +29,20 @@ jobs:
         with:
           gradle-version: '9.6.0'
 
+      - name: Restore fixed debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            KEYSTORE_DIR="$HOME/.android"
+            mkdir -p "$KEYSTORE_DIR"
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_DIR/debug.keystore"
+            echo "ANDROID_USER_HOME=$KEYSTORE_DIR" >> "$GITHUB_ENV"
+            keytool -list -v -keystore "$KEYSTORE_DIR/debug.keystore" -storepass android -alias androiddebugkey | grep SHA256
+          else
+            echo "::warning::DEBUG_KEYSTORE_BASE64 secret is not set; Gradle will generate a temporary debug keystore."
+          fi
+
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace
 

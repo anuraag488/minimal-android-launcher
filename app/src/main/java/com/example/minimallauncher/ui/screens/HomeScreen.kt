@@ -9,21 +9,22 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,18 +42,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.DragPayload
+import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
@@ -61,7 +60,7 @@ import com.example.minimallauncher.ui.components.AppIconImage
 import com.example.minimallauncher.ui.components.ClockHeader
 import com.example.minimallauncher.ui.components.FolderPreviewIcon
 import com.example.minimallauncher.ui.components.GridTileLabel
-import com.example.minimallauncher.ui.components.WidgetHostCard
+import com.example.minimallauncher.ui.components.GridWidgetCard
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 
 @Composable
@@ -76,6 +75,7 @@ fun HomeScreen(
     hoverTarget: HoverTarget?,
     isDropTargetActive: Boolean,
     isDragActive: Boolean,
+    onRegisterGridBounds: (pageIndex: Int, rect: Rect) -> Unit,
     onRegisterTileBounds: (pageIndex: Int, itemId: String, rect: Rect) -> Unit,
     onUnregisterTileBounds: (pageIndex: Int, itemId: String) -> Unit,
     onLongPressEmptySpace: () -> Unit,
@@ -89,48 +89,12 @@ fun HomeScreen(
     onCancelHomeDrag: () -> Unit,
     onLongPressWidget: (String) -> Unit,
     onFinishResizeWidget: () -> Unit,
-    onSetWidgetHeight: (String, Int) -> Unit,
-    onResizeWidgetDelta: (String, Int) -> Unit,
-    onMoveWidgetOrder: (String, Int) -> Unit,
-    onRequestMoveWidgetPage: (String) -> Unit,
+    onResizeWidgetSpan: (itemId: String, newColSpan: Int, newRowSpan: Int) -> Unit,
+    onMoveWidgetToFolderClick: (itemId: String) -> Unit,
     onRemoveHomeItem: (String) -> Unit
 ) {
-    // Open app drawer when user swipes up anywhere on a Home page
-    val swipeUpConnection = remember(onOpenDrawer, isDragActive, resizingWidgetId) {
-        var accumulatedUp = 0f
-        object : NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource
-            ): Offset {
-                if (isDragActive || resizingWidgetId != null) {
-                    accumulatedUp = 0f
-                    return Offset.Zero
-                }
-                if (source == NestedScrollSource.UserInput) {
-                    if (available.y < 0f && consumed.y == 0f) {
-                        accumulatedUp += -available.y
-                        if (accumulatedUp >= 72f) {
-                            accumulatedUp = 0f
-                            onOpenDrawer()
-                        }
-                    } else if (available.y > 0f || consumed.y != 0f) {
-                        accumulatedUp = 0f
-                    }
-                }
-                return Offset.Zero
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                accumulatedUp = 0f
-                if (!isDragActive && resizingWidgetId == null && available.y < -600f) {
-                    onOpenDrawer()
-                }
-                return Velocity.Zero
-            }
-        }
-    }
+    val density = LocalDensity.current
+    val hasFolders = state.folders.isNotEmpty()
 
     Box(
         modifier = Modifier
@@ -163,10 +127,27 @@ fun HomeScreen(
                     }
                 )
             }
+            .pointerInput(onOpenDrawer, isDragActive, resizingWidgetId) {
+                var accumulatedUp = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { accumulatedUp = 0f },
+                    onVerticalDrag = { _, dragAmount ->
+                        if (isDragActive || resizingWidgetId != null) return@detectVerticalDragGestures
+                        if (dragAmount < 0f) {
+                            accumulatedUp += -dragAmount
+                            if (accumulatedUp >= 64f) {
+                                accumulatedUp = 0f
+                                onOpenDrawer()
+                            }
+                        } else {
+                            accumulatedUp = 0f
+                        }
+                    }
+                )
+            }
             .systemBarsPadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Multi-page HorizontalPager for Home Screen
             HorizontalPager(
                 state = pagerState,
                 userScrollEnabled = !isDragActive && resizingWidgetId == null,
@@ -175,206 +156,246 @@ fun HomeScreen(
                     .fillMaxWidth()
             ) { pageIndex ->
                 val page = state.pages.getOrNull(pageIndex) ?: return@HorizontalPager
-                val widgets = remember(page.items) {
-                    page.items.filterIsInstance<HomeItem.Widget>()
-                }
-                val gridItems = remember(page.items) {
-                    page.items.filterNot { it is HomeItem.Widget }
-                }
 
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 16.dp)
-                        .nestedScroll(swipeUpConnection)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .padding(horizontal = 12.dp)
                 ) {
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    // Optional Clock & Date header on page 1 (long-press to hide, or toggle in Settings)
+                    // Optional Clock & Date header on Page 1 (long-press to hide, or toggle in Settings)
                     if (pageIndex == 0 && state.settings.showClockAndDate) {
-                        ClockHeader(onLongClick = onLongPressClock)
+                        ClockHeader(
+                            onLongClick = onLongPressClock,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
                     }
 
-                    // Widgets hosted on this page
-                    widgets.forEach { widgetItem ->
-                        key(widgetItem.id) {
-                            WidgetHostCard(
-                                widgetItem = widgetItem,
-                                appWidgetHost = appWidgetHost,
-                                appWidgetManager = appWidgetManager,
-                                isResizing = resizingWidgetId == widgetItem.id,
-                                pageCount = state.pages.size,
-                                onLongPressWidget = { onLongPressWidget(widgetItem.id) },
-                                onFinishResize = onFinishResizeWidget,
-                                onSetHeightDp = { h -> onSetWidgetHeight(widgetItem.id, h) },
-                                onResizeDeltaDp = { d -> onResizeWidgetDelta(widgetItem.id, d) },
-                                onMoveUp = { onMoveWidgetOrder(widgetItem.id, -1) },
-                                onMoveDown = { onMoveWidgetOrder(widgetItem.id, +1) },
-                                onMovePageClick = { onRequestMoveWidgetPage(widgetItem.id) },
-                                onRemove = { onRemoveHomeItem(widgetItem.id) }
+                    // Free-placement 4 x 6 Grid Canvas
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .onGloballyPositioned { coords ->
+                                onRegisterGridBounds(pageIndex, coords.boundsInRoot())
+                            }
+                    ) {
+                        val cellWidthDp = maxWidth / HomeGridConfig.COLUMNS
+                        val cellHeightDp = maxHeight / HomeGridConfig.ROWS
+                        val cellWidthPx = with(density) { cellWidthDp.toPx() }
+                        val cellHeightPx = with(density) { cellHeightDp.toPx() }
+
+                        // Subtle grid cell guides while dragging over this page
+                        if (isDropTargetActive && pagerState.currentPage == pageIndex) {
+                            for (r in 0 until HomeGridConfig.ROWS) {
+                                for (c in 0 until HomeGridConfig.COLUMNS) {
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = cellWidthDp * c, y = cellHeightDp * r)
+                                            .width(cellWidthDp)
+                                            .height(cellHeightDp)
+                                            .padding(4.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .border(0.5.dp, Color(0x28FFFFFF), RoundedCornerShape(14.dp))
+                                    )
+                                }
+                            }
+                        }
+
+                        // Highlighted target drop ghost snapped to grid cells
+                        if (pagerState.currentPage == pageIndex && hoverTarget is HoverTarget.HomeGridSlot) {
+                            val slot = hoverTarget.rect
+                            val ghostColor = if (hoverTarget.canPlace) Color(0x4493C5FD) else Color(0x44EF4444)
+                            val ghostBorder = if (hoverTarget.canPlace) Color(0xCC93C5FD) else Color(0xCCFCA5A5)
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = cellWidthDp * slot.col, y = cellHeightDp * slot.row)
+                                    .width(cellWidthDp * slot.colSpan)
+                                    .height(cellHeightDp * slot.rowSpan)
+                                    .padding(4.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(ghostColor)
+                                    .border(2.dp, ghostBorder, RoundedCornerShape(18.dp))
                             )
                         }
-                    }
 
-                    // 4-column grid of pinned apps and folders on this page
-                    if (gridItems.isNotEmpty()) {
-                        val rows = remember(gridItems) { gridItems.chunked(4) }
-                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            rows.forEach { rowItems ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    rowItems.forEach { item ->
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            when (item) {
-                                                is HomeItem.AppShortcut -> {
-                                                    val app = appsByKey[item.appKey]
-                                                    if (app != null) {
-                                                        val isHighlighted =
-                                                            hoverTarget is HoverTarget.HomeApp && hoverTarget.itemId == item.id
-                                                        DraggableHomeTile(
-                                                            payload = DragPayload.HomeApp(
-                                                                itemId = item.id,
-                                                                appKey = item.appKey,
-                                                                sourcePageIndex = pageIndex
-                                                            ),
-                                                            isBeingDragged = draggedHomeItemId == item.id,
-                                                            isMergeHighlighted = isHighlighted,
-                                                            boundsKey = "$pageIndex:${item.id}",
-                                                            onBoundsChanged = { rect ->
-                                                                onRegisterTileBounds(pageIndex, item.id, rect)
-                                                            },
-                                                            onDisposeBounds = {
-                                                                onUnregisterTileBounds(pageIndex, item.id)
-                                                            },
-                                                            onClick = {
-                                                                if (resizingWidgetId != null) {
-                                                                    onFinishResizeWidget()
-                                                                } else {
-                                                                    onLaunchApp(app)
-                                                                }
-                                                            },
-                                                            onStartDrag = onStartHomeDrag,
-                                                            onDragDelta = onHomeDragDelta,
-                                                            onEndDrag = onEndHomeDrag,
-                                                            onCancelDrag = onCancelHomeDrag
-                                                        ) {
-                                                            AppIconImage(app = app, size = 54.dp)
-                                                            Spacer(modifier = Modifier.height(6.dp))
-                                                            GridTileLabel(app.label)
+                        // Empty page hint
+                        if (page.items.isEmpty() && !isDragActive) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = if (pageIndex == 0) {
+                                            "Long-press wallpaper for widgets, folders & settings"
+                                        } else {
+                                            "Page ${pageIndex + 1} is empty"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = Color(0xDDFFFFFF),
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 24.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = "Swipe up for App Drawer • Place icons & widgets anywhere on the grid",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0x99FFFFFF),
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 24.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Render all placed items at their exact (col, row, colSpan, rowSpan)
+                        page.items.forEach { item ->
+                            key(item.id) {
+                                val itemModifier = Modifier
+                                    .offset(x = cellWidthDp * item.col, y = cellHeightDp * item.row)
+                                    .width(cellWidthDp * item.colSpan)
+                                    .height(cellHeightDp * item.rowSpan)
+
+                                when (item) {
+                                    is HomeItem.Widget -> {
+                                        Box(
+                                            modifier = itemModifier.alpha(
+                                                if (draggedHomeItemId == item.id) 0.28f else 1f
+                                            )
+                                        ) {
+                                            GridWidgetCard(
+                                                widgetItem = item,
+                                                pageIndex = pageIndex,
+                                                appWidgetHost = appWidgetHost,
+                                                appWidgetManager = appWidgetManager,
+                                                isResizing = resizingWidgetId == item.id,
+                                                hasFolders = hasFolders,
+                                                cellWidthPx = cellWidthPx,
+                                                cellHeightPx = cellHeightPx,
+                                                onLongPressWidget = { onLongPressWidget(item.id) },
+                                                onFinishResize = onFinishResizeWidget,
+                                                onResizeSpan = { newC, newR ->
+                                                    onResizeWidgetSpan(item.id, newC, newR)
+                                                },
+                                                onMoveToFolderClick = { onMoveWidgetToFolderClick(item.id) },
+                                                onRemove = { onRemoveHomeItem(item.id) },
+                                                onStartWidgetDrag = { payload, startPos ->
+                                                    onStartHomeDrag(payload, startPos)
+                                                },
+                                                onWidgetDragDelta = onHomeDragDelta,
+                                                onEndWidgetDrag = { onEndHomeDrag(false) },
+                                                onCancelWidgetDrag = onCancelHomeDrag
+                                            )
+                                        }
+                                    }
+
+                                    is HomeItem.AppShortcut -> {
+                                        val app = appsByKey[item.appKey]
+                                        if (app != null) {
+                                            val isHighlighted =
+                                                hoverTarget is HoverTarget.HomeApp && hoverTarget.itemId == item.id
+                                            Box(
+                                                modifier = itemModifier,
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                DraggableHomeTile(
+                                                    payload = DragPayload.HomeApp(
+                                                        itemId = item.id,
+                                                        appKey = item.appKey,
+                                                        sourcePageIndex = pageIndex
+                                                    ),
+                                                    boundsKey = "$pageIndex:${item.id}",
+                                                    isBeingDragged = draggedHomeItemId == item.id,
+                                                    isMergeHighlighted = isHighlighted,
+                                                    onBoundsChanged = { rect ->
+                                                        onRegisterTileBounds(pageIndex, item.id, rect)
+                                                    },
+                                                    onDisposeBounds = {
+                                                        onUnregisterTileBounds(pageIndex, item.id)
+                                                    },
+                                                    onClick = {
+                                                        if (resizingWidgetId != null) {
+                                                            onFinishResizeWidget()
+                                                        } else {
+                                                            onLaunchApp(app)
                                                         }
-                                                    }
+                                                    },
+                                                    onStartDrag = onStartHomeDrag,
+                                                    onDragDelta = onHomeDragDelta,
+                                                    onEndDrag = onEndHomeDrag,
+                                                    onCancelDrag = onCancelHomeDrag
+                                                ) {
+                                                    AppIconImage(app = app, size = 50.dp)
+                                                    Spacer(modifier = Modifier.height(5.dp))
+                                                    GridTileLabel(app.label)
                                                 }
-                                                is HomeItem.FolderRef -> {
-                                                    val folder = state.folders[item.folderId]
-                                                    if (folder != null) {
-                                                        val isHighlighted =
-                                                            hoverTarget is HoverTarget.HomeFolder && hoverTarget.itemId == item.id
-                                                        DraggableHomeTile(
-                                                            payload = DragPayload.HomeFolder(
-                                                                itemId = item.id,
-                                                                folderId = folder.id,
-                                                                sourcePageIndex = pageIndex
-                                                            ),
-                                                            isBeingDragged = draggedHomeItemId == item.id,
-                                                            isMergeHighlighted = isHighlighted,
-                                                            boundsKey = "$pageIndex:${item.id}",
-                                                            onBoundsChanged = { rect ->
-                                                                onRegisterTileBounds(pageIndex, item.id, rect)
-                                                            },
-                                                            onDisposeBounds = {
-                                                                onUnregisterTileBounds(pageIndex, item.id)
-                                                            },
-                                                            onClick = {
-                                                                if (resizingWidgetId != null) {
-                                                                    onFinishResizeWidget()
-                                                                } else {
-                                                                    onFolderClick(folder)
-                                                                }
-                                                            },
-                                                            onStartDrag = onStartHomeDrag,
-                                                            onDragDelta = onHomeDragDelta,
-                                                            onEndDrag = onEndHomeDrag,
-                                                            onCancelDrag = onCancelHomeDrag
-                                                        ) {
-                                                            FolderPreviewIcon(
-                                                                folder = folder,
-                                                                appsByKey = appsByKey,
-                                                                isLinked = state.isFolderLinked(folder.id),
-                                                                size = 54.dp
-                                                            )
-                                                            Spacer(modifier = Modifier.height(6.dp))
-                                                            GridTileLabel(folder.name)
-                                                        }
-                                                    }
-                                                }
-                                                is HomeItem.Widget -> Unit
                                             }
                                         }
                                     }
-                                    repeat(4 - rowItems.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
+
+                                    is HomeItem.FolderRef -> {
+                                        val folder = state.folders[item.folderId]
+                                        if (folder != null) {
+                                            val isHighlighted =
+                                                hoverTarget is HoverTarget.HomeFolder && hoverTarget.itemId == item.id
+                                            Box(
+                                                modifier = itemModifier,
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                DraggableHomeTile(
+                                                    payload = DragPayload.HomeFolder(
+                                                        itemId = item.id,
+                                                        folderId = folder.id,
+                                                        sourcePageIndex = pageIndex
+                                                    ),
+                                                    boundsKey = "$pageIndex:${item.id}",
+                                                    isBeingDragged = draggedHomeItemId == item.id,
+                                                    isMergeHighlighted = isHighlighted,
+                                                    onBoundsChanged = { rect ->
+                                                        onRegisterTileBounds(pageIndex, item.id, rect)
+                                                    },
+                                                    onDisposeBounds = {
+                                                        onUnregisterTileBounds(pageIndex, item.id)
+                                                    },
+                                                    onClick = {
+                                                        if (resizingWidgetId != null) {
+                                                            onFinishResizeWidget()
+                                                        } else {
+                                                            onFolderClick(folder)
+                                                        }
+                                                    },
+                                                    onStartDrag = onStartHomeDrag,
+                                                    onDragDelta = onHomeDragDelta,
+                                                    onEndDrag = onEndHomeDrag,
+                                                    onCancelDrag = onCancelHomeDrag
+                                                ) {
+                                                    FolderPreviewIcon(
+                                                        folder = folder,
+                                                        appsByKey = appsByKey,
+                                                        isLinked = state.isFolderLinked(folder.id),
+                                                        size = 50.dp
+                                                    )
+                                                    Spacer(modifier = Modifier.height(5.dp))
+                                                    GridTileLabel(folder.name)
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
-                    } else if (widgets.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 80.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = if (pageIndex == 0) {
-                                        "Long-press wallpaper for widgets, folders & settings"
-                                    } else {
-                                        "Page ${pageIndex + 1} is empty"
-                                    },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = Color(0xDDFFFFFF),
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(horizontal = 24.dp)
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "Swipe up anywhere for App Drawer • Drag apps together to form folders",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0x99FFFFFF),
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(horizontal = 24.dp)
-                                )
-                            }
-                        }
                     }
-
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
 
-            // Clean bottom area: page dots (only when multiple pages) + invisible swipe-up trigger zone
+            // Clean bottom area: multi-page dots only (no "All Apps" button)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(28.dp)
-                    .pointerInput(onOpenDrawer, isDragActive, resizingWidgetId) {
-                        var accumulated = 0f
-                        detectVerticalDragGestures(
-                            onDragStart = { accumulated = 0f },
-                            onVerticalDrag = { _, dragAmount ->
-                                if (isDragActive || resizingWidgetId != null) return@detectVerticalDragGestures
-                                accumulated += dragAmount
-                                if (accumulated < -36f) {
-                                    accumulated = 0f
-                                    onOpenDrawer()
-                                }
-                            }
-                        )
-                    },
+                    .height(26.dp),
                 contentAlignment = Alignment.Center
             ) {
                 if (state.pages.size > 1) {
@@ -465,8 +486,9 @@ private fun DraggableHomeTile(
                     }
                 )
             }
-            .padding(vertical = 6.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(vertical = 4.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         content()
     }

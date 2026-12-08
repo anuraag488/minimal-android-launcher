@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.os.Build
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -13,9 +14,11 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.widget.TextView
 import com.example.minimallauncher.data.toImageBitmap
+import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.WidgetProviderItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.ceil
 import kotlin.math.hypot
 
 class LauncherAppWidgetHost(
@@ -127,14 +130,29 @@ object WidgetRepository {
                             ?: info.loadIcon(context, DisplayMetrics.DENSITY_MEDIUM)
                     }.getOrNull()
 
-                    val defaultHeightDp = ((info.minHeight / density).toInt() + 24)
-                        .coerceIn(110, 320)
+                    val minWidthDp = (info.minWidth / density).coerceAtLeast(60f)
+                    val minHeightDp = (info.minHeight / density).coerceAtLeast(60f)
+                    val defaultHeightDp = (minHeightDp.toInt() + 24).coerceIn(110, 320)
+
+                    val colSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellWidth > 0) {
+                        info.targetCellWidth.coerceIn(1, HomeGridConfig.COLUMNS)
+                    } else {
+                        ceil(minWidthDp / 85.0).toInt().coerceIn(2, HomeGridConfig.COLUMNS)
+                    }
+
+                    val rowSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellHeight > 0) {
+                        info.targetCellHeight.coerceIn(1, HomeGridConfig.ROWS)
+                    } else {
+                        ceil(minHeightDp / 95.0).toInt().coerceIn(1, 4)
+                    }
 
                     WidgetProviderItem(
                         providerInfo = info,
                         label = label,
                         appName = appName,
                         defaultHeightDp = defaultHeightDp,
+                        defaultColSpan = colSpan,
+                        defaultRowSpan = rowSpan,
                         preview = drawable?.toImageBitmap(previewMaxPx)
                     )
                 }.getOrNull()

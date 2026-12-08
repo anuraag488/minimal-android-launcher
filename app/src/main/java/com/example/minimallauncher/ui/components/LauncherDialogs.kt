@@ -1,5 +1,6 @@
 package com.example.minimallauncher.ui.components
 
+import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,11 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,11 +57,8 @@ import com.example.minimallauncher.model.FolderLocation
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.WidgetProviderItem
+import com.example.minimallauncher.widget.LauncherAppWidgetHost
 
-/**
- * Long-press contextual popup for an App icon:
- * Displays dynamic/static App Shortcuts (via LauncherApps) + quick icon actions.
- */
 @Composable
 fun AppLongPressMenuDialog(
     app: AppInfo,
@@ -93,7 +91,6 @@ fun AppLongPressMenuDialog(
                     .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
                     .padding(16.dp)
             ) {
-                // App Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -155,7 +152,6 @@ fun AppLongPressMenuDialog(
                         }
                     }
                 } else {
-                    // Quick Actions Pill Bar (App Info, Pin/Remove, Folder, Uninstall)
                     Spacer(modifier = Modifier.height(14.dp))
                     Row(
                         modifier = Modifier
@@ -199,7 +195,6 @@ fun AppLongPressMenuDialog(
                         )
                     }
 
-                    // Dynamic / Static App Shortcuts section
                     if (shortcuts.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(12.dp))
                         HorizontalDivider(color = Color(0x22FFFFFF))
@@ -303,10 +298,6 @@ private fun QuickIconAction(
     }
 }
 
-/**
- * Long-press menu when pressing empty wallpaper space on Home Screen.
- * Replaces top toolbar buttons with a clean contextual sheet.
- */
 @Composable
 fun HomeBackgroundMenuDialog(
     currentPageIndex: Int,
@@ -511,22 +502,26 @@ private fun SettingToggleRow(
 }
 
 @Composable
-fun MoveToPageDialog(
-    title: String,
-    pageCount: Int,
-    currentPageIndex: Int,
+fun PickFolderForWidgetDialog(
+    folders: List<LauncherFolder>,
     onDismiss: () -> Unit,
-    onSelectPage: (Int) -> Unit
+    onSelectFolder: (LauncherFolder) -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(stringResource(R.string.move_to_folder)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (i in 0 until pageCount) {
-                    val label = if (i == currentPageIndex) "Page ${i + 1} (current)" else "Page ${i + 1}"
-                    OptionRow(label = label) {
-                        onSelectPage(i)
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 300.dp)
+            ) {
+                items(folders, key = { it.id }) { folder ->
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_folder,
+                        label = folder.name
+                    ) {
+                        onSelectFolder(folder)
                         onDismiss()
                     }
                 }
@@ -540,22 +535,32 @@ fun MoveToPageDialog(
     )
 }
 
+/**
+ * Folder popup displaying both live hosted widgets (if any) and the folder's app grid.
+ */
 @Composable
 fun FolderOpenDialog(
     folder: LauncherFolder,
     isLinked: Boolean,
     location: FolderLocation,
     appsByKey: Map<String, AppInfo>,
+    appWidgetHost: LauncherAppWidgetHost,
+    appWidgetManager: AppWidgetManager,
     onDismiss: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onRenameClick: () -> Unit,
     onManageAppsClick: () -> Unit,
+    onAddWidgetClick: () -> Unit,
+    onResizeFolderWidget: (folderWidgetId: String, deltaDp: Int) -> Unit,
+    onMoveFolderWidgetToHome: (folderWidgetId: String) -> Unit,
+    onRemoveFolderWidget: (folderWidgetId: String) -> Unit,
     onLinkToggle: () -> Unit,
     onDeleteOrUnlinkClick: () -> Unit
 ) {
     val folderApps = remember(folder.appKeys, appsByKey) {
         folder.appKeys.mapNotNull { appsByKey[it] }
     }
+    var editingWidgetId by remember(folder.id) { mutableStateOf<String?>(null) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -563,10 +568,10 @@ fun FolderOpenDialog(
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.9f)
-                .heightIn(max = 560.dp),
+                .fillMaxWidth(0.92f)
+                .heightIn(max = 640.dp),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xF0111827)
+            color = Color(0xF2111827)
         ) {
             Column(
                 modifier = Modifier
@@ -612,6 +617,13 @@ fun FolderOpenDialog(
                     }
 
                     Row {
+                        IconButton(onClick = onAddWidgetClick) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_widgets),
+                                contentDescription = stringResource(R.string.add_widget_to_folder),
+                                tint = Color(0xCC6EE7B7)
+                            )
+                        }
                         IconButton(onClick = onRenameClick) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_edit),
@@ -629,42 +641,96 @@ fun FolderOpenDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                if (folderApps.isEmpty()) {
+                if (folder.widgets.isEmpty() && folderApps.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(140.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        TextButton(onClick = onManageAppsClick) {
-                            Text("No apps yet — tap to add apps")
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            TextButton(onClick = onManageAppsClick) {
+                                Text("Add apps to folder")
+                            }
+                            TextButton(onClick = onAddWidgetClick) {
+                                Text("Add widget to folder")
+                            }
                         }
                     }
                 } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(4),
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 120.dp, max = 320.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .weight(1f, fill = false)
+                            .heightIn(max = 440.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(folderApps, key = { it.key }) { app ->
-                            Column(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable {
-                                        onDismiss()
-                                        onLaunchApp(app)
+                        // Live widgets inside this folder
+                        if (folder.widgets.isNotEmpty()) {
+                            folder.widgets.forEach { fw ->
+                                key(fw.id) {
+                                    FolderWidgetCard(
+                                        folderWidget = fw,
+                                        appWidgetHost = appWidgetHost,
+                                        appWidgetManager = appWidgetManager,
+                                        isEditing = editingWidgetId == fw.id,
+                                        onLongPress = { editingWidgetId = fw.id },
+                                        onFinishEdit = { editingWidgetId = null },
+                                        onResizeDeltaDp = { delta ->
+                                            onResizeFolderWidget(fw.id, delta)
+                                        },
+                                        onMoveToHome = {
+                                            editingWidgetId = null
+                                            onMoveFolderWidgetToHome(fw.id)
+                                        },
+                                        onRemove = {
+                                            if (editingWidgetId == fw.id) editingWidgetId = null
+                                            onRemoveFolderWidget(fw.id)
+                                        }
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Long-press a folder widget to resize, move to Home, or remove",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0x88FFFFFF)
+                            )
+                        }
+
+                        // Apps grid inside this folder
+                        if (folderApps.isNotEmpty()) {
+                            val rows = remember(folderApps) { folderApps.chunked(4) }
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                rows.forEach { rowApps ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        rowApps.forEach { app ->
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable {
+                                                        onDismiss()
+                                                        onLaunchApp(app)
+                                                    }
+                                                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally
+                                            ) {
+                                                AppIconImage(app = app, size = 46.dp)
+                                                Spacer(modifier = Modifier.height(5.dp))
+                                                GridTileLabel(app.label)
+                                            }
+                                        }
+                                        repeat(4 - rowApps.size) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
                                     }
-                                    .padding(vertical = 6.dp, horizontal = 4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                AppIconImage(app = app, size = 48.dp)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                GridTileLabel(app.label)
+                                }
                             }
                         }
                     }
@@ -896,6 +962,7 @@ fun FolderOptionsDialog(
     isLinked: Boolean,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
+    onAddWidget: () -> Unit,
     onRename: () -> Unit,
     onManageApps: () -> Unit,
     onLinkToOther: () -> Unit,
@@ -919,6 +986,7 @@ fun FolderOptionsDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 OptionRow("Open folder") { onDismiss(); onOpen() }
+                OptionRow("Add widget to folder") { onDismiss(); onAddWidget() }
                 OptionRow("Rename folder") { onDismiss(); onRename() }
                 OptionRow("Add / remove apps") { onDismiss(); onManageApps() }
                 if (!isLinked) {
@@ -955,6 +1023,7 @@ fun FolderOptionsDialog(
 
 @Composable
 fun WidgetPickerDialog(
+    title: String = "Add Widget",
     widgets: List<WidgetProviderItem>,
     isLoading: Boolean,
     onDismiss: () -> Unit,
@@ -996,9 +1065,12 @@ fun WidgetPickerDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Add Widget",
+                        text = title,
                         style = MaterialTheme.typography.titleLarge,
-                        color = Color.White
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = onDismiss) {
                         Icon(
@@ -1104,7 +1176,7 @@ fun WidgetPickerDialog(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = item.appName,
+                                            text = "${item.appName} • ${item.defaultColSpan}×${item.defaultRowSpan}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = Color(0xB3FFFFFF),
                                             maxLines = 1,

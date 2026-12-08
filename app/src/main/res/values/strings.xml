@@ -17,4 +17,7 @@
     <string name="new_folder">New folder</string>
     <string name="backup_layout">Backup layout</string>
     <string name="restore_layout">Restore layout</string>
+    <string name="add_widget_to_folder">Add widget</string>
+    <string name="move_to_folder">Move to folder</string>
+    <string name="move_to_home">Move to Home</string>
 </resources>

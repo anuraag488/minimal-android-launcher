@@ -9,7 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,13 +35,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -52,6 +55,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.example.minimallauncher.R
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.DragPayload
+import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
@@ -91,13 +95,13 @@ fun ClockHeader(
     ) {
         Text(
             text = now.format(timeFormatter),
-            style = MaterialTheme.typography.displayMedium,
+            style = MaterialTheme.typography.displaySmall,
             fontWeight = FontWeight.Light,
             color = Color.White
         )
         Text(
             text = now.format(dateFormatter),
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.labelLarge,
             color = Color(0xCCFFFFFF)
         )
     }
@@ -146,6 +150,7 @@ fun FolderPreviewIcon(
     val previewApps = remember(folder.appKeys, appsByKey) {
         folder.appKeys.mapNotNull { appsByKey[it] }.take(4)
     }
+    val hasWidgets = folder.widgets.isNotEmpty()
 
     Box(modifier = modifier.size(size)) {
         Box(
@@ -161,7 +166,14 @@ fun FolderPreviewIcon(
                 .padding(5.dp),
             contentAlignment = Alignment.Center
         ) {
-            if (previewApps.isEmpty()) {
+            if (previewApps.isEmpty() && hasWidgets) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_widgets),
+                    contentDescription = folder.name,
+                    tint = Color(0xCC6EE7B7),
+                    modifier = Modifier.size(26.dp)
+                )
+            } else if (previewApps.isEmpty()) {
                 Icon(
                     painter = painterResource(R.drawable.ic_folder),
                     contentDescription = folder.name,
@@ -203,6 +215,25 @@ fun FolderPreviewIcon(
                 )
             }
         }
+
+        if (hasWidgets) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(17.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF059669))
+                    .border(1.dp, Color.White, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_widgets),
+                    contentDescription = "Contains widgets",
+                    tint = Color.White,
+                    modifier = Modifier.size(10.dp)
+                )
+            }
+        }
     }
 }
 
@@ -234,52 +265,318 @@ fun GridTileLabel(text: String) {
 }
 
 /**
- * Widget card with long-press activated resize & management frame (no top edit button needed).
- * Users long-press a widget to show inline controls + a draggable bottom resize handle.
+ * Free-grid Home Screen widget card.
+ * Long-press the widget to reveal its inline resize & move frame:
+ *  - Drag the top grip bar to freely move the widget across the grid, across pages, or into a folder.
+ *  - Drag the bottom-right corner handle (or tap W/H buttons) to resize colSpan x rowSpan.
+ *  - Tap the Move-to-Folder button or Remove button.
  */
 @Composable
-fun WidgetHostCard(
+fun GridWidgetCard(
     widgetItem: HomeItem.Widget,
+    pageIndex: Int,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     isResizing: Boolean,
-    pageCount: Int,
+    hasFolders: Boolean,
+    cellWidthPx: Float,
+    cellHeightPx: Float,
     onLongPressWidget: () -> Unit,
     onFinishResize: () -> Unit,
-    onSetHeightDp: (Int) -> Unit,
-    onResizeDeltaDp: (Int) -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-    onMovePageClick: () -> Unit,
+    onResizeSpan: (newColSpan: Int, newRowSpan: Int) -> Unit,
+    onMoveToFolderClick: () -> Unit,
     onRemove: () -> Unit,
+    onStartWidgetDrag: (DragPayload.HomeWidget, Offset) -> Unit,
+    onWidgetDragDelta: (Offset) -> Unit,
+    onEndWidgetDrag: () -> Unit,
+    onCancelWidgetDrag: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val providerInfo = remember(widgetItem.appWidgetId) {
         appWidgetManager.getAppWidgetInfo(widgetItem.appWidgetId)
     }
-    val density = LocalDensity.current
-    var liveDragHeightDp by remember(widgetItem.id, widgetItem.heightDp) {
-        mutableFloatStateOf(widgetItem.heightDp.toFloat())
+    var barRootPos by remember { mutableStateOf(Offset.Zero) }
+    val latestWidget by rememberUpdatedState(widgetItem)
+    val latestPage by rememberUpdatedState(pageIndex)
+    val latestStartDrag by rememberUpdatedState(onStartWidgetDrag)
+    val latestDragDelta by rememberUpdatedState(onWidgetDragDelta)
+    val latestEndDrag by rememberUpdatedState(onEndWidgetDrag)
+    val latestCancelDrag by rememberUpdatedState(onCancelWidgetDrag)
+    val latestResizeSpan by rememberUpdatedState(onResizeSpan)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(4.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (isResizing) Color(0x88111827) else Color(0x24000000))
+            .border(
+                width = if (isResizing) 2.dp else 0.5.dp,
+                color = if (isResizing) Color(0xFF93C5FD) else Color(0x22FFFFFF),
+                shape = RoundedCornerShape(18.dp)
+            )
+            .padding(4.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (isResizing) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onGloballyPositioned { coords ->
+                            barRootPos = coords.positionInRoot()
+                        }
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x991F2937))
+                        .pointerInput(widgetItem.id) {
+                            detectDragGestures(
+                                onDragStart = { localOffset ->
+                                    val w = latestWidget
+                                    latestStartDrag(
+                                        DragPayload.HomeWidget(
+                                            itemId = w.id,
+                                            appWidgetId = w.appWidgetId,
+                                            colSpan = w.colSpan,
+                                            rowSpan = w.rowSpan,
+                                            sourcePageIndex = latestPage
+                                        ),
+                                        barRootPos + localOffset
+                                    )
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    latestDragDelta(dragAmount)
+                                },
+                                onDragEnd = { latestEndDrag() },
+                                onDragCancel = { latestCancelDrag() }
+                            )
+                        }
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_drag_handle),
+                            contentDescription = "Drag to move widget",
+                            tint = Color(0xFF93C5FD),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "${widgetItem.colSpan}×${widgetItem.rowSpan}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF93C5FD),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (hasFolders) {
+                            IconButton(
+                                onClick = onMoveToFolderClick,
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_drive_file_move),
+                                    contentDescription = "Move to folder",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = onRemove,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_delete),
+                                contentDescription = "Remove widget",
+                                tint = Color(0xFFFCA5A5),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onFinishResize,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_check),
+                                contentDescription = "Done",
+                                tint = Color(0xFF6EE7B7),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+            }
+
+            if (providerInfo == null) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Widget unavailable",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xCCFFFFFF)
+                        )
+                        IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_delete),
+                                contentDescription = "Remove",
+                                tint = Color(0xFFFCA5A5),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    val widthDp = maxWidth.value.toInt().coerceAtLeast(64)
+                    val heightDp = maxHeight.value.toInt().coerceAtLeast(64)
+
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            appWidgetHost.createView(ctx, widgetItem.appWidgetId, providerInfo).apply {
+                                setAppWidget(widgetItem.appWidgetId, providerInfo)
+                                if (this is LauncherAppWidgetHostView) {
+                                    onWidgetLongPress = onLongPressWidget
+                                }
+                            }
+                        },
+                        update = { hostView ->
+                            if (hostView is LauncherAppWidgetHostView) {
+                                hostView.onWidgetLongPress = onLongPressWidget
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                hostView.updateAppWidgetSize(
+                                    Bundle(),
+                                    listOf(SizeF(widthDp.toFloat(), heightDp.toFloat()))
+                                )
+                            } else {
+                                @Suppress("DEPRECATION")
+                                hostView.updateAppWidgetSize(
+                                    Bundle(),
+                                    widthDp,
+                                    heightDp,
+                                    widthDp,
+                                    heightDp
+                                )
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        // Bottom-right corner resize handle when resizing is active (drag X/Y to resize colSpan & rowSpan)
+        if (isResizing) {
+            var accumX by remember(widgetItem.id) { mutableFloatStateOf(0f) }
+            var accumY by remember(widgetItem.id) { mutableFloatStateOf(0f) }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xEE2563EB))
+                    .border(1.5.dp, Color.White, CircleShape)
+                    .pointerInput(widgetItem.id, cellWidthPx, cellHeightPx) {
+                        detectDragGestures(
+                            onDragStart = {
+                                accumX = 0f
+                                accumY = 0f
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                accumX += dragAmount.x
+                                accumY += dragAmount.y
+                                val stepX = (cellWidthPx * 0.72f).coerceAtLeast(50f)
+                                val stepY = (cellHeightPx * 0.72f).coerceAtLeast(50f)
+
+                                var dCol = 0
+                                var dRow = 0
+                                if (accumX >= stepX) {
+                                    dCol = 1
+                                    accumX = 0f
+                                } else if (accumX <= -stepX) {
+                                    dCol = -1
+                                    accumX = 0f
+                                }
+                                if (accumY >= stepY) {
+                                    dRow = 1
+                                    accumY = 0f
+                                } else if (accumY <= -stepY) {
+                                    dRow = -1
+                                    accumY = 0f
+                                }
+
+                                if (dCol != 0 || dRow != 0) {
+                                    val w = latestWidget
+                                    latestResizeSpan(w.colSpan + dCol, w.rowSpan + dRow)
+                                }
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_resize),
+                    contentDescription = "Drag to resize widget",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
     }
-    val effectiveHeightDp = if (isResizing) {
-        liveDragHeightDp.roundToInt().coerceIn(90, 560)
-    } else {
-        widgetItem.heightDp
+}
+
+/**
+ * Live widget card hosted inside a Folder popup.
+ * Long-press the widget inside the folder to resize height, move back to Home, or remove.
+ */
+@Composable
+fun FolderWidgetCard(
+    folderWidget: FolderWidget,
+    appWidgetHost: LauncherAppWidgetHost,
+    appWidgetManager: AppWidgetManager,
+    isEditing: Boolean,
+    onLongPress: () -> Unit,
+    onFinishEdit: () -> Unit,
+    onResizeDeltaDp: (Int) -> Unit,
+    onMoveToHome: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val providerInfo = remember(folderWidget.appWidgetId) {
+        appWidgetManager.getAppWidgetInfo(folderWidget.appWidgetId)
     }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (isResizing) Color(0x88111827) else Color(0x24000000))
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (isEditing) Color(0x881F2937) else Color(0x441F2937))
             .border(
-                width = if (isResizing) 2.dp else 0.5.dp,
-                color = if (isResizing) Color(0xFF93C5FD) else Color(0x22FFFFFF),
-                shape = RoundedCornerShape(20.dp)
+                width = if (isEditing) 1.5.dp else 0.5.dp,
+                color = if (isEditing) Color(0xFF93C5FD) else Color(0x33FFFFFF),
+                shape = RoundedCornerShape(16.dp)
             )
             .padding(6.dp)
     ) {
-        if (isResizing) {
+        if (isEditing) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -288,68 +585,49 @@ fun WidgetHostCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "${effectiveHeightDp}dp",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF93C5FD),
-                    fontWeight = FontWeight.Medium
+                    text = "${folderWidget.heightDp}dp",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF93C5FD)
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { onResizeDeltaDp(-36) }, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = { onResizeDeltaDp(-32) }, modifier = Modifier.size(28.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_remove),
                             contentDescription = "Shorter",
                             tint = Color.White,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
-                    IconButton(onClick = { onResizeDeltaDp(+36) }, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = { onResizeDeltaDp(+32) }, modifier = Modifier.size(28.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_add),
                             contentDescription = "Taller",
                             tint = Color.White,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
-                    IconButton(onClick = onMoveUp, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = onMoveToHome, modifier = Modifier.size(28.dp)) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_arrow_up),
-                            contentDescription = "Move up",
+                            painter = painterResource(R.drawable.ic_home),
+                            contentDescription = "Move to Home",
                             tint = Color.White,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
-                    IconButton(onClick = onMoveDown, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_down),
-                            contentDescription = "Move down",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    if (pageCount > 1) {
-                        IconButton(onClick = onMovePageClick, modifier = Modifier.size(32.dp)) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_page_add),
-                                contentDescription = "Move to page",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                    IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_delete),
                             contentDescription = "Remove widget",
                             tint = Color(0xFFFCA5A5),
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
-                    IconButton(onClick = onFinishResize, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = onFinishEdit, modifier = Modifier.size(28.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_check),
-                            contentDescription = "Done resizing",
+                            contentDescription = "Done",
                             tint = Color(0xFF6EE7B7),
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -360,16 +638,13 @@ fun WidgetHostCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(92.dp),
+                    .height(80.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "Widget unavailable",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = Color(0xCCFFFFFF)
                     )
                     IconButton(onClick = onRemove) {
@@ -385,85 +660,42 @@ fun WidgetHostCard(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(effectiveHeightDp.dp)
+                    .height(folderWidget.heightDp.dp)
             ) {
                 val widthDp = maxWidth.value.toInt().coerceAtLeast(100)
+                val heightDp = folderWidget.heightDp
 
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
-                        appWidgetHost.createView(ctx, widgetItem.appWidgetId, providerInfo).apply {
-                            setAppWidget(widgetItem.appWidgetId, providerInfo)
+                        appWidgetHost.createView(ctx, folderWidget.appWidgetId, providerInfo).apply {
+                            setAppWidget(folderWidget.appWidgetId, providerInfo)
                             if (this is LauncherAppWidgetHostView) {
-                                onWidgetLongPress = onLongPressWidget
+                                onWidgetLongPress = onLongPress
                             }
                         }
                     },
                     update = { hostView ->
                         if (hostView is LauncherAppWidgetHostView) {
-                            hostView.onWidgetLongPress = onLongPressWidget
+                            hostView.onWidgetLongPress = onLongPress
                         }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             hostView.updateAppWidgetSize(
                                 Bundle(),
-                                listOf(SizeF(widthDp.toFloat(), effectiveHeightDp.toFloat()))
+                                listOf(SizeF(widthDp.toFloat(), heightDp.toFloat()))
                             )
                         } else {
                             @Suppress("DEPRECATION")
                             hostView.updateAppWidgetSize(
                                 Bundle(),
                                 widthDp,
-                                effectiveHeightDp,
+                                heightDp,
                                 widthDp,
-                                effectiveHeightDp
+                                heightDp
                             )
                         }
                     }
                 )
-            }
-        }
-
-        if (isResizing) {
-            // Draggable bottom handle for smooth direct resizing
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(26.dp)
-                    .pointerInput(widgetItem.id, density) {
-                        detectVerticalDragGestures(
-                            onVerticalDrag = { change, dragAmount ->
-                                change.consume()
-                                val deltaDp = dragAmount / density.density
-                                liveDragHeightDp = (liveDragHeightDp + deltaDp).coerceIn(90f, 560f)
-                            },
-                            onDragEnd = {
-                                onSetHeightDp(liveDragHeightDp.roundToInt())
-                            },
-                            onDragCancel = {
-                                onSetHeightDp(liveDragHeightDp.roundToInt())
-                            }
-                        )
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(44.dp)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0xCC93C5FD))
-                    )
-                    Icon(
-                        painter = painterResource(R.drawable.ic_resize),
-                        contentDescription = "Drag to resize",
-                        tint = Color(0xCC93C5FD),
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
             }
         }
     }
@@ -486,22 +718,31 @@ fun DragFloatingPreview(
         }
         is HoverTarget.HomeFolder -> {
             val name = folders[hoverTarget.folderId]?.name ?: "folder"
-            "Drop to add to $name"
+            if (payload is DragPayload.HomeWidget) {
+                "Drop to place widget in $name"
+            } else {
+                "Drop to add to $name"
+            }
+        }
+        is HoverTarget.HomeGridSlot -> {
+            if (hoverTarget.canPlace) "Drop to place here" else "Space occupied"
         }
         HoverTarget.TopHomeDropZone -> "Release or move onto Home"
         HoverTarget.TopRemoveZone -> "Release to remove"
         HoverTarget.TopUninstallZone -> "Release to uninstall"
         HoverTarget.BottomCancelZone -> "Release to cancel"
         null -> when (payload) {
-            is DragPayload.DrawerFolder -> "Drop on Home to link"
+            is DragPayload.DrawerFolder -> "Drop anywhere on Home to link"
             is DragPayload.DrawerApp -> "Drop on app to fold, or drag up for Home"
-            is DragPayload.HomeApp -> "Drop on app to fold, or drag to edges/top"
-            is DragPayload.HomeFolder -> "Drag to edges for pages, or top to remove"
+            is DragPayload.HomeApp -> "Drop anywhere on grid, on app to fold, or top to remove"
+            is DragPayload.HomeFolder -> "Drop anywhere on grid, or top to remove"
+            is DragPayload.HomeWidget -> "Drop on grid, onto a folder, or top to remove"
         }
     }
 
     val accentColor = when (hoverTarget) {
         HoverTarget.TopRemoveZone, HoverTarget.TopUninstallZone, HoverTarget.BottomCancelZone -> Color(0xFFFCA5A5)
+        is HoverTarget.HomeGridSlot -> if (hoverTarget.canPlace) Color(0xFF93C5FD) else Color(0xFFFCA5A5)
         is HoverTarget.DrawerApp, is HoverTarget.HomeApp, is HoverTarget.DrawerFolder, is HoverTarget.HomeFolder -> Color(0xFF6EE7B7)
         else -> Color(0xFF93C5FD)
     }
@@ -550,6 +791,24 @@ fun DragFloatingPreview(
                         Spacer(modifier = Modifier.width(10.dp))
                         DragPreviewLabels(app.label, subtitle, accentColor)
                     }
+                }
+                is DragPayload.HomeWidget -> {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0x442563EB)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_widgets),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    DragPreviewLabels("Widget (${payload.colSpan}×${payload.rowSpan})", subtitle, accentColor)
                 }
             }
         }

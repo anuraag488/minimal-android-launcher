@@ -1,6 +1,9 @@
 package com.example.minimallauncher.data
 
 import android.content.Context
+import com.example.minimallauncher.model.FolderWidget
+import com.example.minimallauncher.model.GridRect
+import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HomePage
 import com.example.minimallauncher.model.LauncherFolder
@@ -10,6 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
+import kotlin.math.roundToInt
 
 class LauncherStorage(context: Context) {
 
@@ -72,10 +76,23 @@ class LauncherStorage(context: Context) {
                     if (key.isNotBlank()) add(key)
                 }
             }
+            val folderWidgets = buildList {
+                val wArr = obj.optJSONArray("widgets") ?: JSONArray()
+                for (j in 0 until wArr.length()) {
+                    val wObj = wArr.optJSONObject(j) ?: continue
+                    val wId = wObj.optString("id").ifBlank { UUID.randomUUID().toString() }
+                    val appWidgetId = wObj.optInt("appWidgetId", -1)
+                    val heightDp = wObj.optInt("heightDp", 160).coerceIn(90, 480)
+                    if (appWidgetId != -1) {
+                        add(FolderWidget(id = wId, appWidgetId = appWidgetId, heightDp = heightDp))
+                    }
+                }
+            }
             foldersMap[id] = LauncherFolder(
                 id = id,
                 name = name.ifBlank { "Folder" },
-                appKeys = appKeys
+                appKeys = appKeys,
+                widgets = folderWidgets
             )
         }
 
@@ -115,33 +132,95 @@ class LauncherStorage(context: Context) {
     private fun parseHomeItems(
         arr: JSONArray,
         foldersMap: Map<String, LauncherFolder>
-    ): List<HomeItem> = buildList {
+    ): List<HomeItem> {
+        val placed = mutableListOf<HomeItem>()
+        val occupied = mutableListOf<GridRect>()
+
+        fun allocateRect(
+            requestedCol: Int?,
+            requestedRow: Int?,
+            colSpan: Int,
+            rowSpan: Int
+        ): GridRect {
+            val cSpan = colSpan.coerceIn(1, HomeGridConfig.COLUMNS)
+            val rSpan = rowSpan.coerceIn(1, HomeGridConfig.ROWS)
+            if (requestedCol != null && requestedRow != null) {
+                val c = requestedCol.coerceIn(0, HomeGridConfig.COLUMNS - cSpan)
+                val r = requestedRow.coerceIn(0, HomeGridConfig.ROWS - rSpan)
+                val candidate = GridRect(c, r, cSpan, rSpan)
+                if (occupied.none { it.overlaps(candidate) }) {
+                    occupied.add(candidate)
+                    return candidate
+                }
+            }
+            for (r in 0..(HomeGridConfig.ROWS - rSpan)) {
+                for (c in 0..(HomeGridConfig.COLUMNS - cSpan)) {
+                    val candidate = GridRect(c, r, cSpan, rSpan)
+                    if (occupied.none { it.overlaps(candidate) }) {
+                        occupied.add(candidate)
+                        return candidate
+                    }
+                }
+            }
+            val fallback = GridRect(0, 0, cSpan, rSpan)
+            occupied.add(fallback)
+            return fallback
+        }
+
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue
             val id = obj.optString("id")
             if (id.isBlank()) continue
+            val reqCol = if (obj.has("col")) obj.optInt("col") else null
+            val reqRow = if (obj.has("row")) obj.optInt("row") else null
+
             when (obj.optString("type")) {
                 "app" -> {
                     val appKey = obj.optString("appKey")
                     if (appKey.isNotBlank()) {
-                        add(HomeItem.AppShortcut(id = id, appKey = appKey))
+                        val rect = allocateRect(reqCol, reqRow, 1, 1)
+                        placed.add(HomeItem.AppShortcut(id = id, appKey = appKey, col = rect.col, row = rect.row))
                     }
                 }
                 "folder" -> {
                     val folderId = obj.optString("folderId")
                     if (folderId in foldersMap) {
-                        add(HomeItem.FolderRef(id = id, folderId = folderId))
+                        val rect = allocateRect(reqCol, reqRow, 1, 1)
+                        placed.add(HomeItem.FolderRef(id = id, folderId = folderId, col = rect.col, row = rect.row))
                     }
                 }
                 "widget" -> {
                     val appWidgetId = obj.optInt("appWidgetId", -1)
                     val heightDp = obj.optInt("heightDp", 180).coerceIn(80, 600)
+                    val colSpan = if (obj.has("colSpan")) {
+                        obj.optInt("colSpan", 4)
+                    } else {
+                        4
+                    }.coerceIn(1, HomeGridConfig.COLUMNS)
+                    val rowSpan = if (obj.has("rowSpan")) {
+                        obj.optInt("rowSpan", 2)
+                    } else {
+                        (heightDp / 95f).roundToInt().coerceIn(1, 4)
+                    }.coerceIn(1, HomeGridConfig.ROWS)
+
                     if (appWidgetId != -1) {
-                        add(HomeItem.Widget(id = id, appWidgetId = appWidgetId, heightDp = heightDp))
+                        val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
+                        placed.add(
+                            HomeItem.Widget(
+                                id = id,
+                                appWidgetId = appWidgetId,
+                                col = rect.col,
+                                row = rect.row,
+                                colSpan = rect.colSpan,
+                                rowSpan = rect.rowSpan,
+                                heightDp = heightDp
+                            )
+                        )
                     }
                 }
             }
         }
+        return placed
     }
 
     private fun toJsonObject(state: LauncherState): JSONObject {
@@ -159,6 +238,15 @@ class LauncherStorage(context: Context) {
             obj.put("id", folder.id)
             obj.put("name", folder.name)
             obj.put("appKeys", JSONArray(folder.appKeys))
+            val widgetsArr = JSONArray()
+            folder.widgets.forEach { fw ->
+                val wObj = JSONObject()
+                wObj.put("id", fw.id)
+                wObj.put("appWidgetId", fw.appWidgetId)
+                wObj.put("heightDp", fw.heightDp)
+                widgetsArr.put(wObj)
+            }
+            obj.put("widgets", widgetsArr)
             foldersArray.put(obj)
         }
         root.put("folders", foldersArray)
@@ -172,6 +260,8 @@ class LauncherStorage(context: Context) {
             page.items.forEach { item ->
                 val obj = JSONObject()
                 obj.put("id", item.id)
+                obj.put("col", item.col)
+                obj.put("row", item.row)
                 when (item) {
                     is HomeItem.AppShortcut -> {
                         obj.put("type", "app")
@@ -184,6 +274,8 @@ class LauncherStorage(context: Context) {
                     is HomeItem.Widget -> {
                         obj.put("type", "widget")
                         obj.put("appWidgetId", item.appWidgetId)
+                        obj.put("colSpan", item.colSpan)
+                        obj.put("rowSpan", item.rowSpan)
                         obj.put("heightDp", item.heightDp)
                     }
                 }
@@ -199,6 +291,6 @@ class LauncherStorage(context: Context) {
 
     companion object {
         const val BACKUP_FORMAT = "minimal-launcher-backup"
-        const val BACKUP_VERSION = 1
+        const val BACKUP_VERSION = 2
     }
 }
