@@ -1232,12 +1232,11 @@ private fun WeatherCalendarCombinedCard(
         when {
             sideBySide -> {
                 val dividerColor = palette.divider
-                val leftFraction = 0.39f
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .drawBehind {
-                            val x = size.width * leftFraction
+                            val x = size.width * 0.5f
                             val inset = 3.dp.toPx()
                             drawLine(
                                 color = dividerColor,
@@ -1248,7 +1247,7 @@ private fun WeatherCalendarCombinedCard(
                         },
                     verticalAlignment = Alignment.Top
                 ) {
-                    // Left side: Weather (Google Weather API)
+                    // Left side (50%): Weather (Google Weather API)
                     WeatherSidePane(
                         weatherState = weatherState,
                         compact = true,
@@ -1258,11 +1257,11 @@ private fun WeatherCalendarCombinedCard(
                         onOpenDetails = onOpenWeatherDetails,
                         onLongPress = onLongPress,
                         modifier = Modifier
-                            .weight(leftFraction)
+                            .weight(1f)
                             .padding(end = 8.dp)
                     )
 
-                    // Right side: Upcoming Calendar Events
+                    // Right side (50%): Upcoming Calendar Events
                     CalendarSidePane(
                         hasCalendarPermission = hasCalendarPermission,
                         events = upcomingEvents,
@@ -1273,7 +1272,7 @@ private fun WeatherCalendarCombinedCard(
                         onOpenEvent = onOpenCalendarEvent,
                         onOpenCalendarApp = onOpenCalendarApp,
                         modifier = Modifier
-                            .weight(1f - leftFraction)
+                            .weight(1f)
                             .padding(start = 8.dp)
                     )
                 }
@@ -1686,7 +1685,7 @@ private fun WeatherLoadedContent(
     val tempDisplay = "${snapshot.temperatureDegrees.roundToInt()}${snapshot.unitSymbol}"
 
     if (compact) {
-        // Left-side stacked layout designed for the 39% Weather pane
+        // Left-side stacked layout designed for the equal-width (50%) Weather pane
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1956,25 +1955,12 @@ private fun CalendarSidePane(
                 )
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (hasCalendarPermission) {
-                    Text(
-                        text = "Open",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onOpenCalendarApp)
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                    )
-                }
-                Icon(
-                    painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
-                    contentDescription = if (expanded) "Collapse calendar" else "Expand calendar",
-                    tint = palette.textMuted,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
+            Icon(
+                painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+                contentDescription = if (expanded) "Collapse calendar" else "Expand calendar",
+                tint = palette.textMuted,
+                modifier = Modifier.size(15.dp)
+            )
         }
 
         if (expanded) {
@@ -2018,16 +2004,23 @@ private fun CalendarSidePane(
                         text = "No upcoming events",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textMuted,
-                        modifier = Modifier.padding(vertical = 3.dp)
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(onClick = onOpenCalendarApp)
+                            .padding(vertical = 3.dp)
                     )
                 }
 
                 else -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         events.forEach { event ->
                             key("${event.eventId}_${event.beginMillis}") {
-                                val scheduleText = remember(event) {
-                                    CalendarRepository.formatEventSchedule(event)
+                                val scheduleText = remember(event, compact) {
+                                    if (compact) {
+                                        CalendarRepository.formatCompactEventSchedule(event)
+                                    } else {
+                                        CalendarRepository.formatEventSchedule(event)
+                                    }
                                 }
                                 val barColor = if (event.displayColor != 0) {
                                     Color(event.displayColor or (0xFF shl 24))
@@ -2037,7 +2030,7 @@ private fun CalendarSidePane(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(7.dp))
                                         .background(palette.cardSurfaceSubtle.copy(alpha = 0.65f))
                                         .clickable { onOpenEvent(event) }
                                         .padding(
@@ -2049,33 +2042,28 @@ private fun CalendarSidePane(
                                     Box(
                                         modifier = Modifier
                                             .width(3.dp)
-                                            .height(if (compact) 22.dp else 24.dp)
+                                            .height(13.dp)
                                             .clip(RoundedCornerShape(999.dp))
                                             .background(barColor)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = event.title,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = palette.textPrimary,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        val subLine = if (!compact && event.location.isNotEmpty()) {
-                                            "$scheduleText • ${event.location}"
-                                        } else {
-                                            scheduleText
-                                        }
-                                        Text(
-                                            text = subLine,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = palette.textMuted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    Text(
+                                        text = event.title,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textPrimary,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = scheduleText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textMuted,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
                             }
                         }

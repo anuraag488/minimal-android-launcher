@@ -181,4 +181,41 @@ object CalendarRepository {
         val startDate = startZdt.toLocalDate()
         return "${dayLabel(startDate)} • ${startZdt.format(timeFmt)}"
     }
+
+    fun formatCompactEventSchedule(
+        event: UpcomingCalendarEvent,
+        nowMillis: Long = System.currentTimeMillis()
+    ): String {
+        val localZone = ZoneId.systemDefault()
+        val today = Instant.ofEpochMilli(nowMillis).atZone(localZone).toLocalDate()
+        val tomorrow = today.plusDays(1)
+        val timeFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+        val dayFmt = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+        val monthDayFmt = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
+
+        if (event.allDay) {
+            val startDate = Instant.ofEpochMilli(event.beginMillis).atZone(ZoneOffset.UTC).toLocalDate()
+            val effectiveDate = if (startDate.isBefore(today)) today else startDate
+            return when {
+                effectiveDate == today -> "Today"
+                effectiveDate == tomorrow -> "Tmrw"
+                effectiveDate.isAfter(today) && !effectiveDate.isAfter(today.plusDays(6)) -> effectiveDate.format(dayFmt)
+                else -> effectiveDate.format(monthDayFmt)
+            }
+        }
+
+        if (event.beginMillis <= nowMillis && event.endMillis > nowMillis) {
+            return "Now"
+        }
+
+        val startZdt = Instant.ofEpochMilli(event.beginMillis).atZone(localZone)
+        val startDate = startZdt.toLocalDate()
+        return when {
+            startDate == today -> startZdt.format(timeFmt)
+            startDate == tomorrow -> "Tmrw ${startZdt.format(timeFmt)}"
+            startDate.isAfter(today) && !startDate.isAfter(today.plusDays(6)) ->
+                "${startDate.format(dayFmt)} ${startZdt.format(timeFmt)}"
+            else -> startDate.format(monthDayFmt)
+        }
+    }
 }
