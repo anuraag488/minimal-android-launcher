@@ -16,6 +16,8 @@ import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
+import com.example.minimallauncher.model.ThemeModeOption
+import com.example.minimallauncher.model.WallpaperThemeVariant
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -97,7 +99,12 @@ class LauncherStorage(context: Context) {
                     ?: IconAppearanceConfig.DEFAULT_SIZE_PERCENT
                 ).coerceIn(IconAppearanceConfig.MIN_SIZE_PERCENT, IconAppearanceConfig.MAX_SIZE_PERCENT),
             iconShape = IconShapeOption.fromStorageKey(settingsObj?.optString("iconShape")),
-            reshapeLegacyIcons = settingsObj?.optBoolean("reshapeLegacyIcons", false) ?: false
+            reshapeLegacyIcons = settingsObj?.optBoolean("reshapeLegacyIcons", false) ?: false,
+            removeWidgetPadding = settingsObj?.optBoolean("removeWidgetPadding", false) ?: false,
+            transparentStatusBar = settingsObj?.optBoolean("transparentStatusBar", true) ?: true,
+            transparentNavigationBar = settingsObj?.optBoolean("transparentNavigationBar", true) ?: true,
+            themeMode = ThemeModeOption.fromStorageKey(settingsObj?.optString("themeMode")),
+            wallpaperThemeVariant = WallpaperThemeVariant.fromStorageKey(settingsObj?.optString("wallpaperThemeVariant"))
         )
 
         val shortcutsMap = linkedMapOf<String, PinnedShortcut>()
@@ -145,13 +152,19 @@ class LauncherStorage(context: Context) {
                     val appWidgetId = wObj.optInt("appWidgetId", AppWidgetManager.INVALID_APPWIDGET_ID)
                     val heightDp = wObj.optInt("heightDp", 160).coerceIn(90, 480)
                     val providerComponent = wObj.optString("providerComponent").takeIf { it.isNotBlank() }
+                    val removePadding = if (wObj.has("removePadding") && !wObj.isNull("removePadding")) {
+                        wObj.optBoolean("removePadding")
+                    } else {
+                        null
+                    }
                     if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID || providerComponent != null) {
                         add(
                             FolderWidget(
                                 id = wId,
                                 appWidgetId = appWidgetId,
                                 heightDp = heightDp,
-                                providerComponent = providerComponent
+                                providerComponent = providerComponent,
+                                removePadding = removePadding
                             )
                         )
                     }
@@ -334,6 +347,11 @@ class LauncherStorage(context: Context) {
                         ((heightDp / 95f).roundToInt().coerceIn(1, 4)) * HomeGridConfig.SUBGRID_SCALE
                     }.coerceIn(1, subRows)
 
+                    val removePadding = if (obj.has("removePadding") && !obj.isNull("removePadding")) {
+                        obj.optBoolean("removePadding")
+                    } else {
+                        null
+                    }
                     if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID || providerComponent != null) {
                         val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
                         placed.add(
@@ -345,7 +363,8 @@ class LauncherStorage(context: Context) {
                                 colSpan = rect.colSpan,
                                 rowSpan = rect.rowSpan,
                                 heightDp = heightDp,
-                                providerComponent = providerComponent
+                                providerComponent = providerComponent,
+                                removePadding = removePadding
                             )
                         )
                     }
@@ -425,6 +444,11 @@ class LauncherStorage(context: Context) {
             put("iconSizePercent", state.settings.iconSizePercent)
             put("iconShape", state.settings.iconShape.storageKey)
             put("reshapeLegacyIcons", state.settings.reshapeLegacyIcons)
+            put("removeWidgetPadding", state.settings.removeWidgetPadding)
+            put("transparentStatusBar", state.settings.transparentStatusBar)
+            put("transparentNavigationBar", state.settings.transparentNavigationBar)
+            put("themeMode", state.settings.themeMode.storageKey)
+            put("wallpaperThemeVariant", state.settings.wallpaperThemeVariant.storageKey)
         }
         root.put("settings", settingsObj)
 
@@ -443,6 +467,9 @@ class LauncherStorage(context: Context) {
                 wObj.put("heightDp", fw.heightDp)
                 if (!provider.isNullOrBlank()) {
                     wObj.put("providerComponent", provider)
+                }
+                if (fw.removePadding != null) {
+                    wObj.put("removePadding", fw.removePadding)
                 }
                 widgetsArr.put(wObj)
             }
@@ -481,6 +508,9 @@ class LauncherStorage(context: Context) {
                         obj.put("heightDp", item.heightDp)
                         if (!provider.isNullOrBlank()) {
                             obj.put("providerComponent", provider)
+                        }
+                        if (item.removePadding != null) {
+                            obj.put("removePadding", item.removePadding)
                         }
                     }
                     is HomeItem.NotificationCard -> {

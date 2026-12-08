@@ -78,6 +78,7 @@ import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.service.ActiveNotificationItem
 import com.example.minimallauncher.service.NotificationActionItem
 import com.example.minimallauncher.service.NotificationMessageItem
+import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -104,6 +105,7 @@ fun BuiltInNotificationCard(
     maxHeightDp: Dp,
     swipeToCancelEnabled: Boolean,
     closeButtonOnLeft: Boolean,
+    removeOuterPadding: Boolean = false,
     maxSubColumns: Int,
     maxSubRows: Int,
     subCellWidthPx: Float,
@@ -125,6 +127,7 @@ fun BuiltInNotificationCard(
     onCancelDrag: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalLauncherPalette.current
     var barRootPos by remember { mutableStateOf(Offset.Zero) }
     val latestItem by rememberUpdatedState(item)
     val latestPage by rememberUpdatedState(pageIndex)
@@ -149,12 +152,12 @@ fun BuiltInNotificationCard(
     Box(modifier = outerSizeModifier) {
         Column(
             modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
-                .padding(if (isResizing) 9.dp else 4.dp)
+                .padding(if (isResizing) 9.dp else if (removeOuterPadding) 0.dp else 4.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(if (isResizing) Color(0xCC0F172A) else Color(0x990F172A))
+                .background(if (isResizing) palette.dialogSurface else palette.cardSurface)
                 .border(
                     width = if (isResizing) 2.dp else 1.dp,
-                    color = if (isResizing) Color(0xFF93C5FD) else Color(0x33FFFFFF),
+                    color = if (isResizing) palette.primary else palette.borderSubtle,
                     shape = RoundedCornerShape(20.dp)
                 )
                 .padding(
@@ -171,7 +174,7 @@ fun BuiltInNotificationCard(
                         .fillMaxWidth()
                         .onGloballyPositioned { barRootPos = it.positionInRoot() }
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x991F2937))
+                        .background(palette.cardSurfaceElevated)
                         .pointerInput(item.id) {
                             detectDragGestures(
                                 onDragStart = { localOffset ->
@@ -202,14 +205,14 @@ fun BuiltInNotificationCard(
                         Icon(
                             painter = painterResource(R.drawable.ic_drag_handle),
                             contentDescription = "Drag to move",
-                            tint = Color(0xFF93C5FD),
+                            tint = palette.primary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "${HomeGridConfig.formatSubSpan(item.colSpan)}×${HomeGridConfig.formatSubSpan(item.rowSpan)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF93C5FD),
+                            color = palette.primary,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -225,7 +228,7 @@ fun BuiltInNotificationCard(
                             Icon(
                                 painter = painterResource(R.drawable.ic_delete),
                                 contentDescription = "Remove notification widget",
-                                tint = Color(0xFFFCA5A5),
+                                tint = palette.danger,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -233,7 +236,7 @@ fun BuiltInNotificationCard(
                             Icon(
                                 painter = painterResource(R.drawable.ic_check),
                                 contentDescription = "Done",
-                                tint = Color(0xFF6EE7B7),
+                                tint = palette.secondary,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -256,7 +259,7 @@ fun BuiltInNotificationCard(
                         Icon(
                             painter = painterResource(R.drawable.ic_notifications),
                             contentDescription = null,
-                            tint = Color(0xFF93C5FD),
+                            tint = palette.primary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -267,7 +270,7 @@ fun BuiltInNotificationCard(
                                 stringResource(R.string.notifications_title)
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -281,7 +284,7 @@ fun BuiltInNotificationCard(
                             Text(
                                 text = "Clear all",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF93C5FD)
+                                color = palette.primary
                             )
                         }
                     }
@@ -315,14 +318,14 @@ fun BuiltInNotificationCard(
                             Text(
                                 text = "Grant Notification Access to show live notifications here",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xCCFFFFFF)
+                                color = palette.textSecondary
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Button(
                                 onClick = onRequestNotificationAccess,
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF2563EB),
-                                    contentColor = Color.White
+                                    containerColor = palette.primary,
+                                    contentColor = palette.onPrimary
                                 ),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                                 modifier = Modifier.height(34.dp)
@@ -356,7 +359,7 @@ fun BuiltInNotificationCard(
                                 "No active notifications"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0x99FFFFFF)
+                            color = palette.textMuted
                         )
                     }
                 }
@@ -444,6 +447,7 @@ private fun SwipeableNotificationRow(
     onSendDirectReply: (NotificationActionItem, String, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val palette = LocalLauncherPalette.current
     val scope = rememberCoroutineScope()
     val offsetX = remember(notification.key) { Animatable(0f) }
     var rowWidthPx by remember { mutableFloatStateOf(300f) }
@@ -463,8 +467,8 @@ private fun SwipeableNotificationRow(
         0f
     }
 
-    val rowBackground = if (notification.isMedia) Color(0xCC172554) else Color(0xB81E293B)
-    val rowBorder = if (notification.isMedia) Color(0x6693C5FD) else Color(0x28FFFFFF)
+    val rowBackground = if (notification.isMedia) palette.mediaRowSurface else palette.cardSurfaceElevated
+    val rowBorder = if (notification.isMedia) palette.primary.copy(alpha = 0.45f) else palette.borderSubtle
 
     Box(
         modifier = Modifier
@@ -552,7 +556,7 @@ private fun SwipeableNotificationRow(
                         Icon(
                             painter = painterResource(R.drawable.ic_close),
                             contentDescription = "Cancel notification",
-                            tint = Color(0xBBFFFFFF),
+                            tint = palette.textSecondary,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -568,7 +572,7 @@ private fun SwipeableNotificationRow(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clip(CircleShape)
-                                .border(0.75.dp, Color(0x44FFFFFF), CircleShape)
+                                .border(0.75.dp, palette.borderSubtle, CircleShape)
                         )
                         if (notification.appIcon != null) {
                             Image(
@@ -578,8 +582,8 @@ private fun SwipeableNotificationRow(
                                     .align(Alignment.BottomEnd)
                                     .size(12.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF0F172A))
-                                    .border(0.75.dp, Color(0xFF0F172A), CircleShape)
+                                    .background(palette.cardSurfaceElevated)
+                                    .border(0.75.dp, palette.cardSurfaceElevated, CircleShape)
                             )
                         }
                     }
@@ -595,7 +599,7 @@ private fun SwipeableNotificationRow(
                     Icon(
                         painter = painterResource(R.drawable.ic_notifications),
                         contentDescription = null,
-                        tint = Color(0xFF93C5FD),
+                        tint = palette.primary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -605,7 +609,7 @@ private fun SwipeableNotificationRow(
                 Text(
                     text = notification.appName,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xB3FFFFFF),
+                    color = palette.textMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -616,13 +620,13 @@ private fun SwipeableNotificationRow(
                         modifier = Modifier
                             .padding(end = 6.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0x552563EB))
+                            .background(palette.primaryContainer)
                             .padding(horizontal = 6.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = "Media",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFBFDBFE)
+                            color = palette.onPrimaryContainer
                         )
                     }
                 } else if (notification.messages.isNotEmpty()) {
@@ -638,13 +642,13 @@ private fun SwipeableNotificationRow(
                             modifier = Modifier
                                 .padding(end = 6.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(Color(0x442563EB))
+                                .background(palette.primaryContainer)
                                 .padding(horizontal = 6.dp, vertical = 1.dp)
                         ) {
                             Text(
                                 text = countBadge,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFBFDBFE)
+                                color = palette.onPrimaryContainer
                             )
                         }
                     }
@@ -653,7 +657,7 @@ private fun SwipeableNotificationRow(
                 Text(
                     text = timeLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0x80FFFFFF)
+                    color = palette.textHint
                 )
 
                 if (notification.isClearable && !closeButtonOnLeft) {
@@ -665,7 +669,7 @@ private fun SwipeableNotificationRow(
                         Icon(
                             painter = painterResource(R.drawable.ic_close),
                             contentDescription = "Cancel notification",
-                            tint = Color(0x99FFFFFF),
+                            tint = palette.textMuted,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -678,7 +682,7 @@ private fun SwipeableNotificationRow(
             Text(
                 text = notification.title,
                 style = MaterialTheme.typography.labelLarge,
-                color = Color.White,
+                color = palette.textPrimary,
                 fontWeight = FontWeight.Medium
             )
 
@@ -695,7 +699,7 @@ private fun SwipeableNotificationRow(
                 Text(
                     text = notification.text,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xDDFFFFFF)
+                    color = palette.textSecondary
                 )
             }
 
@@ -713,10 +717,10 @@ private fun SwipeableNotificationRow(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(if (isReplyOpen) Color(0x992563EB) else Color(0x442563EB))
+                                .background(if (isReplyOpen) palette.primary else palette.primaryContainer)
                                 .border(
                                     0.75.dp,
-                                    if (isReplyOpen) Color.White else Color(0x8893C5FD),
+                                    if (isReplyOpen) palette.primary else palette.primary.copy(alpha = 0.45f),
                                     RoundedCornerShape(999.dp)
                                 )
                                 .clickable {
@@ -741,7 +745,7 @@ private fun SwipeableNotificationRow(
                                 Text(
                                     text = action.title,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFE0F2FE),
+                                    color = if (isReplyOpen) palette.onPrimary else palette.onPrimaryContainer,
                                     maxLines = 1
                                 )
                             }
@@ -766,8 +770,8 @@ private fun SwipeableNotificationRow(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(Color(0x55334155))
-                                    .border(0.75.dp, Color(0x6693C5FD), RoundedCornerShape(999.dp))
+                                    .background(palette.cardSurfaceSubtle)
+                                    .border(0.75.dp, palette.primary.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
                                     .clickable {
                                         activeReplyActionIndex = null
                                         replyDraft = ""
@@ -778,7 +782,7 @@ private fun SwipeableNotificationRow(
                                 Text(
                                     text = choice,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     maxLines = 1
                                 )
                             }
@@ -806,13 +810,13 @@ private fun SwipeableNotificationRow(
                         onValueChange = { replyDraft = it },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(color = Color.White),
+                        textStyle = MaterialTheme.typography.bodySmall.copy(color = palette.textPrimary),
                         shape = RoundedCornerShape(12.dp),
                         placeholder = {
                             Text(
                                 text = replyAction.replyPlaceholder ?: "Write a reply…",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0x88FFFFFF),
+                                color = palette.textHint,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -820,11 +824,11 @@ private fun SwipeableNotificationRow(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { submitReply() }),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color(0x660F172A),
-                            unfocusedContainerColor = Color(0x440F172A),
-                            focusedBorderColor = Color(0xFF93C5FD),
-                            unfocusedBorderColor = Color(0x44FFFFFF),
-                            cursorColor = Color.White
+                            focusedContainerColor = palette.cardSurfaceSubtle,
+                            unfocusedContainerColor = palette.cardSurfaceSubtle.copy(alpha = 0.7f),
+                            focusedBorderColor = palette.primary,
+                            unfocusedBorderColor = palette.borderSubtle,
+                            cursorColor = palette.primary
                         )
                     )
 
@@ -834,12 +838,12 @@ private fun SwipeableNotificationRow(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(if (replyDraft.isNotBlank()) Color(0xFF2563EB) else Color(0x33FFFFFF))
+                            .background(if (replyDraft.isNotBlank()) palette.primary else palette.borderSubtle)
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_send),
                             contentDescription = "Send reply",
-                            tint = Color.White,
+                            tint = if (replyDraft.isNotBlank()) palette.onPrimary else palette.textMuted,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -854,7 +858,7 @@ private fun SwipeableNotificationRow(
                         Icon(
                             painter = painterResource(R.drawable.ic_close),
                             contentDescription = "Cancel reply",
-                            tint = Color(0xBBFFFFFF),
+                            tint = palette.textSecondary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -865,7 +869,7 @@ private fun SwipeableNotificationRow(
 }
 private const val COLLAPSED_MESSAGE_LIMIT = 4
 
-private val SenderAccentPalette = listOf(
+private val DarkSenderAccentPalette = listOf(
     Color(0xFF93C5FD),
     Color(0xFF6EE7B7),
     Color(0xFFFCD34D),
@@ -875,10 +879,21 @@ private val SenderAccentPalette = listOf(
     Color(0xFFFDBA74)
 )
 
-private fun senderAccentColor(senderName: String): Color {
-    if (senderName.isBlank()) return Color(0xFF93C5FD)
-    val idx = (senderName.lowercase().hashCode() and 0x7fffffff) % SenderAccentPalette.size
-    return SenderAccentPalette[idx]
+private val LightSenderAccentPalette = listOf(
+    Color(0xFF1D4ED8),
+    Color(0xFF047857),
+    Color(0xFFB45309),
+    Color(0xFF6D28D9),
+    Color(0xFFBE123C),
+    Color(0xFF0E7490),
+    Color(0xFFC2410C)
+)
+
+private fun senderAccentColor(senderName: String, isDark: Boolean): Color {
+    val accents = if (isDark) DarkSenderAccentPalette else LightSenderAccentPalette
+    if (senderName.isBlank()) return accents[0]
+    val idx = (senderName.lowercase().hashCode() and 0x7fffffff) % accents.size
+    return accents[idx]
 }
 
 @Composable
@@ -888,6 +903,7 @@ private fun MessagingConversationSection(
     isGroupConversation: Boolean,
     messages: List<NotificationMessageItem>
 ) {
+    val palette = LocalLauncherPalette.current
     var expanded by remember(notificationKey) { mutableStateOf(false) }
     val hiddenCount = (messages.size - COLLAPSED_MESSAGE_LIMIT).coerceAtLeast(0)
     val visibleMessages = if (expanded || hiddenCount == 0) {
@@ -906,8 +922,8 @@ private fun MessagingConversationSection(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0x44334155))
-                    .border(0.75.dp, Color(0x4493C5FD), RoundedCornerShape(999.dp))
+                    .background(palette.cardSurfaceSubtle)
+                    .border(0.75.dp, palette.primary.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
                     .clickable { expanded = !expanded }
                     .padding(horizontal = 10.dp, vertical = 3.dp)
             ) {
@@ -918,7 +934,7 @@ private fun MessagingConversationSection(
                         "Show $hiddenCount earlier message${if (hiddenCount == 1) "" else "s"}"
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFBFDBFE)
+                    color = palette.primary
                 )
             }
         }
@@ -953,34 +969,23 @@ private fun MessagingConversationSection(
                 }
 
                 if (msg.isFromSelf) {
-                    // Outgoing / self message bubble (right-aligned)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 24.dp),
                         horizontalArrangement = Arrangement.End
                     ) {
+                        val outShape = RoundedCornerShape(
+                            topStart = 12.dp,
+                            topEnd = if (isContinuation) 6.dp else 12.dp,
+                            bottomStart = 12.dp,
+                            bottomEnd = 4.dp
+                        )
                         Column(
                             modifier = Modifier
-                                .clip(
-                                    RoundedCornerShape(
-                                        topStart = 12.dp,
-                                        topEnd = if (isContinuation) 6.dp else 12.dp,
-                                        bottomStart = 12.dp,
-                                        bottomEnd = 4.dp
-                                    )
-                                )
-                                .background(Color(0x551D4ED8))
-                                .border(
-                                    0.75.dp,
-                                    Color(0x5593C5FD),
-                                    RoundedCornerShape(
-                                        topStart = 12.dp,
-                                        topEnd = if (isContinuation) 6.dp else 12.dp,
-                                        bottomStart = 12.dp,
-                                        bottomEnd = 4.dp
-                                    )
-                                )
+                                .clip(outShape)
+                                .background(palette.outgoingBubbleSurface)
+                                .border(0.75.dp, palette.outgoingBubbleBorder, outShape)
                                 .padding(horizontal = 9.dp, vertical = 6.dp),
                             horizontalAlignment = Alignment.End
                         ) {
@@ -988,7 +993,7 @@ private fun MessagingConversationSection(
                                 Text(
                                     text = "You",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFBFDBFE),
+                                    color = palette.onPrimaryContainer,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Spacer(modifier = Modifier.height(1.dp))
@@ -996,13 +1001,15 @@ private fun MessagingConversationSection(
                             MessageBubbleBody(
                                 message = msg,
                                 timestampText = if (showTimestamp) msgTimeText else null,
-                                alignEnd = true
+                                alignEnd = true,
+                                textColor = palette.onPrimaryContainer
                             )
                         }
                     }
                 } else {
-                    // Incoming message bubble (left-aligned, optional sender avatar in group chats)
-                    val accent = remember(msg.senderName) { senderAccentColor(msg.senderName) }
+                    val accent = remember(msg.senderName, palette.isDark) {
+                        senderAccentColor(msg.senderName, palette.isDark)
+                    }
                     val bubbleShape = RoundedCornerShape(
                         topStart = if (isContinuation) 6.dp else 4.dp,
                         topEnd = 12.dp,
@@ -1034,7 +1041,7 @@ private fun MessagingConversationSection(
                                             .padding(top = 2.dp)
                                             .size(18.dp)
                                             .clip(CircleShape)
-                                            .background(accent.copy(alpha = 0.25f))
+                                            .background(accent.copy(alpha = 0.20f))
                                             .border(0.75.dp, accent.copy(alpha = 0.7f), CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -1055,8 +1062,8 @@ private fun MessagingConversationSection(
                         Column(
                             modifier = Modifier
                                 .clip(bubbleShape)
-                                .background(Color(0x660F172A))
-                                .border(0.75.dp, Color(0x24FFFFFF), bubbleShape)
+                                .background(palette.cardSurfaceSubtle)
+                                .border(0.75.dp, palette.borderSubtle, bubbleShape)
                                 .padding(horizontal = 9.dp, vertical = 6.dp)
                         ) {
                             if (showSenderHeader) {
@@ -1073,7 +1080,8 @@ private fun MessagingConversationSection(
                             MessageBubbleBody(
                                 message = msg,
                                 timestampText = if (showTimestamp) msgTimeText else null,
-                                alignEnd = false
+                                alignEnd = false,
+                                textColor = palette.textPrimary
                             )
                         }
                     }
@@ -1087,8 +1095,10 @@ private fun MessagingConversationSection(
 private fun MessageBubbleBody(
     message: NotificationMessageItem,
     timestampText: String?,
-    alignEnd: Boolean
+    alignEnd: Boolean,
+    textColor: Color
 ) {
+    val palette = LocalLauncherPalette.current
     Column(
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start
     ) {
@@ -1109,14 +1119,14 @@ private fun MessageBubbleBody(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0x3393C5FD))
-                    .border(0.5.dp, Color(0x5593C5FD), RoundedCornerShape(999.dp))
+                    .background(palette.pillBackground)
+                    .border(0.5.dp, palette.primary.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = message.attachmentLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFDBEAFE)
+                    color = palette.primary
                 )
             }
             if (message.text.isNotEmpty()) {
@@ -1128,7 +1138,7 @@ private fun MessageBubbleBody(
             Text(
                 text = message.text,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color(0xEEFFFFFF)
+                color = textColor.copy(alpha = 0.94f)
             )
         }
 
@@ -1137,7 +1147,7 @@ private fun MessageBubbleBody(
             Text(
                 text = timestampText,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0x73FFFFFF)
+                color = textColor.copy(alpha = 0.56f)
             )
         }
     }

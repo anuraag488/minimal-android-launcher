@@ -71,7 +71,10 @@ import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.model.PinDestination
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
+import com.example.minimallauncher.model.ThemeModeOption
+import com.example.minimallauncher.model.WallpaperThemeVariant
 import com.example.minimallauncher.model.WidgetProviderItem
+import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 
 @Composable
@@ -99,7 +102,7 @@ fun AppLongPressMenuOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (isPointerStillDown) Color(0x55000000) else Color(0x88000000))
+            .background(if (isPointerStillDown) LocalLauncherPalette.current.scrimOverlayLight else LocalLauncherPalette.current.scrimOverlay)
             .then(
                 if (!isPointerStillDown) {
                     Modifier.clickable(
@@ -129,12 +132,12 @@ fun AppLongPressMenuOverlay(
                     }
                 ),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xF5111827),
+            color = LocalLauncherPalette.current.dialogSurface,
             shadowElevation = 16.dp
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
                     .padding(16.dp)
             ) {
                 Row(
@@ -148,7 +151,7 @@ fun AppLongPressMenuOverlay(
                             text = app.label,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
+                            color = LocalLauncherPalette.current.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -159,7 +162,7 @@ fun AppLongPressMenuOverlay(
                                 app.packageName
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isPointerStillDown) Color(0xFF93C5FD) else Color(0x88FFFFFF),
+                            color = if (isPointerStillDown) LocalLauncherPalette.current.primary else LocalLauncherPalette.current.textHint,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -169,7 +172,7 @@ fun AppLongPressMenuOverlay(
                 if (pickingFolder || pickingFolderForShortcut != null) {
                     val targetShortcut = pickingFolderForShortcut
                     Spacer(modifier = Modifier.height(12.dp))
-                    HorizontalDivider(color = Color(0x22FFFFFF))
+                    HorizontalDivider(color = LocalLauncherPalette.current.divider)
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = if (targetShortcut != null) {
@@ -178,7 +181,7 @@ fun AppLongPressMenuOverlay(
                             "Add to folder"
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFF93C5FD),
+                        color = LocalLauncherPalette.current.primary,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                     )
                     LazyColumn(
@@ -221,7 +224,7 @@ fun AppLongPressMenuOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0x661F2937))
+                            .background(LocalLauncherPalette.current.cardSurfaceSubtle)
                             .padding(vertical = 8.dp, horizontal = 4.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
@@ -237,7 +240,7 @@ fun AppLongPressMenuOverlay(
                             QuickIconAction(
                                 iconRes = R.drawable.ic_remove,
                                 label = "Unfolder",
-                                tint = Color(0xFFFDE68A),
+                                tint = LocalLauncherPalette.current.warning,
                                 onClick = {
                                     onRemoveFromCurrentFolder()
                                     onDismiss()
@@ -262,7 +265,7 @@ fun AppLongPressMenuOverlay(
                         QuickIconAction(
                             iconRes = R.drawable.ic_delete,
                             label = "Uninstall",
-                            tint = Color(0xFFFCA5A5),
+                            tint = LocalLauncherPalette.current.danger,
                             onClick = {
                                 onUninstall()
                                 onDismiss()
@@ -272,12 +275,12 @@ fun AppLongPressMenuOverlay(
 
                     if (shortcuts.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(12.dp))
-                        HorizontalDivider(color = Color(0x22FFFFFF))
+                        HorizontalDivider(color = LocalLauncherPalette.current.divider)
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "Shortcuts",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0x99FFFFFF),
+                            color = LocalLauncherPalette.current.textMuted,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                         Spacer(modifier = Modifier.height(4.dp))
@@ -307,13 +310,13 @@ fun AppLongPressMenuOverlay(
                                             modifier = Modifier
                                                 .size(28.dp)
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .background(Color(0x33FFFFFF)),
+                                                .background(LocalLauncherPalette.current.borderSubtle),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_shortcut),
                                                 contentDescription = null,
-                                                tint = Color.White,
+                                                tint = LocalLauncherPalette.current.textPrimary,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -322,7 +325,7 @@ fun AppLongPressMenuOverlay(
                                     Text(
                                         text = item.label,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = Color.White,
+                                        color = LocalLauncherPalette.current.textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
@@ -337,7 +340,7 @@ fun AppLongPressMenuOverlay(
                                         Icon(
                                             painter = painterResource(R.drawable.ic_home),
                                             contentDescription = "Pin shortcut to Home",
-                                            tint = Color(0xCC93C5FD),
+                                            tint = LocalLauncherPalette.current.primary,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -349,7 +352,7 @@ fun AppLongPressMenuOverlay(
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_folder_add),
                                                 contentDescription = "Add shortcut to folder",
-                                                tint = Color(0xCC6EE7B7),
+                                                tint = LocalLauncherPalette.current.secondary,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -362,7 +365,7 @@ fun AppLongPressMenuOverlay(
                         Text(
                             text = "Set Minimal Launcher as your default Home app to view app shortcuts.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0x88FFFFFF),
+                            color = LocalLauncherPalette.current.textHint,
                             modifier = Modifier.padding(horizontal = 6.dp)
                         )
                     }
@@ -376,7 +379,7 @@ fun AppLongPressMenuOverlay(
 private fun QuickIconAction(
     iconRes: Int,
     label: String,
-    tint: Color = Color.White,
+    tint: Color = LocalLauncherPalette.current.textPrimary,
     onClick: () -> Unit
 ) {
     Column(
@@ -426,18 +429,18 @@ fun HomeBackgroundMenuDialog(
                 .fillMaxWidth(0.86f)
                 .heightIn(max = 620.dp),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xF5111827)
+            color = LocalLauncherPalette.current.dialogSurface
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
                     .verticalScroll(rememberScrollState())
                     .padding(18.dp)
             ) {
                 Text(
                     text = "Home Screen (Page ${currentPageIndex + 1} of $pageCount)",
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
+                    color = LocalLauncherPalette.current.textPrimary,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.height(10.dp))
@@ -472,14 +475,14 @@ fun HomeBackgroundMenuDialog(
                     ActionMenuRow(
                         iconRes = R.drawable.ic_delete,
                         label = "Remove this page",
-                        tint = Color(0xFFFCA5A5)
+                        tint = LocalLauncherPalette.current.danger
                     ) {
                         onDismiss()
                         onRemoveCurrentPage()
                     }
                 }
                 HorizontalDivider(
-                    color = Color(0x22FFFFFF),
+                    color = LocalLauncherPalette.current.divider,
                     modifier = Modifier.padding(vertical = 6.dp)
                 )
                 ActionMenuRow(R.drawable.ic_wallpaper, "Change wallpaper") {
@@ -510,6 +513,11 @@ fun LauncherSettingsDialog(
     onIconSizePercentChange: (Int) -> Unit,
     onIconShapeChange: (IconShapeOption) -> Unit,
     onToggleReshapeLegacyIcons: (Boolean) -> Unit,
+    onToggleRemoveWidgetPadding: (Boolean) -> Unit,
+    onToggleTransparentStatusBar: (Boolean) -> Unit,
+    onToggleTransparentNavigationBar: (Boolean) -> Unit,
+    onThemeModeChange: (ThemeModeOption) -> Unit,
+    onWallpaperThemeVariantChange: (WallpaperThemeVariant) -> Unit,
     onToggleHideOngoingNotifications: (Boolean) -> Unit,
     onToggleNotificationDynamicHeight: (Boolean) -> Unit,
     onNotificationMaxHeightChange: (Int) -> Unit,
@@ -532,25 +540,74 @@ fun LauncherSettingsDialog(
                 .fillMaxWidth(0.92f)
                 .heightIn(max = 680.dp),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xF5111827)
+            color = LocalLauncherPalette.current.dialogSurface
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
                     .verticalScroll(rememberScrollState())
                     .padding(20.dp)
             ) {
+                val palette = LocalLauncherPalette.current
                 Text(
                     text = "Launcher Settings",
                     style = MaterialTheme.typography.titleLarge,
-                    color = Color.White
+                    color = palette.textPrimary
                 )
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
+                    text = "Theme & System Bars",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.primary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                ThemeModePickerRow(
+                    selectedMode = settings.themeMode,
+                    onSelectMode = onThemeModeChange
+                )
+
+                if (settings.themeMode == ThemeModeOption.WALLPAPER) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Wallpaper theme variant",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    WallpaperVariantPickerRow(
+                        selectedVariant = settings.wallpaperThemeVariant,
+                        onSelectVariant = onWallpaperThemeVariantChange
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                SettingToggleRow(
+                    title = "Transparent status bar",
+                    subtitle = "Show wallpaper behind the top status bar (turn off for a solid themed bar)",
+                    checked = settings.transparentStatusBar,
+                    onCheckedChange = onToggleTransparentStatusBar
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                SettingToggleRow(
+                    title = "Transparent navigation bar",
+                    subtitle = "Show wallpaper behind the bottom navigation bar (turn off for a solid themed bar)",
+                    checked = settings.transparentNavigationBar,
+                    onCheckedChange = onToggleTransparentNavigationBar
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = palette.divider)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
                     text = "Grid & Layout",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF93C5FD)
+                    color = LocalLauncherPalette.current.primary
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -603,14 +660,23 @@ fun LauncherSettingsDialog(
                     onCheckedChange = onToggleHideDrawerFolderApps
                 )
 
+                Spacer(modifier = Modifier.height(10.dp))
+
+                SettingToggleRow(
+                    title = "Remove widget padding",
+                    subtitle = "Remove outer frame, margin, and Android system padding around widgets (can also be toggled per widget when long-pressing)",
+                    checked = settings.removeWidgetPadding,
+                    onCheckedChange = onToggleRemoveWidgetPadding
+                )
+
                 Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = Color(0x22FFFFFF))
+                HorizontalDivider(color = LocalLauncherPalette.current.divider)
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
                     text = "Icons & Appearance",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF93C5FD)
+                    color = LocalLauncherPalette.current.primary
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -629,7 +695,7 @@ fun LauncherSettingsDialog(
                 Text(
                     text = "Icon shape",
                     style = MaterialTheme.typography.titleSmall,
-                    color = Color.White
+                    color = LocalLauncherPalette.current.textPrimary
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -648,13 +714,13 @@ fun LauncherSettingsDialog(
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = Color(0x22FFFFFF))
+                HorizontalDivider(color = LocalLauncherPalette.current.divider)
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
                     text = "Most Used (Recency-Weighted)",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF93C5FD)
+                    color = LocalLauncherPalette.current.primary
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -677,19 +743,19 @@ fun LauncherSettingsDialog(
                 ActionMenuRow(
                     iconRes = R.drawable.ic_delete,
                     label = "Reset most-used history",
-                    tint = Color(0xFFFCA5A5)
+                    tint = LocalLauncherPalette.current.danger
                 ) {
                     onResetMostUsedHistory()
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = Color(0x22FFFFFF))
+                HorizontalDivider(color = LocalLauncherPalette.current.divider)
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
                     text = "Notification Widget",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF93C5FD)
+                    color = LocalLauncherPalette.current.primary
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -741,7 +807,7 @@ fun LauncherSettingsDialog(
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = Color(0x22FFFFFF))
+                HorizontalDivider(color = LocalLauncherPalette.current.divider)
                 Spacer(modifier = Modifier.height(8.dp))
 
                 ActionMenuRow(
@@ -769,7 +835,7 @@ fun LauncherSettingsDialog(
                 }
 
                 HorizontalDivider(
-                    color = Color(0x22FFFFFF),
+                    color = LocalLauncherPalette.current.divider,
                     modifier = Modifier.padding(vertical = 6.dp)
                 )
 
@@ -790,7 +856,7 @@ fun LauncherSettingsDialog(
                 }
 
                 HorizontalDivider(
-                    color = Color(0x22FFFFFF),
+                    color = LocalLauncherPalette.current.divider,
                     modifier = Modifier.padding(vertical = 6.dp)
                 )
 
@@ -836,7 +902,7 @@ private fun GridStepperRow(
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
-            color = Color.White
+            color = LocalLauncherPalette.current.textPrimary
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
@@ -847,7 +913,7 @@ private fun GridStepperRow(
                 Icon(
                     painter = painterResource(R.drawable.ic_remove),
                     contentDescription = "Decrease $title",
-                    tint = if (value > min) Color.White else Color(0x44FFFFFF),
+                    tint = if (value > min) LocalLauncherPalette.current.textPrimary else LocalLauncherPalette.current.borderSubtle,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -855,7 +921,7 @@ private fun GridStepperRow(
                 text = "$value$valueSuffix",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF93C5FD),
+                color = LocalLauncherPalette.current.primary,
                 modifier = Modifier.padding(horizontal = 10.dp)
             )
             IconButton(
@@ -866,7 +932,7 @@ private fun GridStepperRow(
                 Icon(
                     painter = painterResource(R.drawable.ic_add),
                     contentDescription = "Increase $title",
-                    tint = if (value < max) Color.White else Color(0x44FFFFFF),
+                    tint = if (value < max) LocalLauncherPalette.current.textPrimary else LocalLauncherPalette.current.borderSubtle,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -893,13 +959,13 @@ private fun SettingToggleRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                color = Color.White
+                color = LocalLauncherPalette.current.textPrimary
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color(0x99FFFFFF)
+                color = LocalLauncherPalette.current.textMuted
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
@@ -969,7 +1035,10 @@ fun FolderOpenOverlay(
     onRenameClick: () -> Unit,
     onManageAppsClick: () -> Unit,
     onAddWidgetClick: () -> Unit,
+    defaultRemoveWidgetPadding: Boolean = false,
     onResizeFolderWidget: (folderWidgetId: String, deltaDp: Int) -> Unit,
+    onOpenFolderWidgetSettings: (appWidgetId: Int) -> Unit,
+    onToggleFolderWidgetPadding: (folderWidgetId: String) -> Unit,
     onMoveFolderWidgetToHome: (folderWidgetId: String) -> Unit,
     onRebindFolderWidget: (FolderWidget) -> Unit,
     onRemoveFolderWidget: (folderWidgetId: String) -> Unit,
@@ -991,7 +1060,7 @@ fun FolderOpenOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0x88000000))
+            .background(LocalLauncherPalette.current.scrimOverlay)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1009,12 +1078,12 @@ fun FolderOpenOverlay(
                     onClick = {}
                 ),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xF2111827),
+            color = LocalLauncherPalette.current.dialogSurface,
             shadowElevation = 14.dp
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
                     .padding(18.dp)
             ) {
                 Row(
@@ -1026,7 +1095,7 @@ fun FolderOpenOverlay(
                         Text(
                             text = folder.name,
                             style = MaterialTheme.typography.headlineSmall,
-                            color = Color.White,
+                            color = LocalLauncherPalette.current.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1036,20 +1105,20 @@ fun FolderOpenOverlay(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(Color(0x33D97706))
+                                    .background(LocalLauncherPalette.current.warningContainer)
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_star),
                                     contentDescription = null,
-                                    tint = Color(0xFFFBBF24),
+                                    tint = LocalLauncherPalette.current.tertiary,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = "Recency-weighted • 7-day half-life",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFFDE68A)
+                                    color = LocalLauncherPalette.current.warning
                                 )
                             }
                         } else if (isLinked) {
@@ -1058,20 +1127,20 @@ fun FolderOpenOverlay(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(Color(0x332563EB))
+                                    .background(LocalLauncherPalette.current.primaryContainer)
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_link),
                                     contentDescription = null,
-                                    tint = Color(0xFF93C5FD),
+                                    tint = LocalLauncherPalette.current.primary,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = "Linked in Home & Drawer",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF93C5FD)
+                                    color = LocalLauncherPalette.current.primary
                                 )
                             }
                         }
@@ -1083,21 +1152,21 @@ fun FolderOpenOverlay(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_widgets),
                                     contentDescription = stringResource(R.string.add_widget_to_folder),
-                                    tint = Color(0xCC6EE7B7)
+                                    tint = LocalLauncherPalette.current.secondary
                                 )
                             }
                             IconButton(onClick = onRenameClick) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_edit),
                                     contentDescription = "Rename folder",
-                                    tint = Color(0xCCFFFFFF)
+                                    tint = LocalLauncherPalette.current.textSecondary
                                 )
                             }
                             IconButton(onClick = onManageAppsClick) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_add),
                                     contentDescription = "Manage apps",
-                                    tint = Color(0xCCFFFFFF)
+                                    tint = LocalLauncherPalette.current.textSecondary
                                 )
                             }
                         }
@@ -1117,7 +1186,7 @@ fun FolderOpenOverlay(
                             Text(
                                 text = "Launch apps from Home or Drawer and your most-used ones will appear here automatically.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xB3FFFFFF)
+                                color = LocalLauncherPalette.current.textMuted
                             )
                         } else {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1148,10 +1217,18 @@ fun FolderOpenOverlay(
                                         appWidgetHost = appWidgetHost,
                                         appWidgetManager = appWidgetManager,
                                         isEditing = editingWidgetId == fw.id,
+                                        removePadding = fw.removePadding ?: defaultRemoveWidgetPadding,
                                         onLongPress = { editingWidgetId = fw.id },
                                         onFinishEdit = { editingWidgetId = null },
                                         onResizeDeltaDp = { delta ->
                                             onResizeFolderWidget(fw.id, delta)
+                                        },
+                                        onWidgetSettingsClick = {
+                                            editingWidgetId = null
+                                            onOpenFolderWidgetSettings(fw.appWidgetId)
+                                        },
+                                        onToggleRemovePadding = {
+                                            onToggleFolderWidgetPadding(fw.id)
                                         },
                                         onMoveToHome = {
                                             editingWidgetId = null
@@ -1168,7 +1245,7 @@ fun FolderOpenOverlay(
                             Text(
                                 text = "Long-press a folder widget to resize, move to Home, or remove",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0x88FFFFFF)
+                                color = LocalLauncherPalette.current.textHint
                             )
                         }
 
@@ -1215,12 +1292,12 @@ fun FolderOpenOverlay(
                         // Pinned shortcuts inside this folder (supports tap AND long-press)
                         if (folderShortcuts.isNotEmpty()) {
                             if (folderApps.isNotEmpty()) {
-                                HorizontalDivider(color = Color(0x22FFFFFF))
+                                HorizontalDivider(color = LocalLauncherPalette.current.divider)
                             }
                             Text(
                                 text = "Shortcuts",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0x99FFFFFF)
+                                color = LocalLauncherPalette.current.textMuted
                             )
                             val shortcutRows = remember(folderShortcuts) { folderShortcuts.chunked(4) }
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1271,7 +1348,7 @@ fun FolderOpenOverlay(
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = Color(0x22FFFFFF))
+                HorizontalDivider(color = LocalLauncherPalette.current.divider)
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Row(
@@ -1297,7 +1374,7 @@ fun FolderOpenOverlay(
                                 } else {
                                     if (isSmart) "Hide in Drawer" else "Unlink from Drawer"
                                 },
-                                color = Color(0xFFFCA5A5)
+                                color = LocalLauncherPalette.current.danger
                             )
                         }
                     }
@@ -1305,11 +1382,11 @@ fun FolderOpenOverlay(
                     Row {
                         if (isSmart && onResetMostUsedClick != null && folderApps.isNotEmpty()) {
                             TextButton(onClick = onResetMostUsedClick) {
-                                Text("Reset", color = Color(0xFFFCA5A5))
+                                Text("Reset", color = LocalLauncherPalette.current.danger)
                             }
                         } else if (!isLinked && !isSmart) {
                             TextButton(onClick = onDeleteOrUnlinkClick) {
-                                Text("Delete", color = Color(0xFFFCA5A5))
+                                Text("Delete", color = LocalLauncherPalette.current.danger)
                             }
                         }
                         TextButton(onClick = onDismiss) {
@@ -1350,17 +1427,17 @@ fun CreateOrEditFolderAppsDialog(
                 .fillMaxWidth(0.92f)
                 .heightIn(max = 620.dp),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xF5111827)
+            color = LocalLauncherPalette.current.dialogSurface
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
                     .padding(18.dp)
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
-                    color = Color.White
+                    color = LocalLauncherPalette.current.textPrimary
                 )
 
                 if (initialName != null) {
@@ -1416,7 +1493,7 @@ fun CreateOrEditFolderAppsDialog(
                             Text(
                                 text = app.label,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White,
+                                color = LocalLauncherPalette.current.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1433,7 +1510,7 @@ fun CreateOrEditFolderAppsDialog(
                     Text(
                         text = "${selected.size} selected",
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xB3FFFFFF)
+                        color = LocalLauncherPalette.current.textMuted
                     )
                     Row {
                         TextButton(onClick = onDismiss) {
@@ -1514,7 +1591,7 @@ fun FolderOptionsOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (isPointerStillDown) Color(0x55000000) else Color(0x88000000))
+            .background(if (isPointerStillDown) LocalLauncherPalette.current.scrimOverlayLight else LocalLauncherPalette.current.scrimOverlay)
             .then(
                 if (!isPointerStillDown) {
                     Modifier.clickable(
@@ -1543,18 +1620,18 @@ fun FolderOptionsOverlay(
                     }
                 ),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xF5111827),
+            color = LocalLauncherPalette.current.dialogSurface,
             shadowElevation = 16.dp
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
                     .padding(18.dp)
             ) {
                 Text(
                     text = folder.name,
                     style = MaterialTheme.typography.titleLarge,
-                    color = Color.White,
+                    color = LocalLauncherPalette.current.textPrimary,
                     fontWeight = FontWeight.SemiBold
                 )
                 val subtitleText = when {
@@ -1568,7 +1645,7 @@ fun FolderOptionsOverlay(
                     Text(
                         text = subtitleText,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (isSmart && !isPointerStillDown) Color(0xFFFDE68A) else Color(0xFF93C5FD)
+                        color = if (isSmart && !isPointerStillDown) LocalLauncherPalette.current.warning else LocalLauncherPalette.current.primary
                     )
                 }
 
@@ -1597,7 +1674,7 @@ fun FolderOptionsOverlay(
                 if (isSmart && onResetMostUsed != null) {
                     OptionRow(
                         label = "Reset most-used history",
-                        tint = Color(0xFFFCA5A5)
+                        tint = LocalLauncherPalette.current.danger
                     ) {
                         onDismiss()
                         onResetMostUsed()
@@ -1605,7 +1682,7 @@ fun FolderOptionsOverlay(
                 } else if (!isSmart) {
                     OptionRow(
                         label = if (isLinked) "Delete folder everywhere" else "Delete folder",
-                        tint = Color(0xFFFCA5A5)
+                        tint = LocalLauncherPalette.current.danger
                     ) {
                         onDismiss()
                         onDeleteEverywhere()
@@ -1647,11 +1724,11 @@ fun WidgetPickerDialog(
                 .fillMaxWidth(0.92f)
                 .heightIn(max = 640.dp),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xF5111827)
+            color = LocalLauncherPalette.current.dialogSurface
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
                     .padding(18.dp)
             ) {
                 Row(
@@ -1662,7 +1739,7 @@ fun WidgetPickerDialog(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge,
-                        color = Color.White,
+                        color = LocalLauncherPalette.current.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -1671,7 +1748,7 @@ fun WidgetPickerDialog(
                         Icon(
                             painter = painterResource(R.drawable.ic_close),
                             contentDescription = stringResource(R.string.cancel),
-                            tint = Color.White
+                            tint = LocalLauncherPalette.current.textPrimary
                         )
                     }
                 }
@@ -1697,7 +1774,7 @@ fun WidgetPickerDialog(
                                 .height(180.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Loading widgets…", color = Color(0xCCFFFFFF))
+                            Text("Loading widgets…", color = LocalLauncherPalette.current.textSecondary)
                         }
                     }
                     filtered.isEmpty() -> {
@@ -1709,7 +1786,7 @@ fun WidgetPickerDialog(
                         ) {
                             Text(
                                 text = stringResource(R.string.no_widgets_found),
-                                color = Color(0xCCFFFFFF)
+                                color = LocalLauncherPalette.current.textSecondary
                             )
                         }
                     }
@@ -1729,7 +1806,7 @@ fun WidgetPickerDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(16.dp))
-                                        .background(Color(0x551F2937))
+                                        .background(LocalLauncherPalette.current.cardSurfaceSubtle)
                                         .clickable { onSelectWidget(item) }
                                         .padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -1741,20 +1818,20 @@ fun WidgetPickerDialog(
                                             modifier = Modifier
                                                 .size(56.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0x22FFFFFF))
+                                                .background(LocalLauncherPalette.current.divider)
                                         )
                                     } else {
                                         Box(
                                             modifier = Modifier
                                                 .size(56.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0x33FFFFFF)),
+                                                .background(LocalLauncherPalette.current.borderSubtle),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_widgets),
                                                 contentDescription = null,
-                                                tint = Color.White
+                                                tint = LocalLauncherPalette.current.textPrimary
                                             )
                                         }
                                     }
@@ -1766,14 +1843,14 @@ fun WidgetPickerDialog(
                                             text = item.label,
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Medium,
-                                            color = Color.White,
+                                            color = LocalLauncherPalette.current.textPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = "${item.appName} • ${item.defaultColSpan}×${item.defaultRowSpan}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = Color(0xB3FFFFFF),
+                                            color = LocalLauncherPalette.current.textMuted,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -1792,7 +1869,7 @@ fun WidgetPickerDialog(
 private fun ActionMenuRow(
     iconRes: Int,
     label: String,
-    tint: Color = Color.White,
+    tint: Color = LocalLauncherPalette.current.textPrimary,
     onClick: () -> Unit
 ) {
     Row(
@@ -1821,7 +1898,7 @@ private fun ActionMenuRow(
 @Composable
 private fun OptionRow(
     label: String,
-    tint: Color = Color.White,
+    tint: Color = LocalLauncherPalette.current.textPrimary,
     onClick: () -> Unit
 ) {
     Text(
@@ -1848,7 +1925,7 @@ fun LockShortcutOptionsOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (isPointerStillDown) Color(0x55000000) else Color(0x88000000))
+            .background(if (isPointerStillDown) LocalLauncherPalette.current.scrimOverlayLight else LocalLauncherPalette.current.scrimOverlay)
             .then(
                 if (!isPointerStillDown) {
                     Modifier.clickable(
@@ -1877,18 +1954,18 @@ fun LockShortcutOptionsOverlay(
                     }
                 ),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xF5111827),
+            color = LocalLauncherPalette.current.dialogSurface,
             shadowElevation = 16.dp
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
                     .padding(18.dp)
             ) {
                 Text(
                     text = "Lock Screen Shortcut",
                     style = MaterialTheme.typography.titleLarge,
-                    color = Color.White,
+                    color = LocalLauncherPalette.current.textPrimary,
                     fontWeight = FontWeight.SemiBold
                 )
                 if (isPointerStillDown) {
@@ -1896,7 +1973,7 @@ fun LockShortcutOptionsOverlay(
                     Text(
                         text = "Lift to select • Drag to move",
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFF93C5FD)
+                        color = LocalLauncherPalette.current.primary
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
@@ -1916,7 +1993,7 @@ fun LockShortcutOptionsOverlay(
                 }
                 OptionRow(
                     label = "Remove from Home",
-                    tint = Color(0xFFFCA5A5)
+                    tint = LocalLauncherPalette.current.danger
                 ) {
                     onDismiss()
                     onRemoveFromHome()
@@ -1945,10 +2022,10 @@ private fun IconShapePickerGrid(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (isSelected) Color(0x442563EB) else Color(0x441F2937))
+                            .background(if (isSelected) LocalLauncherPalette.current.primaryContainer else LocalLauncherPalette.current.cardSurfaceSubtle)
                             .border(
                                 width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) Color(0xFF93C5FD) else Color(0x28FFFFFF),
+                                color = if (isSelected) LocalLauncherPalette.current.primary else LocalLauncherPalette.current.borderSubtle,
                                 shape = RoundedCornerShape(14.dp)
                             )
                             .clickable { onSelectShape(option) }
@@ -1959,14 +2036,14 @@ private fun IconShapePickerGrid(
                             modifier = Modifier
                                 .size(28.dp)
                                 .clip(previewShape)
-                                .background(if (isSelected) Color(0xFF3B82F6) else Color(0x8864748B))
-                                .border(1.dp, if (isSelected) Color.White else Color(0x55FFFFFF), previewShape)
+                                .background(if (isSelected) LocalLauncherPalette.current.primary else LocalLauncherPalette.current.textHint)
+                                .border(1.dp, if (isSelected) LocalLauncherPalette.current.textPrimary else LocalLauncherPalette.current.borderStrong, previewShape)
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = option.label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isSelected) Color.White else Color(0xCCFFFFFF),
+                            color = if (isSelected) LocalLauncherPalette.current.textPrimary else LocalLauncherPalette.current.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1997,7 +2074,7 @@ fun PinnedShortcutOptionsOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (isPointerStillDown) Color(0x55000000) else Color(0x88000000))
+            .background(if (isPointerStillDown) LocalLauncherPalette.current.scrimOverlayLight else LocalLauncherPalette.current.scrimOverlay)
             .then(
                 if (!isPointerStillDown) {
                     Modifier.clickable(
@@ -2026,12 +2103,12 @@ fun PinnedShortcutOptionsOverlay(
                     }
                 ),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xF5111827),
+            color = LocalLauncherPalette.current.dialogSurface,
             shadowElevation = 16.dp
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
                     .padding(18.dp)
             ) {
                 Row(
@@ -2050,7 +2127,7 @@ fun PinnedShortcutOptionsOverlay(
                         Text(
                             text = shortcut.label,
                             style = MaterialTheme.typography.titleMedium,
-                            color = Color.White,
+                            color = LocalLauncherPalette.current.textPrimary,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -2062,7 +2139,7 @@ fun PinnedShortcutOptionsOverlay(
                                 shortcut.packageName.ifBlank { "Pinned shortcut" }
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isPointerStillDown) Color(0xFF93C5FD) else Color(0x88FFFFFF),
+                            color = if (isPointerStillDown) LocalLauncherPalette.current.primary else LocalLauncherPalette.current.textHint,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -2072,12 +2149,12 @@ fun PinnedShortcutOptionsOverlay(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 if (pickingFolder) {
-                    HorizontalDivider(color = Color(0x22FFFFFF))
+                    HorizontalDivider(color = LocalLauncherPalette.current.divider)
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "Move shortcut to folder",
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFF93C5FD),
+                        color = LocalLauncherPalette.current.primary,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                     )
                     LazyColumn(
@@ -2122,7 +2199,7 @@ fun PinnedShortcutOptionsOverlay(
                     }
                     OptionRow(
                         label = if (isOnHomeContext) "Remove from Home" else "Remove from folder",
-                        tint = Color(0xFFFCA5A5)
+                        tint = LocalLauncherPalette.current.danger
                     ) {
                         onDismiss()
                         onRemove()
@@ -2155,17 +2232,17 @@ fun ConfirmExternalPinDialog(
                 .fillMaxWidth(0.88f)
                 .heightIn(max = 560.dp),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xF5111827)
+            color = LocalLauncherPalette.current.dialogSurface
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
                     .padding(20.dp)
             ) {
                 Text(
                     text = if (isWidget) "Add Widget?" else "Add Shortcut?",
                     style = MaterialTheme.typography.titleLarge,
-                    color = Color.White,
+                    color = LocalLauncherPalette.current.textPrimary,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -2174,7 +2251,7 @@ fun ConfirmExternalPinDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0x551F2937))
+                        .background(LocalLauncherPalette.current.cardSurfaceSubtle)
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -2191,13 +2268,13 @@ fun ConfirmExternalPinDialog(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0x332563EB)),
+                                .background(LocalLauncherPalette.current.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 painter = painterResource(if (isWidget) R.drawable.ic_widgets else R.drawable.ic_shortcut),
                                 contentDescription = null,
-                                tint = Color(0xFF93C5FD),
+                                tint = LocalLauncherPalette.current.primary,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -2207,7 +2284,7 @@ fun ConfirmExternalPinDialog(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleMedium,
-                            color = Color.White,
+                            color = LocalLauncherPalette.current.textPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -2215,7 +2292,7 @@ fun ConfirmExternalPinDialog(
                             Text(
                                 text = "Requested by $sourceAppName",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0x99FFFFFF),
+                                color = LocalLauncherPalette.current.textMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -2229,7 +2306,7 @@ fun ConfirmExternalPinDialog(
                     Text(
                         text = "Choose a folder",
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFF93C5FD)
+                        color = LocalLauncherPalette.current.primary
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     LazyColumn(
@@ -2257,7 +2334,7 @@ fun ConfirmExternalPinDialog(
                     ActionMenuRow(
                         iconRes = R.drawable.ic_home,
                         label = "Add to Home (Page ${currentPageIndex + 1})",
-                        tint = Color(0xFF93C5FD)
+                        tint = LocalLauncherPalette.current.primary
                     ) {
                         onConfirm(PinDestination.HomePageTarget(currentPageIndex))
                     }
@@ -2266,7 +2343,7 @@ fun ConfirmExternalPinDialog(
                         ActionMenuRow(
                             iconRes = R.drawable.ic_folder_add,
                             label = "Add to a Folder",
-                            tint = Color(0xFF6EE7B7)
+                            tint = LocalLauncherPalette.current.secondary
                         ) {
                             pickingFolder = true
                         }
@@ -2282,6 +2359,88 @@ fun ConfirmExternalPinDialog(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+@Composable
+private fun ThemeModePickerRow(
+    selectedMode: ThemeModeOption,
+    onSelectMode: (ThemeModeOption) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val rows = remember { ThemeModeOption.entries.chunked(2) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEach { rowModes ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowModes.forEach { option ->
+                    val isSelected = option == selectedMode
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle)
+                            .border(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) palette.primary else palette.borderSubtle,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable { onSelectMode(option) }
+                            .padding(vertical = 10.dp, horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WallpaperVariantPickerRow(
+    selectedVariant: WallpaperThemeVariant,
+    onSelectVariant: (WallpaperThemeVariant) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        WallpaperThemeVariant.entries.forEach { variant ->
+            val isSelected = variant == selectedVariant
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle)
+                    .border(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) palette.primary else palette.borderSubtle,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onSelectVariant(variant) }
+                    .padding(vertical = 8.dp, horizontal = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = variant.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                    maxLines = 1
+                )
             }
         }
     }

@@ -19,6 +19,8 @@ import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
+import com.example.minimallauncher.model.ThemeModeOption
+import com.example.minimallauncher.model.WallpaperThemeVariant
 import java.util.UUID
 import kotlin.math.abs
 
@@ -362,6 +364,61 @@ class LauncherStateHolder(
 
     fun setReshapeLegacyIcons(reshape: Boolean) {
         update { it.copy(settings = it.settings.copy(reshapeLegacyIcons = reshape)) }
+    }
+
+    fun setRemoveWidgetPadding(remove: Boolean) {
+        update { it.copy(settings = it.settings.copy(removeWidgetPadding = remove)) }
+    }
+
+    fun setTransparentStatusBar(transparent: Boolean) {
+        update { it.copy(settings = it.settings.copy(transparentStatusBar = transparent)) }
+    }
+
+    fun setTransparentNavigationBar(transparent: Boolean) {
+        update { it.copy(settings = it.settings.copy(transparentNavigationBar = transparent)) }
+    }
+
+    fun setThemeMode(mode: ThemeModeOption) {
+        update { it.copy(settings = it.settings.copy(themeMode = mode)) }
+    }
+
+    fun setWallpaperThemeVariant(variant: WallpaperThemeVariant) {
+        update { it.copy(settings = it.settings.copy(wallpaperThemeVariant = variant)) }
+    }
+
+    fun toggleHomeWidgetPadding(itemId: String) {
+        update { current ->
+            val defaultNoPad = current.settings.removeWidgetPadding
+            val nextPages = current.pages.map { page ->
+                page.copy(
+                    items = page.items.map { item ->
+                        if (item is HomeItem.Widget && item.id == itemId) {
+                            val currentlyRemoved = item.removePadding ?: defaultNoPad
+                            item.copy(removePadding = !currentlyRemoved)
+                        } else {
+                            item
+                        }
+                    }
+                )
+            }
+            current.copy(pages = nextPages)
+        }
+    }
+
+    fun toggleFolderWidgetPadding(folderId: String, folderWidgetId: String) {
+        update { current ->
+            val folder = current.folders[folderId] ?: return@update current
+            val defaultNoPad = current.settings.removeWidgetPadding
+            val nextWidgets = folder.widgets.map { fw ->
+                if (fw.id == folderWidgetId) {
+                    val currentlyRemoved = fw.removePadding ?: defaultNoPad
+                    fw.copy(removePadding = !currentlyRemoved)
+                } else {
+                    fw
+                }
+            }
+            current.copy(folders = current.folders + (folderId to folder.copy(widgets = nextWidgets)))
+        }
     }
 
     fun recordAppLaunch(appKey: String, nowMillis: Long = System.currentTimeMillis()) {
@@ -862,7 +919,8 @@ class LauncherStateHolder(
             id = UUID.randomUUID().toString(),
             appWidgetId = widget.appWidgetId,
             heightDp = widget.heightDp.coerceIn(110, 420),
-            providerComponent = widget.providerComponent
+            providerComponent = widget.providerComponent,
+            removePadding = widget.removePadding
         )
 
         update { current ->
@@ -910,7 +968,8 @@ class LauncherStateHolder(
                     colSpan = rect.colSpan,
                     rowSpan = rect.rowSpan,
                     heightDp = fw.heightDp,
-                    providerComponent = fw.providerComponent
+                    providerComponent = fw.providerComponent,
+                    removePadding = fw.removePadding
                 )
             }
         }

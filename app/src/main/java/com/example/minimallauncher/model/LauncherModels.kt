@@ -64,6 +64,37 @@ object SmartFolders {
     fun isSmartFolder(folderId: String): Boolean = folderId == MOST_USED_ID
 }
 
+enum class ThemeModeOption(
+    val storageKey: String,
+    val label: String
+) {
+    DARK("dark", "Dark"),
+    LIGHT("light", "Light"),
+    SYSTEM("system", "System"),
+    WALLPAPER("wallpaper", "Wallpaper");
+
+    companion object {
+        fun fromStorageKey(key: String?): ThemeModeOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: DARK
+        }
+    }
+}
+
+enum class WallpaperThemeVariant(
+    val storageKey: String,
+    val label: String
+) {
+    SYSTEM("system", "System"),
+    LIGHT("light", "Light"),
+    DARK("dark", "Dark");
+
+    companion object {
+        fun fromStorageKey(key: String?): WallpaperThemeVariant {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SYSTEM
+        }
+    }
+}
+
 enum class IconShapeOption(
     val storageKey: String,
     val label: String
@@ -162,7 +193,8 @@ data class FolderWidget(
     val id: String,
     val appWidgetId: Int,
     val heightDp: Int = 160,
-    val providerComponent: String? = null
+    val providerComponent: String? = null,
+    val removePadding: Boolean? = null
 )
 
 /**
@@ -219,7 +251,8 @@ sealed interface HomeItem {
         override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
         override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
         val heightDp: Int = 180,
-        val providerComponent: String? = null
+        val providerComponent: String? = null,
+        val removePadding: Boolean? = null
     ) : HomeItem
 
     data class NotificationCard(
@@ -271,7 +304,12 @@ data class LauncherSettings(
     val showMostUsedFolderInDrawer: Boolean = true,
     val iconSizePercent: Int = IconAppearanceConfig.DEFAULT_SIZE_PERCENT,
     val iconShape: IconShapeOption = IconShapeOption.SYSTEM,
-    val reshapeLegacyIcons: Boolean = false
+    val reshapeLegacyIcons: Boolean = false,
+    val removeWidgetPadding: Boolean = false,
+    val transparentStatusBar: Boolean = true,
+    val transparentNavigationBar: Boolean = true,
+    val themeMode: ThemeModeOption = ThemeModeOption.DARK,
+    val wallpaperThemeVariant: WallpaperThemeVariant = WallpaperThemeVariant.SYSTEM
 ) {
     val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
     val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE

@@ -1,5 +1,6 @@
 package com.example.minimallauncher.ui.components
 
+import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.os.Build
 import android.os.Bundle
@@ -46,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -71,6 +73,7 @@ import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
+import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 import com.example.minimallauncher.widget.LauncherAppWidgetHostView
 import kotlinx.coroutines.delay
@@ -84,9 +87,13 @@ fun ClockHeader(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalLauncherPalette.current
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
     val dateFormatter = remember { DateTimeFormatter.ofPattern("EEEE, MMM d") }
+    val textShadow = remember(palette.homeTextShadow) {
+        Shadow(color = palette.homeTextShadow, offset = Offset(0f, 1.5f), blurRadius = 5f)
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -107,14 +114,14 @@ fun ClockHeader(
     ) {
         Text(
             text = now.format(timeFormatter),
-            style = MaterialTheme.typography.displaySmall,
+            style = MaterialTheme.typography.displaySmall.copy(shadow = textShadow),
             fontWeight = FontWeight.Light,
-            color = Color.White
+            color = palette.homeTextPrimary
         )
         Text(
             text = now.format(dateFormatter),
-            style = MaterialTheme.typography.labelLarge,
-            color = Color(0xCCFFFFFF)
+            style = MaterialTheme.typography.labelLarge.copy(shadow = textShadow),
+            color = palette.homeTextSecondary
         )
     }
 }
@@ -134,16 +141,17 @@ fun AppIconImage(
             modifier = modifier.size(size)
         )
     } else {
+        val palette = LocalLauncherPalette.current
         Box(
             modifier = modifier
                 .size(size)
                 .clip(fallbackShape)
-                .background(Color(0x55374151)),
+                .background(palette.cardSurfaceSubtle),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = app.label.take(1).uppercase(),
-                color = Color.White,
+                color = palette.textPrimary,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -172,6 +180,7 @@ fun FolderPreviewIcon(
             }
         }.take(4)
     }
+    val palette = LocalLauncherPalette.current
     val hasWidgets = folder.widgets.isNotEmpty()
     val isSmart = SmartFolders.isSmartFolder(folder.id)
     val folderShape = remember(iconShape) { iconComposeShape(iconShape) }
@@ -185,13 +194,13 @@ fun FolderPreviewIcon(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(folderShape)
-                .background(Color(0x66111827))
+                .background(palette.folderIconSurface)
                 .border(
                     width = 1.dp,
                     color = when {
-                        isSmart -> Color(0xCCFBBF24)
-                        isLinked -> Color(0xAA93C5FD)
-                        else -> Color(0x44FFFFFF)
+                        isSmart -> palette.tertiary.copy(alpha = 0.85f)
+                        isLinked -> palette.primary.copy(alpha = 0.8f)
+                        else -> palette.folderIconBorder
                     },
                     shape = folderShape
                 )
@@ -202,14 +211,14 @@ fun FolderPreviewIcon(
                 Icon(
                     painter = painterResource(R.drawable.ic_widgets),
                     contentDescription = folder.name,
-                    tint = Color(0xCC6EE7B7),
+                    tint = palette.secondary,
                     modifier = Modifier.size(emptyIconSize)
                 )
             } else if (previewBitmaps.isEmpty()) {
                 Icon(
                     painter = painterResource(if (isSmart) R.drawable.ic_star else R.drawable.ic_folder),
                     contentDescription = folder.name,
-                    tint = if (isSmart) Color(0xFFFBBF24) else Color(0xCCFFFFFF),
+                    tint = if (isSmart) palette.tertiary else palette.textSecondary,
                     modifier = Modifier.size(emptyIconSize)
                 )
             } else {
@@ -235,14 +244,14 @@ fun FolderPreviewIcon(
                     .align(Alignment.TopEnd)
                     .size(18.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF2563EB))
-                    .border(1.dp, Color.White, CircleShape),
+                    .background(palette.primary)
+                    .border(1.dp, palette.onPrimary, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_link),
                     contentDescription = "Linked folder",
-                    tint = Color.White,
+                    tint = palette.onPrimary,
                     modifier = Modifier.size(11.dp)
                 )
             }
@@ -302,26 +311,28 @@ private fun MiniFolderCell(
                 modifier = Modifier.size(cellSize)
             )
         } else {
+            val palette = LocalLauncherPalette.current
             Box(
                 modifier = Modifier
                     .size(cellSize)
                     .clip(cellShape)
-                    .background(Color(0x55374151)),
+                    .background(palette.cardSurfaceSubtle),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = label.take(1).uppercase(),
-                    color = Color.White,
+                    color = palette.textPrimary,
                     style = MaterialTheme.typography.labelSmall
                 )
             }
         }
     } else {
+        val palette = LocalLauncherPalette.current
         Box(
             modifier = Modifier
                 .size(cellSize)
                 .clip(cellShape)
-                .background(Color(0x22FFFFFF))
+                .background(palette.divider)
         )
     }
 }
@@ -400,30 +411,46 @@ fun LockScreenShortcutIcon(
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalLauncherPalette.current
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
     Box(
         modifier = modifier
             .size(size)
             .clip(containerShape)
-            .background(Color(0xB81E293B))
-            .border(1.dp, Color(0x8893C5FD), containerShape),
+            .background(palette.cardSurfaceElevated)
+            .border(1.dp, palette.primary.copy(alpha = 0.65f), containerShape),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_lock),
             contentDescription = "Lock screen",
-            tint = Color(0xFF93C5FD),
+            tint = palette.primary,
             modifier = Modifier.size(size * 0.52f)
         )
     }
 }
 
 @Composable
-fun GridTileLabel(text: String) {
+fun GridTileLabel(
+    text: String,
+    onWallpaper: Boolean = false
+) {
+    val palette = LocalLauncherPalette.current
+    val labelStyle = if (onWallpaper) {
+        MaterialTheme.typography.labelSmall.copy(
+            shadow = Shadow(
+                color = palette.homeTextShadow,
+                offset = Offset(0f, 1.2f),
+                blurRadius = 3.5f
+            )
+        )
+    } else {
+        MaterialTheme.typography.labelSmall
+    }
     Text(
         text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = Color.White,
+        style = labelStyle,
+        color = if (onWallpaper) palette.homeTextPrimary else palette.textPrimary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         textAlign = TextAlign.Center,
@@ -445,6 +472,7 @@ fun GridWidgetCard(
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     isResizing: Boolean,
+    removePadding: Boolean,
     hasFolders: Boolean,
     maxSubColumns: Int,
     maxSubRows: Int,
@@ -454,6 +482,8 @@ fun GridWidgetCard(
     onFinishResize: () -> Unit,
     onResizeSpan: (newSubColSpan: Int, newSubRowSpan: Int) -> Unit,
     onResizeRect: (GridRect) -> Boolean,
+    onWidgetSettingsClick: () -> Unit,
+    onToggleRemovePadding: () -> Unit,
     onMoveToFolderClick: () -> Unit,
     onRebindWidgetClick: () -> Unit,
     onRemove: () -> Unit,
@@ -463,6 +493,7 @@ fun GridWidgetCard(
     onCancelWidgetDrag: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalLauncherPalette.current
     val providerInfo = remember(widgetItem.appWidgetId) {
         if (widgetItem.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
             null
@@ -470,6 +501,7 @@ fun GridWidgetCard(
             appWidgetManager.getAppWidgetInfo(widgetItem.appWidgetId)
         }
     }
+    val hasWidgetSettings = providerInfo?.configure != null
     val spanLabel = "${HomeGridConfig.formatSubSpan(widgetItem.colSpan)}×${HomeGridConfig.formatSubSpan(widgetItem.rowSpan)}"
     var barRootPos by remember { mutableStateOf(Offset.Zero) }
     val latestWidget by rememberUpdatedState(widgetItem)
@@ -479,23 +511,49 @@ fun GridWidgetCard(
     val latestEndDrag by rememberUpdatedState(onEndWidgetDrag)
     val latestCancelDrag by rememberUpdatedState(onCancelWidgetDrag)
 
+    val outerPad = when {
+        isResizing -> 9.dp
+        removePadding -> 0.dp
+        else -> 4.dp
+    }
+    val cardBg = when {
+        isResizing -> palette.cardSurface
+        removePadding -> Color.Transparent
+        else -> palette.widgetIdleSurface
+    }
+    val cardBorderWidth = when {
+        isResizing -> 2.dp
+        removePadding -> 0.dp
+        else -> 0.5.dp
+    }
+    val cardBorderColor = if (isResizing) palette.primary else palette.widgetIdleBorder
+
     Box(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(if (isResizing) 9.dp else 4.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(if (isResizing) Color(0x88111827) else Color(0x24000000))
-                .border(
-                    width = if (isResizing) 2.dp else 0.5.dp,
-                    color = if (isResizing) Color(0xFF93C5FD) else Color(0x22FFFFFF),
-                    shape = RoundedCornerShape(18.dp)
+                .padding(outerPad)
+                .then(
+                    if (isResizing || !removePadding) {
+                        Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(cardBg)
+                            .then(
+                                if (cardBorderWidth > 0.dp) {
+                                    Modifier.border(cardBorderWidth, cardBorderColor, RoundedCornerShape(18.dp))
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    } else {
+                        Modifier
+                    }
                 )
                 .padding(
-                    start = if (isResizing) 8.dp else 4.dp,
-                    end = if (isResizing) 8.dp else 4.dp,
-                    top = if (isResizing) 10.dp else 4.dp,
-                    bottom = if (isResizing) 8.dp else 4.dp
+                    start = if (isResizing) 8.dp else if (removePadding) 0.dp else 4.dp,
+                    end = if (isResizing) 8.dp else if (removePadding) 0.dp else 4.dp,
+                    top = if (isResizing) 10.dp else if (removePadding) 0.dp else 4.dp,
+                    bottom = if (isResizing) 8.dp else if (removePadding) 0.dp else 4.dp
                 )
         ) {
             if (isResizing) {
@@ -506,7 +564,7 @@ fun GridWidgetCard(
                             barRootPos = coords.positionInRoot()
                         }
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x991F2937))
+                        .background(palette.cardSurfaceElevated)
                         .pointerInput(widgetItem.id) {
                             detectDragGestures(
                                 onDragStart = { localOffset ->
@@ -538,14 +596,14 @@ fun GridWidgetCard(
                         Icon(
                             painter = painterResource(R.drawable.ic_drag_handle),
                             contentDescription = "Drag to move widget",
-                            tint = Color(0xFF93C5FD),
+                            tint = palette.primary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = spanLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF93C5FD),
+                            color = palette.primary,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -558,6 +616,24 @@ fun GridWidgetCard(
                         SubGridNudgePill("W+") { onResizeSpan(widgetItem.colSpan + 1, widgetItem.rowSpan) }
                         SubGridNudgePill("H−") { onResizeSpan(widgetItem.colSpan, widgetItem.rowSpan - 1) }
                         SubGridNudgePill("H+") { onResizeSpan(widgetItem.colSpan, widgetItem.rowSpan + 1) }
+                        SubGridNudgePill(
+                            label = if (removePadding) "0dp" else "Pad",
+                            highlighted = removePadding,
+                            onClick = onToggleRemovePadding
+                        )
+                        if (hasWidgetSettings) {
+                            IconButton(
+                                onClick = onWidgetSettingsClick,
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_settings),
+                                    contentDescription = "Widget settings",
+                                    tint = palette.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
                         if (hasFolders) {
                             IconButton(
                                 onClick = onMoveToFolderClick,
@@ -566,7 +642,7 @@ fun GridWidgetCard(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_drive_file_move),
                                     contentDescription = "Move to folder",
-                                    tint = Color.White,
+                                    tint = palette.textPrimary,
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
@@ -578,7 +654,7 @@ fun GridWidgetCard(
                             Icon(
                                 painter = painterResource(R.drawable.ic_delete),
                                 contentDescription = "Remove widget",
-                                tint = Color(0xFFFCA5A5),
+                                tint = palette.danger,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -589,7 +665,7 @@ fun GridWidgetCard(
                             Icon(
                                 painter = painterResource(R.drawable.ic_check),
                                 contentDescription = "Done",
-                                tint = Color(0xFF6EE7B7),
+                                tint = palette.secondary,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -609,7 +685,7 @@ fun GridWidgetCard(
                         .weight(1f)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (canRestore) Color(0x332563EB) else Color.Transparent)
+                        .background(if (canRestore) palette.pillBackground else Color.Transparent)
                         .combinedClickable(
                             onClick = { if (canRestore) onRebindWidgetClick() },
                             onLongClick = onLongPressWidget
@@ -621,14 +697,14 @@ fun GridWidgetCard(
                         Text(
                             text = if (canRestore) "Tap to restore widget" else "Widget unavailable",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (canRestore) Color(0xFF93C5FD) else Color(0xCCFFFFFF),
+                            color = if (canRestore) palette.primary else palette.textSecondary,
                             textAlign = TextAlign.Center
                         )
                         if (shortProvider.isNotEmpty()) {
                             Text(
                                 text = shortProvider,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0x99FFFFFF),
+                                color = palette.textMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -649,6 +725,9 @@ fun GridWidgetCard(
                         factory = { ctx ->
                             appWidgetHost.createView(ctx, widgetItem.appWidgetId, providerInfo).apply {
                                 setAppWidget(widgetItem.appWidgetId, providerInfo)
+                                if (removePadding) {
+                                    setPadding(0, 0, 0, 0)
+                                }
                                 if (this is LauncherAppWidgetHostView) {
                                     onWidgetLongPress = onLongPressWidget
                                 }
@@ -657,6 +736,21 @@ fun GridWidgetCard(
                         update = { hostView ->
                             if (hostView is LauncherAppWidgetHostView) {
                                 hostView.onWidgetLongPress = onLongPressWidget
+                            }
+                            if (removePadding) {
+                                hostView.setPadding(0, 0, 0, 0)
+                            } else {
+                                val defaultPad = AppWidgetHostView.getDefaultPaddingForWidget(
+                                    hostView.context,
+                                    providerInfo.provider,
+                                    null
+                                )
+                                hostView.setPadding(
+                                    defaultPad.left,
+                                    defaultPad.top,
+                                    defaultPad.right,
+                                    defaultPad.bottom
+                                )
                             }
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                 hostView.updateAppWidgetSize(
@@ -706,14 +800,18 @@ fun FolderWidgetCard(
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     isEditing: Boolean,
+    removePadding: Boolean,
     onLongPress: () -> Unit,
     onFinishEdit: () -> Unit,
     onResizeDeltaDp: (Int) -> Unit,
+    onWidgetSettingsClick: () -> Unit,
+    onToggleRemovePadding: () -> Unit,
     onMoveToHome: () -> Unit,
     onRebindWidgetClick: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalLauncherPalette.current
     val providerInfo = remember(folderWidget.appWidgetId) {
         if (folderWidget.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
             null
@@ -721,18 +819,26 @@ fun FolderWidgetCard(
             appWidgetManager.getAppWidgetInfo(folderWidget.appWidgetId)
         }
     }
+    val hasWidgetSettings = providerInfo?.configure != null
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (isEditing) Color(0x881F2937) else Color(0x441F2937))
-            .border(
-                width = if (isEditing) 1.5.dp else 0.5.dp,
-                color = if (isEditing) Color(0xFF93C5FD) else Color(0x33FFFFFF),
-                shape = RoundedCornerShape(16.dp)
+            .then(
+                if (isEditing || !removePadding) {
+                    Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (isEditing) palette.cardSurfaceElevated else palette.cardSurfaceSubtle)
+                        .border(
+                            width = if (isEditing) 1.5.dp else 0.5.dp,
+                            color = if (isEditing) palette.primary else palette.borderSubtle,
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .padding(6.dp)
+                } else {
+                    Modifier
+                }
             )
-            .padding(6.dp)
     ) {
         if (isEditing) {
             Row(
@@ -745,14 +851,22 @@ fun FolderWidgetCard(
                 Text(
                     text = "${folderWidget.heightDp}dp",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF93C5FD)
+                    color = palette.primary
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SubGridNudgePill(
+                        label = if (removePadding) "0dp" else "Pad",
+                        highlighted = removePadding,
+                        onClick = onToggleRemovePadding
+                    )
                     IconButton(onClick = { onResizeDeltaDp(-32) }, modifier = Modifier.size(28.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_remove),
                             contentDescription = "Shorter",
-                            tint = Color.White,
+                            tint = palette.textPrimary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -760,15 +874,25 @@ fun FolderWidgetCard(
                         Icon(
                             painter = painterResource(R.drawable.ic_add),
                             contentDescription = "Taller",
-                            tint = Color.White,
+                            tint = palette.textPrimary,
                             modifier = Modifier.size(16.dp)
                         )
+                    }
+                    if (hasWidgetSettings) {
+                        IconButton(onClick = onWidgetSettingsClick, modifier = Modifier.size(28.dp)) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_settings),
+                                contentDescription = "Widget settings",
+                                tint = palette.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                     IconButton(onClick = onMoveToHome, modifier = Modifier.size(28.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_home),
                             contentDescription = "Move to Home",
-                            tint = Color.White,
+                            tint = palette.textPrimary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -776,7 +900,7 @@ fun FolderWidgetCard(
                         Icon(
                             painter = painterResource(R.drawable.ic_delete),
                             contentDescription = "Remove widget",
-                            tint = Color(0xFFFCA5A5),
+                            tint = palette.danger,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -784,7 +908,7 @@ fun FolderWidgetCard(
                         Icon(
                             painter = painterResource(R.drawable.ic_check),
                             contentDescription = "Done",
-                            tint = Color(0xFF6EE7B7),
+                            tint = palette.secondary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -799,7 +923,7 @@ fun FolderWidgetCard(
                     .fillMaxWidth()
                     .height(80.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (canRestore) Color(0x332563EB) else Color.Transparent)
+                    .background(if (canRestore) palette.pillBackground else Color.Transparent)
                     .clickable(enabled = canRestore, onClick = onRebindWidgetClick)
                     .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center
@@ -808,14 +932,14 @@ fun FolderWidgetCard(
                     Text(
                         text = if (canRestore) "Tap to restore widget" else "Widget unavailable",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (canRestore) Color(0xFF93C5FD) else Color(0xCCFFFFFF)
+                        color = if (canRestore) palette.primary else palette.textSecondary
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_delete),
                             contentDescription = "Remove",
-                            tint = Color(0xFFFCA5A5),
+                            tint = palette.danger,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -835,6 +959,9 @@ fun FolderWidgetCard(
                     factory = { ctx ->
                         appWidgetHost.createView(ctx, folderWidget.appWidgetId, providerInfo).apply {
                             setAppWidget(folderWidget.appWidgetId, providerInfo)
+                            if (removePadding) {
+                                setPadding(0, 0, 0, 0)
+                            }
                             if (this is LauncherAppWidgetHostView) {
                                 onWidgetLongPress = onLongPress
                             }
@@ -843,6 +970,21 @@ fun FolderWidgetCard(
                     update = { hostView ->
                         if (hostView is LauncherAppWidgetHostView) {
                             hostView.onWidgetLongPress = onLongPress
+                        }
+                        if (removePadding) {
+                            hostView.setPadding(0, 0, 0, 0)
+                        } else {
+                            val defaultPad = AppWidgetHostView.getDefaultPaddingForWidget(
+                                hostView.context,
+                                providerInfo.provider,
+                                null
+                            )
+                            hostView.setPadding(
+                                defaultPad.left,
+                                defaultPad.top,
+                                defaultPad.right,
+                                defaultPad.bottom
+                            )
                         }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             hostView.updateAppWidgetSize(
@@ -911,17 +1053,18 @@ fun DragFloatingPreview(
         }
     }
 
+    val palette = LocalLauncherPalette.current
     val accentColor = when (hoverTarget) {
-        HoverTarget.TopRemoveZone, HoverTarget.TopUninstallZone, HoverTarget.BottomCancelZone -> Color(0xFFFCA5A5)
-        is HoverTarget.HomeGridSlot -> if (hoverTarget.canPlace) Color(0xFF93C5FD) else Color(0xFFFCA5A5)
-        is HoverTarget.DrawerApp, is HoverTarget.HomeApp, is HoverTarget.DrawerFolder, is HoverTarget.HomeFolder -> Color(0xFF6EE7B7)
-        else -> Color(0xFF93C5FD)
+        HoverTarget.TopRemoveZone, HoverTarget.TopUninstallZone, HoverTarget.BottomCancelZone -> palette.danger
+        is HoverTarget.HomeGridSlot -> if (hoverTarget.canPlace) palette.primary else palette.danger
+        is HoverTarget.DrawerApp, is HoverTarget.HomeApp, is HoverTarget.DrawerFolder, is HoverTarget.HomeFolder -> palette.secondary
+        else -> palette.primary
     }
 
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
-        color = Color(0xEB111827),
+        color = palette.dialogSurface,
         shadowElevation = 12.dp
     ) {
         Row(
@@ -1026,11 +1169,12 @@ fun DragFloatingPreview(
 
 @Composable
 private fun DragPreviewLabels(title: String, subtitle: String, accentColor: Color) {
+    val palette = LocalLauncherPalette.current
     Column {
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,
-            color = Color.White,
+            color = palette.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -1047,14 +1191,19 @@ private fun DragPreviewLabels(title: String, subtitle: String, accentColor: Colo
 @Composable
 internal fun SubGridNudgePill(
     label: String,
+    highlighted: Boolean = false,
     onClick: () -> Unit
 ) {
+    val palette = LocalLauncherPalette.current
+    val bg = if (highlighted) palette.primary else palette.pillBackground
+    val fg = if (highlighted) palette.onPrimary else palette.textPrimary
+    val borderColor = if (highlighted) palette.primary else palette.primary.copy(alpha = 0.55f)
     Box(
         modifier = Modifier
             .padding(horizontal = 2.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0x553B82F6))
-            .border(0.75.dp, Color(0x8893C5FD), RoundedCornerShape(8.dp))
+            .background(bg)
+            .border(0.75.dp, borderColor, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center
@@ -1062,7 +1211,7 @@ internal fun SubGridNudgePill(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White,
+            color = fg,
             fontWeight = FontWeight.Medium
         )
     }
@@ -1287,7 +1436,9 @@ private fun ResizeHandleGrip(
         else -> Modifier.width(20.dp).height(if (compact) 38.dp else 48.dp)
     }
 
-    val fillColor = if (isActive) Color(0xFF60A5FA) else Color(0xEE2563EB)
+    val palette = LocalLauncherPalette.current
+    val fillColor = if (isActive) palette.secondary else palette.primary
+    val borderColor = palette.onPrimary
     val borderWidth = if (isActive) 2.dp else 1.5.dp
 
     Box(
@@ -1390,7 +1541,7 @@ private fun ResizeHandleGrip(
                         .size(dotSize)
                         .clip(CircleShape)
                         .background(fillColor)
-                        .border(borderWidth, Color.White, CircleShape)
+                        .border(borderWidth, borderColor, CircleShape)
                 )
             }
             handle.isHorizontalEdge -> {
@@ -1400,7 +1551,7 @@ private fun ResizeHandleGrip(
                         .height(if (isActive) 9.dp else 7.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(fillColor)
-                        .border(borderWidth, Color.White, RoundedCornerShape(999.dp))
+                        .border(borderWidth, borderColor, RoundedCornerShape(999.dp))
                 )
             }
             else -> {
@@ -1410,7 +1561,7 @@ private fun ResizeHandleGrip(
                         .height(if (isActive) 38.dp else if (compact) 26.dp else 34.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(fillColor)
-                        .border(borderWidth, Color.White, RoundedCornerShape(999.dp))
+                        .border(borderWidth, borderColor, RoundedCornerShape(999.dp))
                 )
             }
         }

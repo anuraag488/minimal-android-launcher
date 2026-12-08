@@ -220,7 +220,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             val groupKey = target.groupKey
             if (!groupKey.isNullOrEmpty()) {
                 val hasRemainingChild = rawList.any { sbn ->
-                    sbn.key !in pendingCancelKeys &&
+                    !pendingCancelKeys.containsKey(sbn.key) &&
                         sbn.packageName == target.packageName &&
                         sbn.groupKey == groupKey &&
                         !isGroupSummary(sbn)
@@ -228,7 +228,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                 if (!hasRemainingChild) {
                     rawList
                         .filter { sbn ->
-                            sbn.key !in pendingCancelKeys &&
+                            !pendingCancelKeys.containsKey(sbn.key) &&
                                 sbn.packageName == target.packageName &&
                                 sbn.groupKey == groupKey &&
                                 isGroupSummary(sbn) &&
@@ -272,7 +272,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         // 2. Cancel any clearable group summary whose group has no remaining non-summary children
         val groupsWithSurvivingChildren = rawList
             .asSequence()
-            .filter { sbn -> !isGroupSummary(sbn) && sbn.key !in pendingCancelKeys }
+            .filter { sbn -> !isGroupSummary(sbn) && !pendingCancelKeys.containsKey(sbn.key) }
             .mapNotNull { sbn -> sbn.groupKey?.let { sbn.packageName to it } }
             .toSet()
 
@@ -301,7 +301,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         pruneExpiredPendingCancels()
         val rawList = runCatching { activeNotifications?.toList().orEmpty() }
             .getOrDefault(emptyList())
-            .filterNot { it.key in pendingCancelKeys }
+            .filterNot { pendingCancelKeys.containsKey(it.key) }
         val pm = packageManager
         val density = resources.displayMetrics.density
         val iconPx = (24 * density).toInt().coerceAtLeast(24)

@@ -75,6 +75,7 @@ import com.example.minimallauncher.ui.components.ClockHeader
 import com.example.minimallauncher.ui.components.FolderPreviewIcon
 import com.example.minimallauncher.ui.components.GridTileLabel
 import com.example.minimallauncher.ui.components.GridWidgetCard
+import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 
 @Composable
@@ -111,6 +112,8 @@ fun HomeScreen(
     onFinishResizeWidget: () -> Unit,
     onResizeWidgetSpan: (itemId: String, newSubColSpan: Int, newSubRowSpan: Int) -> Unit,
     onResizeWidgetRect: (itemId: String, newRect: GridRect) -> Boolean,
+    onOpenWidgetSettings: (appWidgetId: Int) -> Unit,
+    onToggleHomeWidgetPadding: (itemId: String) -> Unit,
     onMoveWidgetToFolderClick: (itemId: String) -> Unit,
     onRebindHomeWidgetClick: (HomeItem.Widget) -> Unit,
     onRemoveHomeItem: (String) -> Unit,
@@ -123,17 +126,18 @@ fun HomeScreen(
     onLockScreenClick: () -> Unit
 ) {
     val density = LocalDensity.current
+    val palette = LocalLauncherPalette.current
     val hasFolders = state.folders.isNotEmpty()
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0x46000000))
+            .background(palette.homeScrim)
             .then(
                 if (isDropTargetActive) {
                     Modifier.border(
                         width = 3.dp,
-                        color = Color(0xBB93C5FD),
+                        color = palette.primary.copy(alpha = 0.78f),
                         shape = RoundedCornerShape(24.dp)
                     )
                 } else {
@@ -246,7 +250,7 @@ fun HomeScreen(
                                             .height(cellHeightDp)
                                             .padding(4.dp)
                                             .clip(RoundedCornerShape(14.dp))
-                                            .border(0.5.dp, Color(0x28FFFFFF), RoundedCornerShape(14.dp)),
+                                            .border(0.5.dp, palette.homeTextPrimary.copy(alpha = 0.18f), RoundedCornerShape(14.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (state.settings.subGridPositioning) {
@@ -254,7 +258,7 @@ fun HomeScreen(
                                                 modifier = Modifier
                                                     .size(3.dp)
                                                     .clip(CircleShape)
-                                                    .background(Color(0x33FFFFFF))
+                                                    .background(palette.homeTextPrimary.copy(alpha = 0.24f))
                                             )
                                         }
                                     }
@@ -265,8 +269,8 @@ fun HomeScreen(
                         // Highlighted target drop ghost snapped to sub-grid / grid cells
                         if (pagerState.currentPage == pageIndex && hoverTarget is HoverTarget.HomeGridSlot) {
                             val slot = hoverTarget.rect
-                            val ghostColor = if (hoverTarget.canPlace) Color(0x4493C5FD) else Color(0x44EF4444)
-                            val ghostBorder = if (hoverTarget.canPlace) Color(0xCC93C5FD) else Color(0xCCFCA5A5)
+                            val ghostColor = if (hoverTarget.canPlace) palette.primary.copy(alpha = 0.28f) else Color(0x44EF4444)
+                            val ghostBorder = if (hoverTarget.canPlace) palette.primary.copy(alpha = 0.85f) else palette.danger
                             Box(
                                 modifier = Modifier
                                     .offset(x = subCellWidthDp * slot.col, y = subCellHeightDp * slot.row)
@@ -293,7 +297,7 @@ fun HomeScreen(
                                             "Page ${pageIndex + 1} is empty"
                                         },
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = Color(0xDDFFFFFF),
+                                        color = palette.homeTextPrimary,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.padding(horizontal = 24.dp)
                                     )
@@ -301,7 +305,7 @@ fun HomeScreen(
                                     Text(
                                         text = "Swipe up for App Drawer • Swipe down to search • Long-press icons for options",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0x99FFFFFF),
+                                        color = palette.homeTextMuted,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.padding(horizontal = 24.dp)
                                     )
@@ -331,6 +335,7 @@ fun HomeScreen(
                                                 appWidgetHost = appWidgetHost,
                                                 appWidgetManager = appWidgetManager,
                                                 isResizing = isWidgetResizing,
+                                                removePadding = item.removePadding ?: state.settings.removeWidgetPadding,
                                                 hasFolders = hasFolders,
                                                 maxSubColumns = state.subColumns,
                                                 maxSubRows = state.subRows,
@@ -344,6 +349,8 @@ fun HomeScreen(
                                                 onResizeRect = { newRect ->
                                                     onResizeWidgetRect(item.id, newRect)
                                                 },
+                                                onWidgetSettingsClick = { onOpenWidgetSettings(item.appWidgetId) },
+                                                onToggleRemovePadding = { onToggleHomeWidgetPadding(item.id) },
                                                 onMoveToFolderClick = { onMoveWidgetToFolderClick(item.id) },
                                                 onRebindWidgetClick = { onRebindHomeWidgetClick(item) },
                                                 onRemove = { onRemoveHomeItem(item.id) },
@@ -395,7 +402,7 @@ fun HomeScreen(
                                                 ) {
                                                     AppIconImage(app = app, size = adaptiveIconSize, iconShape = iconShape)
                                                     Spacer(modifier = Modifier.height(5.dp))
-                                                    GridTileLabel(app.label)
+                                                    GridTileLabel(app.label, onWallpaper = true)
                                                 }
                                             }
                                         }
@@ -447,7 +454,7 @@ fun HomeScreen(
                                                         shortcutIcons = shortcutIcons
                                                     )
                                                     Spacer(modifier = Modifier.height(5.dp))
-                                                    GridTileLabel(folder.name)
+                                                    GridTileLabel(folder.name, onWallpaper = true)
                                                 }
                                             }
                                         }
@@ -485,6 +492,7 @@ fun HomeScreen(
                                                 maxHeightDp = effectiveMaxHeightDp,
                                                 swipeToCancelEnabled = state.settings.notificationSwipeToCancel,
                                                 closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
+                                                removeOuterPadding = state.settings.removeWidgetPadding,
                                                 maxSubColumns = state.subColumns,
                                                 maxSubRows = state.subRows,
                                                 subCellWidthPx = subCellWidthPx,
@@ -547,7 +555,7 @@ fun HomeScreen(
                                             ) {
                                                 LockScreenShortcutIcon(size = adaptiveIconSize, iconShape = iconShape)
                                                 Spacer(modifier = Modifier.height(5.dp))
-                                                GridTileLabel(stringResource(R.string.lock_screen_label))
+                                                GridTileLabel(stringResource(R.string.lock_screen_label), onWallpaper = true)
                                             }
                                         }
                                     }
@@ -596,7 +604,7 @@ fun HomeScreen(
                                                         iconShape = iconShape
                                                     )
                                                     Spacer(modifier = Modifier.height(5.dp))
-                                                    GridTileLabel(sc.label)
+                                                    GridTileLabel(sc.label, onWallpaper = true)
                                                 }
                                             }
                                         }
@@ -627,7 +635,7 @@ fun HomeScreen(
                                     .padding(horizontal = 4.dp)
                                     .size(if (active) 8.dp else 6.dp)
                                     .clip(CircleShape)
-                                    .background(if (active) Color.White else Color(0x55FFFFFF))
+                                    .background(if (active) palette.homeDotActive else palette.homeDotInactive)
                             )
                         }
                     }
@@ -677,8 +685,8 @@ private fun DraggableHomeTile(
             .then(
                 if (isMergeHighlighted) {
                     Modifier
-                        .background(Color(0x446EE7B7))
-                        .border(2.dp, Color(0xFF6EE7B7), RoundedCornerShape(16.dp))
+                        .background(LocalLauncherPalette.current.secondary.copy(alpha = 0.28f))
+                        .border(2.dp, LocalLauncherPalette.current.secondary, RoundedCornerShape(16.dp))
                 } else {
                     Modifier
                 }

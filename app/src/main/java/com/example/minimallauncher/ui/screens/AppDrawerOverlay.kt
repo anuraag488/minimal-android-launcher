@@ -80,6 +80,7 @@ import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.ui.components.AppIconImage
 import com.example.minimallauncher.ui.components.FolderPreviewIcon
 import com.example.minimallauncher.ui.components.GridTileLabel
+import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.delay
 
 @Composable
@@ -111,6 +112,7 @@ fun AppDrawerOverlay(
     onEndDrag: (wasShortLongPress: Boolean) -> Unit,
     onCancelDrag: () -> Unit
 ) {
+    val palette = LocalLauncherPalette.current
     var overflowMenuExpanded by remember { mutableStateOf(false) }
     var isSearchFocused by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
@@ -237,7 +239,7 @@ fun AppDrawerOverlay(
         modifier = Modifier
             .fillMaxSize()
             .alpha(if (isDraggingOverHome) 0f else 1f)
-            .background(Color(0xEB0B1120))
+            .background(palette.drawerBackground)
             .systemBarsPadding()
             .imePadding()
     ) {
@@ -281,7 +283,7 @@ fun AppDrawerOverlay(
                             .width(40.dp)
                             .height(4.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0x55FFFFFF))
+                            .background(palette.borderStrong)
                     )
                 }
 
@@ -292,10 +294,10 @@ fun AppDrawerOverlay(
                             .fillMaxWidth()
                             .height(50.dp)
                             .clip(RoundedCornerShape(25.dp))
-                            .background(if (isHoveringHomeStrip) Color(0xCC2563EB) else Color(0x771F2937))
+                            .background(if (isHoveringHomeStrip) palette.primary else palette.cardSurfaceElevated)
                             .border(
                                 width = 1.5.dp,
-                                color = if (isHoveringHomeStrip) Color.White else Color(0x8893C5FD),
+                                color = if (isHoveringHomeStrip) palette.onPrimary else palette.primary.copy(alpha = 0.65f),
                                 shape = RoundedCornerShape(25.dp)
                             ),
                         horizontalArrangement = Arrangement.Center,
@@ -304,14 +306,14 @@ fun AppDrawerOverlay(
                         Icon(
                             painter = painterResource(R.drawable.ic_home),
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = if (isHoveringHomeStrip) palette.onPrimary else palette.textPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Drag here to place on Home Screen",
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White
+                            color = if (isHoveringHomeStrip) palette.onPrimary else palette.textPrimary
                         )
                     }
                 } else {
@@ -326,10 +328,10 @@ fun AppDrawerOverlay(
                                 .weight(1f)
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(24.dp))
-                                .background(if (isSearchFocused) Color(0x991E293B) else Color(0x661E293B))
+                                .background(if (isSearchFocused) palette.cardSurfaceElevated else palette.cardSurfaceSubtle)
                                 .border(
                                     width = if (isSearchFocused) 1.5.dp else 1.dp,
-                                    color = if (isSearchFocused) Color(0xCC93C5FD) else Color(0x33FFFFFF),
+                                    color = if (isSearchFocused) palette.primary else palette.borderSubtle,
                                     shape = RoundedCornerShape(24.dp)
                                 )
                                 .padding(start = 14.dp, end = 6.dp),
@@ -338,7 +340,7 @@ fun AppDrawerOverlay(
                             Icon(
                                 painter = painterResource(R.drawable.ic_search),
                                 contentDescription = null,
-                                tint = if (isSearchFocused) Color(0xFF93C5FD) else Color(0xAAFFFFFF),
+                                tint = if (isSearchFocused) palette.primary else palette.textMuted,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
@@ -350,15 +352,15 @@ fun AppDrawerOverlay(
                                     Text(
                                         text = stringResource(R.string.search_apps_placeholder),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = Color(0x88FFFFFF)
+                                        color = palette.textHint
                                     )
                                 }
                                 BasicTextField(
                                     value = searchQuery,
                                     onValueChange = onSearchQueryChange,
                                     singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
-                                    cursorBrush = SolidColor(Color(0xFF93C5FD)),
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),
+                                    cursorBrush = SolidColor(palette.primary),
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                     keyboardActions = KeyboardActions(
                                         onSearch = {
@@ -391,13 +393,13 @@ fun AppDrawerOverlay(
                                         modifier = Modifier
                                             .size(22.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0x33FFFFFF)),
+                                            .background(palette.borderSubtle),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             painter = painterResource(R.drawable.ic_close),
                                             contentDescription = stringResource(R.string.cancel),
-                                            tint = Color.White,
+                                            tint = palette.textPrimary,
                                             modifier = Modifier.size(14.dp)
                                         )
                                     }
@@ -411,13 +413,13 @@ fun AppDrawerOverlay(
                                 modifier = Modifier
                                     .size(46.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0x661E293B))
-                                    .border(1.dp, Color(0x33FFFFFF), CircleShape)
+                                    .background(palette.cardSurfaceSubtle)
+                                    .border(1.dp, palette.borderSubtle, CircleShape)
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_more_vert),
                                     contentDescription = stringResource(R.string.more_options),
-                                    tint = Color.White
+                                    tint = palette.textPrimary
                                 )
                             }
 
@@ -453,7 +455,7 @@ fun AppDrawerOverlay(
                                         onOpenSettings()
                                     }
                                 )
-                                HorizontalDivider(color = Color(0x22FFFFFF))
+                                HorizontalDivider(color = palette.divider)
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.backup_layout)) },
                                     leadingIcon = {
@@ -497,7 +499,7 @@ fun AppDrawerOverlay(
                 Text(
                     text = hintText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (searchQuery.isNotBlank() && visibleApps.isNotEmpty()) Color(0xFF93C5FD) else Color(0x88FFFFFF),
+                    color = if (searchQuery.isNotBlank() && visibleApps.isNotEmpty()) palette.primary else palette.textHint,
                     modifier = Modifier.padding(horizontal = 6.dp)
                 )
 
@@ -529,7 +531,7 @@ fun AppDrawerOverlay(
                     Text(
                         text = stringResource(R.string.no_apps_found),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = Color(0xB3FFFFFF)
+                        color = palette.textMuted
                     )
                 }
             } else {
@@ -550,7 +552,7 @@ fun AppDrawerOverlay(
                             Text(
                                 text = "Most Used",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFFFBBF24),
+                                color = palette.tertiary,
                                 modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
                             )
                         }
@@ -587,7 +589,7 @@ fun AppDrawerOverlay(
 
                         item(span = { GridItemSpan(drawerCols) }) {
                             HorizontalDivider(
-                                color = Color(0x22FFFFFF),
+                                color = palette.divider,
                                 modifier = Modifier.padding(vertical = 2.dp)
                             )
                         }
@@ -598,7 +600,7 @@ fun AppDrawerOverlay(
                             Text(
                                 text = "Folders",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFF93C5FD),
+                                color = palette.primary,
                                 modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
                             )
                         }
@@ -648,7 +650,7 @@ fun AppDrawerOverlay(
                                 Text(
                                     text = "Apps",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xB3FFFFFF),
+                                    color = palette.textMuted,
                                     modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp)
                                 )
                             }
@@ -732,8 +734,8 @@ private fun DraggableDrawerTile(
             .then(
                 if (isMergeHighlighted) {
                     Modifier
-                        .background(Color(0x446EE7B7))
-                        .border(2.dp, Color(0xFF6EE7B7), RoundedCornerShape(16.dp))
+                        .background(LocalLauncherPalette.current.secondary.copy(alpha = 0.28f))
+                        .border(2.dp, LocalLauncherPalette.current.secondary, RoundedCornerShape(16.dp))
                 } else {
                     Modifier
                 }

@@ -32,6 +32,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -73,6 +78,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import com.example.minimallauncher.data.AppRepository
 import com.example.minimallauncher.data.LauncherStateHolder
 import com.example.minimallauncher.data.LauncherStorage
@@ -117,6 +123,7 @@ import com.example.minimallauncher.ui.components.RenameFolderDialog
 import com.example.minimallauncher.ui.components.WidgetPickerDialog
 import com.example.minimallauncher.ui.screens.AppDrawerOverlay
 import com.example.minimallauncher.ui.screens.HomeScreen
+import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import com.example.minimallauncher.ui.theme.MinimalLauncherTheme
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 import com.example.minimallauncher.widget.WidgetRepository
@@ -234,13 +241,19 @@ class MainActivity : ComponentActivity() {
         handleIncomingPinIntent(intent)
 
         setContent {
-            MinimalLauncherTheme {
+            val currentSettings = stateHolder.state.settings
+            MinimalLauncherTheme(
+                themeMode = currentSettings.themeMode,
+                wallpaperVariant = currentSettings.wallpaperThemeVariant
+            ) {
                 LauncherRoot(
                     stateHolder = stateHolder,
                     appWidgetHost = appWidgetHost,
                     appWidgetManager = appWidgetManager,
                     onRequestAddWidget = ::startWidgetBindFlow,
                     onRequestRebindWidget = ::startSavedWidgetRebind,
+                    onOpenWidgetSettings = ::reconfigureWidget,
+                    onUpdateSystemBarAppearance = ::updateSystemBarAppearance,
                     onLaunchApp = ::launchApp,
                     onLaunchShortcut = { shortcut ->
                         if (!AppRepository.launchShortcut(this, shortcut)) {
@@ -409,6 +422,54 @@ class MainActivity : ComponentActivity() {
             } else if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
             }
+        }
+    }
+
+    private fun updateSystemBarAppearance(
+        lightStatusBarIcons: Boolean,
+        lightNavBarIcons: Boolean
+    ) {
+        val statusStyle = if (lightStatusBarIcons) {
+            SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        }
+        val navStyle = if (lightNavBarIcons) {
+            SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        }
+        enableEdgeToEdge(
+            statusBarStyle = statusStyle,
+            navigationBarStyle = navStyle
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = lightStatusBarIcons
+            isAppearanceLightNavigationBars = lightNavBarIcons
+        }
+    }
+
+    private fun reconfigureWidget(appWidgetId: Int) {
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        val info = appWidgetManager.getAppWidgetInfo(appWidgetId)
+        if (info?.configure == null) {
+            showToast("This widget has no settings")
+            return
+        }
+        runCatching {
+            appWidgetHost.startAppWidgetConfigureActivityForResult(
+                this,
+                appWidgetId,
+                0,
+                REQUEST_RECONFIGURE_WIDGET,
+                null
+            )
+        }.onFailure {
+            showToast("Unable to open widget settings")
         }
     }
 
@@ -759,6 +820,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val REQUEST_CONFIGURE_WIDGET = 4001
+        private const val REQUEST_RECONFIGURE_WIDGET = 4002
     }
 }
 
@@ -786,6 +848,8 @@ private fun LauncherRoot(
     appWidgetManager: AppWidgetManager,
     onRequestAddWidget: (WidgetProviderItem, WidgetDestination) -> Unit,
     onRequestRebindWidget: (String, WidgetDestination) -> Unit,
+    onOpenWidgetSettings: (Int) -> Unit,
+    onUpdateSystemBarAppearance: (lightStatusBarIcons: Boolean, lightNavBarIcons: Boolean) -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onLaunchShortcut: (AppShortcutItem) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
@@ -811,6 +875,7 @@ private fun LauncherRoot(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val launcherState = stateHolder.state
+    val palette = LocalLauncherPalette.current
 
     val pagerState = rememberPagerState(
         initialPage = 0,
@@ -889,6 +954,20 @@ private fun LauncherRoot(
     var isLoadingWidgets by remember { mutableStateOf(false) }
 
     val appsByKey = remember(allApps) { allApps.associateBy { it.key } }
+
+    val lightStatusBarIcons = if (!launcherState.settings.transparentStatusBar || isDrawerOpen) {
+        !palette.isDark
+    } else {
+        palette.homeUsesDarkText
+    }
+    val lightNavBarIcons = if (!launcherState.settings.transparentNavigationBar || isDrawerOpen) {
+        !palette.isDark
+    } else {
+        palette.homeUsesDarkText
+    }
+    LaunchedEffect(lightStatusBarIcons, lightNavBarIcons) {
+        onUpdateSystemBarAppearance(lightStatusBarIcons, lightNavBarIcons)
+    }
 
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
@@ -1535,6 +1614,13 @@ private fun LauncherRoot(
             onResizeWidgetRect = { id, newRect ->
                 stateHolder.resizeWidgetRect(id, newRect)
             },
+            onOpenWidgetSettings = { appWidgetId ->
+                resizingWidgetId = null
+                onOpenWidgetSettings(appWidgetId)
+            },
+            onToggleHomeWidgetPadding = { itemId ->
+                stateHolder.toggleHomeWidgetPadding(itemId)
+            },
             onMoveWidgetToFolderClick = { widgetItemId ->
                 movingWidgetToFolderId = widgetItemId
             },
@@ -1630,6 +1716,26 @@ private fun LauncherRoot(
             )
         }
 
+        if (!launcherState.settings.transparentStatusBar) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .windowInsetsTopHeight(WindowInsets.statusBars)
+                    .background(palette.systemBarColor)
+            )
+        }
+
+        if (!launcherState.settings.transparentNavigationBar) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .windowInsetsBottomHeight(WindowInsets.navigationBars)
+                    .background(palette.systemBarColor)
+            )
+        }
+
         // Top Remove / Uninstall drop targets when dragging a Home item (App, Folder, or Widget)
         activeDrag?.let { drag ->
             val isHomeDrag = drag.payload is DragPayload.HomeApp ||
@@ -1677,10 +1783,10 @@ private fun LauncherRoot(
                         .navigationBarsPadding()
                         .padding(bottom = 24.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(if (isCancelling) Color(0xDDDC2626) else Color(0xBB1F2937))
+                        .background(if (isCancelling) palette.dangerContainer else palette.dialogSurface)
                         .border(
                             width = 1.5.dp,
-                            color = if (isCancelling) Color.White else Color(0x66FFFFFF),
+                            color = if (isCancelling) Color.White else palette.borderStrong,
                             shape = RoundedCornerShape(999.dp)
                         )
                         .padding(horizontal = 24.dp, vertical = 12.dp)
@@ -1688,7 +1794,7 @@ private fun LauncherRoot(
                     Text(
                         text = if (isCancelling) "Release to cancel" else "Drag here to cancel",
                         style = MaterialTheme.typography.labelLarge,
-                        color = Color.White
+                        color = if (isCancelling) Color.White else palette.textPrimary
                     )
                 }
             }
@@ -1767,8 +1873,15 @@ private fun LauncherRoot(
                     onAddWidgetClick = {
                         widgetPickerDestination = WidgetDestination.FolderTarget(folder.id)
                     },
+                    defaultRemoveWidgetPadding = launcherState.settings.removeWidgetPadding,
                     onResizeFolderWidget = { fwId, deltaDp ->
                         stateHolder.resizeFolderWidget(folder.id, fwId, deltaDp)
+                    },
+                    onOpenFolderWidgetSettings = { appWidgetId ->
+                        onOpenWidgetSettings(appWidgetId)
+                    },
+                    onToggleFolderWidgetPadding = { fwId ->
+                        stateHolder.toggleFolderWidgetPadding(folder.id, fwId)
                     },
                     onMoveFolderWidgetToHome = { fwId ->
                         if (stateHolder.moveFolderWidgetToHome(folder.id, fwId, currentPageIndex)) {
@@ -2170,6 +2283,11 @@ private fun LauncherRoot(
             onIconSizePercentChange = { stateHolder.setIconSizePercent(it) },
             onIconShapeChange = { stateHolder.setIconShape(it) },
             onToggleReshapeLegacyIcons = { stateHolder.setReshapeLegacyIcons(it) },
+            onToggleRemoveWidgetPadding = { stateHolder.setRemoveWidgetPadding(it) },
+            onToggleTransparentStatusBar = { stateHolder.setTransparentStatusBar(it) },
+            onToggleTransparentNavigationBar = { stateHolder.setTransparentNavigationBar(it) },
+            onThemeModeChange = { stateHolder.setThemeMode(it) },
+            onWallpaperThemeVariantChange = { stateHolder.setWallpaperThemeVariant(it) },
             onToggleHideOngoingNotifications = { stateHolder.setHideOngoingNotifications(it) },
             onToggleNotificationDynamicHeight = { stateHolder.setNotificationDynamicHeight(it) },
             onNotificationMaxHeightChange = { stateHolder.setNotificationMaxHeightDp(it) },
@@ -2313,13 +2431,15 @@ private fun TopDropZonePill(
     activeColor: Color,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalLauncherPalette.current
+    val fg = if (isActive) Color.White else palette.textPrimary
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(if (isActive) activeColor else Color(0xCC111827))
+            .background(if (isActive) activeColor else palette.dialogSurface)
             .border(
                 width = 1.5.dp,
-                color = if (isActive) Color.White else Color(0x55FFFFFF),
+                color = if (isActive) Color.White else palette.borderStrong,
                 shape = RoundedCornerShape(999.dp)
             )
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -2329,14 +2449,14 @@ private fun TopDropZonePill(
         Icon(
             painter = painterResource(iconRes),
             contentDescription = label,
-            tint = Color.White,
+            tint = fg,
             modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            color = Color.White
+            color = fg
         )
     }
 }
