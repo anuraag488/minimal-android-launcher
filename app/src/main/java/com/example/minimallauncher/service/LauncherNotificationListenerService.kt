@@ -6,6 +6,9 @@ import android.app.Person
 import android.app.RemoteInput
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Parcelable
@@ -13,6 +16,7 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import com.example.minimallauncher.data.toImageBitmap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +33,17 @@ data class NotificationActionItem(
     val hasRemoteInput: Boolean get() = remoteInputs.isNotEmpty()
 }
 
+data class NotificationMessageItem(
+    val id: String,
+    val senderName: String,
+    val text: String,
+    val timestamp: Long,
+    val isFromSelf: Boolean,
+    val senderAvatar: ImageBitmap?,
+    val attachmentLabel: String?,
+    val attachmentPreview: ImageBitmap?
+)
+
 data class ActiveNotificationItem(
     val key: String,
     val packageName: String,
@@ -41,7 +56,10 @@ data class ActiveNotificationItem(
     val isMedia: Boolean,
     val appIcon: ImageBitmap?,
     val contentIntent: PendingIntent?,
-    val actions: List<NotificationActionItem>
+    val actions: List<NotificationActionItem>,
+    val isGroupConversation: Boolean = false,
+    val conversationAvatar: ImageBitmap? = null,
+    val messages: List<NotificationMessageItem> = emptyList()
 )
 
 object NotificationHub {
@@ -98,6 +116,12 @@ object NotificationHub {
     }
 }
 
+private data class ParsedConversation(
+    val messages: List<NotificationMessageItem>,
+    val isGroupConversation: Boolean,
+    val fallbackTitle: String
+)
+
 class LauncherNotificationListenerService : NotificationListenerService() {
 
     private val iconCache = HashMap<String, ImageBitmap?>()
@@ -136,7 +160,10 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         val pm = packageManager
         val density = resources.displayMetrics.density
         val iconPx = (24 * density).toInt().coerceAtLeast(24)
+        val avatarPx = (28 * density).toInt().coerceAtLeast(28)
+        val senderAvatarPx = (22 * density).toInt().coerceAtLeast(22)
         val actionIconPx = (18 * density).toInt().coerceAtLeast(18)
+        val attachmentPreviewMaxPx = (180 * density).toInt().coerceIn(140, 360)
 
         // Identify groups that already have non-summary children so we hide redundant group headers
         val groupsWithChildren = rawList
@@ -155,15 +182,30 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                     val notification = sbn.notification ?: return@mapNotNull null
                     val extras = notification.extras
 
-                    val title = extractNotificationTitle(extras)
-                    val text = extractCompleteNotificationText(extras, title)
+                    val parsedConversation = extractMessagingConversation(
+                        sbnKey = sbn.key,
+                        extras = extras,
+                        senderAvatarPx = senderAvatarPx,
+                        attachmentPreviewMaxPx = attachmentPreviewMaxPx
+                    )
+                    val messages = parsedConversation.messages
+
+                    val extractedTitle = extractNotificationTitle(extras)
+                    val resolvedTitle = extractedTitle.ifEmpty { parsedConversation.fallbackTitle }
+                    val text = if (messages.isNotEmpty()) {
+                        buildPlainFallbackFromMessages(messages, resolvedTitle)
+                    } else {
+                        extractCompleteNotificationText(extras)
+                    }
 
                     val template = extras?.getString(Notification.EXTRA_TEMPLATE).orEmpty()
                     val isMedia = (extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true) ||
                         notification.category == Notification.CATEGORY_TRANSPORT ||
                         template.contains("MediaStyle", ignoreCase = true)
 
-                    if (title.isEmpty() && text.isEmpty() && !isMedia) return@mapNotNull null
+                    if (resolvedTitle.isEmpty() && text.isEmpty() && messages.isEmpty() && !isMedia) {
+                        return@mapNotNull null
+                    }
 
                     val appName = runCatching {
                         val appInfo = pm.getApplicationInfo(sbn.packageName, 0)
@@ -174,6 +216,17 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         runCatching {
                             pm.getApplicationIcon(sbn.packageName).toImageBitmap(iconPx)
                         }.getOrNull()
+                    }
+
+                    val conversationAvatar = if (messages.isNotEmpty()) {
+                        runCatching {
+                            notification.getLargeIcon()
+                                ?.loadDrawable(this@LauncherNotificationListenerService)
+                                ?.toImageBitmap(avatarPx)
+                        }.getOrNull()
+                            ?: messages.lastOrNull { !it.isFromSelf && it.senderAvatar != null }?.senderAvatar
+                    } else {
+                        null
                     }
 
                     val actions = notification.actions
@@ -214,7 +267,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         key = sbn.key,
                         packageName = sbn.packageName,
                         appName = appName,
-                        title = title.ifEmpty { appName },
+                        title = resolvedTitle.ifEmpty { appName },
                         text = text,
                         postTime = sbn.postTime,
                         isClearable = sbn.isClearable,
@@ -222,7 +275,10 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         isMedia = isMedia,
                         appIcon = appIcon,
                         contentIntent = notification.contentIntent,
-                        actions = actions
+                        actions = actions,
+                        isGroupConversation = parsedConversation.isGroupConversation,
+                        conversationAvatar = conversationAvatar,
+                        messages = messages
                     )
                 }.getOrNull()
             }
@@ -243,14 +299,10 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         return listOf(convTitle, bigTitle, normalTitle).firstOrNull { it.isNotEmpty() }.orEmpty()
     }
 
-    private fun extractCompleteNotificationText(extras: Bundle?, title: String): String {
+    private fun extractCompleteNotificationText(extras: Bundle?): String {
         if (extras == null) return ""
 
-        // 1. MessagingStyle conversation history
-        val messagingText = extractMessagingStyleLines(extras, title)
-        if (messagingText.isNotEmpty()) return messagingText
-
-        // 2. InboxStyle multi-line text
+        // 1. InboxStyle multi-line text
         val textLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
             ?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
             .orEmpty()
@@ -258,7 +310,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             return textLines.joinToString("\n")
         }
 
-        // 3. BigTextStyle vs standard text (prefer the fuller body)
+        // 2. BigTextStyle vs standard text (prefer the fuller body)
         val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
         val normalText = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
         val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
@@ -279,40 +331,240 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     @Suppress("DEPRECATION")
-    private fun extractMessagingStyleLines(extras: Bundle, title: String): String {
-        val rawParcelables: Array<out Parcelable>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            extras.getParcelableArray(Notification.EXTRA_MESSAGES, Parcelable::class.java)
+    private fun getBundleParcelableArray(extras: Bundle, key: String): Array<out Parcelable>? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            extras.getParcelableArray(key, Parcelable::class.java)
         } else {
-            extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+            extras.getParcelableArray(key)
         }
-        if (rawParcelables.isNullOrEmpty()) return ""
+    }
 
-        val formatted = rawParcelables
+    @Suppress("DEPRECATION")
+    private fun getPersonFromBundle(bundle: Bundle, key: String): Person? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            bundle.getParcelable(key, Person::class.java)
+        } else {
+            bundle.getParcelable(key)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getUriFromBundle(bundle: Bundle, key: String): Uri? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            bundle.getParcelable(key, Uri::class.java)
+        } else {
+            bundle.getParcelable(key)
+        }
+    }
+
+    private fun isSamePerson(a: Person, b: Person): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        if (!a.key.isNullOrBlank() && a.key == b.key) return true
+        if (!a.uri.isNullOrBlank() && a.uri == b.uri) return true
+        val nameA = a.name?.toString()?.trim().orEmpty()
+        val nameB = b.name?.toString()?.trim().orEmpty()
+        return nameA.isNotEmpty() && nameA.equals(nameB, ignoreCase = true)
+    }
+
+    private fun extractMessagingConversation(
+        sbnKey: String,
+        extras: Bundle?,
+        senderAvatarPx: Int,
+        attachmentPreviewMaxPx: Int
+    ): ParsedConversation {
+        if (extras == null) return ParsedConversation(emptyList(), false, "")
+
+        val primaryRaw = getBundleParcelableArray(extras, Notification.EXTRA_MESSAGES)
+        val rawParcelables = if (!primaryRaw.isNullOrEmpty()) {
+            primaryRaw
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            getBundleParcelableArray(extras, Notification.EXTRA_HISTORIC_MESSAGES)
+        } else {
+            null
+        }
+        if (rawParcelables.isNullOrEmpty()) {
+            return ParsedConversation(emptyList(), false, "")
+        }
+
+        val selfPerson = getPersonFromBundle(extras, Notification.EXTRA_MESSAGING_PERSON)
+        val selfDisplayName = extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME)
+            ?.toString()?.trim().orEmpty()
+            .ifEmpty {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    selfPerson?.name?.toString()?.trim().orEmpty()
+                } else {
+                    ""
+                }
+            }
+
+        val senderAvatarCache = HashMap<String, ImageBitmap?>()
+
+        val parsedMessages = rawParcelables
             .mapNotNull { it as? Bundle }
-            .takeLast(6)
-            .mapNotNull { msgBundle ->
+            .takeLast(MAX_PARSED_MESSAGES)
+            .mapIndexedNotNull { index, msgBundle ->
                 val body = msgBundle.getCharSequence("text")?.toString()?.trim().orEmpty()
-                if (body.isEmpty()) return@mapNotNull null
+                val timestamp = msgBundle.getLong("time", 0L).coerceAtLeast(0L)
+                val mimeType = msgBundle.getString("type")?.trim().orEmpty()
+                val dataUri = getUriFromBundle(msgBundle, "uri")
+                val attachmentLabel = formatAttachmentLabel(mimeType, dataUri)
 
-                val senderName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    val person = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        msgBundle.getParcelable("sender_person", Person::class.java)
-                    } else {
-                        msgBundle.getParcelable("sender_person")
-                    }
-                    person?.name?.toString()?.trim()
+                if (body.isEmpty() && attachmentLabel == null) return@mapNotNull null
+
+                val msgPerson = getPersonFromBundle(msgBundle, "sender_person")
+                val rawSenderName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    msgPerson?.name?.toString()?.trim()
                         ?: msgBundle.getCharSequence("sender")?.toString()?.trim()
                 } else {
                     msgBundle.getCharSequence("sender")?.toString()?.trim()
                 }.orEmpty()
 
-                if (senderName.isNotEmpty() && !senderName.equals(title, ignoreCase = true)) {
-                    "$senderName: $body"
-                } else {
-                    body
+                val isFromSelf = when {
+                    // Android MessagingStyle convention: null sender means local device user
+                    msgPerson == null && rawSenderName.isEmpty() -> true
+                    selfPerson != null && msgPerson != null && isSamePerson(selfPerson, msgPerson) -> true
+                    selfDisplayName.isNotEmpty() && rawSenderName.equals(selfDisplayName, ignoreCase = true) -> true
+                    else -> false
                 }
+
+                val displaySender = if (isFromSelf) "You" else rawSenderName
+
+                val senderAvatar = if (!isFromSelf && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val icon = msgPerson?.icon
+                    if (icon != null) {
+                        val cacheKey = msgPerson.key ?: msgPerson.uri ?: rawSenderName
+                        if (cacheKey.isNotEmpty()) {
+                            senderAvatarCache.getOrPut(cacheKey) {
+                                runCatching {
+                                    icon.loadDrawable(this@LauncherNotificationListenerService)
+                                        ?.toImageBitmap(senderAvatarPx)
+                                }.getOrNull()
+                            }
+                        } else {
+                            runCatching {
+                                icon.loadDrawable(this@LauncherNotificationListenerService)
+                                    ?.toImageBitmap(senderAvatarPx)
+                            }.getOrNull()
+                        }
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
+
+                val attachmentPreview = if (
+                    dataUri != null && mimeType.startsWith("image/", ignoreCase = true)
+                ) {
+                    decodeSafeUriPreview(dataUri, attachmentPreviewMaxPx)
+                } else {
+                    null
+                }
+
+                NotificationMessageItem(
+                    id = "${sbnKey}_${index}_${timestamp}_${displaySender.hashCode()}_${body.hashCode()}",
+                    senderName = displaySender,
+                    text = body,
+                    timestamp = timestamp,
+                    isFromSelf = isFromSelf,
+                    senderAvatar = senderAvatar,
+                    attachmentLabel = attachmentLabel,
+                    attachmentPreview = attachmentPreview
+                )
             }
 
-        return formatted.joinToString("\n")
+        if (parsedMessages.isEmpty()) {
+            return ParsedConversation(emptyList(), false, "")
+        }
+
+        val convTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
+            ?.toString()?.trim().orEmpty()
+        val distinctNonSelfSenders = parsedMessages
+            .asSequence()
+            .filter { !it.isFromSelf && it.senderName.isNotEmpty() }
+            .map { it.senderName }
+            .distinctBy { it.lowercase() }
+            .toList()
+
+        val isGroup = if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            extras.containsKey(Notification.EXTRA_IS_GROUP_CONVERSATION)
+        ) {
+            extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
+        } else {
+            distinctNonSelfSenders.size > 1 ||
+                (convTitle.isNotEmpty() && distinctNonSelfSenders.any { !it.equals(convTitle, ignoreCase = true) })
+        }
+
+        val fallbackTitle = distinctNonSelfSenders.lastOrNull().orEmpty()
+        return ParsedConversation(
+            messages = parsedMessages,
+            isGroupConversation = isGroup,
+            fallbackTitle = fallbackTitle
+        )
+    }
+
+    private fun buildPlainFallbackFromMessages(
+        messages: List<NotificationMessageItem>,
+        title: String
+    ): String {
+        return messages.takeLast(6).joinToString("\n") { msg ->
+            val content = when {
+                msg.text.isNotEmpty() && msg.attachmentLabel != null -> "[${msg.attachmentLabel}] ${msg.text}"
+                msg.text.isNotEmpty() -> msg.text
+                msg.attachmentLabel != null -> "[${msg.attachmentLabel}]"
+                else -> ""
+            }
+            if (msg.senderName.isNotEmpty() && !msg.senderName.equals(title, ignoreCase = true)) {
+                "${msg.senderName}: $content"
+            } else {
+                content
+            }
+        }
+    }
+
+    private fun formatAttachmentLabel(mimeType: String, uri: Uri?): String? {
+        val lower = mimeType.lowercase()
+        return when {
+            lower.startsWith("image/") -> "Photo"
+            lower.startsWith("video/") -> "Video"
+            lower.startsWith("audio/") -> "Audio"
+            lower == "application/pdf" -> "PDF"
+            lower.isNotEmpty() || uri != null -> "Attachment"
+            else -> null
+        }
+    }
+
+    private fun decodeSafeUriPreview(uri: Uri, maxDimPx: Int): ImageBitmap? {
+        return runCatching {
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, boundsOpts)
+            } ?: return@runCatching null
+
+            val rawW = boundsOpts.outWidth
+            val rawH = boundsOpts.outHeight
+            if (rawW <= 0 || rawH <= 0) return@runCatching null
+
+            var sample = 1
+            while ((rawW / (sample * 2)) >= maxDimPx && (rawH / (sample * 2)) >= maxDimPx) {
+                sample *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val bitmap = contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
+            } ?: return@runCatching null
+
+            bitmap.asImageBitmap()
+        }.getOrNull()
+    }
+
+    companion object {
+        private const val MAX_PARSED_MESSAGES = 20
     }
 }

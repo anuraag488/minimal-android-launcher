@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -75,6 +76,7 @@ import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.service.ActiveNotificationItem
 import com.example.minimallauncher.service.NotificationActionItem
+import com.example.minimallauncher.service.NotificationMessageItem
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -596,7 +598,31 @@ private fun SwipeableNotificationRow(
                     Spacer(modifier = Modifier.width(6.dp))
                 }
 
-                if (notification.appIcon != null) {
+                if (notification.conversationAvatar != null) {
+                    Box(modifier = Modifier.size(26.dp)) {
+                        Image(
+                            bitmap = notification.conversationAvatar,
+                            contentDescription = notification.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .border(0.75.dp, Color(0x44FFFFFF), CircleShape)
+                        )
+                        if (notification.appIcon != null) {
+                            Image(
+                                bitmap = notification.appIcon,
+                                contentDescription = notification.appName,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF0F172A))
+                                    .border(0.75.dp, Color(0xFF0F172A), CircleShape)
+                            )
+                        }
+                    }
+                } else if (notification.appIcon != null) {
                     Image(
                         bitmap = notification.appIcon,
                         contentDescription = notification.appName,
@@ -638,6 +664,29 @@ private fun SwipeableNotificationRow(
                             color = Color(0xFFBFDBFE)
                         )
                     }
+                } else if (notification.messages.isNotEmpty()) {
+                    val countBadge = when {
+                        notification.isGroupConversation && notification.messages.size > 1 ->
+                            "Group • ${notification.messages.size}"
+                        notification.isGroupConversation -> "Group"
+                        notification.messages.size > 1 -> "${notification.messages.size} msgs"
+                        else -> null
+                    }
+                    if (countBadge != null) {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color(0x442563EB))
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = countBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFBFDBFE)
+                            )
+                        }
+                    }
                 }
 
                 Text(
@@ -664,7 +713,7 @@ private fun SwipeableNotificationRow(
 
             Spacer(modifier = Modifier.height(3.dp))
 
-            // Complete title & notification body text (no truncation)
+            // Complete title & either structured MessagingStyle thread or plain text body
             Text(
                 text = notification.title,
                 style = MaterialTheme.typography.labelLarge,
@@ -672,7 +721,15 @@ private fun SwipeableNotificationRow(
                 fontWeight = FontWeight.Medium
             )
 
-            if (notification.text.isNotEmpty()) {
+            if (notification.messages.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(5.dp))
+                MessagingConversationSection(
+                    notificationKey = notification.key,
+                    conversationTitle = notification.title,
+                    isGroupConversation = notification.isGroupConversation,
+                    messages = notification.messages
+                )
+            } else if (notification.text.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = notification.text,
@@ -842,6 +899,285 @@ private fun SwipeableNotificationRow(
                     }
                 }
             }
+        }
+    }
+}
+private const val COLLAPSED_MESSAGE_LIMIT = 4
+
+private val SenderAccentPalette = listOf(
+    Color(0xFF93C5FD),
+    Color(0xFF6EE7B7),
+    Color(0xFFFCD34D),
+    Color(0xFFC4B5FD),
+    Color(0xFFFDA4AF),
+    Color(0xFF67E8F9),
+    Color(0xFFFDBA74)
+)
+
+private fun senderAccentColor(senderName: String): Color {
+    if (senderName.isBlank()) return Color(0xFF93C5FD)
+    val idx = (senderName.lowercase().hashCode() and 0x7fffffff) % SenderAccentPalette.size
+    return SenderAccentPalette[idx]
+}
+
+@Composable
+private fun MessagingConversationSection(
+    notificationKey: String,
+    conversationTitle: String,
+    isGroupConversation: Boolean,
+    messages: List<NotificationMessageItem>
+) {
+    var expanded by remember(notificationKey) { mutableStateOf(false) }
+    val hiddenCount = (messages.size - COLLAPSED_MESSAGE_LIMIT).coerceAtLeast(0)
+    val visibleMessages = if (expanded || hiddenCount == 0) {
+        messages
+    } else {
+        messages.takeLast(COLLAPSED_MESSAGE_LIMIT)
+    }
+
+    val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        if (hiddenCount > 0) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0x44334155))
+                    .border(0.75.dp, Color(0x4493C5FD), RoundedCornerShape(999.dp))
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = if (expanded) {
+                        "Show fewer messages"
+                    } else {
+                        "Show $hiddenCount earlier message${if (hiddenCount == 1) "" else "s"}"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFBFDBFE)
+                )
+            }
+        }
+
+        visibleMessages.forEachIndexed { index, msg ->
+            key(msg.id) {
+                val prev = visibleMessages.getOrNull(index - 1)
+                val next = visibleMessages.getOrNull(index + 1)
+
+                val isContinuation = prev != null &&
+                    prev.isFromSelf == msg.isFromSelf &&
+                    prev.senderName.equals(msg.senderName, ignoreCase = true)
+
+                val isLastInRun = next == null ||
+                    next.isFromSelf != msg.isFromSelf ||
+                    !next.senderName.equals(msg.senderName, ignoreCase = true)
+
+                val msgTimeText = remember(msg.timestamp) {
+                    if (msg.timestamp > 0L) timeFormatter.format(Date(msg.timestamp)) else ""
+                }
+                val nextTimeText = remember(next?.timestamp) {
+                    val ts = next?.timestamp ?: 0L
+                    if (ts > 0L) timeFormatter.format(Date(ts)) else ""
+                }
+                val showTimestamp = msgTimeText.isNotEmpty() && (isLastInRun || msgTimeText != nextTimeText)
+
+                val showSenderHeader = !isContinuation && when {
+                    msg.isFromSelf -> true
+                    isGroupConversation -> msg.senderName.isNotEmpty()
+                    else -> msg.senderName.isNotEmpty() &&
+                        !msg.senderName.equals(conversationTitle, ignoreCase = true)
+                }
+
+                if (msg.isFromSelf) {
+                    // Outgoing / self message bubble (right-aligned)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 24.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .clip(
+                                    RoundedCornerShape(
+                                        topStart = 12.dp,
+                                        topEnd = if (isContinuation) 6.dp else 12.dp,
+                                        bottomStart = 12.dp,
+                                        bottomEnd = 4.dp
+                                    )
+                                )
+                                .background(Color(0x551D4ED8))
+                                .border(
+                                    0.75.dp,
+                                    Color(0x5593C5FD),
+                                    RoundedCornerShape(
+                                        topStart = 12.dp,
+                                        topEnd = if (isContinuation) 6.dp else 12.dp,
+                                        bottomStart = 12.dp,
+                                        bottomEnd = 4.dp
+                                    )
+                                )
+                                .padding(horizontal = 9.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            if (showSenderHeader) {
+                                Text(
+                                    text = "You",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFBFDBFE),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(1.dp))
+                            }
+                            MessageBubbleBody(
+                                message = msg,
+                                timestampText = if (showTimestamp) msgTimeText else null,
+                                alignEnd = true
+                            )
+                        }
+                    }
+                } else {
+                    // Incoming message bubble (left-aligned, optional sender avatar in group chats)
+                    val accent = remember(msg.senderName) { senderAccentColor(msg.senderName) }
+                    val bubbleShape = RoundedCornerShape(
+                        topStart = if (isContinuation) 6.dp else 4.dp,
+                        topEnd = 12.dp,
+                        bottomStart = 12.dp,
+                        bottomEnd = 12.dp
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 14.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        if (isGroupConversation) {
+                            if (!isContinuation) {
+                                if (msg.senderAvatar != null) {
+                                    Image(
+                                        bitmap = msg.senderAvatar,
+                                        contentDescription = msg.senderName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .padding(top = 2.dp)
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(top = 2.dp)
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(accent.copy(alpha = 0.25f))
+                                            .border(0.75.dp, accent.copy(alpha = 0.7f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = msg.senderName.take(1).uppercase().ifEmpty { "?" },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = accent,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.width(18.dp))
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .clip(bubbleShape)
+                                .background(Color(0x660F172A))
+                                .border(0.75.dp, Color(0x24FFFFFF), bubbleShape)
+                                .padding(horizontal = 9.dp, vertical = 6.dp)
+                        ) {
+                            if (showSenderHeader) {
+                                Text(
+                                    text = msg.senderName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accent,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(1.dp))
+                            }
+                            MessageBubbleBody(
+                                message = msg,
+                                timestampText = if (showTimestamp) msgTimeText else null,
+                                alignEnd = false
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageBubbleBody(
+    message: NotificationMessageItem,
+    timestampText: String?,
+    alignEnd: Boolean
+) {
+    Column(
+        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start
+    ) {
+        if (message.attachmentPreview != null) {
+            Image(
+                bitmap = message.attachmentPreview,
+                contentDescription = message.attachmentLabel ?: "Attachment",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 60.dp, max = 128.dp)
+                    .clip(RoundedCornerShape(8.dp))
+            )
+            if (message.text.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+        } else if (message.attachmentLabel != null) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0x3393C5FD))
+                    .border(0.5.dp, Color(0x5593C5FD), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = message.attachmentLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFDBEAFE)
+                )
+            }
+            if (message.text.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(3.dp))
+            }
+        }
+
+        if (message.text.isNotEmpty()) {
+            Text(
+                text = message.text,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xEEFFFFFF)
+            )
+        }
+
+        if (!timestampText.isNullOrEmpty()) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = timestampText,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0x73FFFFFF)
+            )
         }
     }
 }
