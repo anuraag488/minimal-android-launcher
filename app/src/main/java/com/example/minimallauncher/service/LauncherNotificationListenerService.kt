@@ -27,7 +27,6 @@ data class ActiveNotificationItem(
     val text: String,
     val postTime: Long,
     val isClearable: Boolean,
-    val isOngoing: Boolean,
     val appIcon: ImageBitmap?,
     val contentIntent: PendingIntent?,
     val actions: List<NotificationActionItem>
@@ -178,9 +177,6 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         }
                         .orEmpty()
 
-                    val isOngoing = sbn.isOngoing ||
-                        (notification.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE)) != 0
-
                     ActiveNotificationItem(
                         key = sbn.key,
                         packageName = sbn.packageName,
@@ -189,7 +185,6 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         text = text,
                         postTime = sbn.postTime,
                         isClearable = sbn.isClearable,
-                        isOngoing = isOngoing,
                         appIcon = appIcon,
                         contentIntent = notification.contentIntent,
                         actions = actions

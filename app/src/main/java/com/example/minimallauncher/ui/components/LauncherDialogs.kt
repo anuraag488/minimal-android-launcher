@@ -54,8 +54,6 @@ import com.example.minimallauncher.R
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.AppShortcutItem
 import com.example.minimallauncher.model.FolderLocation
-import com.example.minimallauncher.model.FolderWidget
-import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.WidgetProviderItem
@@ -391,10 +389,6 @@ fun LauncherSettingsDialog(
     onDismiss: () -> Unit,
     onToggleClockAndDate: (Boolean) -> Unit,
     onToggleHideDrawerFolderApps: (Boolean) -> Unit,
-    onToggleSubGridPositioning: (Boolean) -> Unit,
-    onToggleHideOngoingNotifications: (Boolean) -> Unit,
-    onHomeGridSizeChange: (columns: Int, rows: Int) -> Unit,
-    onDrawerColumnsChange: (Int) -> Unit,
     onOpenNotificationAccessSettings: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onBackupLayout: () -> Unit,
@@ -406,16 +400,13 @@ fun LauncherSettingsDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .heightIn(max = 680.dp),
+            modifier = Modifier.fillMaxWidth(0.9f),
             shape = RoundedCornerShape(24.dp),
             color = Color(0xF5111827)
         ) {
             Column(
                 modifier = Modifier
                     .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
-                    .verticalScroll(rememberScrollState())
                     .padding(20.dp)
             ) {
                 Text(
@@ -423,47 +414,7 @@ fun LauncherSettingsDialog(
                     style = MaterialTheme.typography.titleLarge,
                     color = Color.White
                 )
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Text(
-                    text = "Grid & Layout",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF93C5FD)
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                GridStepperRow(
-                    title = "Home columns",
-                    value = settings.homeColumns,
-                    min = HomeGridConfig.MIN_COLUMNS,
-                    max = HomeGridConfig.MAX_COLUMNS,
-                    onChange = { newCols -> onHomeGridSizeChange(newCols, settings.homeRows) }
-                )
-                GridStepperRow(
-                    title = "Home rows",
-                    value = settings.homeRows,
-                    min = HomeGridConfig.MIN_ROWS,
-                    max = HomeGridConfig.MAX_ROWS,
-                    onChange = { newRows -> onHomeGridSizeChange(settings.homeColumns, newRows) }
-                )
-                GridStepperRow(
-                    title = "Drawer columns",
-                    value = settings.drawerColumns,
-                    min = HomeGridConfig.MIN_DRAWER_COLUMNS,
-                    max = HomeGridConfig.MAX_DRAWER_COLUMNS,
-                    onChange = onDrawerColumnsChange
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                SettingToggleRow(
-                    title = "Sub-grid positioning (0.5 cell)",
-                    subtitle = "Place icons & folders on half-cell steps; widgets always support 0.5-cell sub-grid resizing",
-                    checked = settings.subGridPositioning,
-                    onCheckedChange = onToggleSubGridPositioning
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 SettingToggleRow(
                     title = "Show clock & date",
@@ -472,22 +423,13 @@ fun LauncherSettingsDialog(
                     onCheckedChange = onToggleClockAndDate
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 SettingToggleRow(
                     title = "Hide apps in drawer folders",
                     subtitle = "Keep drawer apps hidden from the main list once placed in a drawer folder (still searchable)",
                     checked = settings.hideAppsInDrawerFolders,
                     onCheckedChange = onToggleHideDrawerFolderApps
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                SettingToggleRow(
-                    title = "Hide ongoing & non-clearable notifications",
-                    subtitle = "Filter persistent, foreground, and non-dismissible notifications out of the Notification widget",
-                    checked = settings.hideOngoingNotifications,
-                    onCheckedChange = onToggleHideOngoingNotifications
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -561,62 +503,6 @@ fun LauncherSettingsDialog(
                         Text(stringResource(R.string.done))
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GridStepperRow(
-    title: String,
-    value: Int,
-    min: Int,
-    max: Int,
-    onChange: (Int) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = Color.White
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = { if (value > min) onChange(value - 1) },
-                enabled = value > min,
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_remove),
-                    contentDescription = "Decrease $title",
-                    tint = if (value > min) Color.White else Color(0x44FFFFFF),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Text(
-                text = value.toString(),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF93C5FD),
-                modifier = Modifier.padding(horizontal = 10.dp)
-            )
-            IconButton(
-                onClick = { if (value < max) onChange(value + 1) },
-                enabled = value < max,
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_add),
-                    contentDescription = "Increase $title",
-                    tint = if (value < max) Color.White else Color(0x44FFFFFF),
-                    modifier = Modifier.size(18.dp)
-                )
             }
         }
     }
@@ -710,7 +596,6 @@ fun FolderOpenDialog(
     onAddWidgetClick: () -> Unit,
     onResizeFolderWidget: (folderWidgetId: String, deltaDp: Int) -> Unit,
     onMoveFolderWidgetToHome: (folderWidgetId: String) -> Unit,
-    onRebindFolderWidget: (FolderWidget) -> Unit,
     onRemoveFolderWidget: (folderWidgetId: String) -> Unit,
     onLinkToggle: () -> Unit,
     onDeleteOrUnlinkClick: () -> Unit
@@ -844,7 +729,6 @@ fun FolderOpenDialog(
                                             editingWidgetId = null
                                             onMoveFolderWidgetToHome(fw.id)
                                         },
-                                        onRebindWidgetClick = { onRebindFolderWidget(fw) },
                                         onRemove = {
                                             if (editingWidgetId == fw.id) editingWidgetId = null
                                             onRemoveFolderWidget(fw.id)

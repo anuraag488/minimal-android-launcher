@@ -404,10 +404,8 @@ fun AppDrawerOverlay(
                     )
                 }
             } else {
-                val drawerCols = state.settings.drawerColumns
-                val drawerIconSize = if (drawerCols >= 6) 40.dp else if (drawerCols == 5) 44.dp else 50.dp
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(drawerCols),
+                    columns = GridCells.Fixed(4),
                     modifier = Modifier
                         .fillMaxSize()
                         .nestedScroll(swipeDownToCloseConnection),
@@ -416,7 +414,7 @@ fun AppDrawerOverlay(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (drawerFolders.isNotEmpty()) {
-                        item(span = { GridItemSpan(drawerCols) }) {
+                        item(span = { GridItemSpan(4) }) {
                             Text(
                                 text = "Folders",
                                 style = MaterialTheme.typography.labelMedium,
@@ -452,7 +450,7 @@ fun AppDrawerOverlay(
                                     folder = folder,
                                     appsByKey = appsByKey,
                                     isLinked = state.isFolderLinked(folder.id),
-                                    size = drawerIconSize
+                                    size = 54.dp
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 GridTileLabel(folder.name)
@@ -460,7 +458,7 @@ fun AppDrawerOverlay(
                         }
 
                         if (visibleApps.isNotEmpty()) {
-                            item(span = { GridItemSpan(drawerCols) }) {
+                            item(span = { GridItemSpan(4) }) {
                                 Text(
                                     text = "Apps",
                                     style = MaterialTheme.typography.labelMedium,
@@ -494,7 +492,7 @@ fun AppDrawerOverlay(
                             onEndDrag = onEndDrag,
                             onCancelDrag = onCancelDrag
                         ) {
-                            AppIconImage(app = app, size = drawerIconSize)
+                            AppIconImage(app = app, size = 50.dp)
                             Spacer(modifier = Modifier.height(6.dp))
                             GridTileLabel(app.label)
                         }

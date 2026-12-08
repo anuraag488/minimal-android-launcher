@@ -72,7 +72,6 @@ import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.AppShortcutItem
 import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.FolderLocation
-import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.GridCell
 import com.example.minimallauncher.model.GridRect
 import com.example.minimallauncher.model.HomeGridConfig
@@ -147,9 +146,7 @@ class MainActivity : ComponentActivity() {
     ) { uri ->
         if (uri == null) return@registerForActivityResult
         runCatching {
-            val json = stateHolder.exportBackupJson { widgetId ->
-                appWidgetManager.getAppWidgetInfo(widgetId)?.provider?.flattenToString()
-            }
+            val json = stateHolder.exportBackupJson()
             contentResolver.openOutputStream(uri)?.use { out ->
                 out.write(json.toByteArray(Charsets.UTF_8))
                 out.flush()
@@ -169,24 +166,15 @@ class MainActivity : ComponentActivity() {
             contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                 ?: error("Could not read selected file")
         }.onSuccess { rawJson ->
-            val installedProviders = appWidgetManager.installedProviders
-                .map { it.provider.flattenToString() }
-                .toSet()
-            stateHolder.restoreFromBackupJson(
-                rawJson = rawJson,
-                isWidgetBound = { widgetId -> appWidgetManager.getAppWidgetInfo(widgetId) != null },
-                isProviderInstalled = { comp -> comp in installedProviders }
-            ).onSuccess { summary ->
-                val notes = buildList {
-                    if (summary.widgetsNeedRebind > 0) {
-                        add("${summary.widgetsNeedRebind} widget(s) ready to tap-to-restore")
-                    }
-                    if (summary.skippedUnavailableWidgets > 0) {
-                        add("${summary.skippedUnavailableWidgets} unavailable widget(s) skipped")
-                    }
+            stateHolder.restoreFromBackupJson(rawJson) { widgetId ->
+                appWidgetManager.getAppWidgetInfo(widgetId) != null
+            }.onSuccess { summary ->
+                val note = if (summary.skippedUnboundWidgets > 0) {
+                    " (${summary.skippedUnboundWidgets} unbound widget(s) skipped)"
+                } else {
+                    ""
                 }
-                val suffix = if (notes.isEmpty()) "" else " (${notes.joinToString(", ")})"
-                showToast("Restored ${summary.pageCount} page(s), ${summary.folderCount} folder(s)$suffix")
+                showToast("Restored ${summary.pageCount} page(s), ${summary.folderCount} folder(s)$note")
             }.onFailure { err ->
                 showToast("Restore failed: ${err.localizedMessage ?: "invalid backup"}")
             }
@@ -218,7 +206,6 @@ class MainActivity : ComponentActivity() {
                     appWidgetHost = appWidgetHost,
                     appWidgetManager = appWidgetManager,
                     onRequestAddWidget = ::startWidgetBindFlow,
-                    onRequestRebindWidget = ::startSavedWidgetRebind,
                     onLaunchApp = ::launchApp,
                     onLaunchShortcut = { shortcut ->
                         if (!AppRepository.launchShortcut(this, shortcut)) {
@@ -269,33 +256,13 @@ class MainActivity : ComponentActivity() {
             val colSpan = pendingWidgetColSpan
             val rowSpan = pendingWidgetRowSpan
             val destination = pendingWidgetDestination
-            val providerComp = pendingProviderInfo?.provider?.flattenToString()
             clearPendingReferences()
             if (resultCode == RESULT_OK && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                commitWidget(widgetId, heightDp, colSpan, rowSpan, destination, providerComp)
+                commitWidget(widgetId, heightDp, colSpan, rowSpan, destination)
             } else if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
             }
         }
-    }
-
-    private fun startSavedWidgetRebind(providerComponent: String, destination: WidgetDestination) {
-        val targetComp = ComponentName.unflattenFromString(providerComponent)
-        val info = appWidgetManager.installedProviders.firstOrNull { it.provider == targetComp }
-        if (info == null) {
-            showToast("Widget app is not installed on this device")
-            return
-        }
-        val item = WidgetProviderItem(
-            providerInfo = info,
-            label = info.loadLabel(packageManager),
-            appName = info.provider.packageName,
-            defaultHeightDp = 180,
-            defaultColSpan = 4,
-            defaultRowSpan = 2,
-            preview = null
-        )
-        startWidgetBindFlow(item, destination)
     }
 
     private fun startWidgetBindFlow(item: WidgetProviderItem, destination: WidgetDestination) {
@@ -347,7 +314,6 @@ class MainActivity : ComponentActivity() {
         } else {
             false
         }
-        val providerComp = providerInfo.provider.flattenToString()
 
         if (providerInfo.configure != null && !isConfigOptional) {
             runCatching {
@@ -360,11 +326,11 @@ class MainActivity : ComponentActivity() {
                 )
             }.onFailure {
                 clearPendingReferences()
-                commitWidget(widgetId, heightDp, colSpan, rowSpan, destination, providerComp)
+                commitWidget(widgetId, heightDp, colSpan, rowSpan, destination)
             }
         } else {
             clearPendingReferences()
-            commitWidget(widgetId, heightDp, colSpan, rowSpan, destination, providerComp)
+            commitWidget(widgetId, heightDp, colSpan, rowSpan, destination)
         }
     }
 
@@ -373,18 +339,16 @@ class MainActivity : ComponentActivity() {
         heightDp: Int,
         colSpan: Int,
         rowSpan: Int,
-        destination: WidgetDestination,
-        providerComponent: String?
+        destination: WidgetDestination
     ) {
         when (destination) {
             is WidgetDestination.HomePageTarget -> {
                 stateHolder.addWidgetToHome(
                     appWidgetId = widgetId,
                     heightDp = heightDp,
-                    colSpanFullCells = colSpan,
-                    rowSpanFullCells = rowSpan,
-                    pageIndex = destination.pageIndex,
-                    providerComponent = providerComponent
+                    colSpan = colSpan,
+                    rowSpan = rowSpan,
+                    pageIndex = destination.pageIndex
                 )
                 showToast("Widget added to Home")
             }
@@ -392,28 +356,10 @@ class MainActivity : ComponentActivity() {
                 stateHolder.addWidgetToFolder(
                     folderId = destination.folderId,
                     appWidgetId = widgetId,
-                    heightDp = heightDp,
-                    providerComponent = providerComponent
+                    heightDp = heightDp
                 )
                 val folderName = stateHolder.state.folders[destination.folderId]?.name ?: "folder"
                 showToast("Widget added to $folderName")
-            }
-            is WidgetDestination.RebindHomeWidget -> {
-                stateHolder.updateBoundHomeWidgetId(
-                    itemId = destination.itemId,
-                    newAppWidgetId = widgetId,
-                    providerComponent = providerComponent
-                )
-                showToast("Widget restored")
-            }
-            is WidgetDestination.RebindFolderWidget -> {
-                stateHolder.updateBoundFolderWidgetId(
-                    folderId = destination.folderId,
-                    folderWidgetId = destination.folderWidgetId,
-                    newAppWidgetId = widgetId,
-                    providerComponent = providerComponent
-                )
-                showToast("Folder widget restored")
             }
         }
     }
@@ -578,7 +524,6 @@ private fun LauncherRoot(
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     onRequestAddWidget: (WidgetProviderItem, WidgetDestination) -> Unit,
-    onRequestRebindWidget: (String, WidgetDestination) -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onLaunchShortcut: (AppShortcutItem) -> Unit,
     onOpenAppInfo: (AppInfo) -> Unit,
@@ -639,17 +584,6 @@ private fun LauncherRoot(
     var lockOptionsItemId by remember { mutableStateOf<String?>(null) }
 
     val activeNotifications by NotificationHub.notifications.collectAsState()
-    val visibleNotifications = remember(
-        activeNotifications,
-        launcherState.settings.hideOngoingNotifications
-    ) {
-        if (launcherState.settings.hideOngoingNotifications) {
-            activeNotifications.filter { it.isClearable && !it.isOngoing }
-        } else {
-            activeNotifications
-        }
-    }
-    val hiddenOngoingCount = (activeNotifications.size - visibleNotifications.size).coerceAtLeast(0)
     val hasNotificationAccess = remember(resumeTick, activeNotifications) {
         NotificationHub.hasNotificationAccess(context)
     }
@@ -1093,8 +1027,7 @@ private fun LauncherRoot(
             appsByKey = appsByKey,
             appWidgetHost = appWidgetHost,
             appWidgetManager = appWidgetManager,
-            notifications = visibleNotifications,
-            hiddenOngoingCount = hiddenOngoingCount,
+            notifications = activeNotifications,
             hasNotificationAccess = hasNotificationAccess,
             resizingWidgetId = resizingWidgetId,
             draggedHomeItemId = draggedHomeItemId,
@@ -1145,11 +1078,6 @@ private fun LauncherRoot(
             },
             onMoveWidgetToFolderClick = { widgetItemId ->
                 movingWidgetToFolderId = widgetItemId
-            },
-            onRebindHomeWidgetClick = { widgetItem ->
-                widgetItem.providerComponent?.let { comp ->
-                    onRequestRebindWidget(comp, WidgetDestination.RebindHomeWidget(widgetItem.id))
-                }
             },
             onRemoveHomeItem = { id ->
                 if (resizingWidgetId == id) resizingWidgetId = null
@@ -1343,10 +1271,6 @@ private fun LauncherRoot(
             onDismiss = { isSettingsOpen = false },
             onToggleClockAndDate = { stateHolder.setShowClockAndDate(it) },
             onToggleHideDrawerFolderApps = { stateHolder.setHideAppsInDrawerFolders(it) },
-            onToggleSubGridPositioning = { stateHolder.setSubGridPositioning(it) },
-            onToggleHideOngoingNotifications = { stateHolder.setHideOngoingNotifications(it) },
-            onHomeGridSizeChange = { cols, rows -> stateHolder.setHomeGridSize(cols, rows) },
-            onDrawerColumnsChange = { cols -> stateHolder.setDrawerColumns(cols) },
             onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,
             onOpenAccessibilitySettings = onOpenAccessibilitySettings,
             onBackupLayout = onBackupLayout,
@@ -1435,14 +1359,6 @@ private fun LauncherRoot(
                         openFolderTarget = null
                         isDrawerOpen = false
                         onShowToast("Moved widget to Page ${currentPageIndex + 1}")
-                    }
-                },
-                onRebindFolderWidget = { fw ->
-                    fw.providerComponent?.let { comp ->
-                        onRequestRebindWidget(
-                            comp,
-                            WidgetDestination.RebindFolderWidget(folder.id, fw.id)
-                        )
                     }
                 },
                 onRemoveFolderWidget = { fwId ->
@@ -1764,32 +1680,19 @@ private fun computeHoverTarget(
         }
     }
 
-    // 4. Snap to configurable sub-grid (0.5-cell) or full-cell slot for ghost placement preview
+    // 4. Snap to free-grid cell slot for ghost placement preview
     if (gridBounds != null && gridBounds.width > 0f && gridBounds.height > 0f && gridBounds.contains(pos)) {
-        val subCols = state.subColumns
-        val subRows = state.subRows
-        val iconSpan = HomeGridConfig.SUBGRID_SCALE
         val (colSpan, rowSpan) = when (val p = drag.payload) {
             is DragPayload.HomeWidget -> p.colSpan to p.rowSpan
             is DragPayload.HomeNotificationCard -> p.colSpan to p.rowSpan
-            else -> iconSpan to iconSpan
+            else -> 1 to 1
         }
-        val subCellW = gridBounds.width / subCols
-        val subCellH = gridBounds.height / subRows
-        val rawSubCol = floor((pos.x - gridBounds.left) / subCellW).toInt()
-        val rawSubRow = floor((pos.y - gridBounds.top) / subCellH).toInt()
-
-        val useSubSnap = state.settings.subGridPositioning ||
-            drag.payload is DragPayload.HomeWidget ||
-            drag.payload is DragPayload.HomeNotificationCard
-
-        val centeredCol = rawSubCol - (colSpan / 2)
-        val centeredRow = rawSubRow - (rowSpan / 2)
-        val snappedCol = if (useSubSnap) centeredCol else (centeredCol / iconSpan) * iconSpan
-        val snappedRow = if (useSubSnap) centeredRow else (centeredRow / iconSpan) * iconSpan
-
-        val targetCol = snappedCol.coerceIn(0, (subCols - colSpan).coerceAtLeast(0))
-        val targetRow = snappedRow.coerceIn(0, (subRows - rowSpan).coerceAtLeast(0))
+        val cellW = gridBounds.width / HomeGridConfig.COLUMNS
+        val cellH = gridBounds.height / HomeGridConfig.ROWS
+        val rawCol = floor((pos.x - gridBounds.left) / cellW).toInt()
+        val rawRow = floor((pos.y - gridBounds.top) / cellH).toInt()
+        val targetCol = (rawCol - (colSpan - 1) / 2).coerceIn(0, HomeGridConfig.COLUMNS - colSpan)
+        val targetRow = (rawRow - (rowSpan - 1) / 2).coerceIn(0, HomeGridConfig.ROWS - rowSpan)
         val slotRect = GridRect(targetCol, targetRow, colSpan, rowSpan)
         val canPlace = stateHolder.canPlaceOnPage(currentPageIndex, slotRect, ignoreItemId = excludedItemId)
         return HoverTarget.HomeGridSlot(slotRect, canPlace)

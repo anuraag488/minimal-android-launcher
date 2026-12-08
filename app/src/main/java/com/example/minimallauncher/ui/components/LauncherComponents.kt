@@ -8,10 +8,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,7 +56,6 @@ import com.example.minimallauncher.R
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.FolderWidget
-import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
@@ -305,13 +301,12 @@ fun GridWidgetCard(
     appWidgetManager: AppWidgetManager,
     isResizing: Boolean,
     hasFolders: Boolean,
-    subCellWidthPx: Float,
-    subCellHeightPx: Float,
+    cellWidthPx: Float,
+    cellHeightPx: Float,
     onLongPressWidget: () -> Unit,
     onFinishResize: () -> Unit,
-    onResizeSpan: (newSubColSpan: Int, newSubRowSpan: Int) -> Unit,
+    onResizeSpan: (newColSpan: Int, newRowSpan: Int) -> Unit,
     onMoveToFolderClick: () -> Unit,
-    onRebindWidgetClick: () -> Unit,
     onRemove: () -> Unit,
     onStartWidgetDrag: (DragPayload.HomeWidget, Offset) -> Unit,
     onWidgetDragDelta: (Offset) -> Unit,
@@ -320,13 +315,8 @@ fun GridWidgetCard(
     modifier: Modifier = Modifier
 ) {
     val providerInfo = remember(widgetItem.appWidgetId) {
-        if (widgetItem.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            null
-        } else {
-            appWidgetManager.getAppWidgetInfo(widgetItem.appWidgetId)
-        }
+        appWidgetManager.getAppWidgetInfo(widgetItem.appWidgetId)
     }
-    val spanLabel = "${HomeGridConfig.formatSubSpan(widgetItem.colSpan)}×${HomeGridConfig.formatSubSpan(widgetItem.rowSpan)}"
     var barRootPos by remember { mutableStateOf(Offset.Zero) }
     val latestWidget by rememberUpdatedState(widgetItem)
     val latestPage by rememberUpdatedState(pageIndex)
@@ -395,54 +385,47 @@ fun GridWidgetCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = spanLabel,
+                            text = "${widgetItem.colSpan}×${widgetItem.rowSpan}",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF93C5FD),
                             fontWeight = FontWeight.SemiBold
                         )
                     }
 
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SubGridNudgePill("W−") { onResizeSpan(widgetItem.colSpan - 1, widgetItem.rowSpan) }
-                        SubGridNudgePill("W+") { onResizeSpan(widgetItem.colSpan + 1, widgetItem.rowSpan) }
-                        SubGridNudgePill("H−") { onResizeSpan(widgetItem.colSpan, widgetItem.rowSpan - 1) }
-                        SubGridNudgePill("H+") { onResizeSpan(widgetItem.colSpan, widgetItem.rowSpan + 1) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         if (hasFolders) {
                             IconButton(
                                 onClick = onMoveToFolderClick,
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(28.dp)
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_drive_file_move),
                                     contentDescription = "Move to folder",
                                     tint = Color.White,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
                         IconButton(
                             onClick = onRemove,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(28.dp)
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_delete),
                                 contentDescription = "Remove widget",
                                 tint = Color(0xFFFCA5A5),
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                         IconButton(
                             onClick = onFinishResize,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(28.dp)
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_check),
                                 contentDescription = "Done",
                                 tint = Color(0xFF6EE7B7),
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -451,38 +434,27 @@ fun GridWidgetCard(
             }
 
             if (providerInfo == null) {
-                val canRestore = !widgetItem.providerComponent.isNullOrBlank()
-                val shortProvider = widgetItem.providerComponent
-                    ?.substringAfterLast('/')
-                    ?.substringAfterLast('.')
-                    .orEmpty()
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (canRestore) Color(0x332563EB) else Color.Transparent)
-                        .combinedClickable(
-                            onClick = { if (canRestore) onRebindWidgetClick() },
-                            onLongClick = onLongPressWidget
-                        )
-                        .padding(8.dp),
+                        .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Text(
-                            text = if (canRestore) "Tap to restore widget" else "Widget unavailable",
+                            text = "Widget unavailable",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (canRestore) Color(0xFF93C5FD) else Color(0xCCFFFFFF),
-                            textAlign = TextAlign.Center
+                            color = Color(0xCCFFFFFF)
                         )
-                        if (shortProvider.isNotEmpty()) {
-                            Text(
-                                text = shortProvider,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0x99FFFFFF),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_delete),
+                                contentDescription = "Remove",
+                                tint = Color(0xFFFCA5A5),
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -543,7 +515,7 @@ fun GridWidgetCard(
                     .clip(CircleShape)
                     .background(Color(0xEE2563EB))
                     .border(1.5.dp, Color.White, CircleShape)
-                    .pointerInput(widgetItem.id, subCellWidthPx, subCellHeightPx) {
+                    .pointerInput(widgetItem.id, cellWidthPx, cellHeightPx) {
                         detectDragGestures(
                             onDragStart = {
                                 accumX = 0f
@@ -553,8 +525,8 @@ fun GridWidgetCard(
                                 change.consume()
                                 accumX += dragAmount.x
                                 accumY += dragAmount.y
-                                val stepX = (subCellWidthPx * 0.85f).coerceAtLeast(24f)
-                                val stepY = (subCellHeightPx * 0.85f).coerceAtLeast(24f)
+                                val stepX = (cellWidthPx * 0.72f).coerceAtLeast(50f)
+                                val stepY = (cellHeightPx * 0.72f).coerceAtLeast(50f)
 
                                 var dCol = 0
                                 var dRow = 0
@@ -607,16 +579,11 @@ fun FolderWidgetCard(
     onFinishEdit: () -> Unit,
     onResizeDeltaDp: (Int) -> Unit,
     onMoveToHome: () -> Unit,
-    onRebindWidgetClick: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val providerInfo = remember(folderWidget.appWidgetId) {
-        if (folderWidget.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            null
-        } else {
-            appWidgetManager.getAppWidgetInfo(folderWidget.appWidgetId)
-        }
+        appWidgetManager.getAppWidgetInfo(folderWidget.appWidgetId)
     }
 
     Column(
@@ -690,30 +657,23 @@ fun FolderWidgetCard(
         }
 
         if (providerInfo == null) {
-            val canRestore = !folderWidget.providerComponent.isNullOrBlank()
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(80.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (canRestore) Color(0x332563EB) else Color.Transparent)
-                    .clickable(enabled = canRestore, onClick = onRebindWidgetClick)
-                    .padding(horizontal = 10.dp),
+                    .height(80.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = if (canRestore) "Tap to restore widget" else "Widget unavailable",
+                        text = "Widget unavailable",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (canRestore) Color(0xFF93C5FD) else Color(0xCCFFFFFF)
+                        color = Color(0xCCFFFFFF)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
+                    IconButton(onClick = onRemove) {
                         Icon(
                             painter = painterResource(R.drawable.ic_delete),
                             contentDescription = "Remove",
-                            tint = Color(0xFFFCA5A5),
-                            modifier = Modifier.size(16.dp)
+                            tint = Color(0xFFFCA5A5)
                         )
                     }
                 }
@@ -872,7 +832,7 @@ fun DragFloatingPreview(
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
-                    DragPreviewLabels("Widget (${HomeGridConfig.formatSubSpan(payload.colSpan)}×${HomeGridConfig.formatSubSpan(payload.rowSpan)})", subtitle, accentColor)
+                    DragPreviewLabels("Widget (${payload.colSpan}×${payload.rowSpan})", subtitle, accentColor)
                 }
                 is DragPayload.HomeNotificationCard -> {
                     Box(
@@ -890,7 +850,7 @@ fun DragFloatingPreview(
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
-                    DragPreviewLabels("Notifications (${HomeGridConfig.formatSubSpan(payload.colSpan)}×${HomeGridConfig.formatSubSpan(payload.rowSpan)})", subtitle, accentColor)
+                    DragPreviewLabels("Notifications (${payload.colSpan}×${payload.rowSpan})", subtitle, accentColor)
                 }
                 is DragPayload.HomeLockShortcut -> {
                     LockScreenShortcutIcon(size = 38.dp)
@@ -918,30 +878,6 @@ private fun DragPreviewLabels(title: String, subtitle: String, accentColor: Colo
             color = accentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-internal fun SubGridNudgePill(
-    label: String,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .padding(horizontal = 2.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color(0x553B82F6))
-            .border(0.75.dp, Color(0x8893C5FD), RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 3.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.White,
-            fontWeight = FontWeight.Medium
         )
     }
 }

@@ -77,7 +77,6 @@ fun HomeScreen(
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     notifications: List<ActiveNotificationItem>,
-    hiddenOngoingCount: Int,
     hasNotificationAccess: Boolean,
     resizingWidgetId: String?,
     draggedHomeItemId: String?,
@@ -98,9 +97,8 @@ fun HomeScreen(
     onCancelHomeDrag: () -> Unit,
     onLongPressWidget: (String) -> Unit,
     onFinishResizeWidget: () -> Unit,
-    onResizeWidgetSpan: (itemId: String, newSubColSpan: Int, newSubRowSpan: Int) -> Unit,
+    onResizeWidgetSpan: (itemId: String, newColSpan: Int, newRowSpan: Int) -> Unit,
     onMoveWidgetToFolderClick: (itemId: String) -> Unit,
-    onRebindHomeWidgetClick: (HomeItem.Widget) -> Unit,
     onRemoveHomeItem: (String) -> Unit,
     onRequestNotificationAccess: () -> Unit,
     onOpenNotification: (ActiveNotificationItem) -> Unit,
@@ -189,7 +187,7 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.height(6.dp))
                     }
 
-                    // Free-placement configurable grid with 0.5-cell sub-grid precision
+                    // Free-placement 4 x 6 Grid Canvas
                     BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
@@ -198,20 +196,15 @@ fun HomeScreen(
                                 onRegisterGridBounds(pageIndex, coords.boundsInRoot())
                             }
                     ) {
-                        val fullCols = state.settings.homeColumns
-                        val fullRows = state.settings.homeRows
-                        val cellWidthDp = maxWidth / fullCols
-                        val cellHeightDp = maxHeight / fullRows
-                        val subCellWidthDp = maxWidth / state.subColumns
-                        val subCellHeightDp = maxHeight / state.subRows
-                        val subCellWidthPx = with(density) { subCellWidthDp.toPx() }
-                        val subCellHeightPx = with(density) { subCellHeightDp.toPx() }
-                        val adaptiveIconSize = (minOf(cellWidthDp, cellHeightDp) * 0.56f).coerceIn(30.dp, 52.dp)
+                        val cellWidthDp = maxWidth / HomeGridConfig.COLUMNS
+                        val cellHeightDp = maxHeight / HomeGridConfig.ROWS
+                        val cellWidthPx = with(density) { cellWidthDp.toPx() }
+                        val cellHeightPx = with(density) { cellHeightDp.toPx() }
 
                         // Subtle grid cell guides while dragging over this page
                         if (isDropTargetActive && pagerState.currentPage == pageIndex) {
-                            for (r in 0 until fullRows) {
-                                for (c in 0 until fullCols) {
+                            for (r in 0 until HomeGridConfig.ROWS) {
+                                for (c in 0 until HomeGridConfig.COLUMNS) {
                                     Box(
                                         modifier = Modifier
                                             .offset(x = cellWidthDp * c, y = cellHeightDp * r)
@@ -219,32 +212,22 @@ fun HomeScreen(
                                             .height(cellHeightDp)
                                             .padding(4.dp)
                                             .clip(RoundedCornerShape(14.dp))
-                                            .border(0.5.dp, Color(0x28FFFFFF), RoundedCornerShape(14.dp)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (state.settings.subGridPositioning) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(3.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color(0x33FFFFFF))
-                                            )
-                                        }
-                                    }
+                                            .border(0.5.dp, Color(0x28FFFFFF), RoundedCornerShape(14.dp))
+                                    )
                                 }
                             }
                         }
 
-                        // Highlighted target drop ghost snapped to sub-grid / grid cells
+                        // Highlighted target drop ghost snapped to grid cells
                         if (pagerState.currentPage == pageIndex && hoverTarget is HoverTarget.HomeGridSlot) {
                             val slot = hoverTarget.rect
                             val ghostColor = if (hoverTarget.canPlace) Color(0x4493C5FD) else Color(0x44EF4444)
                             val ghostBorder = if (hoverTarget.canPlace) Color(0xCC93C5FD) else Color(0xCCFCA5A5)
                             Box(
                                 modifier = Modifier
-                                    .offset(x = subCellWidthDp * slot.col, y = subCellHeightDp * slot.row)
-                                    .width(subCellWidthDp * slot.colSpan)
-                                    .height(subCellHeightDp * slot.rowSpan)
+                                    .offset(x = cellWidthDp * slot.col, y = cellHeightDp * slot.row)
+                                    .width(cellWidthDp * slot.colSpan)
+                                    .height(cellHeightDp * slot.rowSpan)
                                     .padding(4.dp)
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(ghostColor)
@@ -286,9 +269,9 @@ fun HomeScreen(
                         page.items.forEach { item ->
                             key(item.id) {
                                 val itemModifier = Modifier
-                                    .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row)
-                                    .width(subCellWidthDp * item.colSpan)
-                                    .height(subCellHeightDp * item.rowSpan)
+                                    .offset(x = cellWidthDp * item.col, y = cellHeightDp * item.row)
+                                    .width(cellWidthDp * item.colSpan)
+                                    .height(cellHeightDp * item.rowSpan)
 
                                 when (item) {
                                     is HomeItem.Widget -> {
@@ -304,15 +287,14 @@ fun HomeScreen(
                                                 appWidgetManager = appWidgetManager,
                                                 isResizing = resizingWidgetId == item.id,
                                                 hasFolders = hasFolders,
-                                                subCellWidthPx = subCellWidthPx,
-                                                subCellHeightPx = subCellHeightPx,
+                                                cellWidthPx = cellWidthPx,
+                                                cellHeightPx = cellHeightPx,
                                                 onLongPressWidget = { onLongPressWidget(item.id) },
                                                 onFinishResize = onFinishResizeWidget,
                                                 onResizeSpan = { newC, newR ->
                                                     onResizeWidgetSpan(item.id, newC, newR)
                                                 },
                                                 onMoveToFolderClick = { onMoveWidgetToFolderClick(item.id) },
-                                                onRebindWidgetClick = { onRebindHomeWidgetClick(item) },
                                                 onRemove = { onRemoveHomeItem(item.id) },
                                                 onStartWidgetDrag = { payload, startPos ->
                                                     onStartHomeDrag(payload, startPos)
@@ -360,7 +342,7 @@ fun HomeScreen(
                                                     onEndDrag = onEndHomeDrag,
                                                     onCancelDrag = onCancelHomeDrag
                                                 ) {
-                                                    AppIconImage(app = app, size = adaptiveIconSize)
+                                                    AppIconImage(app = app, size = 50.dp)
                                                     Spacer(modifier = Modifier.height(5.dp))
                                                     GridTileLabel(app.label)
                                                 }
@@ -408,7 +390,7 @@ fun HomeScreen(
                                                         folder = folder,
                                                         appsByKey = appsByKey,
                                                         isLinked = state.isFolderLinked(folder.id),
-                                                        size = adaptiveIconSize
+                                                        size = 50.dp
                                                     )
                                                     Spacer(modifier = Modifier.height(5.dp))
                                                     GridTileLabel(folder.name)
@@ -427,11 +409,10 @@ fun HomeScreen(
                                                 item = item,
                                                 pageIndex = pageIndex,
                                                 notifications = notifications,
-                                                hiddenOngoingCount = hiddenOngoingCount,
                                                 hasNotificationAccess = hasNotificationAccess,
                                                 isResizing = resizingWidgetId == item.id,
-                                                subCellWidthPx = subCellWidthPx,
-                                                subCellHeightPx = subCellHeightPx,
+                                                cellWidthPx = cellWidthPx,
+                                                cellHeightPx = cellHeightPx,
                                                 onRequestNotificationAccess = onRequestNotificationAccess,
                                                 onOpenNotification = onOpenNotification,
                                                 onTriggerAction = onTriggerNotificationAction,
@@ -484,7 +465,7 @@ fun HomeScreen(
                                                 onEndDrag = onEndHomeDrag,
                                                 onCancelDrag = onCancelHomeDrag
                                             ) {
-                                                LockScreenShortcutIcon(size = adaptiveIconSize)
+                                                LockScreenShortcutIcon(size = 50.dp)
                                                 Spacer(modifier = Modifier.height(5.dp))
                                                 GridTileLabel(stringResource(R.string.lock_screen_label))
                                             }

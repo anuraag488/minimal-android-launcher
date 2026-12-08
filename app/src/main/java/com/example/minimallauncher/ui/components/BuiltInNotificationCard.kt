@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.minimallauncher.R
 import com.example.minimallauncher.model.DragPayload
-import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.service.ActiveNotificationItem
 import com.example.minimallauncher.service.NotificationActionItem
@@ -85,11 +84,10 @@ fun BuiltInNotificationCard(
     item: HomeItem.NotificationCard,
     pageIndex: Int,
     notifications: List<ActiveNotificationItem>,
-    hiddenOngoingCount: Int,
     hasNotificationAccess: Boolean,
     isResizing: Boolean,
-    subCellWidthPx: Float,
-    subCellHeightPx: Float,
+    cellWidthPx: Float,
+    cellHeightPx: Float,
     onRequestNotificationAccess: () -> Unit,
     onOpenNotification: (ActiveNotificationItem) -> Unit,
     onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
@@ -173,21 +171,14 @@ fun BuiltInNotificationCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "${HomeGridConfig.formatSubSpan(item.colSpan)}×${HomeGridConfig.formatSubSpan(item.rowSpan)}",
+                            text = "Notifications (${item.colSpan}×${item.rowSpan})",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF93C5FD),
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SubGridNudgePill("W−") { onResizeSpan(item.colSpan - 1, item.rowSpan) }
-                        SubGridNudgePill("W+") { onResizeSpan(item.colSpan + 1, item.rowSpan) }
-                        SubGridNudgePill("H−") { onResizeSpan(item.colSpan, item.rowSpan - 1) }
-                        SubGridNudgePill("H+") { onResizeSpan(item.colSpan, item.rowSpan + 1) }
-                        IconButton(onClick = onRemoveCard, modifier = Modifier.size(26.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onRemoveCard, modifier = Modifier.size(28.dp)) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_delete),
                                 contentDescription = "Remove notification widget",
@@ -306,11 +297,7 @@ fun BuiltInNotificationCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (hiddenOngoingCount > 0) {
-                                "No clearable notifications ($hiddenOngoingCount ongoing hidden)"
-                            } else {
-                                "No active notifications"
-                            },
+                            text = "No active notifications",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0x99FFFFFF)
                         )
@@ -353,7 +340,7 @@ fun BuiltInNotificationCard(
                     .clip(CircleShape)
                     .background(Color(0xEE2563EB))
                     .border(1.5.dp, Color.White, CircleShape)
-                    .pointerInput(item.id, subCellWidthPx, subCellHeightPx) {
+                    .pointerInput(item.id, cellWidthPx, cellHeightPx) {
                         detectDragGestures(
                             onDragStart = {
                                 accumX = 0f
@@ -363,8 +350,8 @@ fun BuiltInNotificationCard(
                                 change.consume()
                                 accumX += dragAmount.x
                                 accumY += dragAmount.y
-                                val stepX = (subCellWidthPx * 0.85f).coerceAtLeast(24f)
-                                val stepY = (subCellHeightPx * 0.85f).coerceAtLeast(24f)
+                                val stepX = (cellWidthPx * 0.72f).coerceAtLeast(50f)
+                                val stepY = (cellHeightPx * 0.72f).coerceAtLeast(50f)
 
                                 var dCol = 0
                                 var dRow = 0
