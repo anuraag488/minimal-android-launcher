@@ -8,10 +8,17 @@ import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Parcelable
+import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -45,6 +52,26 @@ data class NotificationMessageItem(
     val attachmentPreview: ImageBitmap?
 )
 
+data class MediaProgressInfo(
+    val positionMs: Long,
+    val durationMs: Long,
+    val playbackSpeed: Float,
+    val updateTimeElapsedMs: Long,
+    val isPlaying: Boolean,
+    val canSeek: Boolean,
+    val isTimeBased: Boolean = true
+) {
+    fun currentPositionMs(nowElapsedMs: Long = SystemClock.elapsedRealtime()): Long {
+        if (durationMs <= 0L) return positionMs.coerceAtLeast(0L)
+        val delta = if (isTimeBased && isPlaying && playbackSpeed > 0f && updateTimeElapsedMs > 0L) {
+            ((nowElapsedMs - updateTimeElapsedMs).coerceAtLeast(0L) * playbackSpeed).toLong()
+        } else {
+            0L
+        }
+        return (positionMs + delta).coerceIn(0L, durationMs)
+    }
+}
+
 data class ActiveNotificationItem(
     val key: String,
     val packageName: String,
@@ -60,7 +87,8 @@ data class ActiveNotificationItem(
     val actions: List<NotificationActionItem>,
     val isGroupConversation: Boolean = false,
     val conversationAvatar: ImageBitmap? = null,
-    val messages: List<NotificationMessageItem> = emptyList()
+    val messages: List<NotificationMessageItem> = emptyList(),
+    val mediaProgress: MediaProgressInfo? = null
 )
 
 object NotificationHub {
@@ -107,6 +135,10 @@ object NotificationHub {
         service.clearAllClearableWithGroupCleanup()
     }
 
+    fun seekMedia(key: String, positionMs: Long) {
+        activeService?.seekMedia(key, positionMs)
+    }
+
     internal fun removeKeys(keys: Set<String>) {
         if (keys.isEmpty()) return
         _notifications.value = _notifications.value.filterNot { it.key in keys }
@@ -123,10 +155,43 @@ private data class ParsedConversation(
     val fallbackTitle: String
 )
 
+private data class ActiveMediaSessionHandle(
+    val token: MediaSession.Token,
+    val controller: MediaController,
+    val callback: MediaController.Callback
+)
+
 class LauncherNotificationListenerService : NotificationListenerService() {
 
     private val iconCache = HashMap<String, ImageBitmap?>()
     private val pendingCancelKeys = ConcurrentHashMap<String, Long>()
+    private val mediaSessions = ConcurrentHashMap<String, ActiveMediaSessionHandle>()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mediaSyncRunnable = Runnable { syncActiveNotifications() }
+
+    private fun scheduleMediaSync() {
+        mainHandler.removeCallbacks(mediaSyncRunnable)
+        mainHandler.postDelayed(mediaSyncRunnable, 120L)
+    }
+
+    private fun clearMediaSessions() {
+        mainHandler.removeCallbacks(mediaSyncRunnable)
+        val keys = mediaSessions.keys.toList()
+        keys.forEach { k ->
+            mediaSessions.remove(k)?.let { handle ->
+                runCatching { handle.controller.unregisterCallback(handle.callback) }
+            }
+        }
+    }
+
+    internal fun seekMedia(key: String, positionMs: Long) {
+        val handle = mediaSessions[key] ?: return
+        runCatching {
+            handle.controller.transportControls.seekTo(positionMs.coerceAtLeast(0L))
+        }
+        mainHandler.removeCallbacks(mediaSyncRunnable)
+        mainHandler.postDelayed(mediaSyncRunnable, 160L)
+    }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -137,6 +202,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         pendingCancelKeys.clear()
+        clearMediaSessions()
         if (NotificationHub.activeService === this) {
             NotificationHub.activeService = null
         }
@@ -150,12 +216,18 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        sbn?.key?.let { pendingCancelKeys.remove(it) }
+        sbn?.key?.let { key ->
+            pendingCancelKeys.remove(key)
+            mediaSessions.remove(key)?.let { handle ->
+                runCatching { handle.controller.unregisterCallback(handle.callback) }
+            }
+        }
         syncActiveNotifications()
     }
 
     override fun onDestroy() {
         pendingCancelKeys.clear()
+        clearMediaSessions()
         if (NotificationHub.activeService === this) {
             NotificationHub.activeService = null
         }
@@ -310,6 +382,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         val actionIconPx = (18 * density).toInt().coerceAtLeast(18)
         val attachmentPreviewMaxPx = (180 * density).toInt().coerceIn(140, 360)
 
+        val activeMediaKeys = HashSet<String>()
+
         // Identify groups that already have non-summary children so we hide redundant group headers
         val groupsWithChildren = rawList
             .asSequence()
@@ -411,6 +485,12 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         .orEmpty()
 
                     val isOngoing = isOngoingNotification(sbn)
+                    val mediaProgress = if (isMedia) {
+                        activeMediaKeys.add(sbn.key)
+                        extractMediaProgress(sbn.key, extras)
+                    } else {
+                        null
+                    }
 
                     ActiveNotificationItem(
                         key = sbn.key,
@@ -427,7 +507,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         actions = actions,
                         isGroupConversation = parsedConversation.isGroupConversation,
                         conversationAvatar = conversationAvatar,
-                        messages = messages
+                        messages = messages,
+                        mediaProgress = mediaProgress
                     )
                 }.getOrNull()
             }
@@ -437,7 +518,118 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             )
             .toList()
 
+        // Unregister callbacks for media sessions whose notifications are gone
+        mediaSessions.keys.toList().forEach { key ->
+            if (key !in activeMediaKeys) {
+                mediaSessions.remove(key)?.let { handle ->
+                    runCatching { handle.controller.unregisterCallback(handle.callback) }
+                }
+            }
+        }
+
         NotificationHub.publish(mapped)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getMediaTokenFromBundle(extras: Bundle?): MediaSession.Token? {
+        if (extras == null) return null
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            extras.getParcelable(Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
+        } else {
+            extras.getParcelable(Notification.EXTRA_MEDIA_SESSION)
+        }
+    }
+
+    private fun extractMediaProgress(
+        sbnKey: String,
+        extras: Bundle?
+    ): MediaProgressInfo? {
+        val token = getMediaTokenFromBundle(extras)
+        if (token != null) {
+            val handle = ensureMediaSessionHandle(sbnKey, token)
+            if (handle != null) {
+                val duration = runCatching {
+                    handle.controller.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+                }.getOrDefault(0L)
+                val pbState = runCatching { handle.controller.playbackState }.getOrNull()
+                if (duration > 0L && pbState != null && pbState.position >= 0L) {
+                    val isPlaying = pbState.state == PlaybackState.STATE_PLAYING
+                    val speed = if (isPlaying) {
+                        pbState.playbackSpeed.takeIf { it > 0f } ?: 1f
+                    } else {
+                        0f
+                    }
+                    val updateTime = pbState.lastPositionUpdateTime
+                        .takeIf { it > 0L } ?: SystemClock.elapsedRealtime()
+                    val canSeek = (pbState.actions and PlaybackState.ACTION_SEEK_TO) != 0L
+                    return MediaProgressInfo(
+                        positionMs = pbState.position.coerceIn(0L, duration),
+                        durationMs = duration,
+                        playbackSpeed = speed,
+                        updateTimeElapsedMs = updateTime,
+                        isPlaying = isPlaying,
+                        canSeek = canSeek,
+                        isTimeBased = true
+                    )
+                }
+            }
+        }
+
+        // Fallback for media notifications reporting progress via standard notification extras
+        if (extras != null) {
+            val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+            val max = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+            val progress = extras.getInt(Notification.EXTRA_PROGRESS, -1)
+            if (!indeterminate && max > 0 && progress in 0..max) {
+                return MediaProgressInfo(
+                    positionMs = progress.toLong(),
+                    durationMs = max.toLong(),
+                    playbackSpeed = 0f,
+                    updateTimeElapsedMs = SystemClock.elapsedRealtime(),
+                    isPlaying = false,
+                    canSeek = false,
+                    isTimeBased = false
+                )
+            }
+        }
+        return null
+    }
+
+    private fun ensureMediaSessionHandle(
+        sbnKey: String,
+        token: MediaSession.Token
+    ): ActiveMediaSessionHandle? {
+        val existing = mediaSessions[sbnKey]
+        if (existing != null && existing.token == token) {
+            return existing
+        }
+        if (existing != null) {
+            mediaSessions.remove(sbnKey)
+            runCatching { existing.controller.unregisterCallback(existing.callback) }
+        }
+        return runCatching {
+            val controller = MediaController(this@LauncherNotificationListenerService, token)
+            val callback = object : MediaController.Callback() {
+                override fun onPlaybackStateChanged(state: PlaybackState?) {
+                    scheduleMediaSync()
+                }
+
+                override fun onMetadataChanged(metadata: MediaMetadata?) {
+                    scheduleMediaSync()
+                }
+
+                override fun onSessionDestroyed() {
+                    mediaSessions.remove(sbnKey)?.let { removed ->
+                        runCatching { removed.controller.unregisterCallback(removed.callback) }
+                    }
+                    scheduleMediaSync()
+                }
+            }
+            controller.registerCallback(callback, mainHandler)
+            val created = ActiveMediaSessionHandle(token, controller, callback)
+            mediaSessions[sbnKey] = created
+            created
+        }.getOrNull()
     }
 
     private fun extractNotificationTitle(extras: Bundle?): String {

@@ -9,7 +9,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import android.os.SystemClock
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,9 +47,11 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,9 +87,12 @@ import com.example.minimallauncher.model.GridRect
 import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.service.ActiveNotificationItem
+import com.example.minimallauncher.service.MediaProgressInfo
+import com.example.minimallauncher.service.NotificationHub
 import com.example.minimallauncher.service.NotificationActionItem
 import com.example.minimallauncher.service.NotificationMessageItem
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -264,70 +271,8 @@ fun BuiltInNotificationCard(
                         }
                     }
                 }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .combinedClickable(
-                            onClick = {
-                                if (!hasTopSections) {
-                                    notificationsExpanded = !notificationsExpanded
-                                }
-                            },
-                            onLongClick = onLongPressCard
-                        )
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_notifications),
-                            contentDescription = null,
-                            tint = palette.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (hasNotificationAccess && notifications.isNotEmpty()) {
-                                "${stringResource(R.string.notifications_title)} (${notifications.size})"
-                            } else {
-                                stringResource(R.string.notifications_title)
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.textPrimary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (hasNotificationAccess && clearableCount > 0) {
-                            TextButton(
-                                onClick = onClearAllClearable,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                modifier = Modifier.height(26.dp)
-                            ) {
-                                Text(
-                                    text = "Clear all",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.primary
-                                )
-                            }
-                        }
-                        if (!hasTopSections) {
-                            Icon(
-                                painter = painterResource(if (notificationsExpanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
-                                contentDescription = if (notificationsExpanded) "Collapse notifications" else "Expand notifications",
-                                tint = palette.textMuted,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
+                Spacer(modifier = Modifier.height(6.dp))
             }
-
-            Spacer(modifier = Modifier.height(6.dp))
 
             // Unified scrollable body: Weather (Google Weather API) + Upcoming Calendar Events + Collapsible Active Notifications
             if (useDynamicSizing) {
@@ -355,15 +300,15 @@ fun BuiltInNotificationCard(
                         )
                     }
 
-                    if (hasTopSections) {
-                        NotificationsSectionHeader(
-                            count = notifications.size,
-                            hasAccess = hasNotificationAccess,
-                            expanded = notificationsExpanded,
-                            onToggleExpanded = { notificationsExpanded = !notificationsExpanded },
-                            onLongPress = onLongPressCard
-                        )
-                    }
+                    NotificationsSectionHeader(
+                        count = notifications.size,
+                        clearableCount = clearableCount,
+                        hasAccess = hasNotificationAccess,
+                        expanded = notificationsExpanded,
+                        onToggleExpanded = { notificationsExpanded = !notificationsExpanded },
+                        onClearAll = onClearAllClearable,
+                        onLongPress = onLongPressCard
+                    )
 
                     if (notificationsExpanded) {
                         when {
@@ -430,16 +375,16 @@ fun BuiltInNotificationCard(
                         }
                     }
 
-                    if (hasTopSections) {
-                        item(key = "notifications_divider") {
-                            NotificationsSectionHeader(
-                                count = notifications.size,
-                                hasAccess = hasNotificationAccess,
-                                expanded = notificationsExpanded,
-                                onToggleExpanded = { notificationsExpanded = !notificationsExpanded },
-                                onLongPress = onLongPressCard
-                            )
-                        }
+                    item(key = "notifications_divider") {
+                        NotificationsSectionHeader(
+                            count = notifications.size,
+                            clearableCount = clearableCount,
+                            hasAccess = hasNotificationAccess,
+                            expanded = notificationsExpanded,
+                            onToggleExpanded = { notificationsExpanded = !notificationsExpanded },
+                            onClearAll = onClearAllClearable,
+                            onLongPress = onLongPressCard
+                        )
                     }
 
                     if (notificationsExpanded) {
@@ -765,6 +710,15 @@ private fun SwipeableNotificationRow(
                     text = notification.text,
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary
+                )
+            }
+
+            if (notification.isMedia && notification.mediaProgress != null && notification.mediaProgress.durationMs > 0L) {
+                Spacer(modifier = Modifier.height(6.dp))
+                MediaProgressSection(
+                    notificationKey = notification.key,
+                    progress = notification.mediaProgress,
+                    onSeek = { posMs -> NotificationHub.seekMedia(notification.key, posMs) }
                 )
             }
 
@@ -2078,13 +2032,149 @@ private fun CalendarSidePane(
     }
 }
 
+@Composable
+private fun MediaProgressSection(
+    notificationKey: String,
+    progress: MediaProgressInfo,
+    onSeek: (Long) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    var barWidthPx by remember { mutableFloatStateOf(1f) }
+    var optimisticPosMs by remember(
+        notificationKey,
+        progress.positionMs,
+        progress.updateTimeElapsedMs,
+        progress.durationMs
+    ) {
+        mutableStateOf<Long?>(null)
+    }
+    var nowElapsedMs by remember(
+        notificationKey,
+        progress.positionMs,
+        progress.updateTimeElapsedMs,
+        progress.durationMs
+    ) {
+        mutableLongStateOf(SystemClock.elapsedRealtime())
+    }
+
+    LaunchedEffect(
+        notificationKey,
+        progress.isPlaying,
+        progress.positionMs,
+        progress.updateTimeElapsedMs,
+        progress.durationMs,
+        progress.playbackSpeed
+    ) {
+        nowElapsedMs = SystemClock.elapsedRealtime()
+        if (progress.isTimeBased && progress.isPlaying && progress.playbackSpeed > 0f && progress.durationMs > 0L) {
+            while (true) {
+                delay(500L)
+                nowElapsedMs = SystemClock.elapsedRealtime()
+            }
+        }
+    }
+
+    val currentPos = optimisticPosMs ?: progress.currentPositionMs(nowElapsedMs)
+    val fraction = if (progress.durationMs > 0L) {
+        (currentPos.toFloat() / progress.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(14.dp)
+                .onSizeChanged { barWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                .then(
+                    if (progress.canSeek && progress.durationMs > 0L) {
+                        Modifier.pointerInput(notificationKey, progress.durationMs) {
+                            detectTapGestures { offset ->
+                                val ratio = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                val targetMs = (ratio * progress.durationMs).toLong()
+                                optimisticPosMs = targetMs
+                                onSeek(targetMs)
+                            }
+                        }
+                    } else {
+                        Modifier
+                    }
+                ),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            val trackWidth = maxWidth
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.5.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(palette.borderSubtle)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(3.5.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.primary)
+                )
+            }
+
+            if (progress.canSeek) {
+                val thumbSize = 9.dp
+                val thumbOffsetX = ((trackWidth - thumbSize) * fraction).coerceAtLeast(0.dp)
+                Box(
+                    modifier = Modifier
+                        .offset(x = thumbOffsetX)
+                        .size(thumbSize)
+                        .clip(CircleShape)
+                        .background(palette.primary)
+                )
+            }
+        }
+
+        if (progress.isTimeBased) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = formatMediaTime(currentPos),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted
+                )
+                Text(
+                    text = formatMediaTime(progress.durationMs),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted
+                )
+            }
+        }
+    }
+}
+
+private fun formatMediaTime(millis: Long): String {
+    val totalSeconds = (millis / 1000L).coerceAtLeast(0L)
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0L) {
+        String.format(Locale.getDefault(), "%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(Locale.getDefault(), "%d:%02d", minutes, seconds)
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NotificationsSectionHeader(
     count: Int,
+    clearableCount: Int,
     hasAccess: Boolean,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
+    onClearAll: () -> Unit,
     onLongPress: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -2096,22 +2186,51 @@ private fun NotificationsSectionHeader(
                 onClick = onToggleExpanded,
                 onLongClick = onLongPress
             )
-            .padding(horizontal = 4.dp, vertical = 3.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = if (hasAccess && count > 0) "Active notifications ($count)" else "Active notifications",
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.textMuted,
-            fontWeight = FontWeight.SemiBold
-        )
-        Icon(
-            painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
-            contentDescription = if (expanded) "Collapse active notifications" else "Expand active notifications",
-            tint = palette.textMuted,
-            modifier = Modifier.size(16.dp)
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                painter = painterResource(R.drawable.ic_notifications),
+                contentDescription = null,
+                tint = palette.primary,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (hasAccess && count > 0) {
+                    "${stringResource(R.string.notifications_title)} ($count)"
+                } else {
+                    stringResource(R.string.notifications_title)
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textPrimary,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (hasAccess && clearableCount > 0) {
+                TextButton(
+                    onClick = onClearAll,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.height(26.dp)
+                ) {
+                    Text(
+                        text = "Clear all",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.primary
+                    )
+                }
+            }
+            Icon(
+                painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+                contentDescription = if (expanded) "Collapse notifications" else "Expand notifications",
+                tint = palette.textMuted,
+                modifier = Modifier.size(16.dp)
+            )
+        }
     }
 }
 
