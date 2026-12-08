@@ -15,6 +15,7 @@ import android.content.IntentFilter
 import android.content.pm.LauncherApps
 import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
+import android.location.Location
 import android.util.Base64
 import android.util.DisplayMetrics
 import android.net.Uri
@@ -66,6 +67,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -171,6 +173,7 @@ class MainActivity : ComponentActivity() {
     private var pendingCreatedContactResult by mutableStateOf<Pair<Uri, PinDestination>?>(null)
     private var resumeTick by mutableIntStateOf(0)
     private var permissionTick by mutableIntStateOf(0)
+    private var isActivityStarted by mutableStateOf(false)
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -393,6 +396,7 @@ class MainActivity : ComponentActivity() {
                     onOpenDefaultHomeSettings = ::openDefaultHomeSettings,
                     onRestartLauncher = ::restartLauncher,
                     resumeTick = resumeTick,
+                    isActivityStarted = isActivityStarted,
                     onBackupLayout = ::startBackupExport,
                     onRestoreLayout = ::startBackupImport,
                     permissionTick = permissionTick,
@@ -426,6 +430,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        isActivityStarted = true
         runCatching { appWidgetHost.startListening() }
     }
 
@@ -449,6 +454,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        isActivityStarted = false
         super.onStop()
         runCatching { appWidgetHost.stopListening() }
     }
@@ -1132,6 +1138,7 @@ private fun LauncherRoot(
     onOpenDefaultHomeSettings: () -> Unit,
     onRestartLauncher: () -> Unit,
     resumeTick: Int,
+    isActivityStarted: Boolean,
     permissionTick: Int,
     onRequestLocationPermission: () -> Unit,
     onRequestCalendarPermission: () -> Unit,
@@ -1240,12 +1247,77 @@ private fun LauncherRoot(
         ContactsRepository.hasContactsPermission(context)
     }
     var weatherRefreshTick by remember { mutableIntStateOf(0) }
+    var lastHandledWeatherRefreshTick by remember { mutableIntStateOf(0) }
+    var weatherScheduleTick by remember { mutableIntStateOf(0) }
+    var pendingLocationForWeather by remember { mutableStateOf<Location?>(null) }
     var weatherState by remember { mutableStateOf<WeatherUiState>(WeatherUiState.MissingApiKey) }
     var lastWeatherFetchKey by remember { mutableStateOf("") }
     var upcomingCalendarEvents by remember { mutableStateOf<List<UpcomingCalendarEvent>>(emptyList()) }
 
     val hasNotificationCardOnHome = remember(launcherState.pages) {
         launcherState.pages.any { page -> page.items.any { it is HomeItem.NotificationCard } }
+    }
+
+    val latestWeatherState by rememberUpdatedState(weatherState)
+
+    // Schedule an automatic 1-hour weather refresh while Home is active
+    LaunchedEffect(
+        isActivityStarted,
+        hasNotificationCardOnHome,
+        launcherState.settings.showWeatherInNotificationCard,
+        launcherState.settings.weatherApiKey,
+        weatherState
+    ) {
+        if (!isActivityStarted || !hasNotificationCardOnHome || !launcherState.settings.showWeatherInNotificationCard) {
+            return@LaunchedEffect
+        }
+        if (launcherState.settings.weatherApiKey.isBlank()) return@LaunchedEffect
+        val loaded = (weatherState as? WeatherUiState.Loaded)?.snapshot ?: return@LaunchedEffect
+        val elapsed = (System.currentTimeMillis() - loaded.fetchedAtMillis).coerceAtLeast(0L)
+        val remaining = (WeatherRepository.REFRESH_INTERVAL_MS - elapsed).coerceAtLeast(1_000L)
+        delay(remaining)
+        weatherScheduleTick++
+    }
+
+    // Dynamically refresh weather whenever device location moves by >= 10 km
+    DisposableEffect(
+        isActivityStarted,
+        hasNotificationCardOnHome,
+        launcherState.settings.showWeatherInNotificationCard,
+        launcherState.settings.weatherApiKey,
+        launcherState.settings.weatherManualLocation,
+        hasLocationPermission
+    ) {
+        val shouldListen = isActivityStarted &&
+            hasNotificationCardOnHome &&
+            launcherState.settings.showWeatherInNotificationCard &&
+            launcherState.settings.weatherApiKey.isNotBlank() &&
+            launcherState.settings.weatherManualLocation.isBlank() &&
+            hasLocationPermission
+
+        if (!shouldListen) {
+            onDispose {}
+        } else {
+            val unregister = WeatherRepository.registerLocationChangeListener(context) { newLoc ->
+                val prev = when (val cur = latestWeatherState) {
+                    is WeatherUiState.Loaded -> cur.snapshot
+                    is WeatherUiState.Error -> cur.previous
+                    is WeatherUiState.Loading -> cur.previous
+                    else -> null
+                }
+                val movedEnough = prev == null || WeatherRepository.distanceMeters(
+                    prev.latitude,
+                    prev.longitude,
+                    newLoc.latitude,
+                    newLoc.longitude
+                ) >= WeatherRepository.LOCATION_CHANGE_THRESHOLD_METERS
+                if (movedEnough) {
+                    pendingLocationForWeather = newLoc
+                    weatherScheduleTick++
+                }
+            }
+            onDispose { unregister() }
+        }
     }
 
     LaunchedEffect(
@@ -1256,6 +1328,7 @@ private fun LauncherRoot(
         launcherState.settings.weatherManualLocation,
         hasLocationPermission,
         weatherRefreshTick,
+        weatherScheduleTick,
         resumeTick
     ) {
         val settings = launcherState.settings
@@ -1269,13 +1342,50 @@ private fun LauncherRoot(
             else -> null
         }
 
+        val isManualRefresh = weatherRefreshTick != lastHandledWeatherRefreshTick
         val isConfigChanged = configKey != lastWeatherFetchKey
         val isStale = prevSnapshot == null ||
             (System.currentTimeMillis() - prevSnapshot.fetchedAtMillis) >= WeatherRepository.REFRESH_INTERVAL_MS
 
-        if (weatherRefreshTick == 0 && !isConfigChanged && !isStale && weatherState is WeatherUiState.Loaded) {
+        var preResolvedLoc = pendingLocationForWeather
+        pendingLocationForWeather = null
+
+        var movedBeyondThreshold = false
+        if (
+            !isManualRefresh &&
+            !isConfigChanged &&
+            !isStale &&
+            prevSnapshot != null &&
+            settings.weatherApiKey.isNotBlank() &&
+            settings.weatherManualLocation.isBlank() &&
+            hasLocationPermission
+        ) {
+            val checkLoc = preResolvedLoc ?: WeatherRepository.getCurrentDeviceLocation(context)
+            if (checkLoc != null) {
+                val dist = WeatherRepository.distanceMeters(
+                    prevSnapshot.latitude,
+                    prevSnapshot.longitude,
+                    checkLoc.latitude,
+                    checkLoc.longitude
+                )
+                if (dist >= WeatherRepository.LOCATION_CHANGE_THRESHOLD_METERS) {
+                    movedBeyondThreshold = true
+                    preResolvedLoc = checkLoc
+                }
+            }
+        }
+
+        if (
+            !isManualRefresh &&
+            !isConfigChanged &&
+            !isStale &&
+            !movedBeyondThreshold &&
+            weatherState is WeatherUiState.Loaded
+        ) {
             return@LaunchedEffect
         }
+
+        lastHandledWeatherRefreshTick = weatherRefreshTick
 
         if (settings.weatherApiKey.isBlank()) {
             lastWeatherFetchKey = configKey
@@ -1296,7 +1406,9 @@ private fun LauncherRoot(
             apiKey = settings.weatherApiKey,
             useFahrenheit = settings.weatherUseFahrenheit,
             manualLocation = settings.weatherManualLocation,
-            previous = if (isConfigChanged) null else prevSnapshot
+            previous = if (isConfigChanged) null else prevSnapshot,
+            preResolvedLocation = if (isConfigChanged || isManualRefresh) null else preResolvedLoc,
+            forceFreshLocation = isManualRefresh
         )
     }
 

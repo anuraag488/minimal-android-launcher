@@ -3073,7 +3073,7 @@ fun WeatherConfigDialog(
                 Text(
                     text = if (manualLocation.isBlank()) {
                         if (hasLocationPermission) {
-                            "Using automatic device location."
+                            "Using automatic device location (updates every 1 hr or after a 10 km move)."
                         } else {
                             "Location permission is not granted yet — allow Location or enter a city name."
                         }
