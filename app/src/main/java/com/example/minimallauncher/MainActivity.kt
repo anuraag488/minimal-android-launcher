@@ -772,8 +772,16 @@ private fun LauncherRoot(
         }
     }
 
-    LaunchedEffect(refreshTrigger) {
-        allApps = AppRepository.loadLaunchableApps(context)
+    LaunchedEffect(
+        refreshTrigger,
+        launcherState.settings.iconShape,
+        launcherState.settings.reshapeLegacyIcons
+    ) {
+        allApps = AppRepository.loadLaunchableApps(
+            context = context,
+            iconShape = launcherState.settings.iconShape,
+            reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons
+        )
     }
 
     LaunchedEffect(appMenuTarget) {
@@ -1435,6 +1443,7 @@ private fun LauncherRoot(
                     hoverTarget = hoverTarget,
                     folders = foldersWithSmart,
                     appsByKey = appsByKey,
+                    iconShape = launcherState.settings.iconShape,
                     modifier = Modifier.offset {
                         IntOffset(
                             x = (drag.currentPosition.x - 170f).roundToInt().coerceAtLeast(16),
@@ -1459,6 +1468,8 @@ private fun LauncherRoot(
                     folder = folder,
                     isLinked = isLinked,
                     location = target.location,
+                    iconSizePercent = launcherState.settings.iconSizePercent,
+                    iconShape = launcherState.settings.iconShape,
                     appsByKey = appsByKey,
                     appWidgetHost = appWidgetHost,
                     appWidgetManager = appWidgetManager,
@@ -1708,6 +1719,9 @@ private fun LauncherRoot(
                 stateHolder.clearAppLaunchCounts()
                 onShowToast("Most-used history cleared")
             },
+            onIconSizePercentChange = { stateHolder.setIconSizePercent(it) },
+            onIconShapeChange = { stateHolder.setIconShape(it) },
+            onToggleReshapeLegacyIcons = { stateHolder.setReshapeLegacyIcons(it) },
             onToggleHideOngoingNotifications = { stateHolder.setHideOngoingNotifications(it) },
             onToggleNotificationDynamicHeight = { stateHolder.setNotificationDynamicHeight(it) },
             onNotificationMaxHeightChange = { stateHolder.setNotificationMaxHeightDp(it) },

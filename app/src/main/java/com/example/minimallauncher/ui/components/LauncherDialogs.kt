@@ -62,6 +62,8 @@ import com.example.minimallauncher.model.AppShortcutItem
 import com.example.minimallauncher.model.FolderLocation
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.HomeGridConfig
+import com.example.minimallauncher.model.IconAppearanceConfig
+import com.example.minimallauncher.model.IconShapeOption
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.NotificationWidgetConfig
@@ -457,6 +459,9 @@ fun LauncherSettingsDialog(
     onToggleShowMostUsedAppsInDrawer: (Boolean) -> Unit,
     onToggleShowMostUsedFolderInDrawer: (Boolean) -> Unit,
     onResetMostUsedHistory: () -> Unit,
+    onIconSizePercentChange: (Int) -> Unit,
+    onIconShapeChange: (IconShapeOption) -> Unit,
+    onToggleReshapeLegacyIcons: (Boolean) -> Unit,
     onToggleHideOngoingNotifications: (Boolean) -> Unit,
     onToggleNotificationDynamicHeight: (Boolean) -> Unit,
     onNotificationMaxHeightChange: (Int) -> Unit,
@@ -548,6 +553,50 @@ fun LauncherSettingsDialog(
                     subtitle = "Keep drawer apps hidden from the main list once placed in a drawer folder (still searchable)",
                     checked = settings.hideAppsInDrawerFolders,
                     onCheckedChange = onToggleHideDrawerFolderApps
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = Color(0x22FFFFFF))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = "Icons & Appearance",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF93C5FD)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                GridStepperRow(
+                    title = "Icon size",
+                    value = settings.iconSizePercent,
+                    min = IconAppearanceConfig.MIN_SIZE_PERCENT,
+                    max = IconAppearanceConfig.MAX_SIZE_PERCENT,
+                    step = IconAppearanceConfig.SIZE_STEP_PERCENT,
+                    valueSuffix = "%",
+                    onChange = onIconSizePercentChange
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "Icon shape",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                IconShapePickerGrid(
+                    selectedShape = settings.iconShape,
+                    onSelectShape = onIconShapeChange
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                SettingToggleRow(
+                    title = "Reshape legacy icons",
+                    subtitle = "Place older non-adaptive icons onto a matching shaped plate for a uniform look",
+                    checked = settings.reshapeLegacyIcons,
+                    onCheckedChange = onToggleReshapeLegacyIcons
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -857,6 +906,8 @@ fun FolderOpenOverlay(
     folder: LauncherFolder,
     isLinked: Boolean,
     location: FolderLocation,
+    iconSizePercent: Int,
+    iconShape: IconShapeOption,
     appsByKey: Map<String, AppInfo>,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
@@ -1092,7 +1143,7 @@ fun FolderOpenOverlay(
                                                     .padding(vertical = 6.dp, horizontal = 4.dp),
                                                 horizontalAlignment = Alignment.CenterHorizontally
                                             ) {
-                                                AppIconImage(app = app, size = 46.dp)
+                                                AppIconImage(app = app, size = (46.dp * (iconSizePercent / 100f)).coerceIn(32.dp, 64.dp), iconShape = iconShape)
                                                 Spacer(modifier = Modifier.height(5.dp))
                                                 GridTileLabel(app.label)
                                             }
@@ -1757,6 +1808,57 @@ fun LockShortcutOptionsOverlay(
                 ) {
                     onDismiss()
                     onRemoveFromHome()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IconShapePickerGrid(
+    selectedShape: IconShapeOption,
+    onSelectShape: (IconShapeOption) -> Unit
+) {
+    val rows = remember { IconShapeOption.entries.chunked(3) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEach { rowShapes ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowShapes.forEach { option ->
+                    val isSelected = option == selectedShape
+                    val previewShape = remember(option) { iconComposeShape(option) }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isSelected) Color(0x442563EB) else Color(0x441F2937))
+                            .border(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) Color(0xFF93C5FD) else Color(0x28FFFFFF),
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable { onSelectShape(option) }
+                            .padding(vertical = 10.dp, horizontal = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(previewShape)
+                                .background(if (isSelected) Color(0xFF3B82F6) else Color(0x8864748B))
+                                .border(1.dp, if (isSelected) Color.White else Color(0x55FFFFFF), previewShape)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSelected) Color.White else Color(0xCCFFFFFF),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

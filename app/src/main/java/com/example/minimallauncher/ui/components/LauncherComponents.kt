@@ -61,6 +61,7 @@ import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
+import com.example.minimallauncher.model.IconShapeOption
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.SmartFolders
@@ -116,21 +117,21 @@ fun ClockHeader(
 fun AppIconImage(
     app: AppInfo,
     size: Dp = 50.dp,
+    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     modifier: Modifier = Modifier
 ) {
+    val fallbackShape = remember(iconShape) { iconComposeShape(iconShape) }
     if (app.icon != null) {
         Image(
             bitmap = app.icon,
             contentDescription = app.label,
-            modifier = modifier
-                .size(size)
-                .clip(RoundedCornerShape(14.dp))
+            modifier = modifier.size(size)
         )
     } else {
         Box(
             modifier = modifier
                 .size(size)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(fallbackShape)
                 .background(Color(0x55374151)),
             contentAlignment = Alignment.Center
         ) {
@@ -150,6 +151,7 @@ fun FolderPreviewIcon(
     appsByKey: Map<String, AppInfo>,
     isLinked: Boolean,
     size: Dp = 54.dp,
+    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     modifier: Modifier = Modifier
 ) {
     val previewApps = remember(folder.appKeys, appsByKey) {
@@ -157,12 +159,17 @@ fun FolderPreviewIcon(
     }
     val hasWidgets = folder.widgets.isNotEmpty()
     val isSmart = SmartFolders.isSmartFolder(folder.id)
+    val folderShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val innerPadding = (size * 0.13f).coerceIn(4.dp, 9.dp)
+    val cellGap = (size * 0.055f).coerceIn(2.dp, 4.dp)
+    val miniCellSize = ((size - innerPadding * 2 - cellGap) / 2f).coerceAtLeast(10.dp)
+    val emptyIconSize = (size * 0.48f).coerceIn(18.dp, 32.dp)
 
     Box(modifier = modifier.size(size)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(folderShape)
                 .background(Color(0x66111827))
                 .border(
                     width = 1.dp,
@@ -171,9 +178,9 @@ fun FolderPreviewIcon(
                         isLinked -> Color(0xAA93C5FD)
                         else -> Color(0x44FFFFFF)
                     },
-                    shape = RoundedCornerShape(16.dp)
+                    shape = folderShape
                 )
-                .padding(5.dp),
+                .padding(innerPadding),
             contentAlignment = Alignment.Center
         ) {
             if (previewApps.isEmpty() && hasWidgets) {
@@ -181,27 +188,27 @@ fun FolderPreviewIcon(
                     painter = painterResource(R.drawable.ic_widgets),
                     contentDescription = folder.name,
                     tint = Color(0xCC6EE7B7),
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(emptyIconSize)
                 )
             } else if (previewApps.isEmpty()) {
                 Icon(
                     painter = painterResource(if (isSmart) R.drawable.ic_star else R.drawable.ic_folder),
                     contentDescription = folder.name,
                     tint = if (isSmart) Color(0xFFFBBF24) else Color(0xCCFFFFFF),
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(emptyIconSize)
                 )
             } else {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalArrangement = Arrangement.spacedBy(cellGap),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        MiniFolderCell(previewApps.getOrNull(0))
-                        MiniFolderCell(previewApps.getOrNull(1))
+                    Row(horizontalArrangement = Arrangement.spacedBy(cellGap)) {
+                        MiniFolderCell(previewApps.getOrNull(0), miniCellSize, iconShape)
+                        MiniFolderCell(previewApps.getOrNull(1), miniCellSize, iconShape)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        MiniFolderCell(previewApps.getOrNull(2))
-                        MiniFolderCell(previewApps.getOrNull(3))
+                    Row(horizontalArrangement = Arrangement.spacedBy(cellGap)) {
+                        MiniFolderCell(previewApps.getOrNull(2), miniCellSize, iconShape)
+                        MiniFolderCell(previewApps.getOrNull(3), miniCellSize, iconShape)
                     }
                 }
             }
@@ -265,14 +272,18 @@ fun FolderPreviewIcon(
 }
 
 @Composable
-private fun MiniFolderCell(app: AppInfo?) {
+private fun MiniFolderCell(
+    app: AppInfo?,
+    cellSize: Dp,
+    iconShape: IconShapeOption
+) {
     if (app != null) {
-        AppIconImage(app = app, size = 19.dp)
+        AppIconImage(app = app, size = cellSize, iconShape = iconShape)
     } else {
         Box(
             modifier = Modifier
-                .size(19.dp)
-                .clip(RoundedCornerShape(5.dp))
+                .size(cellSize)
+                .clip(remember(iconShape) { iconComposeShape(iconShape) })
                 .background(Color(0x22FFFFFF))
         )
     }
@@ -281,14 +292,16 @@ private fun MiniFolderCell(app: AppInfo?) {
 @Composable
 fun LockScreenShortcutIcon(
     size: Dp = 50.dp,
+    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     modifier: Modifier = Modifier
 ) {
+    val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(containerShape)
             .background(Color(0xB81E293B))
-            .border(1.dp, Color(0x8893C5FD), RoundedCornerShape(14.dp)),
+            .border(1.dp, Color(0x8893C5FD), containerShape),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -792,6 +805,7 @@ fun DragFloatingPreview(
     hoverTarget: HoverTarget?,
     folders: Map<String, LauncherFolder>,
     appsByKey: Map<String, AppInfo>,
+    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     modifier: Modifier = Modifier
 ) {
     val subtitle = when (hoverTarget) {
@@ -850,7 +864,7 @@ fun DragFloatingPreview(
                 is DragPayload.DrawerFolder -> {
                     val folder = folders[payload.folderId]
                     if (folder != null) {
-                        FolderPreviewIcon(folder, appsByKey, isLinked = true, size = 40.dp)
+                        FolderPreviewIcon(folder, appsByKey, isLinked = true, size = 40.dp, iconShape = iconShape)
                         Spacer(modifier = Modifier.width(10.dp))
                         DragPreviewLabels(folder.name, subtitle, accentColor)
                     }
@@ -858,7 +872,7 @@ fun DragFloatingPreview(
                 is DragPayload.HomeFolder -> {
                     val folder = folders[payload.folderId]
                     if (folder != null) {
-                        FolderPreviewIcon(folder, appsByKey, isLinked = false, size = 40.dp)
+                        FolderPreviewIcon(folder, appsByKey, isLinked = false, size = 40.dp, iconShape = iconShape)
                         Spacer(modifier = Modifier.width(10.dp))
                         DragPreviewLabels(folder.name, subtitle, accentColor)
                     }
@@ -866,7 +880,7 @@ fun DragFloatingPreview(
                 is DragPayload.DrawerApp -> {
                     val app = appsByKey[payload.appKey]
                     if (app != null) {
-                        AppIconImage(app = app, size = 38.dp)
+                        AppIconImage(app = app, size = 38.dp, iconShape = iconShape)
                         Spacer(modifier = Modifier.width(10.dp))
                         DragPreviewLabels(app.label, subtitle, accentColor)
                     }
@@ -874,7 +888,7 @@ fun DragFloatingPreview(
                 is DragPayload.HomeApp -> {
                     val app = appsByKey[payload.appKey]
                     if (app != null) {
-                        AppIconImage(app = app, size = 38.dp)
+                        AppIconImage(app = app, size = 38.dp, iconShape = iconShape)
                         Spacer(modifier = Modifier.width(10.dp))
                         DragPreviewLabels(app.label, subtitle, accentColor)
                     }
@@ -916,7 +930,7 @@ fun DragFloatingPreview(
                     DragPreviewLabels("Notifications (${HomeGridConfig.formatSubSpan(payload.colSpan)}×${HomeGridConfig.formatSubSpan(payload.rowSpan)})", subtitle, accentColor)
                 }
                 is DragPayload.HomeLockShortcut -> {
-                    LockScreenShortcutIcon(size = 38.dp)
+                    LockScreenShortcutIcon(size = 38.dp, iconShape = iconShape)
                     Spacer(modifier = Modifier.width(10.dp))
                     DragPreviewLabels("Lock Screen", subtitle, accentColor)
                 }

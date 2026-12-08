@@ -7,6 +7,8 @@ import com.example.minimallauncher.model.GridRect
 import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HomePage
+import com.example.minimallauncher.model.IconAppearanceConfig
+import com.example.minimallauncher.model.IconShapeOption
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.LauncherState
@@ -87,7 +89,13 @@ class LauncherStorage(context: Context) {
             notificationSwipeToCancel = settingsObj?.optBoolean("notificationSwipeToCancel", true) ?: true,
             notificationCloseButtonOnLeft = settingsObj?.optBoolean("notificationCloseButtonOnLeft", false) ?: false,
             showMostUsedAppsInDrawer = settingsObj?.optBoolean("showMostUsedAppsInDrawer", true) ?: true,
-            showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true
+            showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
+            iconSizePercent = (
+                settingsObj?.optInt("iconSizePercent", IconAppearanceConfig.DEFAULT_SIZE_PERCENT)
+                    ?: IconAppearanceConfig.DEFAULT_SIZE_PERCENT
+                ).coerceIn(IconAppearanceConfig.MIN_SIZE_PERCENT, IconAppearanceConfig.MAX_SIZE_PERCENT),
+            iconShape = IconShapeOption.fromStorageKey(settingsObj?.optString("iconShape")),
+            reshapeLegacyIcons = settingsObj?.optBoolean("reshapeLegacyIcons", false) ?: false
         )
 
         val foldersMap = linkedMapOf<String, LauncherFolder>()
@@ -340,6 +348,9 @@ class LauncherStorage(context: Context) {
             put("notificationCloseButtonOnLeft", state.settings.notificationCloseButtonOnLeft)
             put("showMostUsedAppsInDrawer", state.settings.showMostUsedAppsInDrawer)
             put("showMostUsedFolderInDrawer", state.settings.showMostUsedFolderInDrawer)
+            put("iconSizePercent", state.settings.iconSizePercent)
+            put("iconShape", state.settings.iconShape.storageKey)
+            put("reshapeLegacyIcons", state.settings.reshapeLegacyIcons)
         }
         root.put("settings", settingsObj)
 

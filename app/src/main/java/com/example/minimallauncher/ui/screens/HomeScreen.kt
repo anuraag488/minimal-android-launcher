@@ -221,7 +221,11 @@ fun HomeScreen(
                         val subCellHeightDp = maxHeight / state.subRows
                         val subCellWidthPx = with(density) { subCellWidthDp.toPx() }
                         val subCellHeightPx = with(density) { subCellHeightDp.toPx() }
-                        val adaptiveIconSize = (minOf(cellWidthDp, cellHeightDp) * 0.56f).coerceIn(30.dp, 52.dp)
+                        val baseIconSize = (minOf(cellWidthDp, cellHeightDp) * 0.56f).coerceIn(30.dp, 54.dp)
+                        val maxSafeIconSize = minOf(cellWidthDp - 8.dp, cellHeightDp - 18.dp).coerceAtLeast(24.dp)
+                        val adaptiveIconSize = (baseIconSize * (state.settings.iconSizePercent / 100f))
+                            .coerceIn(24.dp, minOf(76.dp, maxSafeIconSize))
+                        val iconShape = state.settings.iconShape
 
                         // Subtle grid cell guides while dragging over this page
                         if (isDropTargetActive && pagerState.currentPage == pageIndex) {
@@ -375,7 +379,7 @@ fun HomeScreen(
                                                     onEndDrag = onEndHomeDrag,
                                                     onCancelDrag = onCancelHomeDrag
                                                 ) {
-                                                    AppIconImage(app = app, size = adaptiveIconSize)
+                                                    AppIconImage(app = app, size = adaptiveIconSize, iconShape = iconShape)
                                                     Spacer(modifier = Modifier.height(5.dp))
                                                     GridTileLabel(app.label)
                                                 }
@@ -423,7 +427,8 @@ fun HomeScreen(
                                                         folder = folder,
                                                         appsByKey = appsByKey,
                                                         isLinked = state.isFolderLinked(folder.id),
-                                                        size = adaptiveIconSize
+                                                        size = adaptiveIconSize,
+                                                        iconShape = iconShape
                                                     )
                                                     Spacer(modifier = Modifier.height(5.dp))
                                                     GridTileLabel(folder.name)
@@ -519,7 +524,7 @@ fun HomeScreen(
                                                 onEndDrag = onEndHomeDrag,
                                                 onCancelDrag = onCancelHomeDrag
                                             ) {
-                                                LockScreenShortcutIcon(size = adaptiveIconSize)
+                                                LockScreenShortcutIcon(size = adaptiveIconSize, iconShape = iconShape)
                                                 Spacer(modifier = Modifier.height(5.dp))
                                                 GridTileLabel(stringResource(R.string.lock_screen_label))
                                             }

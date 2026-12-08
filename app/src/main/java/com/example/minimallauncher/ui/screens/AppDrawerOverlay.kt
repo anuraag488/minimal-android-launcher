@@ -521,7 +521,9 @@ fun AppDrawerOverlay(
                     )
                 }
             } else {
-                val drawerIconSize = if (drawerCols >= 6) 40.dp else if (drawerCols == 5) 44.dp else 50.dp
+                val baseDrawerIconSize = if (drawerCols >= 6) 40.dp else if (drawerCols == 5) 44.dp else 50.dp
+                val drawerIconSize = (baseDrawerIconSize * (state.settings.iconSizePercent / 100f)).coerceIn(28.dp, 72.dp)
+                val iconShape = state.settings.iconShape
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(drawerCols),
                     modifier = Modifier
@@ -565,7 +567,7 @@ fun AppDrawerOverlay(
                                 onEndDrag = onEndDrag,
                                 onCancelDrag = onCancelDrag
                             ) {
-                                AppIconImage(app = app, size = drawerIconSize)
+                                AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape)
                                 Spacer(modifier = Modifier.height(6.dp))
                                 GridTileLabel(app.label)
                             }
@@ -619,7 +621,8 @@ fun AppDrawerOverlay(
                                     folder = folder,
                                     appsByKey = appsByKey,
                                     isLinked = state.isFolderLinked(folder.id),
-                                    size = drawerIconSize
+                                    size = drawerIconSize,
+                                    iconShape = iconShape
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 GridTileLabel(folder.name)
@@ -664,7 +667,7 @@ fun AppDrawerOverlay(
                             onEndDrag = onEndDrag,
                             onCancelDrag = onCancelDrag
                         ) {
-                            AppIconImage(app = app, size = drawerIconSize)
+                            AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape)
                             Spacer(modifier = Modifier.height(6.dp))
                             GridTileLabel(app.label)
                         }

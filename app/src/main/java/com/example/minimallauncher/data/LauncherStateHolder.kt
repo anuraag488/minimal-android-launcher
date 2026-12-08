@@ -10,6 +10,8 @@ import com.example.minimallauncher.model.GridRect
 import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HomePage
+import com.example.minimallauncher.model.IconAppearanceConfig
+import com.example.minimallauncher.model.IconShapeOption
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.LauncherState
@@ -310,6 +312,22 @@ class LauncherStateHolder(
 
     fun setShowMostUsedFolderInDrawer(show: Boolean) {
         update { it.copy(settings = it.settings.copy(showMostUsedFolderInDrawer = show)) }
+    }
+
+    fun setIconSizePercent(percent: Int) {
+        val clamped = percent.coerceIn(
+            IconAppearanceConfig.MIN_SIZE_PERCENT,
+            IconAppearanceConfig.MAX_SIZE_PERCENT
+        )
+        update { it.copy(settings = it.settings.copy(iconSizePercent = clamped)) }
+    }
+
+    fun setIconShape(shape: IconShapeOption) {
+        update { it.copy(settings = it.settings.copy(iconShape = shape)) }
+    }
+
+    fun setReshapeLegacyIcons(reshape: Boolean) {
+        update { it.copy(settings = it.settings.copy(reshapeLegacyIcons = reshape)) }
     }
 
     fun recordAppLaunch(appKey: String) {

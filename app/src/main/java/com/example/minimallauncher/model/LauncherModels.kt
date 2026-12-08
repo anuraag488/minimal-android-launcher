@@ -38,6 +38,31 @@ object SmartFolders {
     fun isSmartFolder(folderId: String): Boolean = folderId == MOST_USED_ID
 }
 
+enum class IconShapeOption(
+    val storageKey: String,
+    val label: String
+) {
+    SYSTEM("system", "System"),
+    CIRCLE("circle", "Circle"),
+    SQUIRCLE("squircle", "Squircle"),
+    ROUNDED_SQUARE("rounded_square", "Rounded"),
+    TEARDROP("teardrop", "Teardrop"),
+    SQUARE("square", "Square");
+
+    companion object {
+        fun fromStorageKey(key: String?): IconShapeOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SYSTEM
+        }
+    }
+}
+
+object IconAppearanceConfig {
+    const val DEFAULT_SIZE_PERCENT = 100
+    const val MIN_SIZE_PERCENT = 70
+    const val MAX_SIZE_PERCENT = 135
+    const val SIZE_STEP_PERCENT = 5
+}
+
 object NotificationWidgetConfig {
     const val DEFAULT_MAX_HEIGHT_DP = 360
     const val MIN_MAX_HEIGHT_DP = 160
@@ -190,7 +215,10 @@ data class LauncherSettings(
     val notificationSwipeToCancel: Boolean = true,
     val notificationCloseButtonOnLeft: Boolean = false,
     val showMostUsedAppsInDrawer: Boolean = true,
-    val showMostUsedFolderInDrawer: Boolean = true
+    val showMostUsedFolderInDrawer: Boolean = true,
+    val iconSizePercent: Int = IconAppearanceConfig.DEFAULT_SIZE_PERCENT,
+    val iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    val reshapeLegacyIcons: Boolean = false
 ) {
     val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
     val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE
