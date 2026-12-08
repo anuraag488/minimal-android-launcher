@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -35,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -320,26 +323,23 @@ fun BuiltInNotificationCard(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (showWeather) {
-                        WeatherStripSection(
+                    if (hasTopSections) {
+                        WeatherCalendarCombinedCard(
+                            showWeather = showWeather,
                             weatherState = weatherState,
-                            onRefresh = onRefreshWeather,
-                            onConfigure = onConfigureWeather,
-                            onRequestLocation = onRequestLocationPermission,
-                            onOpenDetails = onOpenWeatherDetails,
-                            onLongPress = onLongPressCard
-                        )
-                    }
-
-                    if (showCalendar) {
-                        CalendarUpcomingSection(
+                            showCalendar = showCalendar,
                             hasCalendarPermission = hasCalendarPermission,
-                            events = upcomingEvents,
-                            expanded = calendarExpanded,
-                            onToggleExpanded = { calendarExpanded = !calendarExpanded },
-                            onRequestPermission = onRequestCalendarPermission,
-                            onOpenEvent = onOpenCalendarEvent,
-                            onOpenCalendarApp = onOpenCalendarApp
+                            upcomingEvents = upcomingEvents,
+                            calendarExpanded = calendarExpanded,
+                            onToggleCalendarExpanded = { calendarExpanded = !calendarExpanded },
+                            onRefreshWeather = onRefreshWeather,
+                            onConfigureWeather = onConfigureWeather,
+                            onRequestLocationPermission = onRequestLocationPermission,
+                            onOpenWeatherDetails = onOpenWeatherDetails,
+                            onRequestCalendarPermission = onRequestCalendarPermission,
+                            onOpenCalendarEvent = onOpenCalendarEvent,
+                            onOpenCalendarApp = onOpenCalendarApp,
+                            onLongPress = onLongPressCard
                         )
                     }
 
@@ -394,29 +394,24 @@ fun BuiltInNotificationCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     contentPadding = PaddingValues(bottom = 4.dp)
                 ) {
-                    if (showWeather) {
-                        item(key = "weather_strip") {
-                            WeatherStripSection(
+                    if (hasTopSections) {
+                        item(key = "weather_calendar_combined") {
+                            WeatherCalendarCombinedCard(
+                                showWeather = showWeather,
                                 weatherState = weatherState,
-                                onRefresh = onRefreshWeather,
-                                onConfigure = onConfigureWeather,
-                                onRequestLocation = onRequestLocationPermission,
-                                onOpenDetails = onOpenWeatherDetails,
-                                onLongPress = onLongPressCard
-                            )
-                        }
-                    }
-
-                    if (showCalendar) {
-                        item(key = "calendar_upcoming") {
-                            CalendarUpcomingSection(
+                                showCalendar = showCalendar,
                                 hasCalendarPermission = hasCalendarPermission,
-                                events = upcomingEvents,
-                                expanded = calendarExpanded,
-                                onToggleExpanded = { calendarExpanded = !calendarExpanded },
-                                onRequestPermission = onRequestCalendarPermission,
-                                onOpenEvent = onOpenCalendarEvent,
-                                onOpenCalendarApp = onOpenCalendarApp
+                                upcomingEvents = upcomingEvents,
+                                calendarExpanded = calendarExpanded,
+                                onToggleCalendarExpanded = { calendarExpanded = !calendarExpanded },
+                                onRefreshWeather = onRefreshWeather,
+                                onConfigureWeather = onConfigureWeather,
+                                onRequestLocationPermission = onRequestLocationPermission,
+                                onOpenWeatherDetails = onOpenWeatherDetails,
+                                onRequestCalendarPermission = onRequestCalendarPermission,
+                                onOpenCalendarEvent = onOpenCalendarEvent,
+                                onOpenCalendarApp = onOpenCalendarApp,
+                                onLongPress = onLongPressCard
                             )
                         }
                     }
@@ -1204,24 +1199,164 @@ private fun MessageBubbleBody(
         }
     }
 }
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun WeatherStripSection(
+private fun WeatherCalendarCombinedCard(
+    showWeather: Boolean,
     weatherState: WeatherUiState,
-    onRefresh: () -> Unit,
-    onConfigure: () -> Unit,
-    onRequestLocation: () -> Unit,
-    onOpenDetails: () -> Unit,
+    showCalendar: Boolean,
+    hasCalendarPermission: Boolean,
+    upcomingEvents: List<UpcomingCalendarEvent>,
+    calendarExpanded: Boolean,
+    onToggleCalendarExpanded: () -> Unit,
+    onRefreshWeather: () -> Unit,
+    onConfigureWeather: () -> Unit,
+    onRequestLocationPermission: () -> Unit,
+    onOpenWeatherDetails: () -> Unit,
+    onRequestCalendarPermission: () -> Unit,
+    onOpenCalendarEvent: (UpcomingCalendarEvent) -> Unit,
+    onOpenCalendarApp: () -> Unit,
     onLongPress: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(palette.cardSurfaceElevated)
             .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        val sideBySide = showWeather && showCalendar && maxWidth >= 220.dp
+
+        when {
+            sideBySide -> {
+                val dividerColor = palette.divider
+                val leftFraction = 0.39f
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            val x = size.width * leftFraction
+                            val inset = 3.dp.toPx()
+                            drawLine(
+                                color = dividerColor,
+                                start = Offset(x, inset),
+                                end = Offset(x, (size.height - inset).coerceAtLeast(inset)),
+                                strokeWidth = 1.dp.toPx()
+                            )
+                        },
+                    verticalAlignment = Alignment.Top
+                ) {
+                    // Left side: Weather (Google Weather API)
+                    WeatherSidePane(
+                        weatherState = weatherState,
+                        compact = true,
+                        onRefresh = onRefreshWeather,
+                        onConfigure = onConfigureWeather,
+                        onRequestLocation = onRequestLocationPermission,
+                        onOpenDetails = onOpenWeatherDetails,
+                        onLongPress = onLongPress,
+                        modifier = Modifier
+                            .weight(leftFraction)
+                            .padding(end = 8.dp)
+                    )
+
+                    // Right side: Upcoming Calendar Events
+                    CalendarSidePane(
+                        hasCalendarPermission = hasCalendarPermission,
+                        events = upcomingEvents,
+                        expanded = calendarExpanded,
+                        compact = true,
+                        onToggleExpanded = onToggleCalendarExpanded,
+                        onRequestPermission = onRequestCalendarPermission,
+                        onOpenEvent = onOpenCalendarEvent,
+                        onOpenCalendarApp = onOpenCalendarApp,
+                        modifier = Modifier
+                            .weight(1f - leftFraction)
+                            .padding(start = 8.dp)
+                    )
+                }
+            }
+
+            showWeather && showCalendar -> {
+                // Very narrow card fallback: keep both inside the single card stacked cleanly
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WeatherSidePane(
+                        weatherState = weatherState,
+                        compact = false,
+                        onRefresh = onRefreshWeather,
+                        onConfigure = onConfigureWeather,
+                        onRequestLocation = onRequestLocationPermission,
+                        onOpenDetails = onOpenWeatherDetails,
+                        onLongPress = onLongPress,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    HorizontalDivider(color = palette.divider)
+                    CalendarSidePane(
+                        hasCalendarPermission = hasCalendarPermission,
+                        events = upcomingEvents,
+                        expanded = calendarExpanded,
+                        compact = false,
+                        onToggleExpanded = onToggleCalendarExpanded,
+                        onRequestPermission = onRequestCalendarPermission,
+                        onOpenEvent = onOpenCalendarEvent,
+                        onOpenCalendarApp = onOpenCalendarApp,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            showWeather -> {
+                WeatherSidePane(
+                    weatherState = weatherState,
+                    compact = false,
+                    onRefresh = onRefreshWeather,
+                    onConfigure = onConfigureWeather,
+                    onRequestLocation = onRequestLocationPermission,
+                    onOpenDetails = onOpenWeatherDetails,
+                    onLongPress = onLongPress,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            showCalendar -> {
+                CalendarSidePane(
+                    hasCalendarPermission = hasCalendarPermission,
+                    events = upcomingEvents,
+                    expanded = calendarExpanded,
+                    compact = false,
+                    onToggleExpanded = onToggleCalendarExpanded,
+                    onRequestPermission = onRequestCalendarPermission,
+                    onOpenEvent = onOpenCalendarEvent,
+                    onOpenCalendarApp = onOpenCalendarApp,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun WeatherSidePane(
+    weatherState: WeatherUiState,
+    compact: Boolean,
+    onRefresh: () -> Unit,
+    onConfigure: () -> Unit,
+    onRequestLocation: () -> Unit,
+    onOpenDetails: () -> Unit,
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
             .combinedClickable(
                 onClick = {
                     when (weatherState) {
@@ -1234,99 +1369,188 @@ private fun WeatherStripSection(
                 },
                 onLongClick = onLongPress
             )
-            .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         when (weatherState) {
             is WeatherUiState.MissingApiKey -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
+                if (compact) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             painter = painterResource(R.drawable.ic_weather),
                             contentDescription = null,
                             tint = palette.tertiary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = "Google Weather",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = palette.textPrimary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Tap to add your Google Weather API key",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.textMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Weather",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    TextButton(
-                        onClick = onConfigure,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.height(28.dp)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Add Google Weather API key",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.pillBackground)
+                            .clickable(onClick = onConfigure)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
-                        Text("Setup", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+                        Text(
+                            text = "Setup",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.primary,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_weather),
+                                contentDescription = null,
+                                tint = palette.tertiary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Google Weather",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = palette.textPrimary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Tap to add your Google Weather API key",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = onConfigure,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.height(28.dp)
+                        ) {
+                            Text("Setup", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+                        }
                     }
                 }
             }
 
             is WeatherUiState.NeedsLocation -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
+                if (compact) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             painter = painterResource(R.drawable.ic_weather),
                             contentDescription = null,
                             tint = palette.tertiary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = "Weather location needed",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.textPrimary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Allow location or enter a city",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.textMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Weather",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(
-                            onClick = onRequestLocation,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                            modifier = Modifier.height(28.dp)
+                    Spacer(modifier = Modifier.height(5.dp))
+                    Text(
+                        text = "Allow location or set a city",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(palette.pillBackground)
+                                .clickable(onClick = onRequestLocation)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text("Allow", style = MaterialTheme.typography.labelSmall, color = palette.primary)
                         }
-                        TextButton(
-                            onClick = onConfigure,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                            modifier = Modifier.height(28.dp)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(palette.cardSurfaceSubtle)
+                                .clickable(onClick = onConfigure)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text("City", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_weather),
+                                contentDescription = null,
+                                tint = palette.tertiary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Weather location needed",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.textPrimary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Allow location or enter a city",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(
+                                onClick = onRequestLocation,
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                Text("Allow", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+                            }
+                            TextButton(
+                                onClick = onConfigure,
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                Text("City", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                            }
                         }
                     }
                 }
@@ -1335,8 +1559,9 @@ private fun WeatherStripSection(
             is WeatherUiState.Loading -> {
                 val prev = weatherState.previous
                 if (prev != null) {
-                    WeatherLoadedRow(
+                    WeatherLoadedContent(
                         snapshot = prev,
+                        compact = compact,
                         isRefreshing = true,
                         onRefresh = onRefresh,
                         onConfigure = onConfigure
@@ -1350,12 +1575,12 @@ private fun WeatherStripSection(
                             painter = painterResource(R.drawable.ic_weather),
                             contentDescription = null,
                             tint = palette.tertiary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Updating weather…",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "Updating…",
+                            style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted
                         )
                     }
@@ -1363,8 +1588,9 @@ private fun WeatherStripSection(
             }
 
             is WeatherUiState.Loaded -> {
-                WeatherLoadedRow(
+                WeatherLoadedContent(
                     snapshot = weatherState.snapshot,
+                    compact = compact,
                     isRefreshing = false,
                     onRefresh = onRefresh,
                     onConfigure = onConfigure
@@ -1373,67 +1599,75 @@ private fun WeatherStripSection(
 
             is WeatherUiState.Error -> {
                 val prev = weatherState.previous
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    if (prev != null) {
-                        WeatherLoadedRow(
-                            snapshot = prev,
-                            isRefreshing = false,
-                            onRefresh = onRefresh,
-                            onConfigure = onConfigure
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = weatherState.message,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.danger,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    } else {
+                if (prev != null) {
+                    WeatherLoadedContent(
+                        snapshot = prev,
+                        compact = compact,
+                        isRefreshing = false,
+                        onRefresh = onRefresh,
+                        onConfigure = onConfigure
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = weatherState.message,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.danger,
+                        maxLines = if (compact) 2 else 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_weather),
+                                contentDescription = null,
+                                tint = palette.danger,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Weather error",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.danger,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onRefresh, modifier = Modifier.size(24.dp)) {
                                 Icon(
-                                    painter = painterResource(R.drawable.ic_weather),
-                                    contentDescription = null,
-                                    tint = palette.danger,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = weatherState.message,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.danger,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                                    painter = painterResource(R.drawable.ic_refresh),
+                                    contentDescription = "Retry weather",
+                                    tint = palette.primary,
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = onRefresh, modifier = Modifier.size(26.dp)) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_refresh),
-                                        contentDescription = "Retry weather",
-                                        tint = palette.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                IconButton(onClick = onConfigure, modifier = Modifier.size(26.dp)) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_settings),
-                                        contentDescription = "Weather settings",
-                                        tint = palette.textMuted,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
+                            IconButton(onClick = onConfigure, modifier = Modifier.size(22.dp)) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_settings),
+                                    contentDescription = "Weather settings",
+                                    tint = palette.textMuted,
+                                    modifier = Modifier.size(13.dp)
+                                )
                             }
                         }
                     }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = weatherState.message,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.danger.copy(alpha = 0.9f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -1441,79 +1675,130 @@ private fun WeatherStripSection(
 }
 
 @Composable
-private fun WeatherLoadedRow(
+private fun WeatherLoadedContent(
     snapshot: WeatherSnapshot,
+    compact: Boolean,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onConfigure: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     val tempDisplay = "${snapshot.temperatureDegrees.roundToInt()}${snapshot.unitSymbol}"
-    val detailsLine = remember(snapshot) {
-        buildList {
-            snapshot.feelsLikeDegrees?.let { add("Feels ${it.roundToInt()}°") }
-            if (snapshot.maxTempDegrees != null && snapshot.minTempDegrees != null) {
-                add("H:${snapshot.maxTempDegrees.roundToInt()}° L:${snapshot.minTempDegrees.roundToInt()}°")
-            }
-            snapshot.rainProbabilityPercent?.let { if (it > 0) add("Rain $it%") }
-            snapshot.humidityPercent?.let { add("$it% RH") }
-        }.joinToString(" • ")
-    }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (snapshot.iconBitmap != null) {
-            Image(
-                bitmap = snapshot.iconBitmap,
-                contentDescription = snapshot.conditionText,
-                modifier = Modifier.size(32.dp)
-            )
-        } else {
-            Icon(
-                painter = painterResource(R.drawable.ic_weather),
-                contentDescription = snapshot.conditionText,
-                tint = palette.tertiary,
-                modifier = Modifier.size(26.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        Text(
-            text = tempDisplay,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.textPrimary
-        )
-
-        Spacer(modifier = Modifier.width(10.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    if (compact) {
+        // Left-side stacked layout designed for the 39% Weather pane
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 Text(
-                    text = snapshot.conditionText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textPrimary,
+                    text = snapshot.locationName.ifBlank { "Weather" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier.weight(1f)
                 )
-                if (snapshot.locationName.isNotBlank()) {
-                    Text(
-                        text = " • ${snapshot.locationName}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                IconButton(
+                    onClick = onRefresh,
+                    modifier = Modifier.size(22.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_refresh),
+                        contentDescription = "Refresh weather",
+                        tint = if (isRefreshing) palette.primary else palette.textMuted,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onConfigure,
+                    modifier = Modifier.size(20.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_settings),
+                        contentDescription = "Weather settings",
+                        tint = palette.textHint,
+                        modifier = Modifier.size(12.dp)
                     )
                 }
             }
-            if (detailsLine.isNotEmpty()) {
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (snapshot.iconBitmap != null) {
+                    Image(
+                        bitmap = snapshot.iconBitmap,
+                        contentDescription = snapshot.conditionText,
+                        modifier = Modifier.size(30.dp)
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_weather),
+                        contentDescription = snapshot.conditionText,
+                        tint = palette.tertiary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = detailsLine,
+                    text = tempDisplay,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    maxLines = 1
+                )
+            }
+
+            Spacer(modifier = Modifier.height(3.dp))
+
+            Text(
+                text = snapshot.conditionText,
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textPrimary,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            val highLowLine = remember(snapshot) {
+                buildList {
+                    if (snapshot.maxTempDegrees != null && snapshot.minTempDegrees != null) {
+                        add("H:${snapshot.maxTempDegrees.roundToInt()}° L:${snapshot.minTempDegrees.roundToInt()}°")
+                    } else {
+                        snapshot.feelsLikeDegrees?.let { add("Feels ${it.roundToInt()}°") }
+                    }
+                }.firstOrNull().orEmpty()
+            }
+
+            val extraLine = remember(snapshot) {
+                buildList {
+                    snapshot.rainProbabilityPercent?.let { if (it > 0) add("Rain $it%") }
+                    snapshot.humidityPercent?.let { add("$it% RH") }
+                    if (isEmpty()) {
+                        snapshot.windSpeedText?.let { add(it) }
+                    }
+                }.joinToString(" • ")
+            }
+
+            if (highLowLine.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = highLowLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (extraLine.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = extraLine,
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textMuted,
                     maxLines = 1,
@@ -1521,52 +1806,122 @@ private fun WeatherLoadedRow(
                 )
             }
         }
-
-        IconButton(
-            onClick = onRefresh,
-            modifier = Modifier.size(26.dp)
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_refresh),
-                contentDescription = "Refresh weather",
-                tint = if (isRefreshing) palette.primary else palette.textMuted,
-                modifier = Modifier.size(16.dp)
-            )
+    } else {
+        // Full-width horizontal layout when Calendar is hidden or stacked
+        val detailsLine = remember(snapshot) {
+            buildList {
+                snapshot.feelsLikeDegrees?.let { add("Feels ${it.roundToInt()}°") }
+                if (snapshot.maxTempDegrees != null && snapshot.minTempDegrees != null) {
+                    add("H:${snapshot.maxTempDegrees.roundToInt()}° L:${snapshot.minTempDegrees.roundToInt()}°")
+                }
+                snapshot.rainProbabilityPercent?.let { if (it > 0) add("Rain $it%") }
+                snapshot.humidityPercent?.let { add("$it% RH") }
+            }.joinToString(" • ")
         }
-        IconButton(
-            onClick = onConfigure,
-            modifier = Modifier.size(24.dp)
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_settings),
-                contentDescription = "Weather settings",
-                tint = palette.textHint,
-                modifier = Modifier.size(14.dp)
+            if (snapshot.iconBitmap != null) {
+                Image(
+                    bitmap = snapshot.iconBitmap,
+                    contentDescription = snapshot.conditionText,
+                    modifier = Modifier.size(32.dp)
+                )
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.ic_weather),
+                    contentDescription = snapshot.conditionText,
+                    tint = palette.tertiary,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Text(
+                text = tempDisplay,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary
             )
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = snapshot.conditionText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textPrimary,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (snapshot.locationName.isNotBlank()) {
+                        Text(
+                            text = " • ${snapshot.locationName}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (detailsLine.isNotEmpty()) {
+                    Text(
+                        text = detailsLine,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = onRefresh,
+                modifier = Modifier.size(26.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_refresh),
+                    contentDescription = "Refresh weather",
+                    tint = if (isRefreshing) palette.primary else palette.textMuted,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            IconButton(
+                onClick = onConfigure,
+                modifier = Modifier.size(24.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_settings),
+                    contentDescription = "Weather settings",
+                    tint = palette.textHint,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun CalendarUpcomingSection(
+private fun CalendarSidePane(
     hasCalendarPermission: Boolean,
     events: List<UpcomingCalendarEvent>,
     expanded: Boolean,
+    compact: Boolean,
     onToggleExpanded: () -> Unit,
     onRequestPermission: () -> Unit,
     onOpenEvent: (UpcomingCalendarEvent) -> Unit,
-    onOpenCalendarApp: () -> Unit
+    onOpenCalendarApp: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(palette.cardSurfaceElevated)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
-            .padding(horizontal = 10.dp, vertical = 7.dp)
-    ) {
+    Column(modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1584,18 +1939,20 @@ private fun CalendarUpcomingSection(
                     painter = painterResource(R.drawable.ic_calendar),
                     contentDescription = null,
                     tint = palette.secondary,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(14.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(5.dp))
                 Text(
                     text = if (hasCalendarPermission && events.isNotEmpty()) {
                         "Upcoming (${events.size})"
                     } else {
-                        "Upcoming Calendar"
+                        "Calendar"
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = palette.textPrimary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -1608,14 +1965,14 @@ private fun CalendarUpcomingSection(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .clickable(onClick = onOpenCalendarApp)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
                     )
                 }
                 Icon(
                     painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
                     contentDescription = if (expanded) "Collapse calendar" else "Expand calendar",
                     tint = palette.textMuted,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(15.dp)
                 )
             }
         }
@@ -1624,35 +1981,41 @@ private fun CalendarUpcomingSection(
             Spacer(modifier = Modifier.height(5.dp))
             when {
                 !hasCalendarPermission -> {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable(onClick = onRequestPermission)
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(vertical = 2.dp)
                     ) {
                         Text(
-                            text = "Grant Calendar access to view upcoming events",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "Grant Calendar access for upcoming events",
+                            style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted,
-                            modifier = Modifier.weight(1f)
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(
-                            onClick = onRequestPermission,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            modifier = Modifier.height(28.dp)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(palette.pillBackground)
+                                .clickable(onClick = onRequestPermission)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
-                            Text("Enable", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+                            Text(
+                                text = "Enable",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.primary,
+                                fontWeight = FontWeight.Medium
+                            )
                         }
                     }
                 }
 
                 events.isEmpty() -> {
                     Text(
-                        text = "No upcoming events in the next 30 days",
+                        text = "No upcoming events",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textMuted,
                         modifier = Modifier.padding(vertical = 3.dp)
@@ -1674,30 +2037,33 @@ private fun CalendarUpcomingSection(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(8.dp))
                                         .background(palette.cardSurfaceSubtle.copy(alpha = 0.65f))
                                         .clickable { onOpenEvent(event) }
-                                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                                        .padding(
+                                            horizontal = if (compact) 6.dp else 8.dp,
+                                            vertical = if (compact) 4.dp else 5.dp
+                                        ),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .width(3.dp)
-                                            .height(24.dp)
+                                            .height(if (compact) 22.dp else 24.dp)
                                             .clip(RoundedCornerShape(999.dp))
                                             .background(barColor)
                                     )
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = event.title,
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = palette.textPrimary,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        val subLine = if (event.location.isNotEmpty()) {
+                                        val subLine = if (!compact && event.location.isNotEmpty()) {
                                             "$scheduleText • ${event.location}"
                                         } else {
                                             scheduleText
