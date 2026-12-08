@@ -639,6 +639,17 @@ private fun LauncherRoot(
     var lockOptionsItemId by remember { mutableStateOf<String?>(null) }
 
     val activeNotifications by NotificationHub.notifications.collectAsState()
+    val visibleNotifications = remember(
+        activeNotifications,
+        launcherState.settings.hideOngoingNotifications
+    ) {
+        if (launcherState.settings.hideOngoingNotifications) {
+            activeNotifications.filter { it.isClearable && !it.isOngoing }
+        } else {
+            activeNotifications
+        }
+    }
+    val hiddenOngoingCount = (activeNotifications.size - visibleNotifications.size).coerceAtLeast(0)
     val hasNotificationAccess = remember(resumeTick, activeNotifications) {
         NotificationHub.hasNotificationAccess(context)
     }
@@ -1082,7 +1093,8 @@ private fun LauncherRoot(
             appsByKey = appsByKey,
             appWidgetHost = appWidgetHost,
             appWidgetManager = appWidgetManager,
-            notifications = activeNotifications,
+            notifications = visibleNotifications,
+            hiddenOngoingCount = hiddenOngoingCount,
             hasNotificationAccess = hasNotificationAccess,
             resizingWidgetId = resizingWidgetId,
             draggedHomeItemId = draggedHomeItemId,
@@ -1332,6 +1344,7 @@ private fun LauncherRoot(
             onToggleClockAndDate = { stateHolder.setShowClockAndDate(it) },
             onToggleHideDrawerFolderApps = { stateHolder.setHideAppsInDrawerFolders(it) },
             onToggleSubGridPositioning = { stateHolder.setSubGridPositioning(it) },
+            onToggleHideOngoingNotifications = { stateHolder.setHideOngoingNotifications(it) },
             onHomeGridSizeChange = { cols, rows -> stateHolder.setHomeGridSize(cols, rows) },
             onDrawerColumnsChange = { cols -> stateHolder.setDrawerColumns(cols) },
             onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,

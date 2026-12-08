@@ -168,7 +168,8 @@ data class LauncherSettings(
     val homeColumns: Int = HomeGridConfig.DEFAULT_COLUMNS,
     val homeRows: Int = HomeGridConfig.DEFAULT_ROWS,
     val drawerColumns: Int = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
-    val subGridPositioning: Boolean = true
+    val subGridPositioning: Boolean = true,
+    val hideOngoingNotifications: Boolean = false
 ) {
     val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
     val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE
