@@ -69,6 +69,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.minimallauncher.R
 import com.example.minimallauncher.model.AppInfo
@@ -569,6 +570,8 @@ fun AppDrawerOverlay(
                     )
                 }
             } else {
+                val drawerTilePadding = state.settings.iconTilePaddingDp.dp
+                val drawerLabelGap = (drawerTilePadding * 0.6f + 3.dp).coerceIn(2.dp, 8.dp)
                 val baseDrawerIconSize = if (drawerCols >= 6) 40.dp else if (drawerCols == 5) 44.dp else 50.dp
                 val drawerIconSize = (baseDrawerIconSize * (state.settings.iconSizePercent / 100f)).coerceIn(28.dp, 72.dp)
                 val iconShape = state.settings.iconShape
@@ -578,8 +581,8 @@ fun AppDrawerOverlay(
                         .fillMaxSize()
                         .nestedScroll(swipeDownToCloseConnection),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy((drawerTilePadding * 1.5f + 6.dp).coerceIn(4.dp, 26.dp)),
+                    horizontalArrangement = Arrangement.spacedBy((drawerTilePadding + 4.dp).coerceIn(2.dp, 18.dp))
                 ) {
                     if (mostUsedApps.isNotEmpty()) {
                         item(span = { GridItemSpan(drawerCols) }) {
@@ -599,6 +602,7 @@ fun AppDrawerOverlay(
                                 payload = DragPayload.DrawerApp(app.key),
                                 isBeingDragged = draggedAppKey == app.key,
                                 isMergeHighlighted = false,
+                                tilePadding = drawerTilePadding,
                                 boundsKey = "most_used:${app.key}",
                                 onBoundsChanged = { rect ->
                                     onRegisterDrawerBounds("most_used:${app.key}", rect)
@@ -616,7 +620,7 @@ fun AppDrawerOverlay(
                                 onCancelDrag = onCancelDrag
                             ) {
                                 AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape)
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(drawerLabelGap))
                                 GridTileLabel(app.label)
                             }
                         }
@@ -649,6 +653,7 @@ fun AppDrawerOverlay(
                                 payload = DragPayload.DrawerFolder(folder.id),
                                 isBeingDragged = false,
                                 isMergeHighlighted = isHighlighted,
+                                tilePadding = drawerTilePadding,
                                 boundsKey = "folder:${folder.id}",
                                 onBoundsChanged = { rect ->
                                     onRegisterDrawerBounds("folder:${folder.id}", rect)
@@ -674,7 +679,7 @@ fun AppDrawerOverlay(
                                     pinnedShortcuts = state.pinnedShortcuts,
                                     shortcutIcons = shortcutIcons
                                 )
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(drawerLabelGap))
                                 GridTileLabel(folder.name)
                             }
                         }
@@ -705,6 +710,7 @@ fun AppDrawerOverlay(
                                 payload = DragPayload.DrawerShortcut(sc.id),
                                 isBeingDragged = draggedShortcutId == sc.id,
                                 isMergeHighlighted = false,
+                                tilePadding = drawerTilePadding,
                                 boundsKey = "shortcut:${sc.id}",
                                 onBoundsChanged = { rect ->
                                     onRegisterDrawerBounds("shortcut:${sc.id}", rect)
@@ -728,7 +734,7 @@ fun AppDrawerOverlay(
                                     size = drawerIconSize,
                                     iconShape = iconShape
                                 )
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(drawerLabelGap))
                                 GridTileLabel(sc.label)
                             }
                         }
@@ -755,6 +761,7 @@ fun AppDrawerOverlay(
                             payload = DragPayload.DrawerApp(app.key),
                             isBeingDragged = draggedAppKey == app.key,
                             isMergeHighlighted = isHighlighted,
+                            tilePadding = drawerTilePadding,
                             boundsKey = "app:${app.key}",
                             onBoundsChanged = { rect ->
                                 onRegisterDrawerBounds("app:${app.key}", rect)
@@ -772,7 +779,7 @@ fun AppDrawerOverlay(
                             onCancelDrag = onCancelDrag
                         ) {
                             AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape)
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(drawerLabelGap))
                             GridTileLabel(app.label)
                         }
                     }
@@ -788,6 +795,7 @@ private fun DraggableDrawerTile(
     boundsKey: String,
     isBeingDragged: Boolean,
     isMergeHighlighted: Boolean,
+    tilePadding: Dp = 4.dp,
     onBoundsChanged: (Rect) -> Unit,
     onDisposeBounds: () -> Unit,
     onClick: () -> Unit,
@@ -850,7 +858,7 @@ private fun DraggableDrawerTile(
                     }
                 )
             }
-            .padding(vertical = 6.dp, horizontal = 4.dp),
+            .padding(tilePadding),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         content()

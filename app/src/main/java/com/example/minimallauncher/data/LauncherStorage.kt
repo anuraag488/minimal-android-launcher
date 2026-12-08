@@ -11,6 +11,7 @@ import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HomePage
 import com.example.minimallauncher.model.IconAppearanceConfig
 import com.example.minimallauncher.model.IconShapeOption
+import com.example.minimallauncher.model.LayoutSpacingConfig
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.LauncherState
@@ -77,6 +78,27 @@ class LauncherStorage(context: Context) {
         val settings = LauncherSettings(
             showClockAndDate = settingsObj?.optBoolean("showClockAndDate", true) ?: true,
             showPageIndicator = settingsObj?.optBoolean("showPageIndicator", true) ?: true,
+            homeHorizontalMarginDp = (
+                settingsObj?.optInt("homeHorizontalMarginDp", LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP)
+                    ?: LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP
+                ).coerceIn(
+                    LayoutSpacingConfig.MIN_HOME_HORIZONTAL_MARGIN_DP,
+                    LayoutSpacingConfig.MAX_HOME_HORIZONTAL_MARGIN_DP
+                ),
+            homeVerticalMarginDp = (
+                settingsObj?.optInt("homeVerticalMarginDp", LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP)
+                    ?: LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP
+                ).coerceIn(
+                    LayoutSpacingConfig.MIN_HOME_VERTICAL_MARGIN_DP,
+                    LayoutSpacingConfig.MAX_HOME_VERTICAL_MARGIN_DP
+                ),
+            iconTilePaddingDp = (
+                settingsObj?.optInt("iconTilePaddingDp", LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP)
+                    ?: LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP
+                ).coerceIn(
+                    LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP,
+                    LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP
+                ),
             hideAppsInDrawerFolders = settingsObj?.optBoolean("hideAppsInDrawerFolders", true) ?: true,
             homeColumns = (settingsObj?.optInt("homeColumns", HomeGridConfig.DEFAULT_COLUMNS)
                 ?: HomeGridConfig.DEFAULT_COLUMNS).coerceIn(HomeGridConfig.MIN_COLUMNS, HomeGridConfig.MAX_COLUMNS),
@@ -450,6 +472,9 @@ class LauncherStorage(context: Context) {
         val settingsObj = JSONObject().apply {
             put("showClockAndDate", state.settings.showClockAndDate)
             put("showPageIndicator", state.settings.showPageIndicator)
+            put("homeHorizontalMarginDp", state.settings.homeHorizontalMarginDp)
+            put("homeVerticalMarginDp", state.settings.homeVerticalMarginDp)
+            put("iconTilePaddingDp", state.settings.iconTilePaddingDp)
             put("hideAppsInDrawerFolders", state.settings.hideAppsInDrawerFolders)
             put("homeColumns", state.settings.homeColumns)
             put("homeRows", state.settings.homeRows)

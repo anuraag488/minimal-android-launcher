@@ -14,6 +14,7 @@ import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HomePage
 import com.example.minimallauncher.model.IconAppearanceConfig
 import com.example.minimallauncher.model.IconShapeOption
+import com.example.minimallauncher.model.LayoutSpacingConfig
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.LauncherState
@@ -314,6 +315,42 @@ class LauncherStateHolder(
 
     fun setShowPageIndicator(show: Boolean) {
         update { it.copy(settings = it.settings.copy(showPageIndicator = show)) }
+    }
+
+    fun setHomeHorizontalMarginDp(marginDp: Int) {
+        val clamped = marginDp.coerceIn(
+            LayoutSpacingConfig.MIN_HOME_HORIZONTAL_MARGIN_DP,
+            LayoutSpacingConfig.MAX_HOME_HORIZONTAL_MARGIN_DP
+        )
+        update { it.copy(settings = it.settings.copy(homeHorizontalMarginDp = clamped)) }
+    }
+
+    fun setHomeVerticalMarginDp(marginDp: Int) {
+        val clamped = marginDp.coerceIn(
+            LayoutSpacingConfig.MIN_HOME_VERTICAL_MARGIN_DP,
+            LayoutSpacingConfig.MAX_HOME_VERTICAL_MARGIN_DP
+        )
+        update { it.copy(settings = it.settings.copy(homeVerticalMarginDp = clamped)) }
+    }
+
+    fun setIconTilePaddingDp(paddingDp: Int) {
+        val clamped = paddingDp.coerceIn(
+            LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP,
+            LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP
+        )
+        update { it.copy(settings = it.settings.copy(iconTilePaddingDp = clamped)) }
+    }
+
+    fun resetLayoutSpacing() {
+        update {
+            it.copy(
+                settings = it.settings.copy(
+                    homeHorizontalMarginDp = LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP,
+                    homeVerticalMarginDp = LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP,
+                    iconTilePaddingDp = LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP
+                )
+            )
+        }
     }
 
     fun setHideAppsInDrawerFolders(hide: Boolean) {

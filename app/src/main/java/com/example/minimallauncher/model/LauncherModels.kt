@@ -120,6 +120,20 @@ object IconAppearanceConfig {
     const val SIZE_STEP_PERCENT = 5
 }
 
+object LayoutSpacingConfig {
+    const val DEFAULT_HOME_HORIZONTAL_MARGIN_DP = 12
+    const val MIN_HOME_HORIZONTAL_MARGIN_DP = 0
+    const val MAX_HOME_HORIZONTAL_MARGIN_DP = 32
+
+    const val DEFAULT_HOME_VERTICAL_MARGIN_DP = 10
+    const val MIN_HOME_VERTICAL_MARGIN_DP = 0
+    const val MAX_HOME_VERTICAL_MARGIN_DP = 32
+
+    const val DEFAULT_ICON_TILE_PADDING_DP = 4
+    const val MIN_ICON_TILE_PADDING_DP = 0
+    const val MAX_ICON_TILE_PADDING_DP = 16
+}
+
 object NotificationWidgetConfig {
     const val DEFAULT_MAX_HEIGHT_DP = 360
     const val MIN_MAX_HEIGHT_DP = 160
@@ -313,6 +327,9 @@ data class HomePage(
 data class LauncherSettings(
     val showClockAndDate: Boolean = true,
     val showPageIndicator: Boolean = true,
+    val homeHorizontalMarginDp: Int = LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP,
+    val homeVerticalMarginDp: Int = LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP,
+    val iconTilePaddingDp: Int = LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP,
     val hideAppsInDrawerFolders: Boolean = true,
     val homeColumns: Int = HomeGridConfig.DEFAULT_COLUMNS,
     val homeRows: Int = HomeGridConfig.DEFAULT_ROWS,

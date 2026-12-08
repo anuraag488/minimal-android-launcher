@@ -1445,59 +1445,6 @@ private fun LauncherRoot(
                     isInDrawer = true
                 )
             }
-            is DragPayload.DrawerShortcut -> {
-                val sc = launcherState.pinnedShortcuts[payload.shortcutId]
-                if (drag.promotedToHome || finalHover == HoverTarget.TopHomeDropZone) {
-                    isDrawerOpen = false
-                    drawerSearchQuery = ""
-                    when (finalHover) {
-                        is HoverTarget.HomeFolder -> {
-                            if (stateHolder.dropPinnedShortcutIntoFolder(
-                                    folderId = finalHover.folderId,
-                                    shortcutId = payload.shortcutId,
-                                    draggedHomeItemId = null,
-                                    removeFromDrawer = false
-                                )
-                            ) {
-                                val name = launcherState.folders[finalHover.folderId]?.name ?: "folder"
-                                onShowToast("Added to $name")
-                            }
-                        }
-                        else -> {
-                            val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
-                                GridCell(it.rect.col, it.rect.row)
-                            }
-                            val pinned = stateHolder.pinDrawerShortcutToHome(
-                                shortcutId = payload.shortcutId,
-                                pageIndex = currentPageIndex,
-                                preferredCell = preferredCell
-                            )
-                            if (sc != null) {
-                                onShowToast(
-                                    if (pinned) "Pinned '${sc.label}' to Page ${currentPageIndex + 1}"
-                                    else "'${sc.label}' is already on this page"
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    when (finalHover) {
-                        is HoverTarget.DrawerFolder -> {
-                            if (stateHolder.dropPinnedShortcutIntoFolder(
-                                    folderId = finalHover.folderId,
-                                    shortcutId = payload.shortcutId,
-                                    draggedHomeItemId = null,
-                                    removeFromDrawer = true
-                                )
-                            ) {
-                                val name = launcherState.folders[finalHover.folderId]?.name ?: "folder"
-                                onShowToast("Moved shortcut into $name")
-                            }
-                        }
-                        else -> Unit
-                    }
-                }
-            }
 
             is DragPayload.HomeApp -> {
                 appsByKey[payload.appKey]?.let { app ->
@@ -1621,6 +1568,60 @@ private fun LauncherRoot(
                             stateHolder.dropAppIntoFolder(finalHover.folderId, payload.appKey)
                             val name = launcherState.folders[finalHover.folderId]?.name ?: "folder"
                             onShowToast("Added to $name")
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+
+            is DragPayload.DrawerShortcut -> {
+                val sc = launcherState.pinnedShortcuts[payload.shortcutId]
+                if (drag.promotedToHome || finalHover == HoverTarget.TopHomeDropZone) {
+                    isDrawerOpen = false
+                    drawerSearchQuery = ""
+                    when (finalHover) {
+                        is HoverTarget.HomeFolder -> {
+                            if (stateHolder.dropPinnedShortcutIntoFolder(
+                                    folderId = finalHover.folderId,
+                                    shortcutId = payload.shortcutId,
+                                    draggedHomeItemId = null,
+                                    removeFromDrawer = false
+                                )
+                            ) {
+                                val name = launcherState.folders[finalHover.folderId]?.name ?: "folder"
+                                onShowToast("Added to $name")
+                            }
+                        }
+                        else -> {
+                            val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
+                                GridCell(it.rect.col, it.rect.row)
+                            }
+                            val pinned = stateHolder.pinDrawerShortcutToHome(
+                                shortcutId = payload.shortcutId,
+                                pageIndex = currentPageIndex,
+                                preferredCell = preferredCell
+                            )
+                            if (sc != null) {
+                                onShowToast(
+                                    if (pinned) "Pinned '${sc.label}' to Page ${currentPageIndex + 1}"
+                                    else "'${sc.label}' is already on this page"
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    when (finalHover) {
+                        is HoverTarget.DrawerFolder -> {
+                            if (stateHolder.dropPinnedShortcutIntoFolder(
+                                    folderId = finalHover.folderId,
+                                    shortcutId = payload.shortcutId,
+                                    draggedHomeItemId = null,
+                                    removeFromDrawer = true
+                                )
+                            ) {
+                                val name = launcherState.folders[finalHover.folderId]?.name ?: "folder"
+                                onShowToast("Moved shortcut into $name")
+                            }
                         }
                         else -> Unit
                     }
@@ -2654,6 +2655,13 @@ private fun LauncherRoot(
             onDismiss = { isSettingsOpen = false },
             onToggleClockAndDate = { stateHolder.setShowClockAndDate(it) },
             onTogglePageIndicator = { stateHolder.setShowPageIndicator(it) },
+            onHomeHorizontalMarginChange = { stateHolder.setHomeHorizontalMarginDp(it) },
+            onHomeVerticalMarginChange = { stateHolder.setHomeVerticalMarginDp(it) },
+            onIconTilePaddingChange = { stateHolder.setIconTilePaddingDp(it) },
+            onResetLayoutSpacing = {
+                stateHolder.resetLayoutSpacing()
+                onShowToast("Margins & padding reset to defaults")
+            },
             onToggleHideDrawerFolderApps = { stateHolder.setHideAppsInDrawerFolders(it) },
             onToggleSubGridPositioning = { stateHolder.setSubGridPositioning(it) },
             onToggleShowMostUsedAppsInDrawer = { stateHolder.setShowMostUsedAppsInDrawer(it) },

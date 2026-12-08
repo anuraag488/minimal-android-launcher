@@ -33,6 +33,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -68,6 +70,7 @@ import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.IconAppearanceConfig
 import com.example.minimallauncher.model.IconShapeOption
+import com.example.minimallauncher.model.LayoutSpacingConfig
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.NotificationWidgetConfig
@@ -79,6 +82,7 @@ import com.example.minimallauncher.model.WallpaperThemeVariant
 import com.example.minimallauncher.model.WidgetProviderItem
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
+import kotlin.math.roundToInt
 
 @Composable
 fun AppLongPressMenuOverlay(
@@ -529,6 +533,10 @@ fun LauncherSettingsDialog(
     onDismiss: () -> Unit,
     onToggleClockAndDate: (Boolean) -> Unit,
     onTogglePageIndicator: (Boolean) -> Unit,
+    onHomeHorizontalMarginChange: (Int) -> Unit,
+    onHomeVerticalMarginChange: (Int) -> Unit,
+    onIconTilePaddingChange: (Int) -> Unit,
+    onResetLayoutSpacing: () -> Unit,
     onToggleHideDrawerFolderApps: (Boolean) -> Unit,
     onToggleSubGridPositioning: (Boolean) -> Unit,
     onToggleShowMostUsedAppsInDrawer: (Boolean) -> Unit,
@@ -704,6 +712,73 @@ fun LauncherSettingsDialog(
                     subtitle = "Remove outer frame, margin, and Android system padding around widgets (can also be toggled per widget when long-pressing)",
                     checked = settings.removeWidgetPadding,
                     onCheckedChange = onToggleRemoveWidgetPadding
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = LocalLauncherPalette.current.divider)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                val isCustomSpacing = settings.homeHorizontalMarginDp != LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP ||
+                    settings.homeVerticalMarginDp != LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP ||
+                    settings.iconTilePaddingDp != LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Page Margins & Icon Padding",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = LocalLauncherPalette.current.primary
+                    )
+                    if (isCustomSpacing) {
+                        TextButton(
+                            onClick = onResetLayoutSpacing,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.height(26.dp)
+                        ) {
+                            Text(
+                                text = "Reset",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LocalLauncherPalette.current.primary
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+
+                SettingSliderRow(
+                    title = "Home side margin",
+                    subtitle = "Left & right edge padding on Home pages",
+                    value = settings.homeHorizontalMarginDp,
+                    min = LayoutSpacingConfig.MIN_HOME_HORIZONTAL_MARGIN_DP,
+                    max = LayoutSpacingConfig.MAX_HOME_HORIZONTAL_MARGIN_DP,
+                    step = 2,
+                    valueSuffix = "dp",
+                    onValueChange = onHomeHorizontalMarginChange
+                )
+
+                SettingSliderRow(
+                    title = "Home top & bottom margin",
+                    subtitle = "Vertical edge padding on Home pages",
+                    value = settings.homeVerticalMarginDp,
+                    min = LayoutSpacingConfig.MIN_HOME_VERTICAL_MARGIN_DP,
+                    max = LayoutSpacingConfig.MAX_HOME_VERTICAL_MARGIN_DP,
+                    step = 2,
+                    valueSuffix = "dp",
+                    onValueChange = onHomeVerticalMarginChange
+                )
+
+                SettingSliderRow(
+                    title = "Icon tile padding",
+                    subtitle = "Inner spacing around icons & labels on Home and Drawer",
+                    value = settings.iconTilePaddingDp,
+                    min = LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP,
+                    max = LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP,
+                    step = 1,
+                    valueSuffix = "dp",
+                    onValueChange = onIconTilePaddingChange
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -1022,6 +1097,81 @@ private fun GridStepperRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SettingSliderRow(
+    title: String,
+    subtitle: String,
+    value: Int,
+    min: Int,
+    max: Int,
+    step: Int = 1,
+    valueSuffix: String = "dp",
+    onValueChange: (Int) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val safeStep = step.coerceAtLeast(1)
+    val totalSteps = (((max - min) / safeStep) - 1).coerceAtLeast(0)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(palette.pillBackground)
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = "$value$valueSuffix",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.primary
+                )
+            }
+        }
+        Slider(
+            value = value.coerceIn(min, max).toFloat(),
+            onValueChange = { raw ->
+                val snapped = min + (((raw - min) / safeStep).roundToInt() * safeStep)
+                val clamped = snapped.coerceIn(min, max)
+                if (clamped != value) {
+                    onValueChange(clamped)
+                }
+            },
+            valueRange = min.toFloat()..max.toFloat(),
+            steps = totalSteps,
+            colors = SliderDefaults.colors(
+                thumbColor = palette.primary,
+                activeTrackColor = palette.primary,
+                inactiveTrackColor = palette.borderSubtle,
+                activeTickColor = palette.onPrimary.copy(alpha = 0.5f),
+                inactiveTickColor = palette.textHint.copy(alpha = 0.4f)
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

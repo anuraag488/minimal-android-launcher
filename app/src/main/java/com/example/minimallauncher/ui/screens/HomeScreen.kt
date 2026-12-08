@@ -52,6 +52,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.example.minimallauncher.data.UpcomingCalendarEvent
@@ -212,12 +213,22 @@ fun HomeScreen(
             ) { pageIndex ->
                 val page = state.pages.getOrNull(pageIndex) ?: return@HorizontalPager
 
+                val homeHorizontalMargin = state.settings.homeHorizontalMarginDp.dp
+                val homeVerticalMargin = state.settings.homeVerticalMarginDp.dp
+                val tilePadding = state.settings.iconTilePaddingDp.dp
+                val tileLabelGap = (tilePadding * 0.6f + 2.dp).coerceIn(2.dp, 7.dp)
+                val showIndicatorRow = state.settings.showPageIndicator && state.pages.size > 1
+
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 12.dp)
+                        .padding(
+                            start = homeHorizontalMargin,
+                            end = homeHorizontalMargin,
+                            top = homeVerticalMargin,
+                            bottom = if (showIndicatorRow) 0.dp else homeVerticalMargin
+                        )
                 ) {
-                    Spacer(modifier = Modifier.height(10.dp))
 
                     // Optional Clock & Date header on Page 1 (long-press to hide, or toggle in Settings)
                     if (pageIndex == 0 && state.settings.showClockAndDate) {
@@ -246,7 +257,10 @@ fun HomeScreen(
                         val subCellWidthPx = with(density) { subCellWidthDp.toPx() }
                         val subCellHeightPx = with(density) { subCellHeightDp.toPx() }
                         val baseIconSize = (minOf(cellWidthDp, cellHeightDp) * 0.56f).coerceIn(30.dp, 54.dp)
-                        val maxSafeIconSize = minOf(cellWidthDp - 8.dp, cellHeightDp - 18.dp).coerceAtLeast(24.dp)
+                        val maxSafeIconSize = minOf(
+                            cellWidthDp - (tilePadding * 2),
+                            cellHeightDp - (tilePadding * 2 + tileLabelGap + 14.dp)
+                        ).coerceAtLeast(24.dp)
                         val adaptiveIconSize = (baseIconSize * (state.settings.iconSizePercent / 100f))
                             .coerceIn(24.dp, minOf(76.dp, maxSafeIconSize))
                         val iconShape = state.settings.iconShape
@@ -394,6 +408,7 @@ fun HomeScreen(
                                                     boundsKey = "$pageIndex:${item.id}",
                                                     isBeingDragged = draggedHomeItemId == item.id,
                                                     isMergeHighlighted = isHighlighted,
+                                                    tilePadding = tilePadding,
                                                     onBoundsChanged = { rect ->
                                                         onRegisterTileBounds(pageIndex, item.id, rect)
                                                     },
@@ -413,7 +428,7 @@ fun HomeScreen(
                                                     onCancelDrag = onCancelHomeDrag
                                                 ) {
                                                     AppIconImage(app = app, size = adaptiveIconSize, iconShape = iconShape)
-                                                    Spacer(modifier = Modifier.height(5.dp))
+                                                    Spacer(modifier = Modifier.height(tileLabelGap))
                                                     GridTileLabel(app.label, onWallpaper = true)
                                                 }
                                             }
@@ -438,6 +453,7 @@ fun HomeScreen(
                                                     boundsKey = "$pageIndex:${item.id}",
                                                     isBeingDragged = draggedHomeItemId == item.id,
                                                     isMergeHighlighted = isHighlighted,
+                                                    tilePadding = tilePadding,
                                                     onBoundsChanged = { rect ->
                                                         onRegisterTileBounds(pageIndex, item.id, rect)
                                                     },
@@ -465,7 +481,7 @@ fun HomeScreen(
                                                         pinnedShortcuts = state.pinnedShortcuts,
                                                         shortcutIcons = shortcutIcons
                                                     )
-                                                    Spacer(modifier = Modifier.height(5.dp))
+                                                    Spacer(modifier = Modifier.height(tileLabelGap))
                                                     GridTileLabel(folder.name, onWallpaper = true)
                                                 }
                                             }
@@ -559,6 +575,7 @@ fun HomeScreen(
                                                 boundsKey = "$pageIndex:${item.id}",
                                                 isBeingDragged = draggedHomeItemId == item.id,
                                                 isMergeHighlighted = false,
+                                                tilePadding = tilePadding,
                                                 onBoundsChanged = { rect ->
                                                     onRegisterTileBounds(pageIndex, item.id, rect)
                                                 },
@@ -578,7 +595,7 @@ fun HomeScreen(
                                                 onCancelDrag = onCancelHomeDrag
                                             ) {
                                                 LockScreenShortcutIcon(size = adaptiveIconSize, iconShape = iconShape)
-                                                Spacer(modifier = Modifier.height(5.dp))
+                                                Spacer(modifier = Modifier.height(tileLabelGap))
                                                 GridTileLabel(stringResource(R.string.lock_screen_label), onWallpaper = true)
                                             }
                                         }
@@ -602,6 +619,8 @@ fun HomeScreen(
                                                     boundsKey = "$pageIndex:${item.id}",
                                                     isBeingDragged = draggedHomeItemId == item.id,
                                                     isMergeHighlighted = false,
+                                                    tilePadding = tilePadding,
+                                                tilePadding = tilePadding,
                                                     onBoundsChanged = { rect ->
                                                         onRegisterTileBounds(pageIndex, item.id, rect)
                                                     },
@@ -627,7 +646,7 @@ fun HomeScreen(
                                                         size = adaptiveIconSize,
                                                         iconShape = iconShape
                                                     )
-                                                    Spacer(modifier = Modifier.height(5.dp))
+                                                    Spacer(modifier = Modifier.height(tileLabelGap))
                                                     GridTileLabel(sc.label, onWallpaper = true)
                                                 }
                                             }
@@ -675,6 +694,7 @@ private fun DraggableHomeTile(
     boundsKey: String,
     isBeingDragged: Boolean,
     isMergeHighlighted: Boolean,
+    tilePadding: Dp = 4.dp,
     onBoundsChanged: (Rect) -> Unit,
     onDisposeBounds: () -> Unit,
     onClick: () -> Unit,
@@ -737,7 +757,7 @@ private fun DraggableHomeTile(
                     }
                 )
             }
-            .padding(vertical = 4.dp, horizontal = 4.dp),
+            .padding(tilePadding),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
