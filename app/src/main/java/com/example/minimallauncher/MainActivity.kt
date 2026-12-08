@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,7 +86,13 @@ import com.example.minimallauncher.ui.components.DragFloatingPreview
 import com.example.minimallauncher.ui.components.FolderOpenDialog
 import com.example.minimallauncher.ui.components.FolderOptionsDialog
 import com.example.minimallauncher.ui.components.HomeBackgroundMenuDialog
+import com.example.minimallauncher.service.ActiveNotificationItem
+import com.example.minimallauncher.service.LauncherAccessibilityService
+import com.example.minimallauncher.service.LockScreenResult
+import com.example.minimallauncher.service.NotificationActionItem
+import com.example.minimallauncher.service.NotificationHub
 import com.example.minimallauncher.ui.components.LauncherSettingsDialog
+import com.example.minimallauncher.ui.components.LockShortcutOptionsDialog
 import com.example.minimallauncher.ui.components.PickFolderForWidgetDialog
 import com.example.minimallauncher.ui.components.RenameFolderDialog
 import com.example.minimallauncher.ui.components.WidgetPickerDialog
@@ -113,6 +120,7 @@ class MainActivity : ComponentActivity() {
     private var pendingWidgetRowSpan: Int = 2
     private var pendingWidgetDestination: WidgetDestination = WidgetDestination.HomePageTarget(0)
     private var pendingProviderInfo: AppWidgetProviderInfo? = null
+    private var resumeTick by mutableIntStateOf(0)
 
     private val bindWidgetLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -208,8 +216,14 @@ class MainActivity : ComponentActivity() {
                     onUninstallApp = ::uninstallApp,
                     onChangeWallpaper = ::openWallpaperPicker,
                     onOpenDefaultHomeSettings = ::openDefaultHomeSettings,
+                    resumeTick = resumeTick,
                     onBackupLayout = ::startBackupExport,
                     onRestoreLayout = ::startBackupImport,
+                    onOpenNotificationAccessSettings = ::openNotificationAccessSettings,
+                    onOpenAccessibilitySettings = ::openAccessibilitySettings,
+                    onOpenNotification = ::openNotificationContent,
+                    onTriggerNotificationAction = ::triggerNotificationAction,
+                    onLockScreen = ::performLockScreen,
                     onShowToast = ::showToast
                 )
             }
@@ -219,6 +233,12 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         runCatching { appWidgetHost.startListening() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumeTick++
+        NotificationHub.refresh()
     }
 
     override fun onStop() {
@@ -419,6 +439,66 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun openNotificationAccessSettings() {
+        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            showToast("Unable to open Notification Access settings")
+        }
+    }
+
+    private fun openAccessibilitySettings() {
+        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            showToast("Unable to open Accessibility settings")
+        }
+    }
+
+    private fun openNotificationContent(item: ActiveNotificationItem) {
+        val pending = item.contentIntent
+        if (pending != null) {
+            runCatching { pending.send() }.onFailure {
+                val launch = packageManager.getLaunchIntentForPackage(item.packageName)
+                if (launch != null) runCatching { startActivity(launch) }
+            }
+        } else {
+            val launch = packageManager.getLaunchIntentForPackage(item.packageName)
+            if (launch != null) runCatching { startActivity(launch) }
+        }
+    }
+
+    private fun triggerNotificationAction(
+        item: ActiveNotificationItem,
+        action: NotificationActionItem
+    ) {
+        if (action.hasRemoteInput) {
+            // Actions needing inline text input (e.g. direct reply) open the app cleanly
+            openNotificationContent(item)
+            return
+        }
+        runCatching {
+            action.actionIntent.send()
+        }.onFailure {
+            openNotificationContent(item)
+        }
+    }
+
+    private fun performLockScreen() {
+        when (LauncherAccessibilityService.lockScreen(this)) {
+            LockScreenResult.LOCKED -> Unit
+            LockScreenResult.NEEDS_PERMISSION -> {
+                showToast("Enable 'Minimal Launcher Lock Screen' in Accessibility settings")
+                openAccessibilitySettings()
+            }
+            LockScreenResult.UNSUPPORTED_ANDROID_VERSION -> {
+                showToast("Lock screen via Accessibility requires Android 9+")
+            }
+        }
+    }
+
     private fun showToast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
@@ -450,8 +530,14 @@ private fun LauncherRoot(
     onUninstallApp: (AppInfo) -> Unit,
     onChangeWallpaper: () -> Unit,
     onOpenDefaultHomeSettings: () -> Unit,
+    resumeTick: Int,
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
+    onOpenNotificationAccessSettings: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
+    onOpenNotification: (ActiveNotificationItem) -> Unit,
+    onTriggerNotificationAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
+    onLockScreen: () -> Unit,
     onShowToast: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -495,6 +581,15 @@ private fun LauncherRoot(
     var manageAppsFolderId by remember { mutableStateOf<String?>(null) }
     var creatingFolderLocation by remember { mutableStateOf<FolderLocation?>(null) }
     var movingWidgetToFolderId by remember { mutableStateOf<String?>(null) }
+    var lockOptionsItemId by remember { mutableStateOf<String?>(null) }
+
+    val activeNotifications by NotificationHub.notifications.collectAsState()
+    val hasNotificationAccess = remember(resumeTick, activeNotifications) {
+        NotificationHub.hasNotificationAccess(context)
+    }
+    val hasLockAccessibility = remember(resumeTick) {
+        LauncherAccessibilityService.isServiceEnabled(context)
+    }
 
     // App long-press popup & loaded shortcuts
     var appMenuTarget by remember { mutableStateOf<AppMenuTarget?>(null) }
@@ -624,6 +719,8 @@ private fun LauncherRoot(
         is DragPayload.HomeApp -> payload.itemId
         is DragPayload.HomeFolder -> payload.itemId
         is DragPayload.HomeWidget -> payload.itemId
+        is DragPayload.HomeNotificationCard -> payload.itemId
+        is DragPayload.HomeLockShortcut -> payload.itemId
         else -> null
     }
 
@@ -667,7 +764,10 @@ private fun LauncherRoot(
                         appMenuTarget = AppMenuTarget(app = app, homeItemId = payload.itemId)
                     }
                 }
-                is DragPayload.HomeWidget -> Unit
+                is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> Unit
+                is DragPayload.HomeLockShortcut -> {
+                    lockOptionsItemId = payload.itemId
+                }
             }
             return
         }
@@ -851,6 +951,68 @@ private fun LauncherRoot(
                     }
                 }
             }
+
+            is DragPayload.HomeNotificationCard -> {
+                when (finalHover) {
+                    HoverTarget.TopRemoveZone -> {
+                        if (resizingWidgetId == payload.itemId) resizingWidgetId = null
+                        stateHolder.removeHomeItem(payload.itemId)
+                        onShowToast("Notification widget removed")
+                    }
+                    is HoverTarget.HomeGridSlot -> {
+                        val moved = stateHolder.moveHomeItemToCell(
+                            itemId = payload.itemId,
+                            targetPageIndex = currentPageIndex,
+                            targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
+                        )
+                        if (!moved) {
+                            onShowToast("Not enough space there")
+                        }
+                    }
+                    else -> {
+                        if (payload.sourcePageIndex != currentPageIndex) {
+                            if (!stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)) {
+                                onShowToast("Not enough space on Page ${currentPageIndex + 1}")
+                            }
+                        }
+                    }
+                }
+            }
+
+            is DragPayload.HomeLockShortcut -> {
+                when (finalHover) {
+                    HoverTarget.TopRemoveZone -> {
+                        stateHolder.removeHomeItem(payload.itemId)
+                        onShowToast("Lock shortcut removed")
+                    }
+                    is HoverTarget.HomeApp -> {
+                        if (payload.sourcePageIndex == currentPageIndex) {
+                            stateHolder.swapHomeItemsOnPage(currentPageIndex, payload.itemId, finalHover.itemId)
+                        } else {
+                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                        }
+                    }
+                    is HoverTarget.HomeFolder -> {
+                        if (payload.sourcePageIndex == currentPageIndex) {
+                            stateHolder.swapHomeItemsOnPage(currentPageIndex, payload.itemId, finalHover.itemId)
+                        } else {
+                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                        }
+                    }
+                    is HoverTarget.HomeGridSlot -> {
+                        stateHolder.moveHomeItemToCell(
+                            itemId = payload.itemId,
+                            targetPageIndex = currentPageIndex,
+                            targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
+                        )
+                    }
+                    else -> {
+                        if (payload.sourcePageIndex != currentPageIndex) {
+                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -865,6 +1027,8 @@ private fun LauncherRoot(
             appsByKey = appsByKey,
             appWidgetHost = appWidgetHost,
             appWidgetManager = appWidgetManager,
+            notifications = activeNotifications,
+            hasNotificationAccess = hasNotificationAccess,
             resizingWidgetId = resizingWidgetId,
             draggedHomeItemId = draggedHomeItemId,
             hoverTarget = hoverTarget,
@@ -890,7 +1054,7 @@ private fun LauncherRoot(
                 openFolderTarget = FolderContextTarget(folder.id, FolderLocation.HOME)
             },
             onStartHomeDrag = { payload, startPos ->
-                if (payload !is DragPayload.HomeWidget) {
+                if (payload !is DragPayload.HomeWidget && payload !is DragPayload.HomeNotificationCard) {
                     resizingWidgetId = null
                 }
                 activeDrag = ActiveDrag(payload = payload, currentPosition = startPos)
@@ -918,7 +1082,13 @@ private fun LauncherRoot(
             onRemoveHomeItem = { id ->
                 if (resizingWidgetId == id) resizingWidgetId = null
                 stateHolder.removeHomeItem(id)
-            }
+            },
+            onRequestNotificationAccess = onOpenNotificationAccessSettings,
+            onOpenNotification = onOpenNotification,
+            onTriggerNotificationAction = onTriggerNotificationAction,
+            onDismissNotification = { key -> NotificationHub.dismiss(key) },
+            onClearAllClearableNotifications = { NotificationHub.clearAllClearable() },
+            onLockScreenClick = onLockScreen
         )
 
         if (isDrawerOpen) {
@@ -984,7 +1154,9 @@ private fun LauncherRoot(
         activeDrag?.let { drag ->
             val isHomeDrag = drag.payload is DragPayload.HomeApp ||
                 drag.payload is DragPayload.HomeFolder ||
-                drag.payload is DragPayload.HomeWidget
+                drag.payload is DragPayload.HomeWidget ||
+                drag.payload is DragPayload.HomeNotificationCard ||
+                drag.payload is DragPayload.HomeLockShortcut
 
             if (drag.hasEnteredDragMode && isHomeDrag) {
                 val showUninstall = drag.payload is DragPayload.HomeApp
@@ -1064,6 +1236,14 @@ private fun LauncherRoot(
             pageCount = launcherState.pages.size,
             onDismiss = { isHomeMenuOpen = false },
             onAddWidget = { widgetPickerDestination = WidgetDestination.HomePageTarget(currentPageIndex) },
+            onAddNotificationCard = {
+                stateHolder.addNotificationCardToHome(currentPageIndex)
+                onShowToast("Notification widget added")
+            },
+            onAddLockShortcut = {
+                stateHolder.addLockShortcutToHome(currentPageIndex)
+                onShowToast("Lock Screen shortcut added")
+            },
             onAddFolder = { creatingFolderLocation = FolderLocation.HOME },
             onAddPage = {
                 val newIdx = stateHolder.addHomePage()
@@ -1086,12 +1266,26 @@ private fun LauncherRoot(
     if (isSettingsOpen) {
         LauncherSettingsDialog(
             settings = launcherState.settings,
+            hasNotificationAccess = hasNotificationAccess,
+            hasLockAccessibility = hasLockAccessibility,
             onDismiss = { isSettingsOpen = false },
             onToggleClockAndDate = { stateHolder.setShowClockAndDate(it) },
             onToggleHideDrawerFolderApps = { stateHolder.setHideAppsInDrawerFolders(it) },
+            onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,
+            onOpenAccessibilitySettings = onOpenAccessibilitySettings,
             onBackupLayout = onBackupLayout,
             onRestoreLayout = onRestoreLayout,
             onOpenDefaultHomeSettings = onOpenDefaultHomeSettings
+        )
+    }
+
+    lockOptionsItemId?.let { lockId ->
+        LockShortcutOptionsDialog(
+            hasAccessibilityEnabled = hasLockAccessibility,
+            onDismiss = { lockOptionsItemId = null },
+            onLockNow = onLockScreen,
+            onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+            onRemoveFromHome = { stateHolder.removeHomeItem(lockId) }
         )
     }
 
@@ -1437,7 +1631,13 @@ private fun computeHoverTarget(
         }
     }
 
-    if (drag.payload is DragPayload.HomeApp || drag.payload is DragPayload.HomeFolder || drag.payload is DragPayload.HomeWidget) {
+    if (
+        drag.payload is DragPayload.HomeApp ||
+        drag.payload is DragPayload.HomeFolder ||
+        drag.payload is DragPayload.HomeWidget ||
+        drag.payload is DragPayload.HomeNotificationCard ||
+        drag.payload is DragPayload.HomeLockShortcut
+    ) {
         if (pos.y < topZoneHeightPx) {
             return if (drag.payload is DragPayload.HomeApp && rootSize.width > 0 && pos.x > rootSize.width * 0.5f) {
                 HoverTarget.TopUninstallZone
@@ -1452,11 +1652,13 @@ private fun computeHoverTarget(
         is DragPayload.HomeApp -> drag.payload.itemId
         is DragPayload.HomeFolder -> drag.payload.itemId
         is DragPayload.HomeWidget -> drag.payload.itemId
+        is DragPayload.HomeNotificationCard -> drag.payload.itemId
+        is DragPayload.HomeLockShortcut -> drag.payload.itemId
         else -> null
     }
 
-    // 3. Hit-test existing Home apps/folders for merging or dropping into folders
-    if (drag.payload !is DragPayload.DrawerFolder) {
+    // 3. Hit-test existing Home apps/folders for merging, swapping, or dropping into folders
+    if (drag.payload !is DragPayload.DrawerFolder && drag.payload !is DragPayload.HomeNotificationCard) {
         for (item in page.items) {
             if (item.id == excludedItemId) continue
             val rect = homeTileBounds["$currentPageIndex:${item.id}"] ?: continue
@@ -1470,7 +1672,9 @@ private fun computeHoverTarget(
                     is HomeItem.FolderRef -> {
                         return HoverTarget.HomeFolder(item.id, item.folderId)
                     }
-                    is HomeItem.Widget -> Unit
+                    is HomeItem.Widget,
+                    is HomeItem.NotificationCard,
+                    is HomeItem.LockScreenShortcut -> Unit
                 }
             }
         }
@@ -1480,6 +1684,7 @@ private fun computeHoverTarget(
     if (gridBounds != null && gridBounds.width > 0f && gridBounds.height > 0f && gridBounds.contains(pos)) {
         val (colSpan, rowSpan) = when (val p = drag.payload) {
             is DragPayload.HomeWidget -> p.colSpan to p.rowSpan
+            is DragPayload.HomeNotificationCard -> p.colSpan to p.rowSpan
             else -> 1 to 1
         }
         val cellW = gridBounds.width / HomeGridConfig.COLUMNS

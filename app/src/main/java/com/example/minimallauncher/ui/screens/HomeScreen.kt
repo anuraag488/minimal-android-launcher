@@ -56,7 +56,13 @@ import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherState
+import androidx.compose.ui.res.stringResource
+import com.example.minimallauncher.R
+import com.example.minimallauncher.service.ActiveNotificationItem
+import com.example.minimallauncher.service.NotificationActionItem
 import com.example.minimallauncher.ui.components.AppIconImage
+import com.example.minimallauncher.ui.components.BuiltInNotificationCard
+import com.example.minimallauncher.ui.components.LockScreenShortcutIcon
 import com.example.minimallauncher.ui.components.ClockHeader
 import com.example.minimallauncher.ui.components.FolderPreviewIcon
 import com.example.minimallauncher.ui.components.GridTileLabel
@@ -70,6 +76,8 @@ fun HomeScreen(
     appsByKey: Map<String, AppInfo>,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
+    notifications: List<ActiveNotificationItem>,
+    hasNotificationAccess: Boolean,
     resizingWidgetId: String?,
     draggedHomeItemId: String?,
     hoverTarget: HoverTarget?,
@@ -91,7 +99,13 @@ fun HomeScreen(
     onFinishResizeWidget: () -> Unit,
     onResizeWidgetSpan: (itemId: String, newColSpan: Int, newRowSpan: Int) -> Unit,
     onMoveWidgetToFolderClick: (itemId: String) -> Unit,
-    onRemoveHomeItem: (String) -> Unit
+    onRemoveHomeItem: (String) -> Unit,
+    onRequestNotificationAccess: () -> Unit,
+    onOpenNotification: (ActiveNotificationItem) -> Unit,
+    onTriggerNotificationAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
+    onDismissNotification: (String) -> Unit,
+    onClearAllClearableNotifications: () -> Unit,
+    onLockScreenClick: () -> Unit
 ) {
     val density = LocalDensity.current
     val hasFolders = state.folders.isNotEmpty()
@@ -381,6 +395,79 @@ fun HomeScreen(
                                                     Spacer(modifier = Modifier.height(5.dp))
                                                     GridTileLabel(folder.name)
                                                 }
+                                            }
+                                        }
+                                    }
+
+                                    is HomeItem.NotificationCard -> {
+                                        Box(
+                                            modifier = itemModifier.alpha(
+                                                if (draggedHomeItemId == item.id) 0.28f else 1f
+                                            )
+                                        ) {
+                                            BuiltInNotificationCard(
+                                                item = item,
+                                                pageIndex = pageIndex,
+                                                notifications = notifications,
+                                                hasNotificationAccess = hasNotificationAccess,
+                                                isResizing = resizingWidgetId == item.id,
+                                                cellWidthPx = cellWidthPx,
+                                                cellHeightPx = cellHeightPx,
+                                                onRequestNotificationAccess = onRequestNotificationAccess,
+                                                onOpenNotification = onOpenNotification,
+                                                onTriggerAction = onTriggerNotificationAction,
+                                                onDismissNotification = onDismissNotification,
+                                                onClearAllClearable = onClearAllClearableNotifications,
+                                                onLongPressCard = { onLongPressWidget(item.id) },
+                                                onFinishResize = onFinishResizeWidget,
+                                                onResizeSpan = { newC, newR ->
+                                                    onResizeWidgetSpan(item.id, newC, newR)
+                                                },
+                                                onRemoveCard = { onRemoveHomeItem(item.id) },
+                                                onStartDrag = { payload, startPos ->
+                                                    onStartHomeDrag(payload, startPos)
+                                                },
+                                                onDragDelta = onHomeDragDelta,
+                                                onEndDrag = { onEndHomeDrag(false) },
+                                                onCancelDrag = onCancelHomeDrag
+                                            )
+                                        }
+                                    }
+
+                                    is HomeItem.LockScreenShortcut -> {
+                                        Box(
+                                            modifier = itemModifier,
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            DraggableHomeTile(
+                                                payload = DragPayload.HomeLockShortcut(
+                                                    itemId = item.id,
+                                                    sourcePageIndex = pageIndex
+                                                ),
+                                                boundsKey = "$pageIndex:${item.id}",
+                                                isBeingDragged = draggedHomeItemId == item.id,
+                                                isMergeHighlighted = false,
+                                                onBoundsChanged = { rect ->
+                                                    onRegisterTileBounds(pageIndex, item.id, rect)
+                                                },
+                                                onDisposeBounds = {
+                                                    onUnregisterTileBounds(pageIndex, item.id)
+                                                },
+                                                onClick = {
+                                                    if (resizingWidgetId != null) {
+                                                        onFinishResizeWidget()
+                                                    } else {
+                                                        onLockScreenClick()
+                                                    }
+                                                },
+                                                onStartDrag = onStartHomeDrag,
+                                                onDragDelta = onHomeDragDelta,
+                                                onEndDrag = onEndHomeDrag,
+                                                onCancelDrag = onCancelHomeDrag
+                                            ) {
+                                                LockScreenShortcutIcon(size = 50.dp)
+                                                Spacer(modifier = Modifier.height(5.dp))
+                                                GridTileLabel(stringResource(R.string.lock_screen_label))
                                             }
                                         }
                                     }

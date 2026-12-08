@@ -252,6 +252,28 @@ private fun MiniFolderCell(app: AppInfo?) {
 }
 
 @Composable
+fun LockScreenShortcutIcon(
+    size: Dp = 50.dp,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xB81E293B))
+            .border(1.dp, Color(0x8893C5FD), RoundedCornerShape(14.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_lock),
+            contentDescription = "Lock screen",
+            tint = Color(0xFF93C5FD),
+            modifier = Modifier.size(size * 0.52f)
+        )
+    }
+}
+
+@Composable
 fun GridTileLabel(text: String) {
     Text(
         text = text,
@@ -737,6 +759,8 @@ fun DragFloatingPreview(
             is DragPayload.HomeApp -> "Drop anywhere on grid, on app to fold, or top to remove"
             is DragPayload.HomeFolder -> "Drop anywhere on grid, or top to remove"
             is DragPayload.HomeWidget -> "Drop on grid, onto a folder, or top to remove"
+            is DragPayload.HomeNotificationCard -> "Drop on grid, or top to remove"
+            is DragPayload.HomeLockShortcut -> "Drop on grid, or top to remove"
         }
     }
 
@@ -809,6 +833,29 @@ fun DragFloatingPreview(
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     DragPreviewLabels("Widget (${payload.colSpan}×${payload.rowSpan})", subtitle, accentColor)
+                }
+                is DragPayload.HomeNotificationCard -> {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0x442563EB)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_notifications),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    DragPreviewLabels("Notifications (${payload.colSpan}×${payload.rowSpan})", subtitle, accentColor)
+                }
+                is DragPayload.HomeLockShortcut -> {
+                    LockScreenShortcutIcon(size = 38.dp)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    DragPreviewLabels("Lock Screen", subtitle, accentColor)
                 }
             }
         }

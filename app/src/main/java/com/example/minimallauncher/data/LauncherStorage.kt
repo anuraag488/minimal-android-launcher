@@ -218,6 +218,30 @@ class LauncherStorage(context: Context) {
                         )
                     }
                 }
+                "notification_card" -> {
+                    val colSpan = obj.optInt("colSpan", 4).coerceIn(2, HomeGridConfig.COLUMNS)
+                    val rowSpan = obj.optInt("rowSpan", 2).coerceIn(1, HomeGridConfig.ROWS)
+                    val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
+                    placed.add(
+                        HomeItem.NotificationCard(
+                            id = id,
+                            col = rect.col,
+                            row = rect.row,
+                            colSpan = rect.colSpan,
+                            rowSpan = rect.rowSpan
+                        )
+                    )
+                }
+                "lock_shortcut" -> {
+                    val rect = allocateRect(reqCol, reqRow, 1, 1)
+                    placed.add(
+                        HomeItem.LockScreenShortcut(
+                            id = id,
+                            col = rect.col,
+                            row = rect.row
+                        )
+                    )
+                }
             }
         }
         return placed
@@ -278,6 +302,14 @@ class LauncherStorage(context: Context) {
                         obj.put("rowSpan", item.rowSpan)
                         obj.put("heightDp", item.heightDp)
                     }
+                    is HomeItem.NotificationCard -> {
+                        obj.put("type", "notification_card")
+                        obj.put("colSpan", item.colSpan)
+                        obj.put("rowSpan", item.rowSpan)
+                    }
+                    is HomeItem.LockScreenShortcut -> {
+                        obj.put("type", "lock_shortcut")
+                    }
                 }
                 itemsArray.put(obj)
             }
@@ -291,6 +323,6 @@ class LauncherStorage(context: Context) {
 
     companion object {
         const val BACKUP_FORMAT = "minimal-launcher-backup"
-        const val BACKUP_VERSION = 2
+        const val BACKUP_VERSION = 3
     }
 }

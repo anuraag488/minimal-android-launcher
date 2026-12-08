@@ -759,7 +759,9 @@ class LauncherStateHolder(
                     current.copy(pages = nextPages)
                 }
             }
-            is HomeItem.AppShortcut -> {
+            is HomeItem.AppShortcut,
+            is HomeItem.NotificationCard,
+            is HomeItem.LockScreenShortcut -> {
                 update { current ->
                     val nextPages = current.pages.map { page ->
                         page.copy(items = page.items.filterNot { it.id == itemId })
@@ -805,6 +807,47 @@ class LauncherStateHolder(
      * Automatically shifts left/up by 1 cell if needed at the grid edge and space is available.
      * Returns true if resized, false if blocked by another item.
      */
+    fun addNotificationCardToHome(pageIndex: Int) {
+        update { current ->
+            placeItemWithOverflowPage(
+                current = current,
+                targetPageIndex = pageIndex,
+                colSpan = HomeGridConfig.COLUMNS,
+                rowSpan = 2,
+                preferred = null
+            ) { rect ->
+                HomeItem.NotificationCard(
+                    id = UUID.randomUUID().toString(),
+                    col = rect.col,
+                    row = rect.row,
+                    colSpan = rect.colSpan,
+                    rowSpan = rect.rowSpan
+                )
+            }
+        }
+    }
+
+    fun addLockShortcutToHome(pageIndex: Int, preferredCell: GridCell? = null) {
+        update { current ->
+            placeItemWithOverflowPage(
+                current = current,
+                targetPageIndex = pageIndex,
+                colSpan = 1,
+                rowSpan = 1,
+                preferred = preferredCell
+            ) { rect ->
+                HomeItem.LockScreenShortcut(
+                    id = UUID.randomUUID().toString(),
+                    col = rect.col,
+                    row = rect.row
+                )
+            }
+        }
+    }
+
+    /**
+     * Resizes a Home widget or built-in Notification card in grid cells.
+     */
     fun resizeWidgetSpan(
         itemId: String,
         newColSpan: Int,
@@ -813,14 +856,19 @@ class LauncherStateHolder(
         val pageIdx = state.pages.indexOfFirst { page -> page.items.any { it.id == itemId } }
         if (pageIdx == -1) return false
         val page = state.pages[pageIdx]
-        val widget = page.items.firstOrNull { it.id == itemId } as? HomeItem.Widget ?: return false
+        val existing = page.items.firstOrNull { it.id == itemId } ?: return false
+        val minColSpan = when (existing) {
+            is HomeItem.Widget -> 1
+            is HomeItem.NotificationCard -> 2
+            else -> return false
+        }
 
-        val targetColSpan = newColSpan.coerceIn(1, HomeGridConfig.COLUMNS)
+        val targetColSpan = newColSpan.coerceIn(minColSpan, HomeGridConfig.COLUMNS)
         val targetRowSpan = newRowSpan.coerceIn(1, HomeGridConfig.ROWS)
-        if (targetColSpan == widget.colSpan && targetRowSpan == widget.rowSpan) return true
+        if (targetColSpan == existing.colSpan && targetRowSpan == existing.rowSpan) return true
 
-        val clampedCol = widget.col.coerceIn(0, HomeGridConfig.COLUMNS - targetColSpan)
-        val clampedRow = widget.row.coerceIn(0, HomeGridConfig.ROWS - targetRowSpan)
+        val clampedCol = existing.col.coerceIn(0, HomeGridConfig.COLUMNS - targetColSpan)
+        val clampedRow = existing.row.coerceIn(0, HomeGridConfig.ROWS - targetRowSpan)
         val candidate = GridRect(clampedCol, clampedRow, targetColSpan, targetRowSpan)
 
         if (!canPlaceInList(page.items, candidate, ignoreItemId = itemId)) {
@@ -834,16 +882,22 @@ class LauncherStateHolder(
                 } else {
                     p.copy(
                         items = p.items.map { item ->
-                            if (item is HomeItem.Widget && item.id == itemId) {
-                                item.copy(
+                            when {
+                                item.id != itemId -> item
+                                item is HomeItem.Widget -> item.copy(
                                     col = candidate.col,
                                     row = candidate.row,
                                     colSpan = candidate.colSpan,
                                     rowSpan = candidate.rowSpan,
                                     heightDp = (candidate.rowSpan * 96).coerceIn(90, 560)
                                 )
-                            } else {
-                                item
+                                item is HomeItem.NotificationCard -> item.copy(
+                                    col = candidate.col,
+                                    row = candidate.row,
+                                    colSpan = candidate.colSpan,
+                                    rowSpan = candidate.rowSpan
+                                )
+                                else -> item
                             }
                         }
                     )
@@ -863,5 +917,12 @@ class LauncherStateHolder(
             colSpan = rect.colSpan,
             rowSpan = rect.rowSpan
         )
+        is HomeItem.NotificationCard -> item.copy(
+            col = rect.col,
+            row = rect.row,
+            colSpan = rect.colSpan,
+            rowSpan = rect.rowSpan
+        )
+        is HomeItem.LockScreenShortcut -> item.copy(col = rect.col, row = rect.row)
     }
 }

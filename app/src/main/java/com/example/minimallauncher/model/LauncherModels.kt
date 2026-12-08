@@ -108,6 +108,23 @@ sealed interface HomeItem {
         override val rowSpan: Int = 2,
         val heightDp: Int = 180
     ) : HomeItem
+
+    data class NotificationCard(
+        override val id: String,
+        override val col: Int = 0,
+        override val row: Int = 0,
+        override val colSpan: Int = 4,
+        override val rowSpan: Int = 2
+    ) : HomeItem
+
+    data class LockScreenShortcut(
+        override val id: String,
+        override val col: Int = 0,
+        override val row: Int = 0
+    ) : HomeItem {
+        override val colSpan: Int get() = 1
+        override val rowSpan: Int get() = 1
+    }
 }
 
 data class HomePage(
@@ -175,6 +192,16 @@ sealed interface DragPayload {
         val rowSpan: Int,
         val sourcePageIndex: Int
     ) : DragPayload
+    data class HomeNotificationCard(
+        val itemId: String,
+        val colSpan: Int,
+        val rowSpan: Int,
+        val sourcePageIndex: Int
+    ) : DragPayload
+    data class HomeLockShortcut(
+        val itemId: String,
+        val sourcePageIndex: Int
+    ) : DragPayload
 }
 
 sealed interface HoverTarget {
@@ -197,13 +224,17 @@ data class ActiveDrag(
 ) {
     val hasEnteredDragMode: Boolean
         get() = when (payload) {
-            is DragPayload.HomeWidget -> totalDistancePx >= 10f
+            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> totalDistancePx >= 10f
             else -> totalDistancePx >= 28f
         }
 
     val isOverHomeCanvas: Boolean
         get() = when (payload) {
-            is DragPayload.HomeApp, is DragPayload.HomeFolder, is DragPayload.HomeWidget -> hasEnteredDragMode
+            is DragPayload.HomeApp,
+            is DragPayload.HomeFolder,
+            is DragPayload.HomeWidget,
+            is DragPayload.HomeNotificationCard,
+            is DragPayload.HomeLockShortcut -> hasEnteredDragMode
             is DragPayload.DrawerFolder -> hasEnteredDragMode
             is DragPayload.DrawerApp -> hasEnteredDragMode && promotedToHome
         }

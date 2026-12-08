@@ -20,4 +20,11 @@
     <string name="add_widget_to_folder">Add widget</string>
     <string name="move_to_folder">Move to folder</string>
     <string name="move_to_home">Move to Home</string>
+    <string name="notifications_title">Notifications</string>
+    <string name="add_notification_card">Add Notification widget</string>
+    <string name="add_lock_shortcut">Add Lock Screen shortcut</string>
+    <string name="lock_screen_label">Lock</string>
+    <string name="accessibility_lock_service_label">Minimal Launcher Lock Screen</string>
+    <string name="accessibility_lock_description">Allows Minimal Launcher to lock your screen when you tap the built-in Lock Screen shortcut. Does not read screen content.</string>
+    <string name="notification_listener_label">Minimal Launcher Notifications</string>
 </resources>

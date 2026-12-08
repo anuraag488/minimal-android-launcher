@@ -304,6 +304,8 @@ fun HomeBackgroundMenuDialog(
     pageCount: Int,
     onDismiss: () -> Unit,
     onAddWidget: () -> Unit,
+    onAddNotificationCard: () -> Unit,
+    onAddLockShortcut: () -> Unit,
     onAddFolder: () -> Unit,
     onAddPage: () -> Unit,
     onRemoveCurrentPage: () -> Unit,
@@ -335,6 +337,14 @@ fun HomeBackgroundMenuDialog(
                 ActionMenuRow(R.drawable.ic_widgets, "Add widget") {
                     onDismiss()
                     onAddWidget()
+                }
+                ActionMenuRow(R.drawable.ic_notifications, stringResource(R.string.add_notification_card)) {
+                    onDismiss()
+                    onAddNotificationCard()
+                }
+                ActionMenuRow(R.drawable.ic_lock, stringResource(R.string.add_lock_shortcut)) {
+                    onDismiss()
+                    onAddLockShortcut()
                 }
                 ActionMenuRow(R.drawable.ic_folder_add, "Create Home folder") {
                     onDismiss()
@@ -374,9 +384,13 @@ fun HomeBackgroundMenuDialog(
 @Composable
 fun LauncherSettingsDialog(
     settings: LauncherSettings,
+    hasNotificationAccess: Boolean,
+    hasLockAccessibility: Boolean,
     onDismiss: () -> Unit,
     onToggleClockAndDate: (Boolean) -> Unit,
     onToggleHideDrawerFolderApps: (Boolean) -> Unit,
+    onOpenNotificationAccessSettings: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
     onOpenDefaultHomeSettings: () -> Unit
@@ -421,6 +435,35 @@ fun LauncherSettingsDialog(
                 Spacer(modifier = Modifier.height(14.dp))
                 HorizontalDivider(color = Color(0x22FFFFFF))
                 Spacer(modifier = Modifier.height(8.dp))
+
+                ActionMenuRow(
+                    iconRes = R.drawable.ic_notifications,
+                    label = if (hasNotificationAccess) {
+                        "Notification access (Enabled)"
+                    } else {
+                        "Notification access (Tap to enable)"
+                    }
+                ) {
+                    onDismiss()
+                    onOpenNotificationAccessSettings()
+                }
+
+                ActionMenuRow(
+                    iconRes = R.drawable.ic_lock,
+                    label = if (hasLockAccessibility) {
+                        "Lock screen accessibility (Enabled)"
+                    } else {
+                        "Lock screen accessibility (Tap to enable)"
+                    }
+                ) {
+                    onDismiss()
+                    onOpenAccessibilitySettings()
+                }
+
+                HorizontalDivider(
+                    color = Color(0x22FFFFFF),
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
 
                 ActionMenuRow(
                     iconRes = R.drawable.ic_backup,
@@ -1238,5 +1281,49 @@ private fun OptionRow(
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 12.dp)
+    )
+}
+
+@Composable
+fun LockShortcutOptionsDialog(
+    hasAccessibilityEnabled: Boolean,
+    onDismiss: () -> Unit,
+    onLockNow: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
+    onRemoveFromHome: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Lock Screen Shortcut") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OptionRow("Lock screen now") {
+                    onDismiss()
+                    onLockNow()
+                }
+                OptionRow(
+                    if (hasAccessibilityEnabled) {
+                        "Accessibility settings (Enabled)"
+                    } else {
+                        "Enable Accessibility service"
+                    }
+                ) {
+                    onDismiss()
+                    onOpenAccessibilitySettings()
+                }
+                OptionRow(
+                    label = "Remove from Home",
+                    tint = Color(0xFFFCA5A5)
+                ) {
+                    onDismiss()
+                    onRemoveFromHome()
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
     )
 }
