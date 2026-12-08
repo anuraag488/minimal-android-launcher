@@ -255,8 +255,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             ?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
             .orEmpty()
         if (textLines.isNotEmpty()) {
-            return textLines.joinToString("
-")
+            return textLines.joinToString("\n")
         }
 
         // 3. BigTextStyle vs standard text (prefer the fuller body)
@@ -273,8 +272,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         }
 
         return if (subText.isNotEmpty() && primary.isNotEmpty() && !primary.contains(subText)) {
-            "$primary
-$subText"
+            "$primary\n$subText"
         } else {
             primary
         }
@@ -315,7 +313,6 @@ $subText"
                 }
             }
 
-        return formatted.joinToString("
-")
+        return formatted.joinToString("\n")
     }
 }
