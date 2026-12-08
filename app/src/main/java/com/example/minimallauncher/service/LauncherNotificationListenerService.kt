@@ -410,7 +410,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                 val dataUri = getUriFromBundle(msgBundle, "uri")
                 val attachmentLabel = formatAttachmentLabel(mimeType, dataUri)
 
-                if (body.isEmpty() && attachmentLabel == null) return@mapNotNull null
+                if (body.isEmpty() && attachmentLabel == null) return@mapIndexedNotNull null
 
                 val msgPerson = getPersonFromBundle(msgBundle, "sender_person")
                 val rawSenderName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
