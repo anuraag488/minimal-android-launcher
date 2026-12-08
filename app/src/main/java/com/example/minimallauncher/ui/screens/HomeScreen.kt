@@ -53,8 +53,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.DragPayload
+import com.example.minimallauncher.model.GridRect
 import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HoverTarget
@@ -108,6 +110,7 @@ fun HomeScreen(
     onLongPressWidget: (String) -> Unit,
     onFinishResizeWidget: () -> Unit,
     onResizeWidgetSpan: (itemId: String, newSubColSpan: Int, newSubRowSpan: Int) -> Unit,
+    onResizeWidgetRect: (itemId: String, newRect: GridRect) -> Boolean,
     onMoveWidgetToFolderClick: (itemId: String) -> Unit,
     onRebindHomeWidgetClick: (HomeItem.Widget) -> Unit,
     onRemoveHomeItem: (String) -> Unit,
@@ -316,24 +319,30 @@ fun HomeScreen(
 
                                 when (item) {
                                     is HomeItem.Widget -> {
+                                        val isWidgetResizing = resizingWidgetId == item.id
                                         Box(
-                                            modifier = itemModifier.alpha(
-                                                if (draggedHomeItemId == item.id) 0.28f else 1f
-                                            )
+                                            modifier = itemModifier
+                                                .zIndex(if (isWidgetResizing) 10f else 0f)
+                                                .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
                                         ) {
                                             GridWidgetCard(
                                                 widgetItem = item,
                                                 pageIndex = pageIndex,
                                                 appWidgetHost = appWidgetHost,
                                                 appWidgetManager = appWidgetManager,
-                                                isResizing = resizingWidgetId == item.id,
+                                                isResizing = isWidgetResizing,
                                                 hasFolders = hasFolders,
+                                                maxSubColumns = state.subColumns,
+                                                maxSubRows = state.subRows,
                                                 subCellWidthPx = subCellWidthPx,
                                                 subCellHeightPx = subCellHeightPx,
                                                 onLongPressWidget = { onLongPressWidget(item.id) },
                                                 onFinishResize = onFinishResizeWidget,
                                                 onResizeSpan = { newC, newR ->
                                                     onResizeWidgetSpan(item.id, newC, newR)
+                                                },
+                                                onResizeRect = { newRect ->
+                                                    onResizeWidgetRect(item.id, newRect)
                                                 },
                                                 onMoveToFolderClick = { onMoveWidgetToFolderClick(item.id) },
                                                 onRebindWidgetClick = { onRebindHomeWidgetClick(item) },
@@ -461,9 +470,9 @@ fun HomeScreen(
                                             itemModifier
                                         }
                                         Box(
-                                            modifier = cardContainerModifier.alpha(
-                                                if (draggedHomeItemId == item.id) 0.28f else 1f
-                                            )
+                                            modifier = cardContainerModifier
+                                                .zIndex(if (isCardResizing) 10f else 0f)
+                                                .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
                                         ) {
                                             BuiltInNotificationCard(
                                                 item = item,
@@ -476,6 +485,8 @@ fun HomeScreen(
                                                 maxHeightDp = effectiveMaxHeightDp,
                                                 swipeToCancelEnabled = state.settings.notificationSwipeToCancel,
                                                 closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
+                                                maxSubColumns = state.subColumns,
+                                                maxSubRows = state.subRows,
                                                 subCellWidthPx = subCellWidthPx,
                                                 subCellHeightPx = subCellHeightPx,
                                                 onRequestNotificationAccess = onRequestNotificationAccess,
@@ -488,6 +499,9 @@ fun HomeScreen(
                                                 onFinishResize = onFinishResizeWidget,
                                                 onResizeSpan = { newC, newR ->
                                                     onResizeWidgetSpan(item.id, newC, newR)
+                                                },
+                                                onResizeRect = { newRect ->
+                                                    onResizeWidgetRect(item.id, newRect)
                                                 },
                                                 onRemoveCard = { onRemoveHomeItem(item.id) },
                                                 onStartDrag = { payload, startPos ->

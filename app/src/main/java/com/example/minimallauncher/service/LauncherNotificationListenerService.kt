@@ -21,6 +21,7 @@ import com.example.minimallauncher.data.toImageBitmap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.ConcurrentHashMap
 
 data class NotificationActionItem(
     val title: String,
@@ -93,22 +94,22 @@ object NotificationHub {
     }
 
     fun dismiss(key: String) {
-        val service = activeService ?: return
-        runCatching { service.cancelNotification(key) }
-        _notifications.value = _notifications.value.filterNot { it.key == key }
+        val service = activeService
+        if (service != null) {
+            service.dismissWithGroupCleanup(key)
+        } else {
+            _notifications.value = _notifications.value.filterNot { it.key == key }
+        }
     }
 
     fun clearAllClearable() {
         val service = activeService ?: return
-        // Keep active media controls and ongoing notifications untouched when clearing all
-        val clearableKeys = _notifications.value
-            .filter { it.isClearable && !it.isMedia && !it.isOngoing }
-            .map { it.key }
-        clearableKeys.forEach { key ->
-            runCatching { service.cancelNotification(key) }
-        }
-        val removedSet = clearableKeys.toSet()
-        _notifications.value = _notifications.value.filterNot { it.key in removedSet }
+        service.clearAllClearableWithGroupCleanup()
+    }
+
+    internal fun removeKeys(keys: Set<String>) {
+        if (keys.isEmpty()) return
+        _notifications.value = _notifications.value.filterNot { it.key in keys }
     }
 
     internal fun publish(items: List<ActiveNotificationItem>) {
@@ -125,14 +126,17 @@ private data class ParsedConversation(
 class LauncherNotificationListenerService : NotificationListenerService() {
 
     private val iconCache = HashMap<String, ImageBitmap?>()
+    private val pendingCancelKeys = ConcurrentHashMap<String, Long>()
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        pendingCancelKeys.clear()
         NotificationHub.activeService = this
         syncActiveNotifications()
     }
 
     override fun onListenerDisconnected() {
+        pendingCancelKeys.clear()
         if (NotificationHub.activeService === this) {
             NotificationHub.activeService = null
         }
@@ -141,22 +145,163 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        sbn?.key?.let { pendingCancelKeys.remove(it) }
         syncActiveNotifications()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        sbn?.key?.let { pendingCancelKeys.remove(it) }
         syncActiveNotifications()
     }
 
     override fun onDestroy() {
+        pendingCancelKeys.clear()
         if (NotificationHub.activeService === this) {
             NotificationHub.activeService = null
         }
         super.onDestroy()
     }
 
-    internal fun syncActiveNotifications() {
+    private fun pruneExpiredPendingCancels(nowMillis: Long = System.currentTimeMillis()) {
+        val iterator = pendingCancelKeys.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (nowMillis - entry.value > PENDING_CANCEL_TTL_MS) {
+                iterator.remove()
+            }
+        }
+    }
+
+    private fun isGroupSummary(sbn: StatusBarNotification): Boolean {
+        val notification = sbn.notification ?: return false
+        return (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
+    }
+
+    private fun isOngoingNotification(sbn: StatusBarNotification): Boolean {
+        val notification = sbn.notification ?: return sbn.isOngoing
+        return sbn.isOngoing ||
+            (notification.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE)) != 0
+    }
+
+    private fun isMediaNotification(sbn: StatusBarNotification): Boolean {
+        val notification = sbn.notification ?: return false
+        val extras = notification.extras
+        val template = extras?.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+        return (extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true) ||
+            notification.category == Notification.CATEGORY_TRANSPORT ||
+            template.contains("MediaStyle", ignoreCase = true)
+    }
+
+    private fun hasSubstantiveSummaryContent(
+        extras: Bundle?,
+        messages: List<NotificationMessageItem>,
+        isMedia: Boolean
+    ): Boolean {
+        if (isMedia || messages.isNotEmpty()) return true
+        if (extras == null) return false
+        val hasTextLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+            ?.any { !it.isNullOrBlank() } == true
+        if (hasTextLines) return true
+        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
+        val normalText = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        return bigText.isNotEmpty() || normalText.isNotEmpty()
+    }
+
+    internal fun dismissWithGroupCleanup(key: String) {
+        val now = System.currentTimeMillis()
+        pruneExpiredPendingCancels(now)
         val rawList = runCatching { activeNotifications?.toList().orEmpty() }.getOrDefault(emptyList())
+        val target = rawList.firstOrNull { it.key == key }
+
+        val keysToCancel = linkedSetOf(key)
+        pendingCancelKeys[key] = now
+
+        if (target != null && !isGroupSummary(target)) {
+            val groupKey = target.groupKey
+            if (!groupKey.isNullOrEmpty()) {
+                val hasRemainingChild = rawList.any { sbn ->
+                    sbn.key !in pendingCancelKeys &&
+                        sbn.packageName == target.packageName &&
+                        sbn.groupKey == groupKey &&
+                        !isGroupSummary(sbn)
+                }
+                if (!hasRemainingChild) {
+                    rawList
+                        .filter { sbn ->
+                            sbn.key !in pendingCancelKeys &&
+                                sbn.packageName == target.packageName &&
+                                sbn.groupKey == groupKey &&
+                                isGroupSummary(sbn) &&
+                                sbn.isClearable &&
+                                !isOngoingNotification(sbn)
+                        }
+                        .forEach { summarySbn ->
+                            pendingCancelKeys[summarySbn.key] = now
+                            keysToCancel.add(summarySbn.key)
+                        }
+                }
+            }
+        }
+
+        keysToCancel.forEach { k ->
+            runCatching { cancelNotification(k) }
+        }
+        NotificationHub.removeKeys(keysToCancel)
+    }
+
+    internal fun clearAllClearableWithGroupCleanup() {
+        val now = System.currentTimeMillis()
+        pruneExpiredPendingCancels(now)
+        val rawList = runCatching { activeNotifications?.toList().orEmpty() }.getOrDefault(emptyList())
+
+        val keysToCancel = linkedSetOf<String>()
+
+        // 1. Cancel all clearable non-summary, non-media, non-ongoing notifications
+        rawList.forEach { sbn ->
+            if (
+                !isGroupSummary(sbn) &&
+                sbn.isClearable &&
+                !isMediaNotification(sbn) &&
+                !isOngoingNotification(sbn)
+            ) {
+                keysToCancel.add(sbn.key)
+                pendingCancelKeys[sbn.key] = now
+            }
+        }
+
+        // 2. Cancel any clearable group summary whose group has no remaining non-summary children
+        val groupsWithSurvivingChildren = rawList
+            .asSequence()
+            .filter { sbn -> !isGroupSummary(sbn) && sbn.key !in pendingCancelKeys }
+            .mapNotNull { sbn -> sbn.groupKey?.let { sbn.packageName to it } }
+            .toSet()
+
+        rawList.forEach { sbn ->
+            if (
+                isGroupSummary(sbn) &&
+                sbn.isClearable &&
+                !isMediaNotification(sbn) &&
+                !isOngoingNotification(sbn)
+            ) {
+                val groupId = sbn.groupKey?.let { sbn.packageName to it }
+                if (groupId == null || groupId !in groupsWithSurvivingChildren) {
+                    keysToCancel.add(sbn.key)
+                    pendingCancelKeys[sbn.key] = now
+                }
+            }
+        }
+
+        keysToCancel.forEach { k ->
+            runCatching { cancelNotification(k) }
+        }
+        NotificationHub.removeKeys(keysToCancel)
+    }
+
+    internal fun syncActiveNotifications() {
+        pruneExpiredPendingCancels()
+        val rawList = runCatching { activeNotifications?.toList().orEmpty() }
+            .getOrDefault(emptyList())
+            .filterNot { it.key in pendingCancelKeys }
         val pm = packageManager
         val density = resources.displayMetrics.density
         val iconPx = (24 * density).toInt().coerceAtLeast(24)
@@ -167,20 +312,23 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
         // Identify groups that already have non-summary children so we hide redundant group headers
         val groupsWithChildren = rawList
-            .filter { (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0 }
-            .mapNotNull { it.groupKey }
+            .asSequence()
+            .filter { !isGroupSummary(it) }
+            .mapNotNull { sbn -> sbn.groupKey?.let { sbn.packageName to it } }
             .toSet()
 
         val mapped = rawList
             .asSequence()
             .filter { sbn ->
-                val isSummary = (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
-                !(isSummary && sbn.groupKey != null && sbn.groupKey in groupsWithChildren)
+                val isSummary = isGroupSummary(sbn)
+                val groupId = sbn.groupKey?.let { sbn.packageName to it }
+                !(isSummary && groupId != null && groupId in groupsWithChildren)
             }
             .mapNotNull { sbn ->
                 runCatching {
                     val notification = sbn.notification ?: return@mapNotNull null
                     val extras = notification.extras
+                    val isSummary = isGroupSummary(sbn)
 
                     val parsedConversation = extractMessagingConversation(
                         sbnKey = sbn.key,
@@ -198,10 +346,12 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         extractCompleteNotificationText(extras)
                     }
 
-                    val template = extras?.getString(Notification.EXTRA_TEMPLATE).orEmpty()
-                    val isMedia = (extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true) ||
-                        notification.category == Notification.CATEGORY_TRANSPORT ||
-                        template.contains("MediaStyle", ignoreCase = true)
+                    val isMedia = isMediaNotification(sbn)
+
+                    // Never display an empty/stub group summary notification
+                    if (isSummary && !hasSubstantiveSummaryContent(extras, messages, isMedia)) {
+                        return@mapNotNull null
+                    }
 
                     if (resolvedTitle.isEmpty() && text.isEmpty() && messages.isEmpty() && !isMedia) {
                         return@mapNotNull null
@@ -260,8 +410,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         }
                         .orEmpty()
 
-                    val isOngoing = sbn.isOngoing ||
-                        (notification.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE)) != 0
+                    val isOngoing = isOngoingNotification(sbn)
 
                     ActiveNotificationItem(
                         key = sbn.key,
@@ -566,5 +715,6 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     companion object {
         private const val MAX_PARSED_MESSAGES = 20
+        private const val PENDING_CANCEL_TTL_MS = 3_000L
     }
 }

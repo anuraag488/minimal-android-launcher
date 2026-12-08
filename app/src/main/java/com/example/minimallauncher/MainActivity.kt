@@ -1532,6 +1532,9 @@ private fun LauncherRoot(
                     onShowToast("Not enough grid space to resize")
                 }
             },
+            onResizeWidgetRect = { id, newRect ->
+                stateHolder.resizeWidgetRect(id, newRect)
+            },
             onMoveWidgetToFolderClick = { widgetItemId ->
                 movingWidgetToFolderId = widgetItemId
             },

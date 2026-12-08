@@ -20,6 +20,7 @@ import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
 import java.util.UUID
+import kotlin.math.abs
 
 data class RestoreSummary(
     val pageCount: Int,
@@ -1354,6 +1355,191 @@ class LauncherStateHolder(
             current.copy(pages = nextPages)
         }
         return true
+    }
+
+    /**
+     * Resizes a Home widget or built-in Notification card to an explicit sub-grid [GridRect],
+     * enabling smooth resizing from all 4 corners and all 4 edges (top, bottom, left, right).
+     * Automatically slides along obstacles on diagonal drags and stops cleanly at the closest
+     * valid boundary. Returns true only if the item's GridRect actually changed.
+     */
+    fun resizeWidgetRect(
+        itemId: String,
+        targetRect: GridRect
+    ): Boolean {
+        val pageIdx = state.pages.indexOfFirst { page -> page.items.any { it.id == itemId } }
+        if (pageIdx == -1) return false
+        val page = state.pages[pageIdx]
+        val existing = page.items.firstOrNull { it.id == itemId } ?: return false
+        val subCols = state.subColumns
+        val subRows = state.subRows
+
+        val (minColSpan, minRowSpan) = when (existing) {
+            is HomeItem.Widget -> 1 to 1 // 0.5 x 0.5 cell minimum
+            is HomeItem.NotificationCard -> 3 to 2 // 1.5 x 1.0 cell minimum
+            else -> return false
+        }
+
+        val clampedLeft = targetRect.col.coerceIn(0, (subCols - minColSpan).coerceAtLeast(0))
+        val clampedRight = (targetRect.col + targetRect.colSpan).coerceIn(clampedLeft + minColSpan, subCols)
+        val clampedTop = targetRect.row.coerceIn(0, (subRows - minRowSpan).coerceAtLeast(0))
+        val clampedBottom = (targetRect.row + targetRect.rowSpan).coerceIn(clampedTop + minRowSpan, subRows)
+
+        val desired = GridRect(
+            col = clampedLeft,
+            row = clampedTop,
+            colSpan = clampedRight - clampedLeft,
+            rowSpan = clampedBottom - clampedTop
+        )
+
+        val existingRect = existing.gridRect()
+        if (desired == existingRect) return false
+
+        val candidate = resolveClosestValidResizeRect(
+            existingRect = existingRect,
+            desiredRect = desired,
+            items = page.items,
+            subColumns = subCols,
+            subRows = subRows,
+            ignoreItemId = itemId
+        )
+
+        if (candidate == existingRect) return false
+
+        update { current ->
+            val nextPages = current.pages.mapIndexed { idx, p ->
+                if (idx != pageIdx) {
+                    p
+                } else {
+                    p.copy(
+                        items = p.items.map { item ->
+                            when {
+                                item.id != itemId -> item
+                                item is HomeItem.Widget -> item.copy(
+                                    col = candidate.col,
+                                    row = candidate.row,
+                                    colSpan = candidate.colSpan,
+                                    rowSpan = candidate.rowSpan,
+                                    heightDp = (candidate.rowSpan * 48).coerceIn(90, 560)
+                                )
+                                item is HomeItem.NotificationCard -> item.copy(
+                                    col = candidate.col,
+                                    row = candidate.row,
+                                    colSpan = candidate.colSpan,
+                                    rowSpan = candidate.rowSpan
+                                )
+                                else -> item
+                            }
+                        }
+                    )
+                }
+            }
+            current.copy(pages = nextPages)
+        }
+        return true
+    }
+
+    private fun resolveClosestValidResizeRect(
+        existingRect: GridRect,
+        desiredRect: GridRect,
+        items: List<HomeItem>,
+        subColumns: Int,
+        subRows: Int,
+        ignoreItemId: String
+    ): GridRect {
+        if (canPlaceInList(items, desiredRect, subColumns, subRows, ignoreItemId)) {
+            return desiredRect
+        }
+
+        fun stepHorizontal(base: GridRect): GridRect {
+            var best = base
+            val desiredLeft = desiredRect.col
+            val desiredRight = desiredRect.col + desiredRect.colSpan
+            val baseLeft = base.col
+            val baseRight = base.col + base.colSpan
+
+            if (desiredLeft != baseLeft) {
+                val dir = if (desiredLeft < baseLeft) -1 else 1
+                var c = baseLeft
+                while (c != desiredLeft) {
+                    val nextC = c + dir
+                    val next = GridRect(nextC, best.row, baseRight - nextC, best.rowSpan)
+                    if (next.colSpan >= 1 && canPlaceInList(items, next, subColumns, subRows, ignoreItemId)) {
+                        best = next
+                        c = nextC
+                    } else {
+                        break
+                    }
+                }
+            } else if (desiredRight != baseRight) {
+                val dir = if (desiredRight > baseRight) 1 else -1
+                var r = baseRight
+                while (r != desiredRight) {
+                    val nextR = r + dir
+                    val next = GridRect(best.col, best.row, nextR - best.col, best.rowSpan)
+                    if (next.colSpan >= 1 && canPlaceInList(items, next, subColumns, subRows, ignoreItemId)) {
+                        best = next
+                        r = nextR
+                    } else {
+                        break
+                    }
+                }
+            }
+            return best
+        }
+
+        fun stepVertical(base: GridRect): GridRect {
+            var best = base
+            val desiredTop = desiredRect.row
+            val desiredBottom = desiredRect.row + desiredRect.rowSpan
+            val baseTop = base.row
+            val baseBottom = base.row + base.rowSpan
+
+            if (desiredTop != baseTop) {
+                val dir = if (desiredTop < baseTop) -1 else 1
+                var t = baseTop
+                while (t != desiredTop) {
+                    val nextT = t + dir
+                    val next = GridRect(best.col, nextT, best.colSpan, baseBottom - nextT)
+                    if (next.rowSpan >= 1 && canPlaceInList(items, next, subColumns, subRows, ignoreItemId)) {
+                        best = next
+                        t = nextT
+                    } else {
+                        break
+                    }
+                }
+            } else if (desiredBottom != baseBottom) {
+                val dir = if (desiredBottom > baseBottom) 1 else -1
+                var b = baseBottom
+                while (b != desiredBottom) {
+                    val nextB = b + dir
+                    val next = GridRect(best.col, best.row, best.colSpan, nextB - best.row)
+                    if (next.rowSpan >= 1 && canPlaceInList(items, next, subColumns, subRows, ignoreItemId)) {
+                        best = next
+                        b = nextB
+                    } else {
+                        break
+                    }
+                }
+            }
+            return best
+        }
+
+        fun edgeDistance(rect: GridRect): Int {
+            val dl = abs(rect.col - desiredRect.col)
+            val dr = abs((rect.col + rect.colSpan) - (desiredRect.col + desiredRect.colSpan))
+            val dt = abs(rect.row - desiredRect.row)
+            val db = abs((rect.row + rect.rowSpan) - (desiredRect.row + desiredRect.rowSpan))
+            return dl + dr + dt + db
+        }
+
+        val horizThenVert = stepVertical(stepHorizontal(existingRect))
+        val vertThenHoriz = stepHorizontal(stepVertical(existingRect))
+        return if (edgeDistance(horizThenVert) <= edgeDistance(vertThenHoriz)) {
+            horizThenVert
+        } else {
+            vertThenHoriz
+        }
     }
 
     private fun withPosition(item: HomeItem, rect: GridRect): HomeItem = when (item) {

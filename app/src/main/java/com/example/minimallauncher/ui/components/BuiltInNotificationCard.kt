@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.minimallauncher.R
 import com.example.minimallauncher.model.DragPayload
+import com.example.minimallauncher.model.GridRect
 import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.service.ActiveNotificationItem
@@ -103,6 +104,8 @@ fun BuiltInNotificationCard(
     maxHeightDp: Dp,
     swipeToCancelEnabled: Boolean,
     closeButtonOnLeft: Boolean,
+    maxSubColumns: Int,
+    maxSubRows: Int,
     subCellWidthPx: Float,
     subCellHeightPx: Float,
     onRequestNotificationAccess: () -> Unit,
@@ -114,6 +117,7 @@ fun BuiltInNotificationCard(
     onLongPressCard: () -> Unit,
     onFinishResize: () -> Unit,
     onResizeSpan: (newColSpan: Int, newRowSpan: Int) -> Unit,
+    onResizeRect: (GridRect) -> Boolean,
     onRemoveCard: () -> Unit,
     onStartDrag: (DragPayload.HomeNotificationCard, Offset) -> Unit,
     onDragDelta: (Offset) -> Unit,
@@ -128,14 +132,13 @@ fun BuiltInNotificationCard(
     val latestDragDelta by rememberUpdatedState(onDragDelta)
     val latestEndDrag by rememberUpdatedState(onEndDrag)
     val latestCancelDrag by rememberUpdatedState(onCancelDrag)
-    val latestResizeSpan by rememberUpdatedState(onResizeSpan)
 
     val clearableCount = remember(notifications) {
         notifications.count { it.isClearable && !it.isMedia && !it.isOngoing }
     }
     val useDynamicSizing = dynamicHeight && !isResizing
 
-    val cardSizeModifier = if (useDynamicSizing) {
+    val outerSizeModifier = if (useDynamicSizing) {
         modifier
             .fillMaxWidth()
             .heightIn(max = maxHeightDp)
@@ -143,20 +146,23 @@ fun BuiltInNotificationCard(
         modifier.fillMaxSize()
     }
 
-    Box(
-        modifier = cardSizeModifier
-            .padding(4.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (isResizing) Color(0xCC0F172A) else Color(0x990F172A))
-            .border(
-                width = if (isResizing) 2.dp else 1.dp,
-                color = if (isResizing) Color(0xFF93C5FD) else Color(0x33FFFFFF),
-                shape = RoundedCornerShape(20.dp)
-            )
-            .padding(8.dp)
-    ) {
+    Box(modifier = outerSizeModifier) {
         Column(
-            modifier = if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
+            modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
+                .padding(if (isResizing) 9.dp else 4.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(if (isResizing) Color(0xCC0F172A) else Color(0x990F172A))
+                .border(
+                    width = if (isResizing) 2.dp else 1.dp,
+                    color = if (isResizing) Color(0xFF93C5FD) else Color(0x33FFFFFF),
+                    shape = RoundedCornerShape(20.dp)
+                )
+                .padding(
+                    start = if (isResizing) 10.dp else 8.dp,
+                    end = if (isResizing) 10.dp else 8.dp,
+                    top = if (isResizing) 11.dp else 8.dp,
+                    bottom = if (isResizing) 10.dp else 8.dp
+                )
         ) {
             // Card Header (long-press to resize/move; drag grip when in resize mode)
             if (isResizing) {
@@ -411,64 +417,19 @@ fun BuiltInNotificationCard(
             }
         }
 
-        // Bottom-right corner resize handle when resizing is active
+        // 8-direction resize handles (all 4 corners + all 4 edges) straddling the active frame
         if (isResizing) {
-            var accumX by remember(item.id) { mutableFloatStateOf(0f) }
-            var accumY by remember(item.id) { mutableFloatStateOf(0f) }
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xEE2563EB))
-                    .border(1.5.dp, Color.White, CircleShape)
-                    .pointerInput(item.id, subCellWidthPx, subCellHeightPx) {
-                        detectDragGestures(
-                            onDragStart = {
-                                accumX = 0f
-                                accumY = 0f
-                            },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                accumX += dragAmount.x
-                                accumY += dragAmount.y
-                                val stepX = (subCellWidthPx * 0.85f).coerceAtLeast(24f)
-                                val stepY = (subCellHeightPx * 0.85f).coerceAtLeast(24f)
-
-                                var dCol = 0
-                                var dRow = 0
-                                if (accumX >= stepX) {
-                                    dCol = 1
-                                    accumX = 0f
-                                } else if (accumX <= -stepX) {
-                                    dCol = -1
-                                    accumX = 0f
-                                }
-                                if (accumY >= stepY) {
-                                    dRow = 1
-                                    accumY = 0f
-                                } else if (accumY <= -stepY) {
-                                    dRow = -1
-                                    accumY = 0f
-                                }
-
-                                if (dCol != 0 || dRow != 0) {
-                                    val cur = latestItem
-                                    latestResizeSpan(cur.colSpan + dCol, cur.rowSpan + dRow)
-                                }
-                            }
-                        )
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_resize),
-                    contentDescription = "Drag to resize",
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+            WidgetResizeHandlesOverlay(
+                itemId = item.id,
+                currentRect = item.gridRect(),
+                minColSpan = 3,
+                minRowSpan = 2,
+                maxSubColumns = maxSubColumns,
+                maxSubRows = maxSubRows,
+                subCellWidthPx = subCellWidthPx,
+                subCellHeightPx = subCellHeightPx,
+                onResizeRect = onResizeRect
+            )
         }
     }
 }
