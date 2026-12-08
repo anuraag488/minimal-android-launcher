@@ -63,6 +63,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.minimallauncher.R
 import com.example.minimallauncher.model.AppInfo
+import com.example.minimallauncher.model.CachedContact
+import com.example.minimallauncher.model.FolderLocation
 import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.GridRect
@@ -168,15 +170,29 @@ fun FolderPreviewIcon(
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap(),
     shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
+    cachedContacts: Map<String, CachedContact> = emptyMap(),
+    cachedContactPhotos: Map<String, ImageBitmap?> = emptyMap(),
     modifier: Modifier = Modifier
 ) {
-    val previewBitmaps = remember(folder.appKeys, folder.shortcutIds, appsByKey, pinnedShortcuts, shortcutIcons) {
+    val previewBitmaps = remember(
+        folder.appKeys,
+        folder.shortcutIds,
+        folder.contactLookupKeys,
+        appsByKey,
+        pinnedShortcuts,
+        shortcutIcons,
+        cachedContacts,
+        cachedContactPhotos
+    ) {
         buildList<Pair<ImageBitmap?, String>> {
             folder.appKeys.mapNotNull { appsByKey[it] }.forEach { app ->
                 add(app.icon to app.label)
             }
             folder.shortcutIds.mapNotNull { pinnedShortcuts[it] }.forEach { sc ->
                 add(shortcutIcons[sc.id] to sc.label)
+            }
+            folder.contactLookupKeys.mapNotNull { cachedContacts[it] }.forEach { c ->
+                add(cachedContactPhotos[c.lookupKey] to c.displayName)
             }
         }.take(4)
     }
@@ -399,6 +415,90 @@ fun PinnedShortcutIcon(
                     contentDescription = null,
                     tint = Color(0xFF93C5FD),
                     modifier = Modifier.fillMaxSize(0.75f)
+                )
+            }
+        }
+    }
+}
+
+private val ContactAvatarPalette = listOf(
+    Color(0xFF2563EB),
+    Color(0xFF059669),
+    Color(0xFFD97706),
+    Color(0xFF7C3AED),
+    Color(0xFFDB2777),
+    Color(0xFF0891B2),
+    Color(0xFFEA580C),
+    Color(0xFF4F46E5)
+)
+
+@Composable
+fun ContactAvatarIcon(
+    displayName: String,
+    photo: ImageBitmap?,
+    size: Dp = 50.dp,
+    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    showBadge: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val initials = remember(displayName) {
+        val parts = displayName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        when {
+            parts.size >= 2 -> "${parts.first().take(1)}${parts.last().take(1)}".uppercase()
+            parts.size == 1 -> parts.first().take(2).uppercase()
+            else -> "?"
+        }
+    }
+    val accentBg = remember(displayName) {
+        val idx = (displayName.lowercase().hashCode() and 0x7fffffff) % ContactAvatarPalette.size
+        ContactAvatarPalette[idx]
+    }
+    val badgeSize = (size * 0.34f).coerceIn(13.dp, 20.dp)
+
+    Box(modifier = modifier.size(size)) {
+        if (photo != null) {
+            Image(
+                bitmap = photo,
+                contentDescription = displayName,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(containerShape)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(containerShape)
+                    .background(accentBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = initials,
+                    color = Color.White,
+                    style = if (size >= 44.dp) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+        }
+
+        if (showBadge) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(badgeSize)
+                    .clip(CircleShape)
+                    .background(Color(0xEE0F172A))
+                    .border(1.dp, Color(0xCCFFFFFF), CircleShape)
+                    .padding(2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_person),
+                    contentDescription = null,
+                    tint = Color(0xFF6EE7B7),
+                    modifier = Modifier.fillMaxSize(0.85f)
                 )
             }
         }
@@ -1016,6 +1116,8 @@ fun DragFloatingPreview(
     appsByKey: Map<String, AppInfo>,
     pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap(),
     shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
+    cachedContacts: Map<String, CachedContact> = emptyMap(),
+    cachedContactPhotos: Map<String, ImageBitmap?> = emptyMap(),
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     modifier: Modifier = Modifier
 ) {
@@ -1051,6 +1153,23 @@ fun DragFloatingPreview(
             is DragPayload.HomeNotificationCard -> "Drop on grid, or top to remove"
             is DragPayload.HomeLockShortcut -> "Drop on grid, or top to remove"
             is DragPayload.HomePinnedShortcut -> "Drop on grid, onto a folder, or top to remove"
+            is DragPayload.DrawerContact -> "Drop on folder, or drag up for Home"
+            is DragPayload.HomeContact -> "Drop on grid, onto a folder, or top to remove"
+            is DragPayload.FolderApp -> if (payload.fromLocation == FolderLocation.HOME) {
+                "Drop on Home grid, another folder, or top to remove"
+            } else {
+                "Drop on another folder, Drawer, or drag up for Home"
+            }
+            is DragPayload.FolderShortcut -> if (payload.fromLocation == FolderLocation.HOME) {
+                "Drop on Home grid, another folder, or top to remove"
+            } else {
+                "Drop on another folder, Drawer, or drag up for Home"
+            }
+            is DragPayload.FolderContact -> if (payload.fromLocation == FolderLocation.HOME) {
+                "Drop on Home grid, another folder, or top to remove"
+            } else {
+                "Drop on another folder, Drawer, or drag up for Home"
+            }
         }
     }
 
@@ -1176,6 +1295,68 @@ fun DragFloatingPreview(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         DragPreviewLabels(sc.label, subtitle, accentColor)
+                    }
+                }
+                is DragPayload.DrawerContact -> {
+                    val contact = cachedContacts[payload.lookupKey]
+                    if (contact != null) {
+                        ContactAvatarIcon(
+                            displayName = contact.displayName,
+                            photo = cachedContactPhotos[contact.lookupKey],
+                            size = 38.dp,
+                            iconShape = iconShape
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        DragPreviewLabels(contact.displayName, subtitle, accentColor)
+                    }
+                }
+                is DragPayload.HomeContact -> {
+                    val contact = cachedContacts[payload.lookupKey]
+                    if (contact != null) {
+                        ContactAvatarIcon(
+                            displayName = contact.displayName,
+                            photo = cachedContactPhotos[contact.lookupKey],
+                            size = 38.dp,
+                            iconShape = iconShape
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        DragPreviewLabels(contact.displayName, subtitle, accentColor)
+                    }
+                }
+                is DragPayload.FolderApp -> {
+                    val app = appsByKey[payload.appKey]
+                    if (app != null) {
+                        AppIconImage(app = app, size = 38.dp, iconShape = iconShape)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        DragPreviewLabels(app.label, subtitle, accentColor)
+                    }
+                }
+                is DragPayload.FolderShortcut -> {
+                    val sc = pinnedShortcuts[payload.shortcutId]
+                    if (sc != null) {
+                        val parentIcon = appsByKey.values.firstOrNull { it.packageName == sc.packageName }?.icon
+                        PinnedShortcutIcon(
+                            shortcut = sc,
+                            icon = shortcutIcons[sc.id],
+                            parentAppIcon = parentIcon,
+                            size = 38.dp,
+                            iconShape = iconShape
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        DragPreviewLabels(sc.label, subtitle, accentColor)
+                    }
+                }
+                is DragPayload.FolderContact -> {
+                    val contact = cachedContacts[payload.lookupKey]
+                    if (contact != null) {
+                        ContactAvatarIcon(
+                            displayName = contact.displayName,
+                            photo = cachedContactPhotos[contact.lookupKey],
+                            size = 38.dp,
+                            iconShape = iconShape
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        DragPreviewLabels(contact.displayName, subtitle, accentColor)
                     }
                 }
             }

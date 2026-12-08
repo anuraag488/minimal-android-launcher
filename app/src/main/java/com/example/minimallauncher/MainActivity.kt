@@ -21,6 +21,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.CalendarContract
+import android.provider.ContactsContract
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -84,6 +85,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.example.minimallauncher.data.AppRepository
 import com.example.minimallauncher.data.CalendarRepository
+import com.example.minimallauncher.data.ContactsRepository
 import com.example.minimallauncher.data.UpcomingCalendarEvent
 import com.example.minimallauncher.data.WeatherRepository
 import com.example.minimallauncher.data.WeatherUiState
@@ -94,6 +96,8 @@ import com.example.minimallauncher.data.toShapedIconBitmap
 import com.example.minimallauncher.model.ActiveDrag
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.AppShortcutItem
+import com.example.minimallauncher.model.CachedContact
+import com.example.minimallauncher.model.ContactInfo
 import com.example.minimallauncher.model.AvailableAppShortcutItem
 import com.example.minimallauncher.model.CreateShortcutActivityItem
 import com.example.minimallauncher.model.DragPayload
@@ -105,6 +109,7 @@ import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherState
+import com.example.minimallauncher.model.MostUsedKeys
 import com.example.minimallauncher.model.PinDestination
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
@@ -112,6 +117,8 @@ import com.example.minimallauncher.model.WidgetDestination
 import com.example.minimallauncher.model.WidgetProviderItem
 import com.example.minimallauncher.ui.components.AppLongPressMenuOverlay
 import com.example.minimallauncher.ui.components.ConfirmExternalPinDialog
+import com.example.minimallauncher.ui.components.ContactOptionsOverlay
+import com.example.minimallauncher.ui.components.ContactPickerDialog
 import com.example.minimallauncher.ui.components.CreateOrEditFolderAppsDialog
 import com.example.minimallauncher.ui.components.DragFloatingPreview
 import com.example.minimallauncher.ui.components.FolderOpenOverlay
@@ -160,6 +167,8 @@ class MainActivity : ComponentActivity() {
     private var pendingProviderInfo: AppWidgetProviderInfo? = null
     private var pendingCreateShortcutDestination: PinDestination = PinDestination.HomePageTarget(0)
     private var pendingCreateShortcutPackage: String = ""
+    private var pendingCreateContactDestination: PinDestination? = null
+    private var pendingCreatedContactResult by mutableStateOf<Pair<Uri, PinDestination>?>(null)
     private var resumeTick by mutableIntStateOf(0)
     private var permissionTick by mutableIntStateOf(0)
 
@@ -178,6 +187,26 @@ class MainActivity : ComponentActivity() {
         permissionTick++
         if (!granted) {
             showToast("Calendar permission denied")
+        }
+    }
+
+    private val contactsPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionTick++
+        if (!granted) {
+            showToast("Contacts permission denied")
+        }
+    }
+
+    private val createContactLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val dest = pendingCreateContactDestination
+        pendingCreateContactDestination = null
+        val contactUri = result.data?.data
+        if (result.resultCode == RESULT_OK && contactUri != null && dest != null) {
+            pendingCreatedContactResult = contactUri to dest
         }
     }
     private var pendingSystemPinRequest by mutableStateOf<LauncherApps.PinItemRequest?>(null)
@@ -312,6 +341,29 @@ class MainActivity : ComponentActivity() {
                 themeMode = currentSettings.themeMode,
                 wallpaperVariant = currentSettings.wallpaperThemeVariant
             ) {
+                LaunchedEffect(pendingCreatedContactResult) {
+                    val pending = pendingCreatedContactResult ?: return@LaunchedEffect
+                    pendingCreatedContactResult = null
+                    val (contactUri, dest) = pending
+                    val created = ContactsRepository.loadContactByUri(this@MainActivity, contactUri)
+                    if (created != null) {
+                        when (dest) {
+                            is PinDestination.HomePageTarget -> {
+                                stateHolder.addContactToHome(created, dest.pageIndex)
+                                showToast("Contact '${created.displayName}' added to Home")
+                            }
+                            is PinDestination.FolderTarget -> {
+                                stateHolder.addContactToFolder(created, dest.folderId)
+                                val fName = stateHolder.state.folders[dest.folderId]?.name ?: "folder"
+                                showToast("Contact '${created.displayName}' added to $fName")
+                            }
+                            PinDestination.DrawerTarget -> {
+                                stateHolder.addContactToDrawer(created)
+                                showToast("Contact '${created.displayName}' added to App Drawer")
+                            }
+                        }
+                    }
+                }
                 LauncherRoot(
                     stateHolder = stateHolder,
                     appWidgetHost = appWidgetHost,
@@ -350,6 +402,13 @@ class MainActivity : ComponentActivity() {
                     onRequestCalendarPermission = {
                         calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
                     },
+                    onRequestContactsPermission = {
+                        contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                    },
+                    onRequestCreateContact = ::launchCreateContact,
+                    onOpenContact = ::openContactCard,
+                    onDialContact = ::dialPhoneNumber,
+                    onMessageContact = ::messagePhoneNumber,
                     onOpenCalendarEvent = ::openCalendarEvent,
                     onOpenCalendarApp = ::openCalendarApp,
                     onOpenWeatherDetails = ::openWeatherDetails,
@@ -819,6 +878,56 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun launchCreateContact(destination: PinDestination?) {
+        pendingCreateContactDestination = destination
+        val intent = Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI).apply {
+            putExtra("finishActivityOnSaveCompleted", true)
+        }
+        runCatching {
+            createContactLauncher.launch(intent)
+        }.onFailure {
+            pendingCreateContactDestination = null
+            showToast("No contacts app found")
+        }
+    }
+
+    private fun openContactCard(contact: CachedContact) {
+        val uri = ContactsContract.Contacts.getLookupUri(contact.contactId, contact.lookupKey)
+            ?: ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contact.contactId)
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            if (!contact.primaryPhone.isNullOrBlank()) {
+                dialPhoneNumber(contact.primaryPhone)
+            } else {
+                showToast("Unable to open contact")
+            }
+        }
+    }
+
+    private fun dialPhoneNumber(phoneNumber: String) {
+        val cleaned = phoneNumber.trim()
+        if (cleaned.isEmpty()) return
+        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(cleaned)}")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            showToast("No phone app found")
+        }
+    }
+
+    private fun messagePhoneNumber(phoneNumber: String) {
+        val cleaned = phoneNumber.trim()
+        if (cleaned.isEmpty()) return
+        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(cleaned)}")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            showToast("No messaging app found")
+        }
+    }
+
     private fun openWeatherDetails(locationName: String?) {
         val query = if (!locationName.isNullOrBlank() && locationName != "Local Weather") {
             "weather $locationName"
@@ -989,7 +1098,16 @@ private data class PinnedShortcutMenuTarget(
     val shortcutId: String,
     val homeItemId: String?,
     val folderId: String? = null,
-    val isInDrawer: Boolean = false
+    val isInDrawer: Boolean = false,
+    val isMostUsedOnly: Boolean = false
+)
+
+private data class ContactMenuTarget(
+    val contact: CachedContact,
+    val homeItemId: String? = null,
+    val folderId: String? = null,
+    val isInDrawer: Boolean = false,
+    val isMostUsedOnly: Boolean = false
 )
 
 @Composable
@@ -1017,6 +1135,11 @@ private fun LauncherRoot(
     permissionTick: Int,
     onRequestLocationPermission: () -> Unit,
     onRequestCalendarPermission: () -> Unit,
+    onRequestContactsPermission: () -> Unit,
+    onRequestCreateContact: (PinDestination?) -> Unit,
+    onOpenContact: (CachedContact) -> Unit,
+    onDialContact: (String) -> Unit,
+    onMessageContact: (String) -> Unit,
     onOpenCalendarEvent: (UpcomingCalendarEvent) -> Unit,
     onOpenCalendarApp: () -> Unit,
     onOpenWeatherDetails: (String?) -> Unit,
@@ -1076,7 +1199,10 @@ private fun LauncherRoot(
     var movingWidgetToFolderId by remember { mutableStateOf<String?>(null) }
     var lockOptionsItemId by remember { mutableStateOf<String?>(null) }
     var shortcutMenuTarget by remember { mutableStateOf<PinnedShortcutMenuTarget?>(null) }
+    var contactMenuTarget by remember { mutableStateOf<ContactMenuTarget?>(null) }
     var shortcutIcons by remember { mutableStateOf<Map<String, ImageBitmap?>>(emptyMap()) }
+    var cachedContactPhotos by remember { mutableStateOf<Map<String, ImageBitmap?>>(emptyMap()) }
+    var contactSearchResults by remember { mutableStateOf<List<ContactInfo>>(emptyList()) }
     val pendingLegacyPinRequest by LegacyPinShortcutHub.pendingRequest.collectAsState()
 
     val activeNotifications by NotificationHub.notifications.collectAsState()
@@ -1109,6 +1235,9 @@ private fun LauncherRoot(
     }
     val hasLocationPermission = remember(resumeTick, permissionTick) {
         WeatherRepository.hasLocationPermission(context)
+    }
+    val hasContactsPermission = remember(resumeTick, permissionTick) {
+        ContactsRepository.hasContactsPermission(context)
     }
     var weatherRefreshTick by remember { mutableIntStateOf(0) }
     var weatherState by remember { mutableStateOf<WeatherUiState>(WeatherUiState.MissingApiKey) }
@@ -1206,6 +1335,11 @@ private fun LauncherRoot(
     var isLoadingShortcuts by remember { mutableStateOf(false) }
     var shortcutPickerHasHostPerm by remember { mutableStateOf(false) }
 
+    // Contact picker state (supports adding to a Home page, Folder, or App Drawer)
+    var contactPickerDestination by remember { mutableStateOf<PinDestination?>(null) }
+    var availableContacts by remember { mutableStateOf<List<ContactInfo>>(emptyList()) }
+    var isLoadingContacts by remember { mutableStateOf(false) }
+
     val appsByKey = remember(allApps) { allApps.associateBy { it.key } }
 
     val lightStatusBarIcons = if (!launcherState.settings.transparentStatusBar || isDrawerOpen) {
@@ -1271,6 +1405,39 @@ private fun LauncherRoot(
         )
     }
 
+    LaunchedEffect(
+        launcherState.cachedContacts,
+        hasContactsPermission,
+        launcherState.settings.iconShape,
+        resumeTick
+    ) {
+        cachedContactPhotos = ContactsRepository.loadContactPhotos(
+            context = context,
+            contacts = launcherState.cachedContacts,
+            iconShape = launcherState.settings.iconShape
+        )
+    }
+
+    LaunchedEffect(
+        isDrawerOpen,
+        drawerSearchQuery,
+        hasContactsPermission,
+        launcherState.settings.iconShape,
+        permissionTick
+    ) {
+        val q = drawerSearchQuery.trim()
+        if (!isDrawerOpen || q.isEmpty() || !hasContactsPermission) {
+            contactSearchResults = emptyList()
+            return@LaunchedEffect
+        }
+        delay(100L)
+        contactSearchResults = ContactsRepository.searchContacts(
+            context = context,
+            query = q,
+            iconShape = launcherState.settings.iconShape
+        )
+    }
+
     LaunchedEffect(appMenuTarget) {
         val target = appMenuTarget
         if (target == null) {
@@ -1299,6 +1466,19 @@ private fun LauncherRoot(
         }
     }
 
+    LaunchedEffect(contactPickerDestination, hasContactsPermission, permissionTick, resumeTick, launcherState.settings.iconShape) {
+        if (contactPickerDestination != null && hasContactsPermission) {
+            isLoadingContacts = true
+            availableContacts = ContactsRepository.loadAllContacts(
+                context = context,
+                iconShape = launcherState.settings.iconShape
+            )
+            isLoadingContacts = false
+        } else if (contactPickerDestination == null) {
+            availableContacts = emptyList()
+        }
+    }
+
     BackHandler(enabled = true) {
         when {
             activeDrag != null -> {
@@ -1308,6 +1488,7 @@ private fun LauncherRoot(
                 lockOptionsItemId = null
                 shortcutMenuTarget = null
             }
+            contactMenuTarget != null -> contactMenuTarget = null
             shortcutMenuTarget != null -> shortcutMenuTarget = null
             appMenuTarget != null -> appMenuTarget = null
             folderOptionsTarget != null -> folderOptionsTarget = null
@@ -1388,6 +1569,7 @@ private fun LauncherRoot(
         is DragPayload.HomeNotificationCard -> payload.itemId
         is DragPayload.HomeLockShortcut -> payload.itemId
         is DragPayload.HomePinnedShortcut -> payload.itemId
+        is DragPayload.HomeContact -> payload.itemId
         else -> null
     }
 
@@ -1398,6 +1580,11 @@ private fun LauncherRoot(
 
     val draggedDrawerShortcutId = when (val payload = activeDrag?.takeIf { it.hasEnteredDragMode }?.payload) {
         is DragPayload.DrawerShortcut -> payload.shortcutId
+        else -> null
+    }
+
+    val draggedDrawerContactLookupKey = when (val payload = activeDrag?.takeIf { it.hasEnteredDragMode }?.payload) {
+        is DragPayload.DrawerContact -> payload.lookupKey
         else -> null
     }
 
@@ -1435,10 +1622,33 @@ private fun LauncherRoot(
     }
 
     fun launchTrackedPinnedShortcut(shortcut: PinnedShortcut) {
-        resolveAppKeyForPinnedShortcut(shortcut)?.let { appKey ->
-            stateHolder.recordAppLaunch(appKey)
-        }
+        stateHolder.recordShortcutLaunch(shortcut.id)
         onLaunchPinnedShortcut(shortcut)
+    }
+
+    fun openTrackedContact(contact: CachedContact) {
+        stateHolder.recordContactInteraction(contact)
+        onOpenContact(contact)
+    }
+
+    fun dialTrackedContact(contact: CachedContact) {
+        val phone = contact.primaryPhone
+        if (phone.isNullOrBlank()) {
+            openTrackedContact(contact)
+            return
+        }
+        stateHolder.recordContactInteraction(contact)
+        onDialContact(phone)
+    }
+
+    fun messageTrackedContact(contact: CachedContact) {
+        val phone = contact.primaryPhone
+        if (phone.isNullOrBlank()) {
+            openTrackedContact(contact)
+            return
+        }
+        stateHolder.recordContactInteraction(contact)
+        onMessageContact(phone)
     }
 
     fun showImmediateLongPressOverlay(payload: DragPayload) {
@@ -1455,11 +1665,13 @@ private fun LauncherRoot(
                 }
             }
             is DragPayload.DrawerShortcut -> {
+                val inDrawer = stateHolder.state.isShortcutInDrawer(payload.shortcutId)
                 shortcutMenuTarget = PinnedShortcutMenuTarget(
                     shortcutId = payload.shortcutId,
                     homeItemId = null,
                     folderId = null,
-                    isInDrawer = true
+                    isInDrawer = inDrawer,
+                    isMostUsedOnly = !inDrawer
                 )
             }
 
@@ -1478,6 +1690,59 @@ private fun LauncherRoot(
                     folderId = null
                 )
             }
+            is DragPayload.DrawerContact -> {
+                val live = stateHolder.state
+                live.cachedContacts[payload.lookupKey]?.let { c ->
+                    val inDrawer = live.isContactInDrawer(payload.lookupKey)
+                    contactMenuTarget = ContactMenuTarget(
+                        contact = c,
+                        homeItemId = null,
+                        folderId = null,
+                        isInDrawer = inDrawer,
+                        isMostUsedOnly = !inDrawer
+                    )
+                }
+            }
+            is DragPayload.HomeContact -> {
+                stateHolder.state.cachedContacts[payload.lookupKey]?.let { c ->
+                    contactMenuTarget = ContactMenuTarget(
+                        contact = c,
+                        homeItemId = payload.itemId,
+                        folderId = null,
+                        isInDrawer = false,
+                        isMostUsedOnly = false
+                    )
+                }
+            }
+            is DragPayload.FolderApp -> {
+                appsByKey[payload.appKey]?.let { app ->
+                    appMenuTarget = AppMenuTarget(
+                        app = app,
+                        homeItemId = null,
+                        folderId = if (payload.isSmartFolder) null else payload.folderId
+                    )
+                }
+            }
+            is DragPayload.FolderShortcut -> {
+                shortcutMenuTarget = PinnedShortcutMenuTarget(
+                    shortcutId = payload.shortcutId,
+                    homeItemId = null,
+                    folderId = if (payload.isSmartFolder) null else payload.folderId,
+                    isInDrawer = false,
+                    isMostUsedOnly = payload.isSmartFolder
+                )
+            }
+            is DragPayload.FolderContact -> {
+                stateHolder.state.cachedContacts[payload.lookupKey]?.let { c ->
+                    contactMenuTarget = ContactMenuTarget(
+                        contact = c,
+                        homeItemId = null,
+                        folderId = if (payload.isSmartFolder) null else payload.folderId,
+                        isInDrawer = false,
+                        isMostUsedOnly = payload.isSmartFolder
+                    )
+                }
+            }
             is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> Unit
         }
     }
@@ -1487,6 +1752,7 @@ private fun LauncherRoot(
         folderOptionsTarget = null
         lockOptionsItemId = null
         shortcutMenuTarget = null
+        contactMenuTarget = null
     }
 
     fun syncPinnedShortcutsForPkg(pkg: String) {
@@ -1863,6 +2129,356 @@ private fun LauncherRoot(
                     }
                 }
             }
+
+            is DragPayload.DrawerContact -> {
+                val contact = liveState.cachedContacts[payload.lookupKey]
+                if (drag.promotedToHome || finalHover == HoverTarget.TopHomeDropZone) {
+                    isDrawerOpen = false
+                    drawerSearchQuery = ""
+                    when (finalHover) {
+                        is HoverTarget.HomeFolder -> {
+                            if (stateHolder.dropContactIntoFolder(
+                                    folderId = finalHover.folderId,
+                                    lookupKey = payload.lookupKey,
+                                    draggedHomeItemId = null,
+                                    removeFromDrawer = false
+                                )
+                            ) {
+                                val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                                onShowToast("Added to $name")
+                            }
+                        }
+                        else -> {
+                            val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
+                                GridCell(it.rect.col, it.rect.row)
+                            }
+                            val pinned = stateHolder.pinCachedContactToHome(
+                                lookupKey = payload.lookupKey,
+                                pageIndex = livePageIndex,
+                                preferredCell = preferredCell
+                            )
+                            if (contact != null) {
+                                onShowToast(
+                                    if (pinned) "Pinned '${contact.displayName}' to Page ${livePageIndex + 1}"
+                                    else "'${contact.displayName}' is already on this page"
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    when (finalHover) {
+                        is HoverTarget.DrawerFolder -> {
+                            if (stateHolder.dropContactIntoFolder(
+                                    folderId = finalHover.folderId,
+                                    lookupKey = payload.lookupKey,
+                                    draggedHomeItemId = null,
+                                    removeFromDrawer = liveState.isContactInDrawer(payload.lookupKey)
+                                )
+                            ) {
+                                val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                                onShowToast("Moved contact into $name")
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+
+            is DragPayload.HomeContact -> {
+                when (finalHover) {
+                    HoverTarget.TopRemoveZone -> {
+                        stateHolder.removeHomeItem(payload.itemId)
+                        onShowToast("Contact removed from Home")
+                    }
+                    is HoverTarget.HomeFolder -> {
+                        if (stateHolder.dropContactIntoFolder(
+                                folderId = finalHover.folderId,
+                                lookupKey = payload.lookupKey,
+                                draggedHomeItemId = payload.itemId
+                            )
+                        ) {
+                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                            onShowToast("Moved contact into $name")
+                        }
+                    }
+                    is HoverTarget.HomeApp -> {
+                        if (payload.sourcePageIndex == livePageIndex) {
+                            stateHolder.swapHomeItemsOnPage(livePageIndex, payload.itemId, finalHover.itemId)
+                        } else {
+                            stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
+                        }
+                    }
+                    is HoverTarget.HomeGridSlot -> {
+                        stateHolder.moveHomeItemToCell(
+                            itemId = payload.itemId,
+                            targetPageIndex = livePageIndex,
+                            targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
+                        )
+                    }
+                    else -> {
+                        if (payload.sourcePageIndex != livePageIndex) {
+                            stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
+                        }
+                    }
+                }
+            }
+
+            is DragPayload.FolderApp -> {
+                openFolderTarget = null
+                val app = appsByKey[payload.appKey]
+                val removeFromSrc = !payload.isSmartFolder
+                val onHomeCanvas = payload.fromLocation == FolderLocation.HOME ||
+                    drag.promotedToHome ||
+                    finalHover == HoverTarget.TopHomeDropZone
+
+                if (onHomeCanvas) {
+                    isDrawerOpen = false
+                    drawerSearchQuery = ""
+                    when (finalHover) {
+                        HoverTarget.TopRemoveZone -> {
+                            if (removeFromSrc) {
+                                stateHolder.removeAppFromFolder(payload.folderId, payload.appKey)
+                                onShowToast("Removed from folder")
+                            } else {
+                                stateHolder.removeFromMostUsed(payload.appKey)
+                                onShowToast("Removed from Most Used")
+                            }
+                        }
+                        is HoverTarget.HomeFolder -> {
+                            if (stateHolder.moveFolderAppToFolder(
+                                    sourceFolderId = payload.folderId,
+                                    targetFolderId = finalHover.folderId,
+                                    appKey = payload.appKey,
+                                    removeFromSourceFolder = removeFromSrc
+                                )
+                            ) {
+                                val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                                onShowToast("Moved to $name")
+                            }
+                        }
+                        is HoverTarget.HomeApp -> {
+                            if (removeFromSrc) {
+                                stateHolder.removeAppFromFolder(payload.folderId, payload.appKey)
+                            }
+                            stateHolder.mergeAppsIntoHomeFolder(
+                                draggedAppKey = payload.appKey,
+                                draggedHomeItemId = null,
+                                targetHomeItemId = finalHover.itemId,
+                                targetAppKey = finalHover.appKey,
+                                targetPageIndex = livePageIndex
+                            )
+                            onShowToast("Created Home folder")
+                        }
+                        else -> {
+                            val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
+                                GridCell(it.rect.col, it.rect.row)
+                            }
+                            val placed = stateHolder.moveFolderAppToHome(
+                                sourceFolderId = payload.folderId,
+                                appKey = payload.appKey,
+                                targetPageIndex = livePageIndex,
+                                preferredCell = preferredCell,
+                                removeFromSourceFolder = removeFromSrc
+                            )
+                            if (app != null) {
+                                onShowToast(
+                                    if (placed) "Moved '${app.label}' to Page ${livePageIndex + 1}"
+                                    else if (removeFromSrc) "Removed '${app.label}' from folder"
+                                    else "'${app.label}' is already on this page"
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    when (finalHover) {
+                        is HoverTarget.DrawerFolder -> {
+                            if (stateHolder.moveFolderAppToFolder(
+                                    sourceFolderId = payload.folderId,
+                                    targetFolderId = finalHover.folderId,
+                                    appKey = payload.appKey,
+                                    removeFromSourceFolder = removeFromSrc
+                                )
+                            ) {
+                                val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                                onShowToast("Moved to $name")
+                            }
+                        }
+                        is HoverTarget.DrawerApp -> {
+                            if (removeFromSrc) {
+                                stateHolder.removeAppFromFolder(payload.folderId, payload.appKey)
+                            }
+                            stateHolder.mergeAppsIntoDrawerFolder(finalHover.appKey, payload.appKey)
+                            onShowToast("Created Drawer folder")
+                        }
+                        else -> {
+                            if (removeFromSrc) {
+                                stateHolder.removeAppFromFolder(payload.folderId, payload.appKey)
+                                onShowToast("Moved '${app?.label ?: "app"}' out of folder")
+                            }
+                        }
+                    }
+                }
+            }
+
+            is DragPayload.FolderShortcut -> {
+                openFolderTarget = null
+                val sc = liveState.pinnedShortcuts[payload.shortcutId]
+                val removeFromSrc = !payload.isSmartFolder
+                val onHomeCanvas = payload.fromLocation == FolderLocation.HOME ||
+                    drag.promotedToHome ||
+                    finalHover == HoverTarget.TopHomeDropZone
+
+                if (onHomeCanvas) {
+                    isDrawerOpen = false
+                    drawerSearchQuery = ""
+                    when (finalHover) {
+                        HoverTarget.TopRemoveZone -> {
+                            val pkg = sc?.packageName.orEmpty()
+                            if (removeFromSrc) {
+                                stateHolder.removeShortcutFromFolder(payload.folderId, payload.shortcutId)
+                                onShowToast("Removed shortcut from folder")
+                            } else {
+                                stateHolder.removeFromMostUsed(MostUsedKeys.forShortcut(payload.shortcutId))
+                                onShowToast("Removed shortcut from Most Used")
+                            }
+                            syncPinnedShortcutsForPkg(pkg)
+                        }
+                        is HoverTarget.HomeFolder -> {
+                            if (stateHolder.moveFolderShortcutToFolder(
+                                    sourceFolderId = payload.folderId,
+                                    targetFolderId = finalHover.folderId,
+                                    shortcutId = payload.shortcutId,
+                                    removeFromSourceFolder = removeFromSrc
+                                )
+                            ) {
+                                val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                                onShowToast("Moved shortcut into $name")
+                            }
+                        }
+                        else -> {
+                            val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
+                                GridCell(it.rect.col, it.rect.row)
+                            }
+                            val placed = stateHolder.moveFolderShortcutToHome(
+                                folderId = payload.folderId,
+                                shortcutId = payload.shortcutId,
+                                targetPageIndex = livePageIndex,
+                                preferredCell = preferredCell,
+                                removeFromSourceFolder = removeFromSrc
+                            )
+                            if (sc != null) {
+                                syncPinnedShortcutsForPkg(sc.packageName)
+                                onShowToast(
+                                    if (placed) "Moved '${sc.label}' to Page ${livePageIndex + 1}"
+                                    else "'${sc.label}' is already on this page"
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    when (finalHover) {
+                        is HoverTarget.DrawerFolder -> {
+                            if (stateHolder.moveFolderShortcutToFolder(
+                                    sourceFolderId = payload.folderId,
+                                    targetFolderId = finalHover.folderId,
+                                    shortcutId = payload.shortcutId,
+                                    removeFromSourceFolder = removeFromSrc
+                                )
+                            ) {
+                                val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                                onShowToast("Moved shortcut into $name")
+                            }
+                        }
+                        else -> {
+                            stateHolder.linkPinnedShortcutToDrawer(payload.shortcutId)
+                            if (removeFromSrc) {
+                                stateHolder.removeShortcutFromFolder(payload.folderId, payload.shortcutId)
+                            }
+                            if (sc != null) {
+                                syncPinnedShortcutsForPkg(sc.packageName)
+                                onShowToast("Moved '${sc.label}' to App Drawer")
+                            }
+                        }
+                    }
+                }
+            }
+
+            is DragPayload.FolderContact -> {
+                openFolderTarget = null
+                val contact = liveState.cachedContacts[payload.lookupKey]
+                val removeFromSrc = !payload.isSmartFolder
+                val onHomeCanvas = payload.fromLocation == FolderLocation.HOME ||
+                    drag.promotedToHome ||
+                    finalHover == HoverTarget.TopHomeDropZone
+
+                if (onHomeCanvas) {
+                    isDrawerOpen = false
+                    drawerSearchQuery = ""
+                    when (finalHover) {
+                        HoverTarget.TopRemoveZone -> {
+                            if (removeFromSrc) {
+                                stateHolder.removeContactFromFolder(payload.folderId, payload.lookupKey)
+                                onShowToast("Removed contact from folder")
+                            } else {
+                                stateHolder.removeFromMostUsed(MostUsedKeys.forContact(payload.lookupKey))
+                                onShowToast("Removed contact from Most Used")
+                            }
+                        }
+                        is HoverTarget.HomeFolder -> {
+                            if (stateHolder.dropContactIntoFolder(
+                                    folderId = finalHover.folderId,
+                                    lookupKey = payload.lookupKey,
+                                    sourceFolderId = if (removeFromSrc) payload.folderId else null
+                                )
+                            ) {
+                                val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                                onShowToast("Moved contact into $name")
+                            }
+                        }
+                        else -> {
+                            val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
+                                GridCell(it.rect.col, it.rect.row)
+                            }
+                            val placed = stateHolder.moveFolderContactToHome(
+                                folderId = payload.folderId,
+                                lookupKey = payload.lookupKey,
+                                targetPageIndex = livePageIndex,
+                                preferredCell = preferredCell,
+                                removeFromSourceFolder = removeFromSrc
+                            )
+                            if (contact != null) {
+                                onShowToast(
+                                    if (placed) "Moved '${contact.displayName}' to Page ${livePageIndex + 1}"
+                                    else "'${contact.displayName}' is already on this page"
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    when (finalHover) {
+                        is HoverTarget.DrawerFolder -> {
+                            if (stateHolder.dropContactIntoFolder(
+                                    folderId = finalHover.folderId,
+                                    lookupKey = payload.lookupKey,
+                                    sourceFolderId = if (removeFromSrc) payload.folderId else null
+                                )
+                            ) {
+                                val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                                onShowToast("Moved contact into $name")
+                            }
+                        }
+                        else -> {
+                            stateHolder.linkContactToDrawer(payload.lookupKey)
+                            if (removeFromSrc) {
+                                stateHolder.removeContactFromFolder(payload.folderId, payload.lookupKey)
+                            }
+                            if (contact != null) {
+                                onShowToast("Moved '${contact.displayName}' to App Drawer")
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1876,6 +2492,7 @@ private fun LauncherRoot(
             pagerState = pagerState,
             appsByKey = appsByKey,
             shortcutIcons = shortcutIcons,
+            cachedContactPhotos = cachedContactPhotos,
             appWidgetHost = appWidgetHost,
             appWidgetManager = appWidgetManager,
             notifications = visibleNotifications,
@@ -1913,6 +2530,7 @@ private fun LauncherRoot(
             },
             onLaunchApp = { launchTrackedApp(it) },
             onLaunchPinnedShortcut = { launchTrackedPinnedShortcut(it) },
+            onOpenContact = { openTrackedContact(it) },
             onFolderClick = { folder ->
                 openFolderTarget = FolderContextTarget(folder.id, FolderLocation.HOME)
             },
@@ -1993,9 +2611,15 @@ private fun LauncherRoot(
         if (isDrawerOpen) {
             val isDraggingOverHome = activeDrag?.isOverHomeCanvas == true
             val isDraggingDrawerAppInDrawer = activeDrag?.let {
-                it.hasEnteredDragMode &&
-                    (it.payload is DragPayload.DrawerApp || it.payload is DragPayload.DrawerShortcut) &&
-                    !it.promotedToHome
+                val p = it.payload
+                it.hasEnteredDragMode && !it.promotedToHome && (
+                    p is DragPayload.DrawerApp ||
+                        p is DragPayload.DrawerShortcut ||
+                        p is DragPayload.DrawerContact ||
+                        (p is DragPayload.FolderApp && p.fromLocation == FolderLocation.DRAWER) ||
+                        (p is DragPayload.FolderShortcut && p.fromLocation == FolderLocation.DRAWER) ||
+                        (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER)
+                    )
             } == true
 
             AppDrawerOverlay(
@@ -2003,6 +2627,9 @@ private fun LauncherRoot(
                 allApps = allApps,
                 appsByKey = appsByKey,
                 shortcutIcons = shortcutIcons,
+                cachedContactPhotos = cachedContactPhotos,
+                contactSearchResults = contactSearchResults,
+                hasContactsPermission = hasContactsPermission,
                 searchQuery = drawerSearchQuery,
                 autoFocusSearch = drawerAutoFocusSearch,
                 refreshKey = resumeTick,
@@ -2010,6 +2637,7 @@ private fun LauncherRoot(
                 isDraggingDrawerAppInDrawer = isDraggingDrawerAppInDrawer,
                 draggedAppKey = draggedDrawerAppKey,
                 draggedShortcutId = draggedDrawerShortcutId,
+                draggedContactLookupKey = draggedDrawerContactLookupKey,
                 hoverTarget = hoverTarget,
                 onSearchAutoFocusConsumed = { drawerAutoFocusSearch = false },
                 onRegisterDrawerBounds = { key, rect ->
@@ -2026,9 +2654,12 @@ private fun LauncherRoot(
                 },
                 onCreateDrawerFolder = { creatingFolderLocation = FolderLocation.DRAWER },
                 onAddDrawerShortcut = { shortcutPickerDestination = PinDestination.DrawerTarget },
+                onAddDrawerContact = { contactPickerDestination = PinDestination.DrawerTarget },
+                onCreateContact = { onRequestCreateContact(null) },
                 onOpenSettings = { isSettingsOpen = true },
                 onBackupLayout = onBackupLayout,
                 onRestoreLayout = onRestoreLayout,
+                onRequestContactsPermission = onRequestContactsPermission,
                 onLaunchApp = { app ->
                     isDrawerOpen = false
                     drawerAutoFocusSearch = false
@@ -2040,6 +2671,32 @@ private fun LauncherRoot(
                     drawerAutoFocusSearch = false
                     drawerSearchQuery = ""
                     launchTrackedPinnedShortcut(sc)
+                },
+                onOpenContact = { contact ->
+                    isDrawerOpen = false
+                    drawerAutoFocusSearch = false
+                    drawerSearchQuery = ""
+                    openTrackedContact(contact)
+                },
+                onDialContact = { contact ->
+                    isDrawerOpen = false
+                    drawerAutoFocusSearch = false
+                    drawerSearchQuery = ""
+                    dialTrackedContact(contact)
+                },
+                onMessageContact = { contact ->
+                    isDrawerOpen = false
+                    drawerAutoFocusSearch = false
+                    drawerSearchQuery = ""
+                    messageTrackedContact(contact)
+                },
+                onLongPressContact = { contact ->
+                    val inDrawer = launcherState.isContactInDrawer(contact.lookupKey)
+                    contactMenuTarget = ContactMenuTarget(
+                        contact = contact,
+                        isInDrawer = inDrawer,
+                        isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in launcherState.appUsageStats)
+                    )
                 },
                 onFolderClick = { folder ->
                     openFolderTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER)
@@ -2053,7 +2710,9 @@ private fun LauncherRoot(
                         val nextPos = current.currentPosition + delta
                         val nextDist = current.totalDistancePx + delta.getDistance()
                         val isPromotableDrawerItem =
-                            current.payload is DragPayload.DrawerApp || current.payload is DragPayload.DrawerShortcut
+                            current.payload is DragPayload.DrawerApp ||
+                                current.payload is DragPayload.DrawerShortcut ||
+                                current.payload is DragPayload.DrawerContact
                         val shouldPromote = current.promotedToHome ||
                             (isPromotableDrawerItem && nextDist >= 28f && nextPos.y < topZoneHeightPx)
                         val next = current.copy(
@@ -2103,7 +2762,9 @@ private fun LauncherRoot(
                 drag.payload is DragPayload.HomeWidget ||
                 drag.payload is DragPayload.HomeNotificationCard ||
                 drag.payload is DragPayload.HomeLockShortcut ||
-                drag.payload is DragPayload.HomePinnedShortcut
+                drag.payload is DragPayload.HomePinnedShortcut ||
+                drag.payload is DragPayload.HomeContact ||
+                (drag.isDraggingOutOfFolder && drag.isOverHomeCanvas)
 
             if (drag.hasEnteredDragMode && isHomeDrag) {
                 val showUninstall = drag.payload is DragPayload.HomeApp
@@ -2135,7 +2796,14 @@ private fun LauncherRoot(
             }
 
             // Bottom Cancel pill when dragging from Drawer onto Home
-            if (drag.isOverHomeCanvas && (drag.payload is DragPayload.DrawerFolder || drag.payload is DragPayload.DrawerApp || drag.payload is DragPayload.DrawerShortcut)) {
+            if (drag.isOverHomeCanvas && (
+                drag.payload is DragPayload.DrawerFolder ||
+                    drag.payload is DragPayload.DrawerApp ||
+                    drag.payload is DragPayload.DrawerShortcut ||
+                    drag.payload is DragPayload.DrawerContact ||
+                    drag.isDraggingOutOfFolder
+                )
+            ) {
                 val isCancelling = hoverTarget == HoverTarget.BottomCancelZone
                 Box(
                     modifier = Modifier
@@ -2171,6 +2839,8 @@ private fun LauncherRoot(
                     appsByKey = appsByKey,
                     pinnedShortcuts = launcherState.pinnedShortcuts,
                     shortcutIcons = shortcutIcons,
+                    cachedContacts = launcherState.cachedContacts,
+                    cachedContactPhotos = cachedContactPhotos,
                     iconShape = launcherState.settings.iconShape,
                     modifier = Modifier.offset {
                         IntOffset(
@@ -2196,11 +2866,14 @@ private fun LauncherRoot(
                     folder = folder,
                     isLinked = isLinked,
                     location = target.location,
+                    isDraggingOutOfFolder = activeDrag?.isDraggingOutOfFolder == true,
                     iconSizePercent = launcherState.settings.iconSizePercent,
                     iconShape = launcherState.settings.iconShape,
                     appsByKey = appsByKey,
                     pinnedShortcuts = launcherState.pinnedShortcuts,
                     shortcutIcons = shortcutIcons,
+                    cachedContacts = launcherState.cachedContacts,
+                    cachedContactPhotos = cachedContactPhotos,
                     appWidgetHost = appWidgetHost,
                     appWidgetManager = appWidgetManager,
                     onDismiss = { openFolderTarget = null },
@@ -2209,24 +2882,47 @@ private fun LauncherRoot(
                         drawerAutoFocusSearch = false
                         launchTrackedApp(app)
                     },
-                    onLongPressApp = { app ->
-                        appMenuTarget = AppMenuTarget(
-                            app = app,
-                            homeItemId = null,
-                            folderId = if (isSmart) null else folder.id
-                        )
-                    },
                     onLaunchPinnedShortcut = { sc ->
                         isDrawerOpen = false
                         drawerAutoFocusSearch = false
                         launchTrackedPinnedShortcut(sc)
                     },
-                    onLongPressPinnedShortcut = { sc ->
-                        shortcutMenuTarget = PinnedShortcutMenuTarget(
-                            shortcutId = sc.id,
-                            homeItemId = null,
-                            folderId = if (isSmart) null else folder.id
-                        )
+                    onOpenContact = { contact ->
+                        isDrawerOpen = false
+                        drawerAutoFocusSearch = false
+                        openTrackedContact(contact)
+                    },
+                    onStartFolderDrag = { payload, startPos ->
+                        activeDrag = ActiveDrag(payload = payload, currentPosition = startPos)
+                        showImmediateLongPressOverlay(payload)
+                    },
+                    onFolderDragDelta = { delta ->
+                        activeDrag = activeDrag?.let { current ->
+                            val nextPos = current.currentPosition + delta
+                            val nextDist = current.totalDistancePx + delta.getDistance()
+                            val p = current.payload
+                            val isDrawerFolderItem =
+                                (p is DragPayload.FolderApp && p.fromLocation == FolderLocation.DRAWER) ||
+                                    (p is DragPayload.FolderShortcut && p.fromLocation == FolderLocation.DRAWER) ||
+                                    (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER)
+                            val shouldPromote = current.promotedToHome ||
+                                (isDrawerFolderItem && nextDist >= 28f && nextPos.y < topZoneHeightPx)
+                            val next = current.copy(
+                                currentPosition = nextPos,
+                                totalDistancePx = nextDist,
+                                promotedToHome = shouldPromote
+                            )
+                            if (next.hasEnteredDragMode) {
+                                dismissImmediateOverlays()
+                            }
+                            next
+                        }
+                    },
+                    onEndFolderDrag = { handleDragEnd(it) },
+                    onCancelFolderDrag = {
+                        val wasDragging = activeDrag?.hasEnteredDragMode == true
+                        activeDrag = null
+                        if (wasDragging) dismissImmediateOverlays()
                     },
                     onRenameClick = { renameFolderId = folder.id },
                     onManageAppsClick = { manageAppsFolderId = folder.id },
@@ -2236,6 +2932,13 @@ private fun LauncherRoot(
                     onAddShortcutClick = if (!isSmart) {
                         {
                             shortcutPickerDestination = PinDestination.FolderTarget(folder.id)
+                        }
+                    } else {
+                        null
+                    },
+                    onAddContactClick = if (!isSmart) {
+                        {
+                            contactPickerDestination = PinDestination.FolderTarget(folder.id)
                         }
                     } else {
                         null
@@ -2328,7 +3031,8 @@ private fun LauncherRoot(
                 folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
                 onDismiss = { appMenuTarget = null },
                 onLaunchShortcut = { shortcut ->
-                    stateHolder.recordAppLaunch(target.app.key)
+                    val cachedShortcut = AppRepository.buildPinnedShortcutFromShortcutInfo(context, shortcut.shortcutInfo)
+                    stateHolder.recordAppShortcutLaunch(cachedShortcut)
                     openFolderTarget = null
                     isDrawerOpen = false
                     onLaunchShortcut(shortcut)
@@ -2464,6 +3168,7 @@ private fun LauncherRoot(
                     isOnHomeContext = target.homeItemId != null,
                     isInDrawerContext = target.isInDrawer,
                     isAlreadyInDrawer = launcherState.isShortcutInDrawer(sc.id),
+                    isMostUsedOnly = target.isMostUsedOnly,
                     isPointerStillDown = isLongPressHeld,
                     folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
                     onDismiss = { shortcutMenuTarget = null },
@@ -2482,9 +3187,10 @@ private fun LauncherRoot(
                                 }
                             }
                         }
-                        target.isInDrawer -> {
+                        target.isInDrawer || target.isMostUsedOnly -> {
                             {
                                 val added = stateHolder.pinDrawerShortcutToHome(sc.id, currentPageIndex)
+                                syncPinnedShortcutsForPkg(sc.packageName)
                                 onShowToast(
                                     if (added) "Pinned '${sc.label}' to Page ${currentPageIndex + 1}"
                                     else "'${sc.label}' is already on this page"
@@ -2496,6 +3202,7 @@ private fun LauncherRoot(
                     onAddToDrawer = if (!target.isInDrawer) {
                         {
                             if (stateHolder.linkPinnedShortcutToDrawer(sc.id)) {
+                                syncPinnedShortcutsForPkg(sc.packageName)
                                 onShowToast("Added '${sc.label}' to App Drawer")
                             } else {
                                 onShowToast("'${sc.label}' is already in App Drawer")
@@ -2512,6 +3219,7 @@ private fun LauncherRoot(
                                 removeFromDrawer = target.isInDrawer
                             )
                         ) {
+                            syncPinnedShortcutsForPkg(sc.packageName)
                             val fName = launcherState.folders[folderId]?.name ?: "folder"
                             onShowToast("Moved '${sc.label}' into $fName")
                         }
@@ -2527,6 +3235,10 @@ private fun LauncherRoot(
                                 stateHolder.removeShortcutFromFolder(target.folderId, sc.id)
                                 onShowToast("Removed '${sc.label}' from folder")
                             }
+                            target.isMostUsedOnly -> {
+                                stateHolder.removeFromMostUsed(MostUsedKeys.forShortcut(sc.id))
+                                onShowToast("Removed '${sc.label}' from Most Used")
+                            }
                             target.isInDrawer -> {
                                 stateHolder.removeShortcutFromDrawer(sc.id)
                                 onShowToast("Removed '${sc.label}' from App Drawer")
@@ -2536,6 +3248,133 @@ private fun LauncherRoot(
                     }
                 )
             }
+        }
+
+        // In-window Contact Long-Press overlay (Home, Folder, Drawer, Most Used & Search contacts)
+        contactMenuTarget?.let { target ->
+            val contact = target.contact
+            val usageKey = MostUsedKeys.forContact(contact.lookupKey)
+            val isInMostUsed = usageKey in launcherState.appUsageStats
+            val photo = cachedContactPhotos[contact.lookupKey]
+                ?: contactSearchResults.firstOrNull { it.lookupKey == contact.lookupKey }?.photo
+            val canRemove = target.homeItemId != null ||
+                target.folderId != null ||
+                target.isInDrawer ||
+                (target.isMostUsedOnly && isInMostUsed) ||
+                (!target.isInDrawer && target.homeItemId == null && target.folderId == null && isInMostUsed)
+
+            ContactOptionsOverlay(
+                contact = contact,
+                photo = photo,
+                iconShape = launcherState.settings.iconShape,
+                isOnHomeContext = target.homeItemId != null,
+                isInDrawerContext = target.isInDrawer,
+                isInFolderContext = target.folderId != null,
+                isAlreadyInDrawer = launcherState.isContactInDrawer(contact.lookupKey),
+                isInMostUsed = isInMostUsed,
+                isPointerStillDown = isLongPressHeld,
+                folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
+                onDismiss = { contactMenuTarget = null },
+                onOpenContact = {
+                    openFolderTarget = null
+                    isDrawerOpen = false
+                    drawerAutoFocusSearch = false
+                    drawerSearchQuery = ""
+                    openTrackedContact(contact)
+                },
+                onDial = if (!contact.primaryPhone.isNullOrBlank()) {
+                    {
+                        openFolderTarget = null
+                        isDrawerOpen = false
+                        drawerAutoFocusSearch = false
+                        drawerSearchQuery = ""
+                        dialTrackedContact(contact)
+                    }
+                } else {
+                    null
+                },
+                onMessage = if (!contact.primaryPhone.isNullOrBlank()) {
+                    {
+                        openFolderTarget = null
+                        isDrawerOpen = false
+                        drawerAutoFocusSearch = false
+                        drawerSearchQuery = ""
+                        messageTrackedContact(contact)
+                    }
+                } else {
+                    null
+                },
+                onPinOrMoveToHome = if (target.homeItemId == null) {
+                    {
+                        if (target.folderId != null) {
+                            if (stateHolder.moveFolderContactToHome(target.folderId, contact.lookupKey, currentPageIndex)) {
+                                openFolderTarget = null
+                                isDrawerOpen = false
+                                onShowToast("Moved '${contact.displayName}' to Page ${currentPageIndex + 1}")
+                            } else {
+                                onShowToast("'${contact.displayName}' is already on this page")
+                            }
+                        } else {
+                            val added = stateHolder.addContactToHome(contact, currentPageIndex)
+                            onShowToast(
+                                if (added) "Pinned '${contact.displayName}' to Page ${currentPageIndex + 1}"
+                                else "'${contact.displayName}' is already on this page"
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                onAddToDrawer = if (!target.isInDrawer && !launcherState.isContactInDrawer(contact.lookupKey)) {
+                    {
+                        stateHolder.addContactToDrawer(contact)
+                        onShowToast("Added '${contact.displayName}' to App Drawer")
+                    }
+                } else {
+                    null
+                },
+                onMoveToFolder = { folderId ->
+                    val moved = if (target.homeItemId != null || target.folderId != null || target.isInDrawer) {
+                        stateHolder.dropContactIntoFolder(
+                            folderId = folderId,
+                            lookupKey = contact.lookupKey,
+                            draggedHomeItemId = target.homeItemId,
+                            sourceFolderId = target.folderId,
+                            removeFromDrawer = target.isInDrawer
+                        )
+                    } else {
+                        stateHolder.addContactToFolder(contact, folderId)
+                    }
+                    if (moved) {
+                        val fName = launcherState.folders[folderId]?.name ?: "folder"
+                        onShowToast("Added '${contact.displayName}' to $fName")
+                    }
+                },
+                onRemove = if (canRemove) {
+                    {
+                        when {
+                            target.homeItemId != null -> {
+                                stateHolder.removeHomeItem(target.homeItemId)
+                                onShowToast("Removed '${contact.displayName}' from Home")
+                            }
+                            target.folderId != null -> {
+                                stateHolder.removeContactFromFolder(target.folderId, contact.lookupKey)
+                                onShowToast("Removed '${contact.displayName}' from folder")
+                            }
+                            target.isInDrawer -> {
+                                stateHolder.removeContactFromDrawer(contact.lookupKey)
+                                onShowToast("Removed '${contact.displayName}' from App Drawer")
+                            }
+                            isInMostUsed -> {
+                                stateHolder.removeFromMostUsed(usageKey)
+                                onShowToast("Removed '${contact.displayName}' from Most Used")
+                            }
+                        }
+                    }
+                } else {
+                    null
+                }
+            )
         }
     }
 
@@ -2652,6 +3491,7 @@ private fun LauncherRoot(
             onDismiss = { isHomeMenuOpen = false },
             onAddWidget = { widgetPickerDestination = WidgetDestination.HomePageTarget(currentPageIndex) },
             onAddShortcut = { shortcutPickerDestination = PinDestination.HomePageTarget(currentPageIndex) },
+            onAddContact = { contactPickerDestination = PinDestination.HomePageTarget(currentPageIndex) },
             onAddNotificationCard = {
                 stateHolder.addNotificationCardToHome(currentPageIndex)
                 onShowToast("Notification widget added")
@@ -2689,6 +3529,7 @@ private fun LauncherRoot(
             settings = launcherState.settings,
             hasNotificationAccess = hasNotificationAccess,
             hasLockAccessibility = hasLockAccessibility,
+            hasContactsPermission = hasContactsPermission,
             onDismiss = { isSettingsOpen = false },
             onToggleClockAndDate = { stateHolder.setShowClockAndDate(it) },
             onTogglePageIndicator = { stateHolder.setShowPageIndicator(it) },
@@ -2728,6 +3569,7 @@ private fun LauncherRoot(
             onDrawerColumnsChange = { cols -> stateHolder.setDrawerColumns(cols) },
             onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,
             onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+            onRequestContactsPermission = onRequestContactsPermission,
             onBackupLayout = onBackupLayout,
             onRestoreLayout = onRestoreLayout,
             onOpenDefaultHomeSettings = onOpenDefaultHomeSettings,
@@ -2913,6 +3755,56 @@ private fun LauncherRoot(
             }
         )
     }
+
+    // Contact picker dialog (Home page, Folder, or App Drawer) with Create New Contact option
+    contactPickerDestination?.let { dest ->
+        val pickerTitle = when (dest) {
+            is PinDestination.HomePageTarget -> "Add Contact to Page ${dest.pageIndex + 1}"
+            is PinDestination.FolderTarget -> {
+                val fName = launcherState.folders[dest.folderId]?.name ?: "Folder"
+                "Add Contact to $fName"
+            }
+            PinDestination.DrawerTarget -> "Add Contact to App Drawer"
+        }
+        ContactPickerDialog(
+            title = pickerTitle,
+            contacts = availableContacts,
+            hasContactsPermission = hasContactsPermission,
+            isLoading = isLoadingContacts,
+            iconShape = launcherState.settings.iconShape,
+            onDismiss = { contactPickerDestination = null },
+            onRequestPermission = onRequestContactsPermission,
+            onCreateNewContact = {
+                contactPickerDestination = null
+                onRequestCreateContact(dest)
+            },
+            onSelectContact = { contact ->
+                contactPickerDestination = null
+                val cached = contact.toCachedContact()
+                when (dest) {
+                    is PinDestination.HomePageTarget -> {
+                        val added = stateHolder.addContactToHome(cached, dest.pageIndex)
+                        onShowToast(
+                            if (added) "Contact '${cached.displayName}' added to Page ${dest.pageIndex + 1}"
+                            else "'${cached.displayName}' is already on this page"
+                        )
+                    }
+                    is PinDestination.FolderTarget -> {
+                        stateHolder.addContactToFolder(cached, dest.folderId)
+                        val fName = launcherState.folders[dest.folderId]?.name ?: "folder"
+                        onShowToast("Contact '${cached.displayName}' added to $fName")
+                    }
+                    PinDestination.DrawerTarget -> {
+                        val added = stateHolder.addContactToDrawer(cached)
+                        onShowToast(
+                            if (added) "Contact '${cached.displayName}' added to App Drawer"
+                            else "'${cached.displayName}' is already in App Drawer"
+                        )
+                    }
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -2967,22 +3859,44 @@ private fun computeHoverTarget(
     if (drag == null || !drag.hasEnteredDragMode) return null
     val pos = drag.currentPosition
 
-    // 1. Drawer app or shortcut staying inside Drawer
-    if ((drag.payload is DragPayload.DrawerApp || drag.payload is DragPayload.DrawerShortcut) && !drag.promotedToHome) {
+    val p = drag.payload
+    val sourceFolderId = when (p) {
+        is DragPayload.FolderApp -> p.folderId
+        is DragPayload.FolderShortcut -> p.folderId
+        is DragPayload.FolderContact -> p.folderId
+        else -> null
+    }
+    val isDrawerSideDrag = !drag.promotedToHome && (
+        p is DragPayload.DrawerApp ||
+            p is DragPayload.DrawerShortcut ||
+            p is DragPayload.DrawerContact ||
+            (p is DragPayload.FolderApp && p.fromLocation == FolderLocation.DRAWER) ||
+            (p is DragPayload.FolderShortcut && p.fromLocation == FolderLocation.DRAWER) ||
+            (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER)
+        )
+
+    // 1. Drawer app/shortcut/contact (or item dragged from a Drawer folder) staying inside Drawer
+    if (isDrawerSideDrag) {
         if (pos.y < topZoneHeightPx) {
             return HoverTarget.TopHomeDropZone
         }
         for (folderId in state.drawerFolderIds) {
+            if (folderId == sourceFolderId) continue
             val rect = drawerTileBounds["folder:$folderId"] ?: continue
             if (rect.contains(pos)) {
                 return HoverTarget.DrawerFolder(folderId)
             }
         }
-        if (drag.payload is DragPayload.DrawerApp) {
+        val draggedAppKey = when (p) {
+            is DragPayload.DrawerApp -> p.appKey
+            is DragPayload.FolderApp -> p.appKey
+            else -> null
+        }
+        if (draggedAppKey != null) {
             for ((key, rect) in drawerTileBounds) {
                 if (!key.startsWith("app:")) continue
                 val appKey = key.removePrefix("app:")
-                if (appKey == drag.payload.appKey) continue
+                if (appKey == draggedAppKey) continue
                 if (rect.contains(pos)) {
                     return HoverTarget.DrawerApp(appKey)
                 }
@@ -2993,9 +3907,13 @@ private fun computeHoverTarget(
 
     // 2. Dragging over Home Screen canvas
     if (
-        drag.payload is DragPayload.DrawerFolder ||
-        drag.payload is DragPayload.DrawerApp ||
-        drag.payload is DragPayload.DrawerShortcut
+        p is DragPayload.DrawerFolder ||
+        p is DragPayload.DrawerApp ||
+        p is DragPayload.DrawerShortcut ||
+        p is DragPayload.DrawerContact ||
+        p is DragPayload.FolderApp ||
+        p is DragPayload.FolderShortcut ||
+        p is DragPayload.FolderContact
     ) {
         if (rootSize.height > 0 && pos.y > rootSize.height * 0.84f) {
             return HoverTarget.BottomCancelZone
@@ -3003,15 +3921,19 @@ private fun computeHoverTarget(
     }
 
     if (
-        drag.payload is DragPayload.HomeApp ||
-        drag.payload is DragPayload.HomeFolder ||
-        drag.payload is DragPayload.HomeWidget ||
-        drag.payload is DragPayload.HomeNotificationCard ||
-        drag.payload is DragPayload.HomeLockShortcut ||
-        drag.payload is DragPayload.HomePinnedShortcut
+        p is DragPayload.HomeApp ||
+        p is DragPayload.HomeFolder ||
+        p is DragPayload.HomeWidget ||
+        p is DragPayload.HomeNotificationCard ||
+        p is DragPayload.HomeLockShortcut ||
+        p is DragPayload.HomePinnedShortcut ||
+        p is DragPayload.HomeContact ||
+        p is DragPayload.FolderApp ||
+        p is DragPayload.FolderShortcut ||
+        p is DragPayload.FolderContact
     ) {
         if (pos.y < topZoneHeightPx) {
-            return if (drag.payload is DragPayload.HomeApp && rootSize.width > 0 && pos.x > rootSize.width * 0.5f) {
+            return if (p is DragPayload.HomeApp && rootSize.width > 0 && pos.x > rootSize.width * 0.5f) {
                 HoverTarget.TopUninstallZone
             } else {
                 HoverTarget.TopRemoveZone
@@ -3020,37 +3942,44 @@ private fun computeHoverTarget(
     }
 
     val page = state.pages.getOrNull(currentPageIndex) ?: return null
-    val excludedItemId = when (drag.payload) {
-        is DragPayload.HomeApp -> drag.payload.itemId
-        is DragPayload.HomeFolder -> drag.payload.itemId
-        is DragPayload.HomeWidget -> drag.payload.itemId
-        is DragPayload.HomeNotificationCard -> drag.payload.itemId
-        is DragPayload.HomeLockShortcut -> drag.payload.itemId
-        is DragPayload.HomePinnedShortcut -> drag.payload.itemId
+    val excludedItemId = when (p) {
+        is DragPayload.HomeApp -> p.itemId
+        is DragPayload.HomeFolder -> p.itemId
+        is DragPayload.HomeWidget -> p.itemId
+        is DragPayload.HomeNotificationCard -> p.itemId
+        is DragPayload.HomeLockShortcut -> p.itemId
+        is DragPayload.HomePinnedShortcut -> p.itemId
+        is DragPayload.HomeContact -> p.itemId
         else -> null
     }
 
     // 3. Hit-test existing Home apps/folders for merging, swapping, or dropping into folders
-    if (drag.payload !is DragPayload.DrawerFolder && drag.payload !is DragPayload.HomeNotificationCard) {
+    if (p !is DragPayload.DrawerFolder && p !is DragPayload.HomeNotificationCard) {
         for (item in page.items) {
             if (item.id == excludedItemId) continue
             val rect = homeTileBounds["$currentPageIndex:${item.id}"] ?: continue
             if (rect.contains(pos)) {
                 when (item) {
                     is HomeItem.AppShortcut -> {
-                        if (drag.payload !is DragPayload.HomeWidget && drag.payload !is DragPayload.DrawerShortcut) {
+                        val canMergeWithApp = p !is DragPayload.HomeWidget &&
+                            p !is DragPayload.DrawerShortcut &&
+                            p !is DragPayload.DrawerContact &&
+                            p !is DragPayload.FolderShortcut &&
+                            p !is DragPayload.FolderContact
+                        if (canMergeWithApp) {
                             return HoverTarget.HomeApp(item.id, item.appKey)
                         }
                     }
                     is HomeItem.FolderRef -> {
-                        if (!SmartFolders.isSmartFolder(item.folderId)) {
+                        if (!SmartFolders.isSmartFolder(item.folderId) && item.folderId != sourceFolderId) {
                             return HoverTarget.HomeFolder(item.id, item.folderId)
                         }
                     }
                     is HomeItem.Widget,
                     is HomeItem.NotificationCard,
                     is HomeItem.LockScreenShortcut,
-                    is HomeItem.PinnedShortcutRef -> Unit
+                    is HomeItem.PinnedShortcutRef,
+                    is HomeItem.ContactRef -> Unit
                 }
             }
         }

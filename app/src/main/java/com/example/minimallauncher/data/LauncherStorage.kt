@@ -3,6 +3,7 @@ package com.example.minimallauncher.data
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import com.example.minimallauncher.model.AppUsageStats
+import com.example.minimallauncher.model.CachedContact
 import com.example.minimallauncher.model.CalendarWidgetConfig
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.GridRect
@@ -163,6 +164,23 @@ class LauncherStorage(context: Context) {
             }
         }
 
+        val contactsMap = linkedMapOf<String, CachedContact>()
+        val contactsArr = root.optJSONArray("cachedContacts") ?: JSONArray()
+        for (i in 0 until contactsArr.length()) {
+            val cObj = contactsArr.optJSONObject(i) ?: continue
+            val lookupKey = cObj.optString("lookupKey")
+            val contactId = cObj.optLong("contactId", -1L)
+            val displayName = cObj.optString("displayName")
+            if (lookupKey.isBlank() || displayName.isBlank() || contactId <= 0L) continue
+            contactsMap[lookupKey] = CachedContact(
+                lookupKey = lookupKey,
+                contactId = contactId,
+                displayName = displayName,
+                primaryPhone = cObj.optString("primaryPhone").takeIf { it.isNotBlank() },
+                photoUri = cObj.optString("photoUri").takeIf { it.isNotBlank() }
+            )
+        }
+
         val foldersMap = linkedMapOf<String, LauncherFolder>()
         val foldersArray = root.optJSONArray("folders") ?: JSONArray()
         for (i in 0 until foldersArray.length()) {
@@ -210,12 +228,20 @@ class LauncherStorage(context: Context) {
                     if (sId in shortcutsMap) add(sId)
                 }
             }
+            val folderContactKeys = buildList {
+                val cArr = obj.optJSONArray("contactLookupKeys") ?: JSONArray()
+                for (j in 0 until cArr.length()) {
+                    val lk = cArr.optString(j)
+                    if (lk in contactsMap) add(lk)
+                }
+            }
             foldersMap[id] = LauncherFolder(
                 id = id,
                 name = name.ifBlank { "Folder" },
                 appKeys = appKeys,
                 widgets = folderWidgets,
-                shortcutIds = folderShortcutIds
+                shortcutIds = folderShortcutIds,
+                contactLookupKeys = folderContactKeys
             )
         }
 
@@ -235,6 +261,14 @@ class LauncherStorage(context: Context) {
             }
         }
 
+        val drawerContactLookupKeys = buildList {
+            val arr = root.optJSONArray("drawerContactLookupKeys") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val lk = arr.optString(i)
+                if (lk in contactsMap) add(lk)
+            }
+        }
+
         val pagesArray = root.optJSONArray("pages")
         val pages = if (pagesArray != null && pagesArray.length() > 0) {
             buildList {
@@ -242,12 +276,12 @@ class LauncherStorage(context: Context) {
                     val pageObj = pagesArray.optJSONObject(p) ?: continue
                     val pageId = pageObj.optString("id").ifBlank { UUID.randomUUID().toString() }
                     val itemsArr = pageObj.optJSONArray("items") ?: JSONArray()
-                    add(HomePage(id = pageId, items = parseHomeItems(itemsArr, foldersMap, shortcutsMap, settings, factor)))
+                    add(HomePage(id = pageId, items = parseHomeItems(itemsArr, foldersMap, shortcutsMap, contactsMap, settings, factor)))
                 }
             }
         } else {
             val legacyArr = root.optJSONArray("homeItems") ?: JSONArray()
-            listOf(HomePage(id = "page_default", items = parseHomeItems(legacyArr, foldersMap, shortcutsMap, settings, factor)))
+            listOf(HomePage(id = "page_default", items = parseHomeItems(legacyArr, foldersMap, shortcutsMap, contactsMap, settings, factor)))
         }.ifEmpty {
             listOf(HomePage(id = "page_default"))
         }
@@ -294,10 +328,12 @@ class LauncherStorage(context: Context) {
             folders = foldersMap,
             drawerFolderIds = drawerFolderIds,
             drawerShortcutIds = drawerShortcutIds,
+            drawerContactLookupKeys = drawerContactLookupKeys,
             pages = pages,
             settings = settings,
             appUsageStats = usageStats,
-            pinnedShortcuts = shortcutsMap
+            pinnedShortcuts = shortcutsMap,
+            cachedContacts = contactsMap
         )
     }
 
@@ -305,6 +341,7 @@ class LauncherStorage(context: Context) {
         arr: JSONArray,
         foldersMap: Map<String, LauncherFolder>,
         shortcutsMap: Map<String, PinnedShortcut>,
+        contactsMap: Map<String, CachedContact>,
         settings: LauncherSettings,
         factor: Int
     ): List<HomeItem> {
@@ -457,6 +494,20 @@ class LauncherStorage(context: Context) {
                         )
                     }
                 }
+                "contact" -> {
+                    val lookupKey = obj.optString("lookupKey")
+                    if (lookupKey in contactsMap) {
+                        val rect = allocateRect(reqCol, reqRow, iconSpan, iconSpan)
+                        placed.add(
+                            HomeItem.ContactRef(
+                                id = id,
+                                lookupKey = lookupKey,
+                                col = rect.col,
+                                row = rect.row
+                            )
+                        )
+                    }
+                }
             }
         }
         return placed
@@ -527,11 +578,13 @@ class LauncherStorage(context: Context) {
             }
             obj.put("widgets", widgetsArr)
             obj.put("shortcutIds", JSONArray(folder.shortcutIds))
+            obj.put("contactLookupKeys", JSONArray(folder.contactLookupKeys))
             foldersArray.put(obj)
         }
         root.put("folders", foldersArray)
         root.put("drawerFolderIds", JSONArray(state.drawerFolderIds))
         root.put("drawerShortcutIds", JSONArray(state.drawerShortcutIds))
+        root.put("drawerContactLookupKeys", JSONArray(state.drawerContactLookupKeys))
 
         val pagesArray = JSONArray()
         state.pages.forEach { page ->
@@ -578,6 +631,10 @@ class LauncherStorage(context: Context) {
                         obj.put("type", "shortcut")
                         obj.put("shortcutId", item.shortcutId)
                     }
+                    is HomeItem.ContactRef -> {
+                        obj.put("type", "contact")
+                        obj.put("lookupKey", item.lookupKey)
+                    }
                 }
                 itemsArray.put(obj)
             }
@@ -611,6 +668,18 @@ class LauncherStorage(context: Context) {
             shortcutsArr.put(sObj)
         }
         root.put("pinnedShortcuts", shortcutsArr)
+
+        val contactsArr = JSONArray()
+        state.cachedContacts.values.forEach { c ->
+            val cObj = JSONObject()
+            cObj.put("lookupKey", c.lookupKey)
+            cObj.put("contactId", c.contactId)
+            cObj.put("displayName", c.displayName)
+            if (!c.primaryPhone.isNullOrBlank()) cObj.put("primaryPhone", c.primaryPhone)
+            if (!c.photoUri.isNullOrBlank()) cObj.put("photoUri", c.photoUri)
+            contactsArr.put(cObj)
+        }
+        root.put("cachedContacts", contactsArr)
 
         return root
     }

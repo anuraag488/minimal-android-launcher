@@ -35,6 +35,24 @@ object MostUsedConfig {
     const val HALF_LIFE_DAYS = 7.0
     const val HALF_LIFE_MILLIS = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0
     const val MIN_EFFECTIVE_SCORE = 0.001
+    const val DRAWER_MAX_ROWS = 2
+}
+
+object MostUsedKeys {
+    const val SHORTCUT_PREFIX = "shortcut:"
+    const val CONTACT_PREFIX = "contact:"
+
+    fun forShortcut(shortcutId: String): String = "$SHORTCUT_PREFIX$shortcutId"
+    fun forContact(lookupKey: String): String = "$CONTACT_PREFIX$lookupKey"
+
+    fun isShortcutKey(key: String): Boolean = key.startsWith(SHORTCUT_PREFIX)
+    fun isContactKey(key: String): Boolean = key.startsWith(CONTACT_PREFIX)
+
+    fun shortcutIdFromKey(key: String): String? =
+        if (isShortcutKey(key)) key.removePrefix(SHORTCUT_PREFIX).takeIf { it.isNotBlank() } else null
+
+    fun contactLookupKeyFromKey(key: String): String? =
+        if (isContactKey(key)) key.removePrefix(CONTACT_PREFIX).takeIf { it.isNotBlank() } else null
 }
 
 /**
@@ -222,6 +240,53 @@ data class PinnedShortcut(
 }
 
 /**
+ * Persisted summary for a contact cached in Most Used.
+ */
+data class CachedContact(
+    val lookupKey: String,
+    val contactId: Long,
+    val displayName: String,
+    val primaryPhone: String? = null,
+    val photoUri: String? = null
+)
+
+/**
+ * In-memory contact search / display item with optional shaped avatar bitmap.
+ */
+data class ContactInfo(
+    val lookupKey: String,
+    val contactId: Long,
+    val displayName: String,
+    val primaryPhone: String? = null,
+    val photoUri: String? = null,
+    val photo: ImageBitmap? = null
+) {
+    fun toCachedContact(): CachedContact = CachedContact(
+        lookupKey = lookupKey,
+        contactId = contactId,
+        displayName = displayName,
+        primaryPhone = primaryPhone,
+        photoUri = photoUri
+    )
+}
+
+sealed interface MostUsedEntry {
+    val usageKey: String
+
+    data class App(val appKey: String) : MostUsedEntry {
+        override val usageKey: String get() = appKey
+    }
+
+    data class Shortcut(val shortcutId: String) : MostUsedEntry {
+        override val usageKey: String get() = MostUsedKeys.forShortcut(shortcutId)
+    }
+
+    data class Contact(val contact: CachedContact) : MostUsedEntry {
+        override val usageKey: String get() = MostUsedKeys.forContact(contact.lookupKey)
+    }
+}
+
+/**
  * Widget hosted directly inside a folder.
  * [providerComponent] is persisted in backups so widgets can be re-bound in-place after a clean restore.
  */
@@ -243,7 +308,8 @@ data class LauncherFolder(
     val name: String,
     val appKeys: List<String>,
     val widgets: List<FolderWidget> = emptyList(),
-    val shortcutIds: List<String> = emptyList()
+    val shortcutIds: List<String> = emptyList(),
+    val contactLookupKeys: List<String> = emptyList()
 )
 
 /**
@@ -317,6 +383,16 @@ sealed interface HomeItem {
         override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
         override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
     }
+
+    data class ContactRef(
+        override val id: String,
+        val lookupKey: String,
+        override val col: Int = 0,
+        override val row: Int = 0
+    ) : HomeItem {
+        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+    }
 }
 
 data class HomePage(
@@ -365,13 +441,53 @@ data class LauncherState(
     val folders: Map<String, LauncherFolder> = emptyMap(),
     val drawerFolderIds: List<String> = emptyList(),
     val drawerShortcutIds: List<String> = emptyList(),
+    val drawerContactLookupKeys: List<String> = emptyList(),
     val pages: List<HomePage> = listOf(HomePage(id = "page_default")),
     val settings: LauncherSettings = LauncherSettings(),
     val appUsageStats: Map<String, AppUsageStats> = emptyMap(),
-    val pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap()
+    val pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap(),
+    val cachedContacts: Map<String, CachedContact> = emptyMap()
 ) {
     val subColumns: Int get() = settings.subColumns
     val subRows: Int get() = settings.subRows
+
+    fun topMostUsedEntries(
+        limit: Int,
+        availableAppKeys: Set<String>? = null,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<MostUsedEntry> {
+        return appUsageStats.entries
+            .asSequence()
+            .mapNotNull { (key, stats) ->
+                val decayed = stats.effectiveScore(nowMillis)
+                if (decayed < MostUsedConfig.MIN_EFFECTIVE_SCORE) return@mapNotNull null
+                val entry: MostUsedEntry = when {
+                    MostUsedKeys.isShortcutKey(key) -> {
+                        val sid = MostUsedKeys.shortcutIdFromKey(key) ?: return@mapNotNull null
+                        if (sid !in pinnedShortcuts) return@mapNotNull null
+                        MostUsedEntry.Shortcut(sid)
+                    }
+                    MostUsedKeys.isContactKey(key) -> {
+                        val lookup = MostUsedKeys.contactLookupKeyFromKey(key) ?: return@mapNotNull null
+                        val cached = cachedContacts[lookup] ?: return@mapNotNull null
+                        MostUsedEntry.Contact(cached)
+                    }
+                    else -> {
+                        if (availableAppKeys != null && key !in availableAppKeys) return@mapNotNull null
+                        MostUsedEntry.App(key)
+                    }
+                }
+                Triple(entry, decayed, stats.lastLaunchMillis)
+            }
+            .sortedWith(
+                compareByDescending<Triple<MostUsedEntry, Double, Long>> { it.second }
+                    .thenByDescending { it.third }
+                    .thenBy { it.first.usageKey }
+            )
+            .take(limit.coerceAtLeast(0))
+            .map { it.first }
+            .toList()
+    }
 
     fun topMostUsedAppKeys(
         limit: Int,
@@ -380,7 +496,11 @@ data class LauncherState(
     ): List<String> {
         return appUsageStats.entries
             .asSequence()
-            .filter { (key, _) -> availableAppKeys == null || key in availableAppKeys }
+            .filter { (key, _) ->
+                !MostUsedKeys.isShortcutKey(key) &&
+                    !MostUsedKeys.isContactKey(key) &&
+                    (availableAppKeys == null || key in availableAppKeys)
+            }
             .map { (key, stats) -> Triple(key, stats.effectiveScore(nowMillis), stats.lastLaunchMillis) }
             .filter { (_, decayed, _) -> decayed >= MostUsedConfig.MIN_EFFECTIVE_SCORE }
             .sortedWith(
@@ -399,11 +519,17 @@ data class LauncherState(
         nowMillis: Long = System.currentTimeMillis()
     ): LauncherFolder? {
         if (folderId == SmartFolders.MOST_USED_ID) {
+            val topEntries = topMostUsedEntries(SmartFolders.SMART_FOLDER_APP_LIMIT, availableAppKeys, nowMillis)
+            val appKeys = topEntries.filterIsInstance<MostUsedEntry.App>().map { it.appKey }
+            val shortcutIds = topEntries.filterIsInstance<MostUsedEntry.Shortcut>().map { it.shortcutId }
+            val contactKeys = topEntries.filterIsInstance<MostUsedEntry.Contact>().map { it.contact.lookupKey }
             return LauncherFolder(
                 id = SmartFolders.MOST_USED_ID,
                 name = SmartFolders.MOST_USED_NAME,
-                appKeys = topMostUsedAppKeys(SmartFolders.SMART_FOLDER_APP_LIMIT, availableAppKeys, nowMillis),
-                widgets = emptyList()
+                appKeys = appKeys,
+                widgets = emptyList(),
+                shortcutIds = shortcutIds,
+                contactLookupKeys = contactKeys
             )
         }
         return folders[folderId]
@@ -418,6 +544,8 @@ data class LauncherState(
         pages.any { page -> page.items.any { it is HomeItem.FolderRef && it.folderId == folderId } }
 
     fun isShortcutInDrawer(shortcutId: String): Boolean = shortcutId in drawerShortcutIds
+
+    fun isContactInDrawer(lookupKey: String): Boolean = lookupKey in drawerContactLookupKeys
 
     fun isFolderLinked(folderId: String): Boolean =
         isFolderInDrawer(folderId) && isFolderOnHome(folderId)
@@ -457,6 +585,7 @@ sealed interface DragPayload {
     data class DrawerFolder(val folderId: String) : DragPayload
     data class DrawerApp(val appKey: String) : DragPayload
     data class DrawerShortcut(val shortcutId: String) : DragPayload
+    data class DrawerContact(val lookupKey: String) : DragPayload
     data class HomeApp(val itemId: String, val appKey: String, val sourcePageIndex: Int) : DragPayload
     data class HomeFolder(val itemId: String, val folderId: String, val sourcePageIndex: Int) : DragPayload
     data class HomeWidget(
@@ -480,6 +609,29 @@ sealed interface DragPayload {
         val itemId: String,
         val shortcutId: String,
         val sourcePageIndex: Int
+    ) : DragPayload
+    data class HomeContact(
+        val itemId: String,
+        val lookupKey: String,
+        val sourcePageIndex: Int
+    ) : DragPayload
+    data class FolderApp(
+        val folderId: String,
+        val appKey: String,
+        val fromLocation: FolderLocation,
+        val isSmartFolder: Boolean = false
+    ) : DragPayload
+    data class FolderShortcut(
+        val folderId: String,
+        val shortcutId: String,
+        val fromLocation: FolderLocation,
+        val isSmartFolder: Boolean = false
+    ) : DragPayload
+    data class FolderContact(
+        val folderId: String,
+        val lookupKey: String,
+        val fromLocation: FolderLocation,
+        val isSmartFolder: Boolean = false
     ) : DragPayload
 }
 
@@ -513,6 +665,13 @@ data class ActiveDrag(
             else -> totalDistancePx >= 28f
         }
 
+    val isDraggingOutOfFolder: Boolean
+        get() = hasEnteredDragMode && (
+            payload is DragPayload.FolderApp ||
+                payload is DragPayload.FolderShortcut ||
+                payload is DragPayload.FolderContact
+            )
+
     val isOverHomeCanvas: Boolean
         get() = when (payload) {
             is DragPayload.HomeApp,
@@ -520,9 +679,17 @@ data class ActiveDrag(
             is DragPayload.HomeWidget,
             is DragPayload.HomeNotificationCard,
             is DragPayload.HomeLockShortcut,
-            is DragPayload.HomePinnedShortcut -> hasEnteredDragMode
+            is DragPayload.HomePinnedShortcut,
+            is DragPayload.HomeContact -> hasEnteredDragMode
             is DragPayload.DrawerFolder -> hasEnteredDragMode
-            is DragPayload.DrawerApp -> hasEnteredDragMode && promotedToHome
-            is DragPayload.DrawerShortcut -> hasEnteredDragMode && promotedToHome
+            is DragPayload.DrawerApp,
+            is DragPayload.DrawerShortcut,
+            is DragPayload.DrawerContact -> hasEnteredDragMode && promotedToHome
+            is DragPayload.FolderApp ->
+                hasEnteredDragMode && (payload.fromLocation == FolderLocation.HOME || promotedToHome)
+            is DragPayload.FolderShortcut ->
+                hasEnteredDragMode && (payload.fromLocation == FolderLocation.HOME || promotedToHome)
+            is DragPayload.FolderContact ->
+                hasEnteredDragMode && (payload.fromLocation == FolderLocation.HOME || promotedToHome)
         }
 }

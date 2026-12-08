@@ -1730,14 +1730,16 @@ private fun WeatherLoadedContent(
                 overflow = TextOverflow.Ellipsis
             )
 
+            val feelsLikeLine = remember(snapshot) {
+                snapshot.feelsLikeDegrees?.let { "Feels like ${it.roundToInt()}°" }.orEmpty()
+            }
+
             val highLowLine = remember(snapshot) {
-                buildList {
-                    if (snapshot.maxTempDegrees != null && snapshot.minTempDegrees != null) {
-                        add("H:${snapshot.maxTempDegrees.roundToInt()}° L:${snapshot.minTempDegrees.roundToInt()}°")
-                    } else {
-                        snapshot.feelsLikeDegrees?.let { add("Feels ${it.roundToInt()}°") }
-                    }
-                }.firstOrNull().orEmpty()
+                if (snapshot.maxTempDegrees != null && snapshot.minTempDegrees != null) {
+                    "H:${snapshot.maxTempDegrees.roundToInt()}° L:${snapshot.minTempDegrees.roundToInt()}°"
+                } else {
+                    ""
+                }
             }
 
             val extraLine = remember(snapshot) {
@@ -1750,8 +1752,19 @@ private fun WeatherLoadedContent(
                 }.joinToString(" • ")
             }
 
-            if (highLowLine.isNotEmpty()) {
+            if (feelsLikeLine.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = feelsLikeLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (highLowLine.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = highLowLine,
                     style = MaterialTheme.typography.labelSmall,
@@ -1776,7 +1789,7 @@ private fun WeatherLoadedContent(
         // Full-width horizontal layout when Calendar is hidden or stacked
         val detailsLine = remember(snapshot) {
             buildList {
-                snapshot.feelsLikeDegrees?.let { add("Feels ${it.roundToInt()}°") }
+                snapshot.feelsLikeDegrees?.let { add("Feels like ${it.roundToInt()}°") }
                 if (snapshot.maxTempDegrees != null && snapshot.minTempDegrees != null) {
                     add("H:${snapshot.maxTempDegrees.roundToInt()}° L:${snapshot.minTempDegrees.roundToInt()}°")
                 }

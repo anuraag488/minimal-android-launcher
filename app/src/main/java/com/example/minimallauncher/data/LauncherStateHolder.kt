@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.minimallauncher.model.AppUsageStats
+import com.example.minimallauncher.model.CachedContact
 import com.example.minimallauncher.model.CalendarWidgetConfig
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.GridCell
@@ -18,6 +19,7 @@ import com.example.minimallauncher.model.LayoutSpacingConfig
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.LauncherState
+import com.example.minimallauncher.model.MostUsedKeys
 import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
@@ -51,8 +53,7 @@ class LauncherStateHolder(
     }
 
     private fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
-        if (current.pinnedShortcuts.isEmpty()) return current
-        val referenced = buildSet {
+        val referencedShortcuts = buildSet {
             current.pages.forEach { page ->
                 page.items.filterIsInstance<HomeItem.PinnedShortcutRef>()
                     .forEach { add(it.shortcutId) }
@@ -61,13 +62,56 @@ class LauncherStateHolder(
                 folder.shortcutIds.forEach { add(it) }
             }
             current.drawerShortcutIds.forEach { add(it) }
+            current.appUsageStats.keys.forEach { key ->
+                MostUsedKeys.shortcutIdFromKey(key)?.let { add(it) }
+            }
         }
-        if (referenced.size == current.pinnedShortcuts.size && current.pinnedShortcuts.keys.all { it in referenced }) {
+        val nextPinned = if (
+            current.pinnedShortcuts.isNotEmpty() &&
+            !current.pinnedShortcuts.keys.all { it in referencedShortcuts }
+        ) {
+            current.pinnedShortcuts.filterKeys { it in referencedShortcuts }
+        } else {
+            current.pinnedShortcuts
+        }
+
+        val referencedContacts = buildSet {
+            current.pages.forEach { page ->
+                page.items.filterIsInstance<HomeItem.ContactRef>()
+                    .forEach { add(it.lookupKey) }
+            }
+            current.folders.values.forEach { folder ->
+                folder.contactLookupKeys.forEach { add(it) }
+            }
+            current.drawerContactLookupKeys.forEach { add(it) }
+            current.appUsageStats.keys.forEach { key ->
+                MostUsedKeys.contactLookupKeyFromKey(key)?.let { add(it) }
+            }
+        }
+        val nextContacts = if (
+            current.cachedContacts.isNotEmpty() &&
+            !current.cachedContacts.keys.all { it in referencedContacts }
+        ) {
+            current.cachedContacts.filterKeys { it in referencedContacts }
+        } else {
+            current.cachedContacts
+        }
+
+        if (nextPinned === current.pinnedShortcuts && nextContacts === current.cachedContacts) {
             return current
         }
         return current.copy(
-            pinnedShortcuts = current.pinnedShortcuts.filterKeys { it in referenced }
+            pinnedShortcuts = nextPinned,
+            cachedContacts = nextContacts
         )
+    }
+
+    private fun isShortcutPinnedAnywhere(current: LauncherState, shortcutId: String): Boolean {
+        if (shortcutId in current.drawerShortcutIds) return true
+        if (current.folders.values.any { shortcutId in it.shortcutIds }) return true
+        return current.pages.any { page ->
+            page.items.any { it is HomeItem.PinnedShortcutRef && it.shortcutId == shortcutId }
+        }
     }
 
     fun referencedLauncherShortcutIdsForPackage(packageName: String): List<String> {
@@ -500,17 +544,87 @@ class LauncherStateHolder(
         }
     }
 
+    private fun incrementUsageStat(
+        current: Map<String, AppUsageStats>,
+        usageKey: String,
+        nowMillis: Long
+    ): Map<String, AppUsageStats> {
+        val existing = current[usageKey]
+        val decayedScore = existing?.effectiveScore(nowMillis) ?: 0.0
+        val nextStats = AppUsageStats(
+            score = decayedScore + 1.0,
+            lastLaunchMillis = nowMillis,
+            totalLaunches = (existing?.totalLaunches ?: 0) + 1
+        )
+        return current + (usageKey to nextStats)
+    }
+
     fun recordAppLaunch(appKey: String, nowMillis: Long = System.currentTimeMillis()) {
         if (appKey.isBlank()) return
         update { current ->
-            val existing = current.appUsageStats[appKey]
-            val decayedScore = existing?.effectiveScore(nowMillis) ?: 0.0
-            val nextStats = AppUsageStats(
-                score = decayedScore + 1.0,
-                lastLaunchMillis = nowMillis,
-                totalLaunches = (existing?.totalLaunches ?: 0) + 1
+            current.copy(appUsageStats = incrementUsageStat(current.appUsageStats, appKey, nowMillis))
+        }
+    }
+
+    fun recordShortcutLaunch(shortcutId: String, nowMillis: Long = System.currentTimeMillis()) {
+        if (shortcutId.isBlank() || shortcutId !in state.pinnedShortcuts) return
+        val usageKey = MostUsedKeys.forShortcut(shortcutId)
+        update { current ->
+            current.copy(appUsageStats = incrementUsageStat(current.appUsageStats, usageKey, nowMillis))
+        }
+    }
+
+    /**
+     * Caches and records usage for a dynamic/manifest app shortcut launched from an app's menu
+     * (reusing an existing matching PinnedShortcut if already present).
+     */
+    fun recordAppShortcutLaunch(
+        shortcut: PinnedShortcut,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        update { current ->
+            val existing = current.pinnedShortcuts.values.firstOrNull { candidate ->
+                candidate.packageName == shortcut.packageName &&
+                    !candidate.shortcutId.isNullOrBlank() &&
+                    candidate.shortcutId == shortcut.shortcutId
+            }
+            val targetId = existing?.id ?: shortcut.id
+            val nextShortcuts = if (existing != null) {
+                current.pinnedShortcuts + (
+                    existing.id to existing.copy(
+                        label = shortcut.label,
+                        iconBase64 = shortcut.iconBase64 ?: existing.iconBase64
+                    )
+                )
+            } else {
+                current.pinnedShortcuts + (shortcut.id to shortcut)
+            }
+            val usageKey = MostUsedKeys.forShortcut(targetId)
+            current.copy(
+                pinnedShortcuts = nextShortcuts,
+                appUsageStats = incrementUsageStat(current.appUsageStats, usageKey, nowMillis)
             )
-            current.copy(appUsageStats = current.appUsageStats + (appKey to nextStats))
+        }
+    }
+
+    fun recordContactInteraction(
+        contact: CachedContact,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        if (contact.lookupKey.isBlank()) return
+        val usageKey = MostUsedKeys.forContact(contact.lookupKey)
+        update { current ->
+            current.copy(
+                cachedContacts = current.cachedContacts + (contact.lookupKey to contact),
+                appUsageStats = incrementUsageStat(current.appUsageStats, usageKey, nowMillis)
+            )
+        }
+    }
+
+    fun removeFromMostUsed(usageKey: String) {
+        if (usageKey.isBlank()) return
+        update { current ->
+            current.copy(appUsageStats = current.appUsageStats - usageKey)
         }
     }
 
@@ -1256,7 +1370,12 @@ class LauncherStateHolder(
     fun removeShortcutFromDrawer(shortcutId: String) {
         if (shortcutId !in state.drawerShortcutIds) return
         update { current ->
-            current.copy(drawerShortcutIds = current.drawerShortcutIds.filterNot { it == shortcutId })
+            val next = current.copy(drawerShortcutIds = current.drawerShortcutIds.filterNot { it == shortcutId })
+            if (isShortcutPinnedAnywhere(next, shortcutId)) {
+                next
+            } else {
+                next.copy(appUsageStats = next.appUsageStats - MostUsedKeys.forShortcut(shortcutId))
+            }
         }
     }
 
@@ -1323,16 +1442,97 @@ class LauncherStateHolder(
         return true
     }
 
+    fun moveFolderAppToHome(
+        sourceFolderId: String,
+        appKey: String,
+        targetPageIndex: Int,
+        preferredCell: GridCell? = null,
+        removeFromSourceFolder: Boolean = true
+    ): Boolean {
+        val targetIdx = safePageIndex(state, targetPageIndex)
+        val alreadyOnPage = state.pages[targetIdx].items.any {
+            it is HomeItem.AppShortcut && it.appKey == appKey
+        }
+        val iconSpan = HomeGridConfig.SUBGRID_SCALE
+        update { current ->
+            val afterRemove = if (removeFromSourceFolder && !SmartFolders.isSmartFolder(sourceFolderId)) {
+                val src = current.folders[sourceFolderId]
+                if (src != null) {
+                    current.copy(
+                        folders = current.folders + (
+                            sourceFolderId to src.copy(appKeys = src.appKeys.filterNot { it == appKey })
+                        )
+                    )
+                } else {
+                    current
+                }
+            } else {
+                current
+            }
+            if (alreadyOnPage) {
+                afterRemove
+            } else {
+                placeItemWithOverflowPage(
+                    current = afterRemove,
+                    targetPageIndex = targetPageIndex,
+                    colSpan = iconSpan,
+                    rowSpan = iconSpan,
+                    preferred = preferredCell
+                ) { rect ->
+                    HomeItem.AppShortcut(
+                        id = UUID.randomUUID().toString(),
+                        appKey = appKey,
+                        col = rect.col,
+                        row = rect.row
+                    )
+                }
+            }
+        }
+        return !alreadyOnPage
+    }
+
+    fun moveFolderAppToFolder(
+        sourceFolderId: String,
+        targetFolderId: String,
+        appKey: String,
+        removeFromSourceFolder: Boolean = true
+    ): Boolean {
+        if (sourceFolderId == targetFolderId || SmartFolders.isSmartFolder(targetFolderId)) return false
+        if (targetFolderId !in state.folders) return false
+        update { current ->
+            var nextFolders = current.folders
+            if (removeFromSourceFolder && !SmartFolders.isSmartFolder(sourceFolderId)) {
+                val src = nextFolders[sourceFolderId]
+                if (src != null) {
+                    nextFolders = nextFolders + (
+                        sourceFolderId to src.copy(appKeys = src.appKeys.filterNot { it == appKey })
+                    )
+                }
+            }
+            val dst = nextFolders[targetFolderId] ?: return@update current
+            val nextDstKeys = if (appKey in dst.appKeys) dst.appKeys else dst.appKeys + appKey
+            nextFolders = nextFolders + (targetFolderId to dst.copy(appKeys = nextDstKeys))
+            current.copy(folders = nextFolders)
+        }
+        return true
+    }
+
     fun moveFolderShortcutToHome(
         folderId: String,
         shortcutId: String,
-        targetPageIndex: Int
+        targetPageIndex: Int,
+        preferredCell: GridCell? = null,
+        removeFromSourceFolder: Boolean = true
     ): Boolean {
         if (shortcutId !in state.pinnedShortcuts) return false
+        val targetIdx = safePageIndex(state, targetPageIndex)
+        val alreadyOnPage = state.pages[targetIdx].items.any {
+            it is HomeItem.PinnedShortcutRef && it.shortcutId == shortcutId
+        }
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
         update { current ->
             val folder = current.folders[folderId]
-            val withoutInFolder = if (folder != null) {
+            val withoutInFolder = if (removeFromSourceFolder && !SmartFolders.isSmartFolder(folderId) && folder != null) {
                 current.copy(
                     folders = current.folders + (
                         folderId to folder.copy(shortcutIds = folder.shortcutIds.filterNot { it == shortcutId })
@@ -1341,16 +1541,84 @@ class LauncherStateHolder(
             } else {
                 current
             }
+            if (alreadyOnPage) {
+                withoutInFolder
+            } else {
+                placeItemWithOverflowPage(
+                    current = withoutInFolder,
+                    targetPageIndex = targetPageIndex,
+                    colSpan = iconSpan,
+                    rowSpan = iconSpan,
+                    preferred = preferredCell
+                ) { rect ->
+                    HomeItem.PinnedShortcutRef(
+                        id = UUID.randomUUID().toString(),
+                        shortcutId = shortcutId,
+                        col = rect.col,
+                        row = rect.row
+                    )
+                }
+            }
+        }
+        return !alreadyOnPage
+    }
+
+    fun moveFolderShortcutToFolder(
+        sourceFolderId: String,
+        targetFolderId: String,
+        shortcutId: String,
+        removeFromSourceFolder: Boolean = true
+    ): Boolean {
+        if (sourceFolderId == targetFolderId || SmartFolders.isSmartFolder(targetFolderId)) return false
+        if (targetFolderId !in state.folders || shortcutId !in state.pinnedShortcuts) return false
+        update { current ->
+            var nextFolders = current.folders
+            if (removeFromSourceFolder && !SmartFolders.isSmartFolder(sourceFolderId)) {
+                val src = nextFolders[sourceFolderId]
+                if (src != null) {
+                    nextFolders = nextFolders + (
+                        sourceFolderId to src.copy(shortcutIds = src.shortcutIds.filterNot { it == shortcutId })
+                    )
+                }
+            }
+            val dst = nextFolders[targetFolderId] ?: return@update current
+            val nextDstIds = if (shortcutId in dst.shortcutIds) dst.shortcutIds else dst.shortcutIds + shortcutId
+            nextFolders = nextFolders + (targetFolderId to dst.copy(shortcutIds = nextDstIds))
+            current.copy(folders = nextFolders)
+        }
+        return true
+    }
+
+    // -----------------------------------------------------------------------
+    // Contacts Placement (Home Pages, Folders & App Drawer)
+    // -----------------------------------------------------------------------
+
+    fun addContactToHome(
+        contact: CachedContact,
+        pageIndex: Int,
+        preferredCell: GridCell? = null
+    ): Boolean {
+        if (contact.lookupKey.isBlank()) return false
+        val targetIdx = safePageIndex(state, pageIndex)
+        val alreadyOnPage = state.pages[targetIdx].items.any {
+            it is HomeItem.ContactRef && it.lookupKey == contact.lookupKey
+        }
+        if (alreadyOnPage) return false
+        val iconSpan = HomeGridConfig.SUBGRID_SCALE
+        update { current ->
+            val withContact = current.copy(
+                cachedContacts = current.cachedContacts + (contact.lookupKey to contact)
+            )
             placeItemWithOverflowPage(
-                current = withoutInFolder,
-                targetPageIndex = targetPageIndex,
+                current = withContact,
+                targetPageIndex = pageIndex,
                 colSpan = iconSpan,
                 rowSpan = iconSpan,
-                preferred = null
+                preferred = preferredCell
             ) { rect ->
-                HomeItem.PinnedShortcutRef(
+                HomeItem.ContactRef(
                     id = UUID.randomUUID().toString(),
-                    shortcutId = shortcutId,
+                    lookupKey = contact.lookupKey,
                     col = rect.col,
                     row = rect.row
                 )
@@ -1359,16 +1627,198 @@ class LauncherStateHolder(
         return true
     }
 
+    fun pinCachedContactToHome(
+        lookupKey: String,
+        pageIndex: Int,
+        preferredCell: GridCell? = null
+    ): Boolean {
+        val contact = state.cachedContacts[lookupKey] ?: return false
+        return addContactToHome(contact, pageIndex, preferredCell)
+    }
+
+    fun addContactToFolder(
+        contact: CachedContact,
+        folderId: String
+    ): Boolean {
+        if (contact.lookupKey.isBlank() || SmartFolders.isSmartFolder(folderId)) return false
+        if (folderId !in state.folders) return false
+        update { current ->
+            val folder = current.folders[folderId] ?: return@update current
+            val nextKeys = if (contact.lookupKey in folder.contactLookupKeys) {
+                folder.contactLookupKeys
+            } else {
+                folder.contactLookupKeys + contact.lookupKey
+            }
+            current.copy(
+                cachedContacts = current.cachedContacts + (contact.lookupKey to contact),
+                folders = current.folders + (folderId to folder.copy(contactLookupKeys = nextKeys))
+            )
+        }
+        return true
+    }
+
+    fun addContactToDrawer(contact: CachedContact): Boolean {
+        if (contact.lookupKey.isBlank()) return false
+        val already = contact.lookupKey in state.drawerContactLookupKeys
+        update { current ->
+            val nextDrawer = if (contact.lookupKey in current.drawerContactLookupKeys) {
+                current.drawerContactLookupKeys
+            } else {
+                current.drawerContactLookupKeys + contact.lookupKey
+            }
+            current.copy(
+                cachedContacts = current.cachedContacts + (contact.lookupKey to contact),
+                drawerContactLookupKeys = nextDrawer
+            )
+        }
+        return !already
+    }
+
+    fun linkContactToDrawer(lookupKey: String): Boolean {
+        if (lookupKey !in state.cachedContacts) return false
+        if (lookupKey in state.drawerContactLookupKeys) return false
+        update { current ->
+            current.copy(drawerContactLookupKeys = current.drawerContactLookupKeys + lookupKey)
+        }
+        return true
+    }
+
+    fun removeContactFromDrawer(lookupKey: String) {
+        if (lookupKey !in state.drawerContactLookupKeys) return
+        update { current ->
+            current.copy(drawerContactLookupKeys = current.drawerContactLookupKeys.filterNot { it == lookupKey })
+        }
+    }
+
+    fun removeContactFromFolder(folderId: String, lookupKey: String) {
+        if (SmartFolders.isSmartFolder(folderId)) return
+        val existing = state.folders[folderId] ?: return
+        if (lookupKey !in existing.contactLookupKeys) return
+        update { current ->
+            current.copy(
+                folders = current.folders + (
+                    folderId to existing.copy(
+                        contactLookupKeys = existing.contactLookupKeys.filterNot { it == lookupKey }
+                    )
+                )
+            )
+        }
+    }
+
+    fun dropContactIntoFolder(
+        folderId: String,
+        lookupKey: String,
+        draggedHomeItemId: String? = null,
+        sourceFolderId: String? = null,
+        removeFromDrawer: Boolean = false
+    ): Boolean {
+        if (SmartFolders.isSmartFolder(folderId)) return false
+        if (folderId !in state.folders || lookupKey !in state.cachedContacts) return false
+        if (sourceFolderId != null && sourceFolderId == folderId) return false
+        update { current ->
+            var nextFolders = current.folders
+            if (sourceFolderId != null && !SmartFolders.isSmartFolder(sourceFolderId)) {
+                val src = nextFolders[sourceFolderId]
+                if (src != null) {
+                    nextFolders = nextFolders + (
+                        sourceFolderId to src.copy(
+                            contactLookupKeys = src.contactLookupKeys.filterNot { it == lookupKey }
+                        )
+                    )
+                }
+            }
+            val dst = nextFolders[folderId] ?: return@update current
+            val nextKeys = if (lookupKey in dst.contactLookupKeys) {
+                dst.contactLookupKeys
+            } else {
+                dst.contactLookupKeys + lookupKey
+            }
+            nextFolders = nextFolders + (folderId to dst.copy(contactLookupKeys = nextKeys))
+
+            val nextPages = if (draggedHomeItemId != null) {
+                current.pages.map { page ->
+                    page.copy(items = page.items.filterNot { it.id == draggedHomeItemId })
+                }
+            } else {
+                current.pages
+            }
+            val nextDrawer = if (removeFromDrawer) {
+                current.drawerContactLookupKeys.filterNot { it == lookupKey }
+            } else {
+                current.drawerContactLookupKeys
+            }
+            current.copy(
+                folders = nextFolders,
+                drawerContactLookupKeys = nextDrawer,
+                pages = nextPages
+            )
+        }
+        return true
+    }
+
+    fun moveFolderContactToHome(
+        folderId: String,
+        lookupKey: String,
+        targetPageIndex: Int,
+        preferredCell: GridCell? = null,
+        removeFromSourceFolder: Boolean = true
+    ): Boolean {
+        if (lookupKey !in state.cachedContacts) return false
+        val targetIdx = safePageIndex(state, targetPageIndex)
+        val alreadyOnPage = state.pages[targetIdx].items.any {
+            it is HomeItem.ContactRef && it.lookupKey == lookupKey
+        }
+        val iconSpan = HomeGridConfig.SUBGRID_SCALE
+        update { current ->
+            val folder = current.folders[folderId]
+            val withoutInFolder = if (removeFromSourceFolder && !SmartFolders.isSmartFolder(folderId) && folder != null) {
+                current.copy(
+                    folders = current.folders + (
+                        folderId to folder.copy(
+                            contactLookupKeys = folder.contactLookupKeys.filterNot { it == lookupKey }
+                        )
+                    )
+                )
+            } else {
+                current
+            }
+            if (alreadyOnPage) {
+                withoutInFolder
+            } else {
+                placeItemWithOverflowPage(
+                    current = withoutInFolder,
+                    targetPageIndex = targetPageIndex,
+                    colSpan = iconSpan,
+                    rowSpan = iconSpan,
+                    preferred = preferredCell
+                ) { rect ->
+                    HomeItem.ContactRef(
+                        id = UUID.randomUUID().toString(),
+                        lookupKey = lookupKey,
+                        col = rect.col,
+                        row = rect.row
+                    )
+                }
+            }
+        }
+        return !alreadyOnPage
+    }
+
     fun removeShortcutFromFolder(folderId: String, shortcutId: String) {
         if (SmartFolders.isSmartFolder(folderId)) return
         val existing = state.folders[folderId] ?: return
         if (shortcutId !in existing.shortcutIds) return
         update { current ->
-            current.copy(
+            val next = current.copy(
                 folders = current.folders + (
                     folderId to existing.copy(shortcutIds = existing.shortcutIds.filterNot { it == shortcutId })
                 )
             )
+            if (isShortcutPinnedAnywhere(next, shortcutId)) {
+                next
+            } else {
+                next.copy(appUsageStats = next.appUsageStats - MostUsedKeys.forShortcut(shortcutId))
+            }
         }
     }
 
@@ -1389,12 +1839,25 @@ class LauncherStateHolder(
             is HomeItem.AppShortcut,
             is HomeItem.NotificationCard,
             is HomeItem.LockScreenShortcut,
-            is HomeItem.PinnedShortcutRef -> {
+            is HomeItem.ContactRef -> {
                 update { current ->
                     val nextPages = current.pages.map { page ->
                         page.copy(items = page.items.filterNot { it.id == itemId })
                     }
                     current.copy(pages = nextPages)
+                }
+            }
+            is HomeItem.PinnedShortcutRef -> {
+                update { current ->
+                    val nextPages = current.pages.map { page ->
+                        page.copy(items = page.items.filterNot { it.id == itemId })
+                    }
+                    val next = current.copy(pages = nextPages)
+                    if (isShortcutPinnedAnywhere(next, target.shortcutId)) {
+                        next
+                    } else {
+                        next.copy(appUsageStats = next.appUsageStats - MostUsedKeys.forShortcut(target.shortcutId))
+                    }
                 }
             }
         }
@@ -1765,5 +2228,6 @@ class LauncherStateHolder(
         )
         is HomeItem.LockScreenShortcut -> item.copy(col = rect.col, row = rect.row)
         is HomeItem.PinnedShortcutRef -> item.copy(col = rect.col, row = rect.row)
+        is HomeItem.ContactRef -> item.copy(col = rect.col, row = rect.row)
     }
 }

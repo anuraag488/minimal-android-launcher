@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
@@ -46,10 +47,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -63,6 +71,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.minimallauncher.R
 import com.example.minimallauncher.model.AppInfo
+import com.example.minimallauncher.model.CachedContact
+import com.example.minimallauncher.model.ContactInfo
+import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.CalendarWidgetConfig
 import com.example.minimallauncher.model.AppShortcutItem
 import com.example.minimallauncher.model.AvailableAppShortcutItem
@@ -436,6 +447,7 @@ fun HomeBackgroundMenuDialog(
     onDismiss: () -> Unit,
     onAddWidget: () -> Unit,
     onAddShortcut: () -> Unit,
+    onAddContact: () -> Unit,
     onAddNotificationCard: () -> Unit,
     onAddLockShortcut: () -> Unit,
     onAddMostUsedFolder: () -> Unit,
@@ -477,6 +489,10 @@ fun HomeBackgroundMenuDialog(
                 ActionMenuRow(R.drawable.ic_shortcut, stringResource(R.string.add_shortcut)) {
                     onDismiss()
                     onAddShortcut()
+                }
+                ActionMenuRow(R.drawable.ic_person, stringResource(R.string.add_contact)) {
+                    onDismiss()
+                    onAddContact()
                 }
                 ActionMenuRow(R.drawable.ic_notifications, stringResource(R.string.add_notification_card)) {
                     onDismiss()
@@ -532,6 +548,7 @@ fun LauncherSettingsDialog(
     settings: LauncherSettings,
     hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
+    hasContactsPermission: Boolean,
     onDismiss: () -> Unit,
     onToggleClockAndDate: (Boolean) -> Unit,
     onTogglePageIndicator: (Boolean) -> Unit,
@@ -565,6 +582,7 @@ fun LauncherSettingsDialog(
     onDrawerColumnsChange: (Int) -> Unit,
     onOpenNotificationAccessSettings: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
+    onRequestContactsPermission: () -> Unit,
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
     onOpenDefaultHomeSettings: () -> Unit,
@@ -841,8 +859,8 @@ fun LauncherSettingsDialog(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 SettingToggleRow(
-                    title = "Show Most Used apps in Drawer",
-                    subtitle = "Pin a row of your frequently & recently launched apps at the top of the App Drawer (7-day half-life, includes pinned shortcuts)",
+                    title = "Show Most Used in Drawer",
+                    subtitle = "Pin up to 2 rows of your frequently & recently used apps, shortcuts, and contacts at the top of the App Drawer (7-day half-life)",
                     checked = settings.showMostUsedAppsInDrawer,
                     onCheckedChange = onToggleShowMostUsedAppsInDrawer
                 )
@@ -996,6 +1014,18 @@ fun LauncherSettingsDialog(
                 ) {
                     onDismiss()
                     onOpenAccessibilitySettings()
+                }
+
+                ActionMenuRow(
+                    iconRes = R.drawable.ic_person,
+                    label = if (hasContactsPermission) {
+                        "Contacts search access (Enabled)"
+                    } else {
+                        "Contacts search access (Tap to enable)"
+                    }
+                ) {
+                    onDismiss()
+                    onRequestContactsPermission()
                 }
 
                 HorizontalDivider(
@@ -1267,22 +1297,29 @@ fun FolderOpenOverlay(
     folder: LauncherFolder,
     isLinked: Boolean,
     location: FolderLocation,
+    isDraggingOutOfFolder: Boolean,
     iconSizePercent: Int,
     iconShape: IconShapeOption,
     appsByKey: Map<String, AppInfo>,
     pinnedShortcuts: Map<String, PinnedShortcut>,
     shortcutIcons: Map<String, ImageBitmap?>,
+    cachedContacts: Map<String, CachedContact>,
+    cachedContactPhotos: Map<String, ImageBitmap?>,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     onDismiss: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
-    onLongPressApp: (AppInfo) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
-    onLongPressPinnedShortcut: (PinnedShortcut) -> Unit,
+    onOpenContact: (CachedContact) -> Unit,
+    onStartFolderDrag: (DragPayload, Offset) -> Unit,
+    onFolderDragDelta: (Offset) -> Unit,
+    onEndFolderDrag: (wasShortLongPress: Boolean) -> Unit,
+    onCancelFolderDrag: () -> Unit,
     onRenameClick: () -> Unit,
     onManageAppsClick: () -> Unit,
     onAddWidgetClick: () -> Unit,
     onAddShortcutClick: (() -> Unit)? = null,
+    onAddContactClick: (() -> Unit)? = null,
     defaultRemoveWidgetPadding: Boolean = false,
     onResizeFolderWidget: (folderWidgetId: String, deltaDp: Int) -> Unit,
     onOpenFolderWidgetSettings: (appWidgetId: Int) -> Unit,
@@ -1295,13 +1332,15 @@ fun FolderOpenOverlay(
     onDeleteEverywhereClick: (() -> Unit)? = null,
     onResetMostUsedClick: (() -> Unit)? = null
 ) {
-    val haptic = LocalHapticFeedback.current
     val isSmart = SmartFolders.isSmartFolder(folder.id)
     val folderApps = remember(folder.appKeys, appsByKey) {
         folder.appKeys.mapNotNull { appsByKey[it] }
     }
     val folderShortcuts = remember(folder.shortcutIds, pinnedShortcuts) {
         folder.shortcutIds.mapNotNull { pinnedShortcuts[it] }
+    }
+    val folderContacts = remember(folder.contactLookupKeys, cachedContacts) {
+        folder.contactLookupKeys.mapNotNull { cachedContacts[it] }
     }
     val folderIconSize = (46.dp * (iconSizePercent / 100f)).coerceIn(32.dp, 76.dp)
     var editingWidgetId by remember(folder.id) { mutableStateOf<String?>(null) }
@@ -1310,11 +1349,18 @@ fun FolderOpenOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .alpha(if (isDraggingOutOfFolder) 0f else 1f)
             .background(LocalLauncherPalette.current.scrimOverlay)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss
+            .then(
+                if (!isDraggingOutOfFolder) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
+                } else {
+                    Modifier
+                }
             ),
         contentAlignment = Alignment.Center
     ) {
@@ -1322,10 +1368,16 @@ fun FolderOpenOverlay(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .heightIn(max = 640.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
+                .then(
+                    if (!isDraggingOutOfFolder) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                    } else {
+                        Modifier
+                    }
                 ),
             shape = RoundedCornerShape(24.dp),
             color = LocalLauncherPalette.current.dialogSurface,
@@ -1458,6 +1510,22 @@ fun FolderOpenOverlay(
                                         }
                                     )
                                 }
+                                if (onAddContactClick != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.add_contact)) },
+                                        leadingIcon = {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_person),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowMenuExpanded = false
+                                            onAddContactClick()
+                                        }
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text("Rename folder") },
                                     leadingIcon = {
@@ -1525,7 +1593,7 @@ fun FolderOpenOverlay(
                                 )
                             }
 
-                            if (isSmart && onResetMostUsedClick != null && folderApps.isNotEmpty()) {
+                            if (isSmart && onResetMostUsedClick != null && (folderApps.isNotEmpty() || folderShortcuts.isNotEmpty() || folderContacts.isNotEmpty())) {
                                 DropdownMenuItem(
                                     text = { Text("Reset most-used history", color = palette.danger) },
                                     leadingIcon = {
@@ -1572,7 +1640,7 @@ fun FolderOpenOverlay(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                if (folder.widgets.isEmpty() && folderApps.isEmpty() && folderShortcuts.isEmpty()) {
+                if (folder.widgets.isEmpty() && folderApps.isEmpty() && folderShortcuts.isEmpty() && folderContacts.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1581,7 +1649,7 @@ fun FolderOpenOverlay(
                     ) {
                         if (isSmart) {
                             Text(
-                                text = "Launch apps from Home or Drawer and your most-used ones will appear here automatically.",
+                                text = "Launch apps, shortcuts, or contacts and your most-used ones will appear here automatically.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = LocalLauncherPalette.current.textMuted
                             )
@@ -1589,6 +1657,11 @@ fun FolderOpenOverlay(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 TextButton(onClick = onManageAppsClick) {
                                     Text("Add apps to folder")
+                                }
+                                if (onAddContactClick != null) {
+                                    TextButton(onClick = onAddContactClick) {
+                                        Text("Add contact to folder")
+                                    }
                                 }
                                 TextButton(onClick = onAddWidgetClick) {
                                     Text("Add widget to folder")
@@ -1646,7 +1719,7 @@ fun FolderOpenOverlay(
                             )
                         }
 
-                        // Apps grid inside this folder (supports tap AND long-press)
+                        // Apps grid inside this folder (hold & drag out to Home, Drawer, or another folder!)
                         if (folderApps.isNotEmpty()) {
                             val rows = remember(folderApps) { folderApps.chunked(4) }
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1656,22 +1729,22 @@ fun FolderOpenOverlay(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         rowApps.forEach { app ->
-                                            Column(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .combinedClickable(
-                                                        onClick = {
-                                                            onDismiss()
-                                                            onLaunchApp(app)
-                                                        },
-                                                        onLongClick = {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            onLongPressApp(app)
-                                                        }
-                                                    )
-                                                    .padding(vertical = 6.dp, horizontal = 4.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally
+                                            DraggableFolderTile(
+                                                payload = DragPayload.FolderApp(
+                                                    folderId = folder.id,
+                                                    appKey = app.key,
+                                                    fromLocation = location,
+                                                    isSmartFolder = isSmart
+                                                ),
+                                                onClick = {
+                                                    onDismiss()
+                                                    onLaunchApp(app)
+                                                },
+                                                onStartDrag = onStartFolderDrag,
+                                                onDragDelta = onFolderDragDelta,
+                                                onEndDrag = onEndFolderDrag,
+                                                onCancelDrag = onCancelFolderDrag,
+                                                modifier = Modifier.weight(1f)
                                             ) {
                                                 AppIconImage(app = app, size = folderIconSize, iconShape = iconShape)
                                                 Spacer(modifier = Modifier.height(5.dp))
@@ -1686,16 +1759,11 @@ fun FolderOpenOverlay(
                             }
                         }
 
-                        // Pinned shortcuts inside this folder (supports tap AND long-press)
+                        // Pinned shortcuts inside this folder (hold & drag out!)
                         if (folderShortcuts.isNotEmpty()) {
                             if (folderApps.isNotEmpty()) {
                                 HorizontalDivider(color = LocalLauncherPalette.current.divider)
                             }
-                            Text(
-                                text = "Shortcuts",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = LocalLauncherPalette.current.textMuted
-                            )
                             val shortcutRows = remember(folderShortcuts) { folderShortcuts.chunked(4) }
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 shortcutRows.forEach { rowShortcuts ->
@@ -1706,22 +1774,22 @@ fun FolderOpenOverlay(
                                         rowShortcuts.forEach { sc ->
                                             val parentIcon = appsByKey.values
                                                 .firstOrNull { it.packageName == sc.packageName }?.icon
-                                            Column(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .combinedClickable(
-                                                        onClick = {
-                                                            onDismiss()
-                                                            onLaunchPinnedShortcut(sc)
-                                                        },
-                                                        onLongClick = {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            onLongPressPinnedShortcut(sc)
-                                                        }
-                                                    )
-                                                    .padding(vertical = 6.dp, horizontal = 4.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally
+                                            DraggableFolderTile(
+                                                payload = DragPayload.FolderShortcut(
+                                                    folderId = folder.id,
+                                                    shortcutId = sc.id,
+                                                    fromLocation = location,
+                                                    isSmartFolder = isSmart
+                                                ),
+                                                onClick = {
+                                                    onDismiss()
+                                                    onLaunchPinnedShortcut(sc)
+                                                },
+                                                onStartDrag = onStartFolderDrag,
+                                                onDragDelta = onFolderDragDelta,
+                                                onEndDrag = onEndFolderDrag,
+                                                onCancelDrag = onCancelFolderDrag,
+                                                modifier = Modifier.weight(1f)
                                             ) {
                                                 PinnedShortcutIcon(
                                                     shortcut = sc,
@@ -1741,11 +1809,118 @@ fun FolderOpenOverlay(
                                 }
                             }
                         }
+
+                        // Contacts inside this folder (hold & drag out!)
+                        if (folderContacts.isNotEmpty()) {
+                            if (folderApps.isNotEmpty() || folderShortcuts.isNotEmpty()) {
+                                HorizontalDivider(color = LocalLauncherPalette.current.divider)
+                            }
+                            val contactRows = remember(folderContacts) { folderContacts.chunked(4) }
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                contactRows.forEach { rowContacts ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        rowContacts.forEach { contact ->
+                                            DraggableFolderTile(
+                                                payload = DragPayload.FolderContact(
+                                                    folderId = folder.id,
+                                                    lookupKey = contact.lookupKey,
+                                                    fromLocation = location,
+                                                    isSmartFolder = isSmart
+                                                ),
+                                                onClick = {
+                                                    onDismiss()
+                                                    onOpenContact(contact)
+                                                },
+                                                onStartDrag = onStartFolderDrag,
+                                                onDragDelta = onFolderDragDelta,
+                                                onEndDrag = onEndFolderDrag,
+                                                onCancelDrag = onCancelFolderDrag,
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                ContactAvatarIcon(
+                                                    displayName = contact.displayName,
+                                                    photo = cachedContactPhotos[contact.lookupKey],
+                                                    size = folderIconSize,
+                                                    iconShape = iconShape
+                                                )
+                                                Spacer(modifier = Modifier.height(5.dp))
+                                                GridTileLabel(contact.displayName)
+                                            }
+                                        }
+                                        repeat(4 - rowContacts.size) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-
             }
         }
+    }
+}
+
+@Composable
+private fun DraggableFolderTile(
+    payload: DragPayload,
+    onClick: () -> Unit,
+    onStartDrag: (DragPayload, Offset) -> Unit,
+    onDragDelta: (Offset) -> Unit,
+    onEndDrag: (wasShortLongPress: Boolean) -> Unit,
+    onCancelDrag: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    var rootPosition by remember { mutableStateOf(Offset.Zero) }
+    var tileCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val latestPayload by rememberUpdatedState(payload)
+    val latestStart by rememberUpdatedState(onStartDrag)
+    val latestDelta by rememberUpdatedState(onDragDelta)
+    val latestEnd by rememberUpdatedState(onEndDrag)
+    val latestCancel by rememberUpdatedState(onCancelDrag)
+
+    Column(
+        modifier = modifier
+            .onGloballyPositioned { coords ->
+                tileCoords = coords
+                rootPosition = coords.positionInRoot()
+            }
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .pointerInput(payload) {
+                var movedDistance = 0f
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { localOffset ->
+                        movedDistance = 0f
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val startRoot = tileCoords
+                            ?.takeIf { it.isAttached }
+                            ?.localToRoot(localOffset)
+                            ?: (rootPosition + localOffset)
+                        latestStart(latestPayload, startRoot)
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        movedDistance += dragAmount.getDistance()
+                        latestDelta(dragAmount)
+                    },
+                    onDragEnd = {
+                        latestEnd(movedDistance < 28f)
+                    },
+                    onDragCancel = {
+                        latestCancel()
+                    }
+                )
+            }
+            .padding(vertical = 6.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        content()
     }
 }
 
@@ -2413,6 +2588,7 @@ fun PinnedShortcutOptionsOverlay(
     isOnHomeContext: Boolean,
     isInDrawerContext: Boolean = false,
     isAlreadyInDrawer: Boolean = false,
+    isMostUsedOnly: Boolean = false,
     isPointerStillDown: Boolean,
     folders: List<LauncherFolder>,
     onDismiss: () -> Unit,
@@ -2540,7 +2716,7 @@ fun PinnedShortcutOptionsOverlay(
                         onOpen()
                     }
                     if (!isOnHomeContext && onMoveToHome != null) {
-                        OptionRow(if (isInDrawerContext) "Pin to Home Screen" else "Move to Home Screen") {
+                        OptionRow(if (isInDrawerContext || isMostUsedOnly) "Pin to Home Screen" else "Move to Home Screen") {
                             onDismiss()
                             onMoveToHome()
                         }
@@ -2551,7 +2727,7 @@ fun PinnedShortcutOptionsOverlay(
                             onAddToDrawer()
                         }
                     }
-                    if ((isOnHomeContext || isInDrawerContext) && folders.isNotEmpty()) {
+                    if ((isOnHomeContext || isInDrawerContext || isMostUsedOnly) && folders.isNotEmpty()) {
                         OptionRow("Move to folder") {
                             pickingFolder = true
                         }
@@ -2559,6 +2735,7 @@ fun PinnedShortcutOptionsOverlay(
                     OptionRow(
                         label = when {
                             isOnHomeContext -> "Remove from Home"
+                            isMostUsedOnly -> "Remove from Most Used"
                             isInDrawerContext -> "Remove from App Drawer"
                             else -> "Remove from folder"
                         },
@@ -3216,6 +3393,451 @@ fun ShortcutPickerDialog(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ContactOptionsOverlay(
+    contact: CachedContact,
+    photo: ImageBitmap?,
+    iconShape: IconShapeOption,
+    isOnHomeContext: Boolean = false,
+    isInDrawerContext: Boolean = false,
+    isInFolderContext: Boolean = false,
+    isAlreadyInDrawer: Boolean = false,
+    isInMostUsed: Boolean = false,
+    isPointerStillDown: Boolean = false,
+    folders: List<LauncherFolder> = emptyList(),
+    onDismiss: () -> Unit,
+    onOpenContact: () -> Unit,
+    onDial: (() -> Unit)?,
+    onMessage: (() -> Unit)?,
+    onPinOrMoveToHome: (() -> Unit)? = null,
+    onAddToDrawer: (() -> Unit)? = null,
+    onMoveToFolder: ((String) -> Unit)? = null,
+    onRemove: (() -> Unit)? = null
+) {
+    val palette = LocalLauncherPalette.current
+    var pickingFolder by remember(contact.lookupKey) { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(if (isPointerStillDown) palette.scrimOverlayLight else palette.scrimOverlay)
+            .then(
+                if (!isPointerStillDown) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.84f)
+                .then(
+                    if (!isPointerStillDown) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
+            shape = RoundedCornerShape(24.dp),
+            color = palette.dialogSurface,
+            shadowElevation = 16.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .border(1.dp, palette.borderSubtle, RoundedCornerShape(24.dp))
+                    .padding(18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ContactAvatarIcon(
+                        displayName = contact.displayName,
+                        photo = photo,
+                        size = 42.dp,
+                        iconShape = iconShape,
+                        showBadge = false
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = contact.displayName,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val sub = when {
+                            isPointerStillDown -> "Lift to select • Drag to move"
+                            !contact.primaryPhone.isNullOrBlank() -> contact.primaryPhone
+                            else -> "Contact"
+                        }
+                        Text(
+                            text = sub,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isPointerStillDown) palette.primary else palette.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (pickingFolder && onMoveToFolder != null) {
+                    HorizontalDivider(color = palette.divider)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = if (isOnHomeContext || isInFolderContext) "Move contact to folder" else "Add contact to folder",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.primary,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                    ) {
+                        items(folders, key = { it.id }) { folder ->
+                            ActionMenuRow(
+                                iconRes = R.drawable.ic_folder,
+                                label = folder.name,
+                                onClick = {
+                                    onMoveToFolder(folder.id)
+                                    onDismiss()
+                                }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { pickingFolder = false }) {
+                            Text("Back")
+                        }
+                    }
+                } else {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_person,
+                        label = "Open contact"
+                    ) {
+                        onDismiss()
+                        onOpenContact()
+                    }
+                    if (onDial != null) {
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_call,
+                            label = "Dial ${contact.primaryPhone.orEmpty()}",
+                            tint = palette.secondary
+                        ) {
+                            onDismiss()
+                            onDial()
+                        }
+                    }
+                    if (onMessage != null) {
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_message,
+                            label = "Send message",
+                            tint = palette.primary
+                        ) {
+                            onDismiss()
+                            onMessage()
+                        }
+                    }
+
+                    val hasPlacementActions = (!isOnHomeContext && onPinOrMoveToHome != null) ||
+                        (!isInDrawerContext && !isAlreadyInDrawer && onAddToDrawer != null) ||
+                        (onMoveToFolder != null && folders.isNotEmpty())
+
+                    if (hasPlacementActions) {
+                        HorizontalDivider(
+                            color = palette.divider,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
+                    }
+
+                    if (!isOnHomeContext && onPinOrMoveToHome != null) {
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_home,
+                            label = if (isInFolderContext) "Move to Home Screen" else "Pin to Home Screen"
+                        ) {
+                            onDismiss()
+                            onPinOrMoveToHome()
+                        }
+                    }
+                    if (!isInDrawerContext && !isAlreadyInDrawer && onAddToDrawer != null) {
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_apps,
+                            label = "Add to App Drawer"
+                        ) {
+                            onDismiss()
+                            onAddToDrawer()
+                        }
+                    }
+                    if (onMoveToFolder != null && folders.isNotEmpty()) {
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_folder_add,
+                            label = if (isOnHomeContext || isInFolderContext) "Move to folder" else "Add to folder"
+                        ) {
+                            pickingFolder = true
+                        }
+                    }
+
+                    if (onRemove != null) {
+                        val removeLabel = when {
+                            isOnHomeContext -> "Remove from Home"
+                            isInFolderContext -> "Remove from folder"
+                            isInDrawerContext -> "Remove from App Drawer"
+                            isInMostUsed -> "Remove from Most Used"
+                            else -> "Remove"
+                        }
+                        HorizontalDivider(
+                            color = palette.divider,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_delete,
+                            label = removeLabel,
+                            tint = palette.danger
+                        ) {
+                            onDismiss()
+                            onRemove()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ContactPickerDialog(
+    title: String = "Add Contact",
+    contacts: List<ContactInfo>,
+    hasContactsPermission: Boolean,
+    isLoading: Boolean,
+    iconShape: IconShapeOption,
+    onDismiss: () -> Unit,
+    onRequestPermission: () -> Unit,
+    onCreateNewContact: () -> Unit,
+    onSelectContact: (ContactInfo) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    var query by remember { mutableStateOf("") }
+
+    val filtered = remember(contacts, query) {
+        val q = query.trim()
+        if (q.isEmpty()) {
+            contacts
+        } else {
+            contacts.filter {
+                it.displayName.contains(q, ignoreCase = true) ||
+                    (it.primaryPhone?.contains(q, ignoreCase = true) == true)
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .heightIn(max = 640.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = palette.dialogSurface
+        ) {
+            Column(
+                modifier = Modifier
+                    .border(1.dp, palette.borderSubtle, RoundedCornerShape(24.dp))
+                    .padding(18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.cancel),
+                            tint = palette.textPrimary
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Prominent "Create new contact" action right inside the picker
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.primaryContainer)
+                        .border(0.75.dp, palette.primary.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                        .clickable { onCreateNewContact() }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_add),
+                        contentDescription = null,
+                        tint = palette.onPrimaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.create_contact),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.onPrimaryContainer
+                        )
+                        Text(
+                            text = "Save a new contact and place it here",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.onPrimaryContainer.copy(alpha = 0.8f)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (!hasContactsPermission) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(170.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "Grant Contacts permission to pick existing contacts.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            TextButton(onClick = onRequestPermission) {
+                                Text("Grant Contacts access", color = palette.primary)
+                            }
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        placeholder = { Text(stringResource(R.string.search_contacts_placeholder)) }
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    when {
+                        isLoading -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(180.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("Loading contacts…", color = palette.textSecondary)
+                            }
+                        }
+                        filtered.isEmpty() -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(180.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.no_contacts_found),
+                                    color = palette.textSecondary
+                                )
+                            }
+                        }
+                        else -> {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 390.dp),
+                                contentPadding = PaddingValues(vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                items(
+                                    items = filtered,
+                                    key = { it.lookupKey }
+                                ) { contact ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(palette.cardSurfaceSubtle)
+                                            .clickable { onSelectContact(contact) }
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        ContactAvatarIcon(
+                                            displayName = contact.displayName,
+                                            photo = contact.photo,
+                                            size = 38.dp,
+                                            iconShape = iconShape,
+                                            showBadge = false
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = contact.displayName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = palette.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (!contact.primaryPhone.isNullOrBlank()) {
+                                                Text(
+                                                    text = contact.primaryPhone,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = palette.textMuted,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
                                 }

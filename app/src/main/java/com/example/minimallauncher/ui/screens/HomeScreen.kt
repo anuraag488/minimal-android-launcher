@@ -59,6 +59,7 @@ import androidx.compose.ui.zIndex
 import com.example.minimallauncher.data.UpcomingCalendarEvent
 import com.example.minimallauncher.data.WeatherUiState
 import com.example.minimallauncher.model.AppInfo
+import com.example.minimallauncher.model.CachedContact
 import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.GridRect
 import com.example.minimallauncher.model.HomeGridConfig
@@ -76,6 +77,7 @@ import com.example.minimallauncher.ui.components.BuiltInNotificationCard
 import com.example.minimallauncher.ui.components.LockScreenShortcutIcon
 import com.example.minimallauncher.ui.components.PinnedShortcutIcon
 import com.example.minimallauncher.ui.components.ClockHeader
+import com.example.minimallauncher.ui.components.ContactAvatarIcon
 import com.example.minimallauncher.ui.components.FolderPreviewIcon
 import com.example.minimallauncher.ui.components.GridTileLabel
 import com.example.minimallauncher.ui.components.GridWidgetCard
@@ -88,6 +90,7 @@ fun HomeScreen(
     pagerState: PagerState,
     appsByKey: Map<String, AppInfo>,
     shortcutIcons: Map<String, ImageBitmap?>,
+    cachedContactPhotos: Map<String, ImageBitmap?>,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     notifications: List<ActiveNotificationItem>,
@@ -110,6 +113,7 @@ fun HomeScreen(
     onOpenSearch: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
+    onOpenContact: (CachedContact) -> Unit,
     onFolderClick: (LauncherFolder) -> Unit,
     onStartHomeDrag: (DragPayload, Offset) -> Unit,
     onHomeDragDelta: (Offset) -> Unit,
@@ -480,7 +484,9 @@ fun HomeScreen(
                                                         size = adaptiveIconSize,
                                                         iconShape = iconShape,
                                                         pinnedShortcuts = state.pinnedShortcuts,
-                                                        shortcutIcons = shortcutIcons
+                                                        shortcutIcons = shortcutIcons,
+                                                        cachedContacts = state.cachedContacts,
+                                                        cachedContactPhotos = cachedContactPhotos
                                                     )
                                                     Spacer(modifier = Modifier.height(tileLabelGap))
                                                     GridTileLabel(folder.name, onWallpaper = true)
@@ -648,6 +654,54 @@ fun HomeScreen(
                                                     )
                                                     Spacer(modifier = Modifier.height(tileLabelGap))
                                                     GridTileLabel(sc.label, onWallpaper = true)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    is HomeItem.ContactRef -> {
+                                        val contact = state.cachedContacts[item.lookupKey]
+                                        if (contact != null) {
+                                            Box(
+                                                modifier = itemModifier,
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                DraggableHomeTile(
+                                                    payload = DragPayload.HomeContact(
+                                                        itemId = item.id,
+                                                        lookupKey = contact.lookupKey,
+                                                        sourcePageIndex = pageIndex
+                                                    ),
+                                                    boundsKey = "$pageIndex:${item.id}",
+                                                    isBeingDragged = draggedHomeItemId == item.id,
+                                                    isMergeHighlighted = false,
+                                                    tilePadding = tilePadding,
+                                                    onBoundsChanged = { rect ->
+                                                        onRegisterTileBounds(pageIndex, item.id, rect)
+                                                    },
+                                                    onDisposeBounds = {
+                                                        onUnregisterTileBounds(pageIndex, item.id)
+                                                    },
+                                                    onClick = {
+                                                        if (resizingWidgetId != null) {
+                                                            onFinishResizeWidget()
+                                                        } else {
+                                                            onOpenContact(contact)
+                                                        }
+                                                    },
+                                                    onStartDrag = onStartHomeDrag,
+                                                    onDragDelta = onHomeDragDelta,
+                                                    onEndDrag = onEndHomeDrag,
+                                                    onCancelDrag = onCancelHomeDrag
+                                                ) {
+                                                    ContactAvatarIcon(
+                                                        displayName = contact.displayName,
+                                                        photo = cachedContactPhotos[contact.lookupKey],
+                                                        size = adaptiveIconSize,
+                                                        iconShape = iconShape
+                                                    )
+                                                    Spacer(modifier = Modifier.height(tileLabelGap))
+                                                    GridTileLabel(contact.displayName, onWallpaper = true)
                                                 }
                                             }
                                         }
