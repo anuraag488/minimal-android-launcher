@@ -16,6 +16,7 @@ import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.NotificationWidgetConfig
+import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
 import java.util.UUID
 
@@ -34,9 +35,40 @@ class LauncherStateHolder(
         private set
 
     private fun update(transform: (LauncherState) -> LauncherState) {
-        val next = transform(state)
+        val next = pruneOrphanPinnedShortcuts(transform(state))
         state = next
         storage.save(next)
+    }
+
+    fun reloadFromStorage() {
+        state = storage.load()
+    }
+
+    private fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
+        if (current.pinnedShortcuts.isEmpty()) return current
+        val referenced = buildSet {
+            current.pages.forEach { page ->
+                page.items.filterIsInstance<HomeItem.PinnedShortcutRef>()
+                    .forEach { add(it.shortcutId) }
+            }
+            current.folders.values.forEach { folder ->
+                folder.shortcutIds.forEach { add(it) }
+            }
+        }
+        if (referenced.size == current.pinnedShortcuts.size && current.pinnedShortcuts.keys.all { it in referenced }) {
+            return current
+        }
+        return current.copy(
+            pinnedShortcuts = current.pinnedShortcuts.filterKeys { it in referenced }
+        )
+    }
+
+    fun referencedLauncherShortcutIdsForPackage(packageName: String): List<String> {
+        if (packageName.isBlank()) return emptyList()
+        return state.pinnedShortcuts.values
+            .filter { it.packageName == packageName && !it.shortcutId.isNullOrBlank() }
+            .mapNotNull { it.shortcutId }
+            .distinct()
     }
 
     private fun safePageIndex(current: LauncherState, requested: Int): Int {
@@ -1004,6 +1036,128 @@ class LauncherStateHolder(
         }
     }
 
+    // -----------------------------------------------------------------------
+    // Pinned Shortcuts (Home & Folder management)
+    // -----------------------------------------------------------------------
+
+    fun addPinnedShortcutToHome(
+        shortcut: PinnedShortcut,
+        pageIndex: Int,
+        preferredCell: GridCell? = null
+    ) {
+        val iconSpan = HomeGridConfig.SUBGRID_SCALE
+        update { current ->
+            val withShortcut = current.copy(
+                pinnedShortcuts = current.pinnedShortcuts + (shortcut.id to shortcut)
+            )
+            placeItemWithOverflowPage(
+                current = withShortcut,
+                targetPageIndex = pageIndex,
+                colSpan = iconSpan,
+                rowSpan = iconSpan,
+                preferred = preferredCell
+            ) { rect ->
+                HomeItem.PinnedShortcutRef(
+                    id = UUID.randomUUID().toString(),
+                    shortcutId = shortcut.id,
+                    col = rect.col,
+                    row = rect.row
+                )
+            }
+        }
+    }
+
+    fun addPinnedShortcutToFolder(
+        shortcut: PinnedShortcut,
+        folderId: String
+    ): Boolean {
+        if (SmartFolders.isSmartFolder(folderId)) return false
+        if (folderId !in state.folders) return false
+        update { current ->
+            val folder = current.folders[folderId] ?: return@update current
+            val nextIds = if (shortcut.id in folder.shortcutIds) folder.shortcutIds else folder.shortcutIds + shortcut.id
+            current.copy(
+                pinnedShortcuts = current.pinnedShortcuts + (shortcut.id to shortcut),
+                folders = current.folders + (folderId to folder.copy(shortcutIds = nextIds))
+            )
+        }
+        return true
+    }
+
+    fun dropPinnedShortcutIntoFolder(
+        folderId: String,
+        shortcutId: String,
+        draggedHomeItemId: String? = null
+    ): Boolean {
+        if (SmartFolders.isSmartFolder(folderId)) return false
+        if (folderId !in state.folders || shortcutId !in state.pinnedShortcuts) return false
+        update { current ->
+            val folder = current.folders[folderId] ?: return@update current
+            val nextIds = if (shortcutId in folder.shortcutIds) folder.shortcutIds else folder.shortcutIds + shortcutId
+            val nextPages = if (draggedHomeItemId != null) {
+                current.pages.map { page ->
+                    page.copy(items = page.items.filterNot { it.id == draggedHomeItemId })
+                }
+            } else {
+                current.pages
+            }
+            current.copy(
+                folders = current.folders + (folderId to folder.copy(shortcutIds = nextIds)),
+                pages = nextPages
+            )
+        }
+        return true
+    }
+
+    fun moveFolderShortcutToHome(
+        folderId: String,
+        shortcutId: String,
+        targetPageIndex: Int
+    ): Boolean {
+        if (shortcutId !in state.pinnedShortcuts) return false
+        val iconSpan = HomeGridConfig.SUBGRID_SCALE
+        update { current ->
+            val folder = current.folders[folderId]
+            val withoutInFolder = if (folder != null) {
+                current.copy(
+                    folders = current.folders + (
+                        folderId to folder.copy(shortcutIds = folder.shortcutIds.filterNot { it == shortcutId })
+                    )
+                )
+            } else {
+                current
+            }
+            placeItemWithOverflowPage(
+                current = withoutInFolder,
+                targetPageIndex = targetPageIndex,
+                colSpan = iconSpan,
+                rowSpan = iconSpan,
+                preferred = null
+            ) { rect ->
+                HomeItem.PinnedShortcutRef(
+                    id = UUID.randomUUID().toString(),
+                    shortcutId = shortcutId,
+                    col = rect.col,
+                    row = rect.row
+                )
+            }
+        }
+        return true
+    }
+
+    fun removeShortcutFromFolder(folderId: String, shortcutId: String) {
+        if (SmartFolders.isSmartFolder(folderId)) return
+        val existing = state.folders[folderId] ?: return
+        if (shortcutId !in existing.shortcutIds) return
+        update { current ->
+            current.copy(
+                folders = current.folders + (
+                    folderId to existing.copy(shortcutIds = existing.shortcutIds.filterNot { it == shortcutId })
+                )
+            )
+        }
+    }
+
     fun removeHomeItem(itemId: String) {
         val target = state.pages.asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.id == itemId }
             ?: return
@@ -1020,7 +1174,8 @@ class LauncherStateHolder(
             }
             is HomeItem.AppShortcut,
             is HomeItem.NotificationCard,
-            is HomeItem.LockScreenShortcut -> {
+            is HomeItem.LockScreenShortcut,
+            is HomeItem.PinnedShortcutRef -> {
                 update { current ->
                     val nextPages = current.pages.map { page ->
                         page.copy(items = page.items.filterNot { it.id == itemId })
@@ -1210,5 +1365,6 @@ class LauncherStateHolder(
             rowSpan = rect.rowSpan
         )
         is HomeItem.LockScreenShortcut -> item.copy(col = rect.col, row = rect.row)
+        is HomeItem.PinnedShortcutRef -> item.copy(col = rect.col, row = rect.row)
     }
 }

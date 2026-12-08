@@ -10,6 +10,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.LauncherApps
+import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
+import android.util.Base64
+import android.util.DisplayMetrics
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -59,6 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -70,6 +76,8 @@ import androidx.core.content.ContextCompat
 import com.example.minimallauncher.data.AppRepository
 import com.example.minimallauncher.data.LauncherStateHolder
 import com.example.minimallauncher.data.LauncherStorage
+import com.example.minimallauncher.data.toImageBitmap
+import com.example.minimallauncher.data.toShapedIconBitmap
 import com.example.minimallauncher.model.ActiveDrag
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.AppShortcutItem
@@ -82,10 +90,13 @@ import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherState
+import com.example.minimallauncher.model.PinDestination
+import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.WidgetDestination
 import com.example.minimallauncher.model.WidgetProviderItem
 import com.example.minimallauncher.ui.components.AppLongPressMenuOverlay
+import com.example.minimallauncher.ui.components.ConfirmExternalPinDialog
 import com.example.minimallauncher.ui.components.CreateOrEditFolderAppsDialog
 import com.example.minimallauncher.ui.components.DragFloatingPreview
 import com.example.minimallauncher.ui.components.FolderOpenOverlay
@@ -93,11 +104,14 @@ import com.example.minimallauncher.ui.components.FolderOptionsOverlay
 import com.example.minimallauncher.ui.components.HomeBackgroundMenuDialog
 import com.example.minimallauncher.service.ActiveNotificationItem
 import com.example.minimallauncher.service.LauncherAccessibilityService
+import com.example.minimallauncher.service.LegacyPinShortcutHub
+import com.example.minimallauncher.service.LegacyShortcutRequest
 import com.example.minimallauncher.service.LockScreenResult
 import com.example.minimallauncher.service.NotificationActionItem
 import com.example.minimallauncher.service.NotificationHub
 import com.example.minimallauncher.ui.components.LauncherSettingsDialog
 import com.example.minimallauncher.ui.components.LockShortcutOptionsOverlay
+import com.example.minimallauncher.ui.components.PinnedShortcutOptionsOverlay
 import com.example.minimallauncher.ui.components.PickFolderForWidgetDialog
 import com.example.minimallauncher.ui.components.RenameFolderDialog
 import com.example.minimallauncher.ui.components.WidgetPickerDialog
@@ -110,6 +124,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -126,6 +141,7 @@ class MainActivity : ComponentActivity() {
     private var pendingWidgetDestination: WidgetDestination = WidgetDestination.HomePageTarget(0)
     private var pendingProviderInfo: AppWidgetProviderInfo? = null
     private var resumeTick by mutableIntStateOf(0)
+    private var pendingSystemPinRequest by mutableStateOf<LauncherApps.PinItemRequest?>(null)
 
     private val bindWidgetLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -215,6 +231,8 @@ class MainActivity : ComponentActivity() {
             }
         )
 
+        handleIncomingPinIntent(intent)
+
         setContent {
             MinimalLauncherTheme {
                 LauncherRoot(
@@ -229,6 +247,14 @@ class MainActivity : ComponentActivity() {
                             showToast("Unable to open shortcut")
                         }
                     },
+                    onLaunchPinnedShortcut = { pinned ->
+                        if (!AppRepository.launchPinnedShortcut(this, pinned)) {
+                            showToast("Unable to open shortcut")
+                        }
+                    },
+                    pendingSystemPinRequest = pendingSystemPinRequest,
+                    onDismissSystemPinRequest = { pendingSystemPinRequest = null },
+                    onAcceptSystemPinRequest = ::acceptSystemPinRequest,
                     onOpenAppInfo = ::openAppInfo,
                     onUninstallApp = ::uninstallApp,
                     onChangeWallpaper = ::openWallpaperPicker,
@@ -253,15 +279,117 @@ class MainActivity : ComponentActivity() {
         runCatching { appWidgetHost.startListening() }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingPinIntent(intent)
+    }
+
     override fun onResume() {
         super.onResume()
+        LegacyPinShortcutHub.isActivityActive = true
+        stateHolder.reloadFromStorage()
         resumeTick++
         NotificationHub.refresh()
+    }
+
+    override fun onPause() {
+        LegacyPinShortcutHub.isActivityActive = false
+        super.onPause()
     }
 
     override fun onStop() {
         super.onStop()
         runCatching { appWidgetHost.stopListening() }
+    }
+
+    private fun handleIncomingPinIntent(intent: Intent?) {
+        if (intent == null) return
+        val action = intent.action
+        if (
+            action != LauncherApps.ACTION_CONFIRM_PIN_SHORTCUT &&
+            action != LauncherApps.ACTION_CONFIRM_PIN_APPWIDGET
+        ) {
+            return
+        }
+        val launcherApps = getSystemService(LauncherApps::class.java) ?: return
+        val request = runCatching { launcherApps.getPinItemRequest(intent) }.getOrNull() ?: return
+        if (request.isValid) {
+            pendingSystemPinRequest = request
+        }
+    }
+
+    private fun acceptSystemPinRequest(
+        request: LauncherApps.PinItemRequest,
+        destination: PinDestination
+    ) {
+        pendingSystemPinRequest = null
+        if (!request.isValid) {
+            showToast("Pin request expired")
+            return
+        }
+
+        when (request.requestType) {
+            LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT -> {
+                val info = request.shortcutInfo ?: return
+                val accepted = runCatching { request.accept() }.getOrDefault(false)
+                if (!accepted) {
+                    showToast("Unable to pin shortcut")
+                    return
+                }
+                val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(this, info)
+                when (destination) {
+                    is PinDestination.HomePageTarget -> {
+                        stateHolder.addPinnedShortcutToHome(pinned, destination.pageIndex)
+                        showToast("Shortcut '${pinned.label}' added to Home")
+                    }
+                    is PinDestination.FolderTarget -> {
+                        stateHolder.addPinnedShortcutToFolder(pinned, destination.folderId)
+                        val fName = stateHolder.state.folders[destination.folderId]?.name ?: "folder"
+                        showToast("Shortcut '${pinned.label}' added to $fName")
+                    }
+                }
+                AppRepository.syncSystemPinnedShortcutsForPackage(
+                    this,
+                    pinned.packageName,
+                    stateHolder.referencedLauncherShortcutIdsForPackage(pinned.packageName)
+                )
+            }
+
+            LauncherApps.PinItemRequest.REQUEST_TYPE_APPWIDGET -> {
+                val providerInfo = request.getAppWidgetProviderInfo(this) ?: return
+                val widgetId = appWidgetHost.allocateAppWidgetId()
+                val extras = Bundle().apply {
+                    putInt(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                }
+                val accepted = runCatching { request.accept(extras) }.getOrDefault(false)
+                if (!accepted) {
+                    runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                    showToast("Unable to add widget")
+                    return
+                }
+                val density = resources.displayMetrics.density
+                val minWidthDp = (providerInfo.minWidth / density).coerceAtLeast(60f)
+                val minHeightDp = (providerInfo.minHeight / density).coerceAtLeast(60f)
+                val heightDp = (minHeightDp.toInt() + 24).coerceIn(110, 320)
+                val colSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && providerInfo.targetCellWidth > 0) {
+                    providerInfo.targetCellWidth.coerceIn(1, HomeGridConfig.MAX_COLUMNS)
+                } else {
+                    ceil(minWidthDp / 85.0).toInt().coerceIn(2, HomeGridConfig.DEFAULT_COLUMNS)
+                }
+                val rowSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && providerInfo.targetCellHeight > 0) {
+                    providerInfo.targetCellHeight.coerceIn(1, HomeGridConfig.MAX_ROWS)
+                } else {
+                    ceil(minHeightDp / 95.0).toInt().coerceIn(1, 4)
+                }
+                val providerComp = providerInfo.provider.flattenToString()
+                val widgetDest = when (destination) {
+                    is PinDestination.HomePageTarget -> WidgetDestination.HomePageTarget(destination.pageIndex)
+                    is PinDestination.FolderTarget -> WidgetDestination.FolderTarget(destination.folderId)
+                }
+                commitWidget(widgetId, heightDp, colSpan, rowSpan, widgetDest, providerComp)
+            }
+        }
     }
 
     @Deprecated("Required for AppWidgetHost.startAppWidgetConfigureActivityForResult")
@@ -645,6 +773,12 @@ private data class AppMenuTarget(
     val folderId: String? = null
 )
 
+private data class PinnedShortcutMenuTarget(
+    val shortcutId: String,
+    val homeItemId: String?,
+    val folderId: String? = null
+)
+
 @Composable
 private fun LauncherRoot(
     stateHolder: LauncherStateHolder,
@@ -654,6 +788,10 @@ private fun LauncherRoot(
     onRequestRebindWidget: (String, WidgetDestination) -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onLaunchShortcut: (AppShortcutItem) -> Unit,
+    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
+    pendingSystemPinRequest: LauncherApps.PinItemRequest?,
+    onDismissSystemPinRequest: () -> Unit,
+    onAcceptSystemPinRequest: (LauncherApps.PinItemRequest, PinDestination) -> Unit,
     onOpenAppInfo: (AppInfo) -> Unit,
     onUninstallApp: (AppInfo) -> Unit,
     onChangeWallpaper: () -> Unit,
@@ -712,6 +850,9 @@ private fun LauncherRoot(
     var creatingFolderLocation by remember { mutableStateOf<FolderLocation?>(null) }
     var movingWidgetToFolderId by remember { mutableStateOf<String?>(null) }
     var lockOptionsItemId by remember { mutableStateOf<String?>(null) }
+    var shortcutMenuTarget by remember { mutableStateOf<PinnedShortcutMenuTarget?>(null) }
+    var shortcutIcons by remember { mutableStateOf<Map<String, ImageBitmap?>>(emptyMap()) }
+    val pendingLegacyPinRequest by LegacyPinShortcutHub.pendingRequest.collectAsState()
 
     val activeNotifications by NotificationHub.notifications.collectAsState()
     val visibleNotifications = remember(
@@ -784,6 +925,20 @@ private fun LauncherRoot(
         )
     }
 
+    LaunchedEffect(
+        refreshTrigger,
+        launcherState.pinnedShortcuts,
+        launcherState.settings.iconShape,
+        launcherState.settings.reshapeLegacyIcons
+    ) {
+        shortcutIcons = AppRepository.loadPinnedShortcutIcons(
+            context = context,
+            shortcuts = launcherState.pinnedShortcuts,
+            iconShape = launcherState.settings.iconShape,
+            reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons
+        )
+    }
+
     LaunchedEffect(appMenuTarget) {
         val target = appMenuTarget
         if (target == null) {
@@ -809,7 +964,9 @@ private fun LauncherRoot(
                 appMenuTarget = null
                 folderOptionsTarget = null
                 lockOptionsItemId = null
+                shortcutMenuTarget = null
             }
+            shortcutMenuTarget != null -> shortcutMenuTarget = null
             appMenuTarget != null -> appMenuTarget = null
             folderOptionsTarget != null -> folderOptionsTarget = null
             lockOptionsItemId != null -> lockOptionsItemId = null
@@ -887,6 +1044,7 @@ private fun LauncherRoot(
         is DragPayload.HomeWidget -> payload.itemId
         is DragPayload.HomeNotificationCard -> payload.itemId
         is DragPayload.HomeLockShortcut -> payload.itemId
+        is DragPayload.HomePinnedShortcut -> payload.itemId
         else -> null
     }
 
@@ -921,6 +1079,13 @@ private fun LauncherRoot(
             is DragPayload.HomeLockShortcut -> {
                 lockOptionsItemId = payload.itemId
             }
+            is DragPayload.HomePinnedShortcut -> {
+                shortcutMenuTarget = PinnedShortcutMenuTarget(
+                    shortcutId = payload.shortcutId,
+                    homeItemId = payload.itemId,
+                    folderId = null
+                )
+            }
             is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> Unit
         }
     }
@@ -929,6 +1094,17 @@ private fun LauncherRoot(
         appMenuTarget = null
         folderOptionsTarget = null
         lockOptionsItemId = null
+        shortcutMenuTarget = null
+    }
+
+    fun syncPinnedShortcutsForPkg(pkg: String) {
+        if (pkg.isNotBlank()) {
+            AppRepository.syncSystemPinnedShortcutsForPackage(
+                context,
+                pkg,
+                stateHolder.referencedLauncherShortcutIdsForPackage(pkg)
+            )
+        }
     }
 
     fun handleDragEnd(wasShortLongPress: Boolean) {
@@ -1197,6 +1373,47 @@ private fun LauncherRoot(
                     }
                 }
             }
+
+            is DragPayload.HomePinnedShortcut -> {
+                val pkg = launcherState.pinnedShortcuts[payload.shortcutId]?.packageName.orEmpty()
+                when (finalHover) {
+                    HoverTarget.TopRemoveZone -> {
+                        stateHolder.removeHomeItem(payload.itemId)
+                        syncPinnedShortcutsForPkg(pkg)
+                        onShowToast("Shortcut removed")
+                    }
+                    is HoverTarget.HomeFolder -> {
+                        if (stateHolder.dropPinnedShortcutIntoFolder(
+                                folderId = finalHover.folderId,
+                                shortcutId = payload.shortcutId,
+                                draggedHomeItemId = payload.itemId
+                            )
+                        ) {
+                            val name = launcherState.folders[finalHover.folderId]?.name ?: "folder"
+                            onShowToast("Moved shortcut into $name")
+                        }
+                    }
+                    is HoverTarget.HomeApp -> {
+                        if (payload.sourcePageIndex == currentPageIndex) {
+                            stateHolder.swapHomeItemsOnPage(currentPageIndex, payload.itemId, finalHover.itemId)
+                        } else {
+                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                        }
+                    }
+                    is HoverTarget.HomeGridSlot -> {
+                        stateHolder.moveHomeItemToCell(
+                            itemId = payload.itemId,
+                            targetPageIndex = currentPageIndex,
+                            targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
+                        )
+                    }
+                    else -> {
+                        if (payload.sourcePageIndex != currentPageIndex) {
+                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1209,6 +1426,7 @@ private fun LauncherRoot(
             state = launcherState,
             pagerState = pagerState,
             appsByKey = appsByKey,
+            shortcutIcons = shortcutIcons,
             appWidgetHost = appWidgetHost,
             appWidgetManager = appWidgetManager,
             notifications = visibleNotifications,
@@ -1242,6 +1460,7 @@ private fun LauncherRoot(
                 isDrawerOpen = true
             },
             onLaunchApp = ::launchTrackedApp,
+            onLaunchPinnedShortcut = onLaunchPinnedShortcut,
             onFolderClick = { folder ->
                 openFolderTarget = FolderContextTarget(folder.id, FolderLocation.HOME)
             },
@@ -1309,6 +1528,7 @@ private fun LauncherRoot(
                 state = launcherState,
                 allApps = allApps,
                 appsByKey = appsByKey,
+                shortcutIcons = shortcutIcons,
                 searchQuery = drawerSearchQuery,
                 autoFocusSearch = drawerAutoFocusSearch,
                 isDraggingOverHome = isDraggingOverHome,
@@ -1377,7 +1597,8 @@ private fun LauncherRoot(
                 drag.payload is DragPayload.HomeFolder ||
                 drag.payload is DragPayload.HomeWidget ||
                 drag.payload is DragPayload.HomeNotificationCard ||
-                drag.payload is DragPayload.HomeLockShortcut
+                drag.payload is DragPayload.HomeLockShortcut ||
+                drag.payload is DragPayload.HomePinnedShortcut
 
             if (drag.hasEnteredDragMode && isHomeDrag) {
                 val showUninstall = drag.payload is DragPayload.HomeApp
@@ -1443,6 +1664,8 @@ private fun LauncherRoot(
                     hoverTarget = hoverTarget,
                     folders = foldersWithSmart,
                     appsByKey = appsByKey,
+                    pinnedShortcuts = launcherState.pinnedShortcuts,
+                    shortcutIcons = shortcutIcons,
                     iconShape = launcherState.settings.iconShape,
                     modifier = Modifier.offset {
                         IntOffset(
@@ -1471,6 +1694,8 @@ private fun LauncherRoot(
                     iconSizePercent = launcherState.settings.iconSizePercent,
                     iconShape = launcherState.settings.iconShape,
                     appsByKey = appsByKey,
+                    pinnedShortcuts = launcherState.pinnedShortcuts,
+                    shortcutIcons = shortcutIcons,
                     appWidgetHost = appWidgetHost,
                     appWidgetManager = appWidgetManager,
                     onDismiss = { openFolderTarget = null },
@@ -1482,6 +1707,18 @@ private fun LauncherRoot(
                     onLongPressApp = { app ->
                         appMenuTarget = AppMenuTarget(
                             app = app,
+                            homeItemId = null,
+                            folderId = if (isSmart) null else folder.id
+                        )
+                    },
+                    onLaunchPinnedShortcut = { sc ->
+                        isDrawerOpen = false
+                        drawerAutoFocusSearch = false
+                        onLaunchPinnedShortcut(sc)
+                    },
+                    onLongPressPinnedShortcut = { sc ->
+                        shortcutMenuTarget = PinnedShortcutMenuTarget(
+                            shortcutId = sc.id,
                             homeItemId = null,
                             folderId = if (isSmart) null else folder.id
                         )
@@ -1566,6 +1803,20 @@ private fun LauncherRoot(
                     openFolderTarget = null
                     isDrawerOpen = false
                     onLaunchShortcut(shortcut)
+                },
+                onPinShortcutToHome = { shortcut ->
+                    val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(context, shortcut.shortcutInfo)
+                    stateHolder.addPinnedShortcutToHome(pinned, currentPageIndex)
+                    syncPinnedShortcutsForPkg(pinned.packageName)
+                    onShowToast("Pinned '${pinned.label}' to Page ${currentPageIndex + 1}")
+                },
+                onPinShortcutToFolder = { shortcut, folderId ->
+                    val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(context, shortcut.shortcutInfo)
+                    if (stateHolder.addPinnedShortcutToFolder(pinned, folderId)) {
+                        syncPinnedShortcutsForPkg(pinned.packageName)
+                        val fName = launcherState.folders[folderId]?.name ?: "folder"
+                        onShowToast("Added '${pinned.label}' to $fName")
+                    }
                 },
                 onPinOrRemoveHome = {
                     if (target.homeItemId != null) {
@@ -1662,6 +1913,164 @@ private fun LauncherRoot(
                 onRemoveFromHome = { stateHolder.removeHomeItem(lockId) }
             )
         }
+
+        // In-window Pinned Shortcut Long-Press overlay (Home & Folder shortcuts)
+        shortcutMenuTarget?.let { target ->
+            val sc = launcherState.pinnedShortcuts[target.shortcutId]
+            if (sc == null) {
+                shortcutMenuTarget = null
+            } else {
+                val parentIcon = appsByKey.values.firstOrNull { it.packageName == sc.packageName }?.icon
+                PinnedShortcutOptionsOverlay(
+                    shortcut = sc,
+                    icon = shortcutIcons[sc.id],
+                    parentAppIcon = parentIcon,
+                    iconShape = launcherState.settings.iconShape,
+                    isOnHomeContext = target.homeItemId != null,
+                    isPointerStillDown = isLongPressHeld,
+                    folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
+                    onDismiss = { shortcutMenuTarget = null },
+                    onOpen = {
+                        openFolderTarget = null
+                        isDrawerOpen = false
+                        onLaunchPinnedShortcut(sc)
+                    },
+                    onMoveToHome = if (target.folderId != null) {
+                        {
+                            if (stateHolder.moveFolderShortcutToHome(target.folderId, sc.id, currentPageIndex)) {
+                                openFolderTarget = null
+                                isDrawerOpen = false
+                                onShowToast("Moved '${sc.label}' to Page ${currentPageIndex + 1}")
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    onMoveToFolder = { folderId ->
+                        if (stateHolder.dropPinnedShortcutIntoFolder(
+                                folderId = folderId,
+                                shortcutId = sc.id,
+                                draggedHomeItemId = target.homeItemId
+                            )
+                        ) {
+                            val fName = launcherState.folders[folderId]?.name ?: "folder"
+                            onShowToast("Moved '${sc.label}' into $fName")
+                        }
+                    },
+                    onRemove = {
+                        val pkg = sc.packageName
+                        if (target.homeItemId != null) {
+                            stateHolder.removeHomeItem(target.homeItemId)
+                            onShowToast("Removed '${sc.label}' from Home")
+                        } else if (target.folderId != null) {
+                            stateHolder.removeShortcutFromFolder(target.folderId, sc.id)
+                            onShowToast("Removed '${sc.label}' from folder")
+                        }
+                        syncPinnedShortcutsForPkg(pkg)
+                    }
+                )
+            }
+        }
+    }
+
+    // External app Pin Shortcut / Pin Widget confirmation dialog (Android O+ PinItemRequest)
+    pendingSystemPinRequest?.let { req ->
+        val isWidget = req.requestType == LauncherApps.PinItemRequest.REQUEST_TYPE_APPWIDGET
+        val pm = context.packageManager
+        val previewInfo = remember(req, launcherState.settings.iconShape, launcherState.settings.reshapeLegacyIcons) {
+            if (isWidget) {
+                val info = req.getAppWidgetProviderInfo(context)
+                val label = info?.loadLabel(pm)?.trim().orEmpty().ifEmpty { "Widget" }
+                val pkg = info?.provider?.packageName.orEmpty()
+                val appName = runCatching {
+                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                }.getOrDefault(pkg)
+                val drawable = runCatching {
+                    info?.loadPreviewImage(context, DisplayMetrics.DENSITY_MEDIUM)
+                        ?: info?.loadIcon(context, DisplayMetrics.DENSITY_MEDIUM)
+                }.getOrNull()
+                Triple(label, appName, drawable?.toImageBitmap(128))
+            } else {
+                val info = req.shortcutInfo
+                val label = (info?.shortLabel ?: info?.longLabel)?.toString()?.trim().orEmpty().ifEmpty { "Shortcut" }
+                val pkg = info?.`package`.orEmpty()
+                val appName = runCatching {
+                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                }.getOrDefault(pkg)
+                val launcherApps = context.getSystemService(LauncherApps::class.java)
+                val drawable = if (info != null && launcherApps != null) {
+                    runCatching {
+                        launcherApps.getShortcutIconDrawable(info, context.resources.displayMetrics.densityDpi)
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                val bmp = drawable?.toShapedIconBitmap(
+                    sizePx = 128,
+                    iconShape = launcherState.settings.iconShape,
+                    reshapeLegacy = launcherState.settings.reshapeLegacyIcons
+                )
+                Triple(label, appName, bmp)
+            }
+        }
+
+        ConfirmExternalPinDialog(
+            isWidget = isWidget,
+            title = previewInfo.first,
+            sourceAppName = previewInfo.second,
+            previewIcon = previewInfo.third,
+            currentPageIndex = currentPageIndex,
+            folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
+            onDismiss = onDismissSystemPinRequest,
+            onConfirm = { dest -> onAcceptSystemPinRequest(req, dest) }
+        )
+    }
+
+    // Legacy INSTALL_SHORTCUT confirmation dialog
+    pendingLegacyPinRequest?.let { legacyReq ->
+        val sc = legacyReq.shortcut
+        val legacyPreview = remember(sc, launcherState.settings.iconShape, launcherState.settings.reshapeLegacyIcons) {
+            sc.iconBase64?.let { b64 ->
+                runCatching {
+                    val bytes = Base64.decode(b64, Base64.DEFAULT)
+                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
+                    BitmapDrawable(context.resources, bmp).toShapedIconBitmap(
+                        sizePx = 128,
+                        iconShape = launcherState.settings.iconShape,
+                        reshapeLegacy = launcherState.settings.reshapeLegacyIcons
+                    )
+                }.getOrNull()
+            }
+        }
+        val sourceApp = remember(sc.packageName) {
+            if (sc.packageName.isBlank()) "" else runCatching {
+                val pm = context.packageManager
+                pm.getApplicationLabel(pm.getApplicationInfo(sc.packageName, 0)).toString()
+            }.getOrDefault(sc.packageName)
+        }
+        ConfirmExternalPinDialog(
+            isWidget = false,
+            title = sc.label,
+            sourceAppName = sourceApp,
+            previewIcon = legacyPreview,
+            currentPageIndex = currentPageIndex,
+            folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
+            onDismiss = { LegacyPinShortcutHub.consume() },
+            onConfirm = { dest ->
+                LegacyPinShortcutHub.consume()
+                when (dest) {
+                    is PinDestination.HomePageTarget -> {
+                        stateHolder.addPinnedShortcutToHome(sc, dest.pageIndex)
+                        onShowToast("Shortcut '${sc.label}' added to Home")
+                    }
+                    is PinDestination.FolderTarget -> {
+                        stateHolder.addPinnedShortcutToFolder(sc, dest.folderId)
+                        val fName = launcherState.folders[dest.folderId]?.name ?: "folder"
+                        onShowToast("Shortcut '${sc.label}' added to $fName")
+                    }
+                }
+            }
+        )
     }
 
     // Long-press empty wallpaper menu
@@ -1941,7 +2350,8 @@ private fun computeHoverTarget(
         drag.payload is DragPayload.HomeFolder ||
         drag.payload is DragPayload.HomeWidget ||
         drag.payload is DragPayload.HomeNotificationCard ||
-        drag.payload is DragPayload.HomeLockShortcut
+        drag.payload is DragPayload.HomeLockShortcut ||
+        drag.payload is DragPayload.HomePinnedShortcut
     ) {
         if (pos.y < topZoneHeightPx) {
             return if (drag.payload is DragPayload.HomeApp && rootSize.width > 0 && pos.x > rootSize.width * 0.5f) {
@@ -1959,6 +2369,7 @@ private fun computeHoverTarget(
         is DragPayload.HomeWidget -> drag.payload.itemId
         is DragPayload.HomeNotificationCard -> drag.payload.itemId
         is DragPayload.HomeLockShortcut -> drag.payload.itemId
+        is DragPayload.HomePinnedShortcut -> drag.payload.itemId
         else -> null
     }
 
@@ -1981,7 +2392,8 @@ private fun computeHoverTarget(
                     }
                     is HomeItem.Widget,
                     is HomeItem.NotificationCard,
-                    is HomeItem.LockScreenShortcut -> Unit
+                    is HomeItem.LockScreenShortcut,
+                    is HomeItem.PinnedShortcutRef -> Unit
                 }
             }
         }

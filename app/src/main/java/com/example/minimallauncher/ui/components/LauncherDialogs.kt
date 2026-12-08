@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -67,6 +68,8 @@ import com.example.minimallauncher.model.IconShapeOption
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.NotificationWidgetConfig
+import com.example.minimallauncher.model.PinDestination
+import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.WidgetProviderItem
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
@@ -82,6 +85,8 @@ fun AppLongPressMenuOverlay(
     folders: List<LauncherFolder>,
     onDismiss: () -> Unit,
     onLaunchShortcut: (AppShortcutItem) -> Unit,
+    onPinShortcutToHome: (AppShortcutItem) -> Unit,
+    onPinShortcutToFolder: (AppShortcutItem, String) -> Unit,
     onPinOrRemoveHome: () -> Unit,
     onRemoveFromCurrentFolder: (() -> Unit)?,
     onAddToFolder: (String) -> Unit,
@@ -89,6 +94,7 @@ fun AppLongPressMenuOverlay(
     onUninstall: () -> Unit
 ) {
     var pickingFolder by remember(app.key) { mutableStateOf(false) }
+    var pickingFolderForShortcut by remember(app.key) { mutableStateOf<AppShortcutItem?>(null) }
 
     Box(
         modifier = Modifier
@@ -160,12 +166,17 @@ fun AppLongPressMenuOverlay(
                     }
                 }
 
-                if (pickingFolder) {
+                if (pickingFolder || pickingFolderForShortcut != null) {
+                    val targetShortcut = pickingFolderForShortcut
                     Spacer(modifier = Modifier.height(12.dp))
                     HorizontalDivider(color = Color(0x22FFFFFF))
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Add to folder",
+                        text = if (targetShortcut != null) {
+                            "Add '${targetShortcut.label}' to folder"
+                        } else {
+                            "Add to folder"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = Color(0xFF93C5FD),
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
@@ -176,12 +187,16 @@ fun AppLongPressMenuOverlay(
                             .heightIn(max = 260.dp)
                     ) {
                         items(folders, key = { it.id }) { folder ->
-                            val alreadyIn = app.key in folder.appKeys
+                            val alreadyIn = targetShortcut == null && app.key in folder.appKeys
                             ActionMenuRow(
                                 iconRes = R.drawable.ic_folder,
                                 label = if (alreadyIn) "${folder.name} (already inside)" else folder.name,
                                 onClick = {
-                                    onAddToFolder(folder.id)
+                                    if (targetShortcut != null) {
+                                        onPinShortcutToFolder(targetShortcut, folder.id)
+                                    } else {
+                                        onAddToFolder(folder.id)
+                                    }
                                     onDismiss()
                                 }
                             )
@@ -191,7 +206,12 @@ fun AppLongPressMenuOverlay(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        TextButton(onClick = { pickingFolder = false }) {
+                        TextButton(
+                            onClick = {
+                                pickingFolder = false
+                                pickingFolderForShortcut = null
+                            }
+                        ) {
                             Text("Back")
                         }
                     }
@@ -304,8 +324,36 @@ fun AppLongPressMenuOverlay(
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = Color.White,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
                                     )
+                                    IconButton(
+                                        onClick = {
+                                            onPinShortcutToHome(item)
+                                            onDismiss()
+                                        },
+                                        modifier = Modifier.size(30.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_home),
+                                            contentDescription = "Pin shortcut to Home",
+                                            tint = Color(0xCC93C5FD),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    if (folders.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = { pickingFolderForShortcut = item },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_folder_add),
+                                                contentDescription = "Add shortcut to folder",
+                                                tint = Color(0xCC6EE7B7),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -909,11 +957,15 @@ fun FolderOpenOverlay(
     iconSizePercent: Int,
     iconShape: IconShapeOption,
     appsByKey: Map<String, AppInfo>,
+    pinnedShortcuts: Map<String, PinnedShortcut>,
+    shortcutIcons: Map<String, ImageBitmap?>,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     onDismiss: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onLongPressApp: (AppInfo) -> Unit,
+    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
+    onLongPressPinnedShortcut: (PinnedShortcut) -> Unit,
     onRenameClick: () -> Unit,
     onManageAppsClick: () -> Unit,
     onAddWidgetClick: () -> Unit,
@@ -930,6 +982,10 @@ fun FolderOpenOverlay(
     val folderApps = remember(folder.appKeys, appsByKey) {
         folder.appKeys.mapNotNull { appsByKey[it] }
     }
+    val folderShortcuts = remember(folder.shortcutIds, pinnedShortcuts) {
+        folder.shortcutIds.mapNotNull { pinnedShortcuts[it] }
+    }
+    val folderIconSize = (46.dp * (iconSizePercent / 100f)).coerceIn(32.dp, 64.dp)
     var editingWidgetId by remember(folder.id) { mutableStateOf<String?>(null) }
 
     Box(
@@ -1050,7 +1106,7 @@ fun FolderOpenOverlay(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                if (folder.widgets.isEmpty() && folderApps.isEmpty()) {
+                if (folder.widgets.isEmpty() && folderApps.isEmpty() && folderShortcuts.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1143,12 +1199,68 @@ fun FolderOpenOverlay(
                                                     .padding(vertical = 6.dp, horizontal = 4.dp),
                                                 horizontalAlignment = Alignment.CenterHorizontally
                                             ) {
-                                                AppIconImage(app = app, size = (46.dp * (iconSizePercent / 100f)).coerceIn(32.dp, 64.dp), iconShape = iconShape)
+                                                AppIconImage(app = app, size = folderIconSize, iconShape = iconShape)
                                                 Spacer(modifier = Modifier.height(5.dp))
                                                 GridTileLabel(app.label)
                                             }
                                         }
                                         repeat(4 - rowApps.size) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Pinned shortcuts inside this folder (supports tap AND long-press)
+                        if (folderShortcuts.isNotEmpty()) {
+                            if (folderApps.isNotEmpty()) {
+                                HorizontalDivider(color = Color(0x22FFFFFF))
+                            }
+                            Text(
+                                text = "Shortcuts",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0x99FFFFFF)
+                            )
+                            val shortcutRows = remember(folderShortcuts) { folderShortcuts.chunked(4) }
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                shortcutRows.forEach { rowShortcuts ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        rowShortcuts.forEach { sc ->
+                                            val parentIcon = appsByKey.values
+                                                .firstOrNull { it.packageName == sc.packageName }?.icon
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .combinedClickable(
+                                                        onClick = {
+                                                            onDismiss()
+                                                            onLaunchPinnedShortcut(sc)
+                                                        },
+                                                        onLongClick = {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            onLongPressPinnedShortcut(sc)
+                                                        }
+                                                    )
+                                                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally
+                                            ) {
+                                                PinnedShortcutIcon(
+                                                    shortcut = sc,
+                                                    icon = shortcutIcons[sc.id],
+                                                    parentAppIcon = parentIcon,
+                                                    size = folderIconSize,
+                                                    iconShape = iconShape
+                                                )
+                                                Spacer(modifier = Modifier.height(5.dp))
+                                                GridTileLabel(sc.label)
+                                            }
+                                        }
+                                        repeat(4 - rowShortcuts.size) {
                                             Spacer(modifier = Modifier.weight(1f))
                                         }
                                     }
@@ -1858,6 +1970,316 @@ private fun IconShapePickerGrid(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PinnedShortcutOptionsOverlay(
+    shortcut: PinnedShortcut,
+    icon: ImageBitmap?,
+    parentAppIcon: ImageBitmap?,
+    iconShape: IconShapeOption,
+    isOnHomeContext: Boolean,
+    isPointerStillDown: Boolean,
+    folders: List<LauncherFolder>,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit,
+    onMoveToHome: (() -> Unit)?,
+    onMoveToFolder: (String) -> Unit,
+    onRemove: () -> Unit
+) {
+    var pickingFolder by remember(shortcut.id) { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(if (isPointerStillDown) Color(0x55000000) else Color(0x88000000))
+            .then(
+                if (!isPointerStillDown) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.84f)
+                .then(
+                    if (!isPointerStillDown) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xF5111827),
+            shadowElevation = 16.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .padding(18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PinnedShortcutIcon(
+                        shortcut = shortcut,
+                        icon = icon,
+                        parentAppIcon = parentAppIcon,
+                        size = 40.dp,
+                        iconShape = iconShape
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = shortcut.label,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (isPointerStillDown) {
+                                "Lift to select • Drag to move"
+                            } else {
+                                shortcut.packageName.ifBlank { "Pinned shortcut" }
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isPointerStillDown) Color(0xFF93C5FD) else Color(0x88FFFFFF),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (pickingFolder) {
+                    HorizontalDivider(color = Color(0x22FFFFFF))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Move shortcut to folder",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFF93C5FD),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                    ) {
+                        items(folders, key = { it.id }) { folder ->
+                            ActionMenuRow(
+                                iconRes = R.drawable.ic_folder,
+                                label = folder.name,
+                                onClick = {
+                                    onMoveToFolder(folder.id)
+                                    onDismiss()
+                                }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { pickingFolder = false }) {
+                            Text("Back")
+                        }
+                    }
+                } else {
+                    OptionRow("Open shortcut") {
+                        onDismiss()
+                        onOpen()
+                    }
+                    if (!isOnHomeContext && onMoveToHome != null) {
+                        OptionRow("Move to Home Screen") {
+                            onDismiss()
+                            onMoveToHome()
+                        }
+                    }
+                    if (isOnHomeContext && folders.isNotEmpty()) {
+                        OptionRow("Move to folder") {
+                            pickingFolder = true
+                        }
+                    }
+                    OptionRow(
+                        label = if (isOnHomeContext) "Remove from Home" else "Remove from folder",
+                        tint = Color(0xFFFCA5A5)
+                    ) {
+                        onDismiss()
+                        onRemove()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ConfirmExternalPinDialog(
+    isWidget: Boolean,
+    title: String,
+    sourceAppName: String,
+    previewIcon: ImageBitmap?,
+    currentPageIndex: Int,
+    folders: List<LauncherFolder>,
+    onDismiss: () -> Unit,
+    onConfirm: (PinDestination) -> Unit
+) {
+    var pickingFolder by remember(title, isWidget) { mutableStateOf(false) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.88f)
+                .heightIn(max = 560.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xF5111827)
+        ) {
+            Column(
+                modifier = Modifier
+                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+                    .padding(20.dp)
+            ) {
+                Text(
+                    text = if (isWidget) "Add Widget?" else "Add Shortcut?",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0x551F2937))
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (previewIcon != null) {
+                        Image(
+                            bitmap = previewIcon,
+                            contentDescription = title,
+                            modifier = Modifier
+                                .size(if (isWidget) 56.dp else 44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x332563EB)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(if (isWidget) R.drawable.ic_widgets else R.drawable.ic_shortcut),
+                                contentDescription = null,
+                                tint = Color(0xFF93C5FD),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (sourceAppName.isNotBlank()) {
+                            Text(
+                                text = "Requested by $sourceAppName",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0x99FFFFFF),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                if (pickingFolder) {
+                    Text(
+                        text = "Choose a folder",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFF93C5FD)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp)
+                    ) {
+                        items(folders, key = { it.id }) { folder ->
+                            ActionMenuRow(
+                                iconRes = R.drawable.ic_folder,
+                                label = folder.name,
+                                onClick = { onConfirm(PinDestination.FolderTarget(folder.id)) }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { pickingFolder = false }) {
+                            Text("Back")
+                        }
+                    }
+                } else {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_home,
+                        label = "Add to Home (Page ${currentPageIndex + 1})",
+                        tint = Color(0xFF93C5FD)
+                    ) {
+                        onConfirm(PinDestination.HomePageTarget(currentPageIndex))
+                    }
+
+                    if (folders.isNotEmpty()) {
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_folder_add,
+                            label = "Add to a Folder",
+                            tint = Color(0xFF6EE7B7)
+                        ) {
+                            pickingFolder = true
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = onDismiss) {
+                            Text(stringResource(R.string.cancel))
+                        }
                     }
                 }
             }

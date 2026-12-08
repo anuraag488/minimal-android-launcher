@@ -53,6 +53,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -86,6 +87,7 @@ fun AppDrawerOverlay(
     state: LauncherState,
     allApps: List<AppInfo>,
     appsByKey: Map<String, AppInfo>,
+    shortcutIcons: Map<String, ImageBitmap?>,
     searchQuery: String,
     autoFocusSearch: Boolean,
     isDraggingOverHome: Boolean,
@@ -622,7 +624,9 @@ fun AppDrawerOverlay(
                                     appsByKey = appsByKey,
                                     isLinked = state.isFolderLinked(folder.id),
                                     size = drawerIconSize,
-                                    iconShape = iconShape
+                                    iconShape = iconShape,
+                                    pinnedShortcuts = state.pinnedShortcuts,
+                                    shortcutIcons = shortcutIcons
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 GridTileLabel(folder.name)

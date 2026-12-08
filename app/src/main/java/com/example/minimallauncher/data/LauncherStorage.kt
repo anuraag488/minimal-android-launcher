@@ -13,6 +13,7 @@ import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.NotificationWidgetConfig
+import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
 import org.json.JSONArray
 import org.json.JSONObject
@@ -98,6 +99,29 @@ class LauncherStorage(context: Context) {
             reshapeLegacyIcons = settingsObj?.optBoolean("reshapeLegacyIcons", false) ?: false
         )
 
+        val shortcutsMap = linkedMapOf<String, PinnedShortcut>()
+        val shortcutsArray = root.optJSONArray("pinnedShortcuts") ?: JSONArray()
+        for (i in 0 until shortcutsArray.length()) {
+            val obj = shortcutsArray.optJSONObject(i) ?: continue
+            val id = obj.optString("id")
+            if (id.isBlank()) continue
+            val label = obj.optString("label").ifBlank { "Shortcut" }
+            val packageName = obj.optString("packageName")
+            val shortcutId = obj.optString("shortcutId").takeIf { it.isNotBlank() }
+            val intentUri = obj.optString("intentUri").takeIf { it.isNotBlank() }
+            val iconBase64 = obj.optString("iconBase64").takeIf { it.isNotBlank() }
+            if (shortcutId != null || intentUri != null) {
+                shortcutsMap[id] = PinnedShortcut(
+                    id = id,
+                    label = label,
+                    packageName = packageName,
+                    shortcutId = shortcutId,
+                    intentUri = intentUri,
+                    iconBase64 = iconBase64
+                )
+            }
+        }
+
         val foldersMap = linkedMapOf<String, LauncherFolder>()
         val foldersArray = root.optJSONArray("folders") ?: JSONArray()
         for (i in 0 until foldersArray.length()) {
@@ -132,11 +156,19 @@ class LauncherStorage(context: Context) {
                     }
                 }
             }
+            val folderShortcutIds = buildList {
+                val sArr = obj.optJSONArray("shortcutIds") ?: JSONArray()
+                for (j in 0 until sArr.length()) {
+                    val sId = sArr.optString(j)
+                    if (sId in shortcutsMap) add(sId)
+                }
+            }
             foldersMap[id] = LauncherFolder(
                 id = id,
                 name = name.ifBlank { "Folder" },
                 appKeys = appKeys,
-                widgets = folderWidgets
+                widgets = folderWidgets,
+                shortcutIds = folderShortcutIds
             )
         }
 
@@ -155,12 +187,12 @@ class LauncherStorage(context: Context) {
                     val pageObj = pagesArray.optJSONObject(p) ?: continue
                     val pageId = pageObj.optString("id").ifBlank { UUID.randomUUID().toString() }
                     val itemsArr = pageObj.optJSONArray("items") ?: JSONArray()
-                    add(HomePage(id = pageId, items = parseHomeItems(itemsArr, foldersMap, settings, factor)))
+                    add(HomePage(id = pageId, items = parseHomeItems(itemsArr, foldersMap, shortcutsMap, settings, factor)))
                 }
             }
         } else {
             val legacyArr = root.optJSONArray("homeItems") ?: JSONArray()
-            listOf(HomePage(id = "page_default", items = parseHomeItems(legacyArr, foldersMap, settings, factor)))
+            listOf(HomePage(id = "page_default", items = parseHomeItems(legacyArr, foldersMap, shortcutsMap, settings, factor)))
         }.ifEmpty {
             listOf(HomePage(id = "page_default"))
         }
@@ -183,13 +215,15 @@ class LauncherStorage(context: Context) {
             drawerFolderIds = drawerFolderIds,
             pages = pages,
             settings = settings,
-            appLaunchCounts = launchCounts
+            appLaunchCounts = launchCounts,
+            pinnedShortcuts = shortcutsMap
         )
     }
 
     private fun parseHomeItems(
         arr: JSONArray,
         foldersMap: Map<String, LauncherFolder>,
+        shortcutsMap: Map<String, PinnedShortcut>,
         settings: LauncherSettings,
         factor: Int
     ): List<HomeItem> {
@@ -322,6 +356,20 @@ class LauncherStorage(context: Context) {
                         )
                     )
                 }
+                "shortcut" -> {
+                    val shortcutId = obj.optString("shortcutId")
+                    if (shortcutId in shortcutsMap) {
+                        val rect = allocateRect(reqCol, reqRow, iconSpan, iconSpan)
+                        placed.add(
+                            HomeItem.PinnedShortcutRef(
+                                id = id,
+                                shortcutId = shortcutId,
+                                col = rect.col,
+                                row = rect.row
+                            )
+                        )
+                    }
+                }
             }
         }
         return placed
@@ -373,6 +421,7 @@ class LauncherStorage(context: Context) {
                 widgetsArr.put(wObj)
             }
             obj.put("widgets", widgetsArr)
+            obj.put("shortcutIds", JSONArray(folder.shortcutIds))
             foldersArray.put(obj)
         }
         root.put("folders", foldersArray)
@@ -416,6 +465,10 @@ class LauncherStorage(context: Context) {
                     is HomeItem.LockScreenShortcut -> {
                         obj.put("type", "lock_shortcut")
                     }
+                    is HomeItem.PinnedShortcutRef -> {
+                        obj.put("type", "shortcut")
+                        obj.put("shortcutId", item.shortcutId)
+                    }
                 }
                 itemsArray.put(obj)
             }
@@ -431,6 +484,19 @@ class LauncherStorage(context: Context) {
             }
         }
         root.put("appLaunchCounts", countsObj)
+
+        val shortcutsArr = JSONArray()
+        state.pinnedShortcuts.values.forEach { sc ->
+            val sObj = JSONObject()
+            sObj.put("id", sc.id)
+            sObj.put("label", sc.label)
+            sObj.put("packageName", sc.packageName)
+            if (!sc.shortcutId.isNullOrBlank()) sObj.put("shortcutId", sc.shortcutId)
+            if (!sc.intentUri.isNullOrBlank()) sObj.put("intentUri", sc.intentUri)
+            if (!sc.iconBase64.isNullOrBlank()) sObj.put("iconBase64", sc.iconBase64)
+            shortcutsArr.put(sObj)
+        }
+        root.put("pinnedShortcuts", shortcutsArr)
 
         return root
     }

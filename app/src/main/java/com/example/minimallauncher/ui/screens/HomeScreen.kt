@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -59,6 +60,7 @@ import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherState
+import com.example.minimallauncher.model.PinnedShortcut
 import androidx.compose.ui.res.stringResource
 import com.example.minimallauncher.R
 import com.example.minimallauncher.service.ActiveNotificationItem
@@ -66,6 +68,7 @@ import com.example.minimallauncher.service.NotificationActionItem
 import com.example.minimallauncher.ui.components.AppIconImage
 import com.example.minimallauncher.ui.components.BuiltInNotificationCard
 import com.example.minimallauncher.ui.components.LockScreenShortcutIcon
+import com.example.minimallauncher.ui.components.PinnedShortcutIcon
 import com.example.minimallauncher.ui.components.ClockHeader
 import com.example.minimallauncher.ui.components.FolderPreviewIcon
 import com.example.minimallauncher.ui.components.GridTileLabel
@@ -77,6 +80,7 @@ fun HomeScreen(
     state: LauncherState,
     pagerState: PagerState,
     appsByKey: Map<String, AppInfo>,
+    shortcutIcons: Map<String, ImageBitmap?>,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     notifications: List<ActiveNotificationItem>,
@@ -95,6 +99,7 @@ fun HomeScreen(
     onOpenDrawer: () -> Unit,
     onOpenSearch: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
+    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onFolderClick: (LauncherFolder) -> Unit,
     onStartHomeDrag: (DragPayload, Offset) -> Unit,
     onHomeDragDelta: (Offset) -> Unit,
@@ -428,7 +433,9 @@ fun HomeScreen(
                                                         appsByKey = appsByKey,
                                                         isLinked = state.isFolderLinked(folder.id),
                                                         size = adaptiveIconSize,
-                                                        iconShape = iconShape
+                                                        iconShape = iconShape,
+                                                        pinnedShortcuts = state.pinnedShortcuts,
+                                                        shortcutIcons = shortcutIcons
                                                     )
                                                     Spacer(modifier = Modifier.height(5.dp))
                                                     GridTileLabel(folder.name)
@@ -527,6 +534,56 @@ fun HomeScreen(
                                                 LockScreenShortcutIcon(size = adaptiveIconSize, iconShape = iconShape)
                                                 Spacer(modifier = Modifier.height(5.dp))
                                                 GridTileLabel(stringResource(R.string.lock_screen_label))
+                                            }
+                                        }
+                                    }
+
+                                    is HomeItem.PinnedShortcutRef -> {
+                                        val sc = state.pinnedShortcuts[item.shortcutId]
+                                        if (sc != null) {
+                                            val parentIcon = appsByKey.values
+                                                .firstOrNull { it.packageName == sc.packageName }?.icon
+                                            Box(
+                                                modifier = itemModifier,
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                DraggableHomeTile(
+                                                    payload = DragPayload.HomePinnedShortcut(
+                                                        itemId = item.id,
+                                                        shortcutId = sc.id,
+                                                        sourcePageIndex = pageIndex
+                                                    ),
+                                                    boundsKey = "$pageIndex:${item.id}",
+                                                    isBeingDragged = draggedHomeItemId == item.id,
+                                                    isMergeHighlighted = false,
+                                                    onBoundsChanged = { rect ->
+                                                        onRegisterTileBounds(pageIndex, item.id, rect)
+                                                    },
+                                                    onDisposeBounds = {
+                                                        onUnregisterTileBounds(pageIndex, item.id)
+                                                    },
+                                                    onClick = {
+                                                        if (resizingWidgetId != null) {
+                                                            onFinishResizeWidget()
+                                                        } else {
+                                                            onLaunchPinnedShortcut(sc)
+                                                        }
+                                                    },
+                                                    onStartDrag = onStartHomeDrag,
+                                                    onDragDelta = onHomeDragDelta,
+                                                    onEndDrag = onEndHomeDrag,
+                                                    onCancelDrag = onCancelHomeDrag
+                                                ) {
+                                                    PinnedShortcutIcon(
+                                                        shortcut = sc,
+                                                        icon = shortcutIcons[sc.id],
+                                                        parentAppIcon = parentIcon,
+                                                        size = adaptiveIconSize,
+                                                        iconShape = iconShape
+                                                    )
+                                                    Spacer(modifier = Modifier.height(5.dp))
+                                                    GridTileLabel(sc.label)
+                                                }
                                             }
                                         }
                                     }

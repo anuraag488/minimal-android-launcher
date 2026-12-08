@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -64,6 +65,7 @@ import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.IconShapeOption
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
+import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 import com.example.minimallauncher.widget.LauncherAppWidgetHostView
@@ -152,10 +154,19 @@ fun FolderPreviewIcon(
     isLinked: Boolean,
     size: Dp = 54.dp,
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap(),
+    shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
     modifier: Modifier = Modifier
 ) {
-    val previewApps = remember(folder.appKeys, appsByKey) {
-        folder.appKeys.mapNotNull { appsByKey[it] }.take(4)
+    val previewBitmaps = remember(folder.appKeys, folder.shortcutIds, appsByKey, pinnedShortcuts, shortcutIcons) {
+        buildList<Pair<ImageBitmap?, String>> {
+            folder.appKeys.mapNotNull { appsByKey[it] }.forEach { app ->
+                add(app.icon to app.label)
+            }
+            folder.shortcutIds.mapNotNull { pinnedShortcuts[it] }.forEach { sc ->
+                add(shortcutIcons[sc.id] to sc.label)
+            }
+        }.take(4)
     }
     val hasWidgets = folder.widgets.isNotEmpty()
     val isSmart = SmartFolders.isSmartFolder(folder.id)
@@ -183,14 +194,14 @@ fun FolderPreviewIcon(
                 .padding(innerPadding),
             contentAlignment = Alignment.Center
         ) {
-            if (previewApps.isEmpty() && hasWidgets) {
+            if (previewBitmaps.isEmpty() && hasWidgets) {
                 Icon(
                     painter = painterResource(R.drawable.ic_widgets),
                     contentDescription = folder.name,
                     tint = Color(0xCC6EE7B7),
                     modifier = Modifier.size(emptyIconSize)
                 )
-            } else if (previewApps.isEmpty()) {
+            } else if (previewBitmaps.isEmpty()) {
                 Icon(
                     painter = painterResource(if (isSmart) R.drawable.ic_star else R.drawable.ic_folder),
                     contentDescription = folder.name,
@@ -203,12 +214,12 @@ fun FolderPreviewIcon(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(cellGap)) {
-                        MiniFolderCell(previewApps.getOrNull(0), miniCellSize, iconShape)
-                        MiniFolderCell(previewApps.getOrNull(1), miniCellSize, iconShape)
+                        MiniFolderCell(previewBitmaps.getOrNull(0), miniCellSize, iconShape)
+                        MiniFolderCell(previewBitmaps.getOrNull(1), miniCellSize, iconShape)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(cellGap)) {
-                        MiniFolderCell(previewApps.getOrNull(2), miniCellSize, iconShape)
-                        MiniFolderCell(previewApps.getOrNull(3), miniCellSize, iconShape)
+                        MiniFolderCell(previewBitmaps.getOrNull(2), miniCellSize, iconShape)
+                        MiniFolderCell(previewBitmaps.getOrNull(3), miniCellSize, iconShape)
                     }
                 }
             }
@@ -273,19 +284,109 @@ fun FolderPreviewIcon(
 
 @Composable
 private fun MiniFolderCell(
-    app: AppInfo?,
+    item: Pair<ImageBitmap?, String>?,
     cellSize: Dp,
     iconShape: IconShapeOption
 ) {
-    if (app != null) {
-        AppIconImage(app = app, size = cellSize, iconShape = iconShape)
+    val cellShape = remember(iconShape) { iconComposeShape(iconShape) }
+    if (item != null) {
+        val (bmp, label) = item
+        if (bmp != null) {
+            Image(
+                bitmap = bmp,
+                contentDescription = label,
+                modifier = Modifier.size(cellSize)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(cellSize)
+                    .clip(cellShape)
+                    .background(Color(0x55374151)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label.take(1).uppercase(),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
     } else {
         Box(
             modifier = Modifier
                 .size(cellSize)
-                .clip(remember(iconShape) { iconComposeShape(iconShape) })
+                .clip(cellShape)
                 .background(Color(0x22FFFFFF))
         )
+    }
+}
+
+@Composable
+fun PinnedShortcutIcon(
+    shortcut: PinnedShortcut,
+    icon: ImageBitmap?,
+    parentAppIcon: ImageBitmap? = null,
+    size: Dp = 50.dp,
+    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    modifier: Modifier = Modifier
+) {
+    val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val badgeSize = (size * 0.36f).coerceIn(14.dp, 22.dp)
+
+    Box(modifier = modifier.size(size)) {
+        if (icon != null) {
+            Image(
+                bitmap = icon,
+                contentDescription = shortcut.label,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(containerShape)
+                    .background(Color(0xAA1E293B))
+                    .border(1.dp, Color(0x6693C5FD), containerShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_shortcut),
+                    contentDescription = shortcut.label,
+                    tint = Color(0xFF93C5FD),
+                    modifier = Modifier.size(size * 0.48f)
+                )
+            }
+        }
+
+        // Small bottom-right badge so pinned shortcuts are clearly distinguishable
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .size(badgeSize)
+                .clip(CircleShape)
+                .background(Color(0xEE0F172A))
+                .border(1.dp, Color(0xCCFFFFFF), CircleShape)
+                .padding(1.5.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (parentAppIcon != null) {
+                Image(
+                    bitmap = parentAppIcon,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                )
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.ic_shortcut),
+                    contentDescription = null,
+                    tint = Color(0xFF93C5FD),
+                    modifier = Modifier.fillMaxSize(0.75f)
+                )
+            }
+        }
     }
 }
 
@@ -805,6 +906,8 @@ fun DragFloatingPreview(
     hoverTarget: HoverTarget?,
     folders: Map<String, LauncherFolder>,
     appsByKey: Map<String, AppInfo>,
+    pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap(),
+    shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     modifier: Modifier = Modifier
 ) {
@@ -838,6 +941,7 @@ fun DragFloatingPreview(
             is DragPayload.HomeWidget -> "Drop on grid, onto a folder, or top to remove"
             is DragPayload.HomeNotificationCard -> "Drop on grid, or top to remove"
             is DragPayload.HomeLockShortcut -> "Drop on grid, or top to remove"
+            is DragPayload.HomePinnedShortcut -> "Drop on grid, onto a folder, or top to remove"
         }
     }
 
@@ -933,6 +1037,21 @@ fun DragFloatingPreview(
                     LockScreenShortcutIcon(size = 38.dp, iconShape = iconShape)
                     Spacer(modifier = Modifier.width(10.dp))
                     DragPreviewLabels("Lock Screen", subtitle, accentColor)
+                }
+                is DragPayload.HomePinnedShortcut -> {
+                    val sc = pinnedShortcuts[payload.shortcutId]
+                    if (sc != null) {
+                        val parentIcon = appsByKey.values.firstOrNull { it.packageName == sc.packageName }?.icon
+                        PinnedShortcutIcon(
+                            shortcut = sc,
+                            icon = shortcutIcons[sc.id],
+                            parentAppIcon = parentIcon,
+                            size = 38.dp,
+                            iconShape = iconShape
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        DragPreviewLabels(sc.label, subtitle, accentColor)
+                    }
                 }
             }
         }

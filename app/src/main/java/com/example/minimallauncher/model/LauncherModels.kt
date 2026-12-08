@@ -113,6 +113,22 @@ data class AppShortcutItem(
 )
 
 /**
+ * Canonical pinned shortcut stored in launcher state.
+ * Supports both Android 8+ [LauncherApps] shortcuts ([shortcutId] != null)
+ * and legacy intent-based shortcuts ([intentUri] != null).
+ */
+data class PinnedShortcut(
+    val id: String,
+    val label: String,
+    val packageName: String,
+    val shortcutId: String? = null,
+    val intentUri: String? = null,
+    val iconBase64: String? = null
+) {
+    val isLauncherShortcut: Boolean get() = !shortcutId.isNullOrBlank()
+}
+
+/**
  * Widget hosted directly inside a folder.
  * [providerComponent] is persisted in backups so widgets can be re-bound in-place after a clean restore.
  */
@@ -132,7 +148,8 @@ data class LauncherFolder(
     val id: String,
     val name: String,
     val appKeys: List<String>,
-    val widgets: List<FolderWidget> = emptyList()
+    val widgets: List<FolderWidget> = emptyList(),
+    val shortcutIds: List<String> = emptyList()
 )
 
 /**
@@ -195,6 +212,16 @@ sealed interface HomeItem {
         override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
         override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
     }
+
+    data class PinnedShortcutRef(
+        override val id: String,
+        val shortcutId: String,
+        override val col: Int = 0,
+        override val row: Int = 0
+    ) : HomeItem {
+        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+    }
 }
 
 data class HomePage(
@@ -229,7 +256,8 @@ data class LauncherState(
     val drawerFolderIds: List<String> = emptyList(),
     val pages: List<HomePage> = listOf(HomePage(id = "page_default")),
     val settings: LauncherSettings = LauncherSettings(),
-    val appLaunchCounts: Map<String, Int> = emptyMap()
+    val appLaunchCounts: Map<String, Int> = emptyMap(),
+    val pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap()
 ) {
     val subColumns: Int get() = settings.subColumns
     val subRows: Int get() = settings.subRows
@@ -328,6 +356,16 @@ sealed interface DragPayload {
         val itemId: String,
         val sourcePageIndex: Int
     ) : DragPayload
+    data class HomePinnedShortcut(
+        val itemId: String,
+        val shortcutId: String,
+        val sourcePageIndex: Int
+    ) : DragPayload
+}
+
+sealed interface PinDestination {
+    data class HomePageTarget(val pageIndex: Int) : PinDestination
+    data class FolderTarget(val folderId: String) : PinDestination
 }
 
 sealed interface HoverTarget {
@@ -360,7 +398,8 @@ data class ActiveDrag(
             is DragPayload.HomeFolder,
             is DragPayload.HomeWidget,
             is DragPayload.HomeNotificationCard,
-            is DragPayload.HomeLockShortcut -> hasEnteredDragMode
+            is DragPayload.HomeLockShortcut,
+            is DragPayload.HomePinnedShortcut -> hasEnteredDragMode
             is DragPayload.DrawerFolder -> hasEnteredDragMode
             is DragPayload.DrawerApp -> hasEnteredDragMode && promotedToHome
         }

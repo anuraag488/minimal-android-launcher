@@ -5,20 +5,27 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Process
+import android.util.Base64
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.AppShortcutItem
 import com.example.minimallauncher.model.IconShapeOption
+import com.example.minimallauncher.model.PinnedShortcut
+import java.io.ByteArrayOutputStream
+import java.util.UUID
 import com.example.minimallauncher.ui.components.createIconMaskPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -138,6 +145,170 @@ object AppRepository {
             launcherApps.startShortcut(shortcut.shortcutInfo, null, null)
             true
         }.getOrDefault(false)
+    }
+
+    fun launchPinnedShortcut(context: Context, shortcut: PinnedShortcut): Boolean {
+        if (shortcut.isLauncherShortcut) {
+            val launcherApps = context.getSystemService(LauncherApps::class.java)
+            val sid = shortcut.shortcutId
+            if (launcherApps != null && !sid.isNullOrBlank()) {
+                val ok = runCatching {
+                    launcherApps.startShortcut(
+                        shortcut.packageName,
+                        sid,
+                        null,
+                        null,
+                        Process.myUserHandle()
+                    )
+                    true
+                }.getOrDefault(false)
+                if (ok) return true
+            }
+        }
+        if (!shortcut.intentUri.isNullOrBlank()) {
+            return runCatching {
+                val intent = Intent.parseUri(shortcut.intentUri, Intent.URI_INTENT_SCHEME).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+                true
+            }.getOrDefault(false)
+        }
+        return false
+    }
+
+    fun buildPinnedShortcutFromShortcutInfo(
+        context: Context,
+        shortcutInfo: ShortcutInfo
+    ): PinnedShortcut {
+        val label = (shortcutInfo.shortLabel ?: shortcutInfo.longLabel)
+            ?.toString()?.trim().orEmpty()
+            .ifEmpty { "Shortcut" }
+        val pkg = shortcutInfo.`package`
+        val launcherApps = context.getSystemService(LauncherApps::class.java)
+        val densityDpi = context.resources.displayMetrics.densityDpi
+        val drawable = runCatching {
+            launcherApps?.getShortcutIconDrawable(shortcutInfo, densityDpi)
+        }.getOrNull()
+        val iconBase64 = drawable?.let { drawableToBase64Png(it, 144) }
+        return PinnedShortcut(
+            id = UUID.randomUUID().toString(),
+            label = label,
+            packageName = pkg,
+            shortcutId = shortcutInfo.id,
+            intentUri = null,
+            iconBase64 = iconBase64
+        )
+    }
+
+    fun syncSystemPinnedShortcutsForPackage(
+        context: Context,
+        packageName: String,
+        shortcutIds: List<String>
+    ) {
+        if (packageName.isBlank()) return
+        val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return
+        if (!runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)) return
+        runCatching {
+            launcherApps.pinShortcuts(packageName, shortcutIds.distinct(), Process.myUserHandle())
+        }
+    }
+
+    suspend fun loadPinnedShortcutIcons(
+        context: Context,
+        shortcuts: Map<String, PinnedShortcut>,
+        iconShape: IconShapeOption,
+        reshapeLegacyIcons: Boolean
+    ): Map<String, ImageBitmap?> = withContext(Dispatchers.IO) {
+        if (shortcuts.isEmpty()) return@withContext emptyMap()
+
+        val launcherApps = context.getSystemService(LauncherApps::class.java)
+        val hasHostPerm = launcherApps != null && runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)
+        val densityDpi = context.resources.displayMetrics.densityDpi
+        val iconSizePx = (72 * context.resources.displayMetrics.density).toInt().coerceIn(72, 256)
+        val userHandle = Process.myUserHandle()
+
+        // Batch-fetch live ShortcutInfo per package for launcher shortcuts
+        val liveShortcutsByPkgAndId = HashMap<Pair<String, String>, ShortcutInfo>()
+        if (hasHostPerm && launcherApps != null) {
+            val flags = LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or
+                LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+                LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST
+            val packages = shortcuts.values
+                .filter { it.isLauncherShortcut && it.packageName.isNotBlank() }
+                .map { it.packageName }
+                .distinct()
+            packages.forEach { pkg ->
+                val query = LauncherApps.ShortcutQuery().apply {
+                    setPackage(pkg)
+                    setQueryFlags(flags)
+                }
+                val list = runCatching { launcherApps.getShortcuts(query, userHandle).orEmpty() }.getOrDefault(emptyList())
+                list.forEach { info ->
+                    liveShortcutsByPkgAndId[pkg to info.id] = info
+                }
+            }
+        }
+
+        shortcuts.mapValues { (_, pinned) ->
+            val liveDrawable = if (pinned.isLauncherShortcut && launcherApps != null) {
+                val info = liveShortcutsByPkgAndId[pinned.packageName to (pinned.shortcutId ?: "")]
+                if (info != null) {
+                    runCatching { launcherApps.getShortcutIconDrawable(info, densityDpi) }.getOrNull()
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+
+            if (liveDrawable != null) {
+                runCatching {
+                    liveDrawable.toShapedIconBitmap(
+                        sizePx = iconSizePx,
+                        iconShape = iconShape,
+                        reshapeLegacy = reshapeLegacyIcons
+                    )
+                }.getOrNull()
+            } else if (!pinned.iconBase64.isNullOrBlank()) {
+                runCatching {
+                    val bytes = Base64.decode(pinned.iconBase64, Base64.DEFAULT)
+                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
+                    BitmapDrawable(context.resources, bmp).toShapedIconBitmap(
+                        sizePx = iconSizePx,
+                        iconShape = iconShape,
+                        reshapeLegacy = reshapeLegacyIcons
+                    )
+                }.getOrNull()
+            } else if (pinned.packageName.isNotBlank()) {
+                runCatching {
+                    context.packageManager.getApplicationIcon(pinned.packageName).toShapedIconBitmap(
+                        sizePx = iconSizePx,
+                        iconShape = iconShape,
+                        reshapeLegacy = reshapeLegacyIcons
+                    )
+                }.getOrNull()
+            } else {
+                null
+            }
+        }
+    }
+
+    fun drawableToBase64Png(drawable: Drawable, maxSizePx: Int = 144): String? {
+        return runCatching {
+            val rawWidth = drawable.intrinsicWidth.takeIf { it > 0 } ?: maxSizePx
+            val rawHeight = drawable.intrinsicHeight.takeIf { it > 0 } ?: maxSizePx
+            val scale = minOf(1f, maxSizePx.toFloat() / maxOf(rawWidth, rawHeight).toFloat())
+            val width = (rawWidth * scale).toInt().coerceAtLeast(1)
+            val height = (rawHeight * scale).toInt().coerceAtLeast(1)
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            drawable.setBounds(0, 0, canvas.width, canvas.height)
+            drawable.draw(canvas)
+            val baos = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, baos)
+            Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        }.getOrNull()
     }
 }
 
