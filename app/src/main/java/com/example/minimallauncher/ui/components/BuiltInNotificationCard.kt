@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.minimallauncher.R
 import com.example.minimallauncher.model.DragPayload
+import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.service.ActiveNotificationItem
 import com.example.minimallauncher.service.NotificationActionItem
@@ -86,8 +87,8 @@ fun BuiltInNotificationCard(
     notifications: List<ActiveNotificationItem>,
     hasNotificationAccess: Boolean,
     isResizing: Boolean,
-    cellWidthPx: Float,
-    cellHeightPx: Float,
+    subCellWidthPx: Float,
+    subCellHeightPx: Float,
     onRequestNotificationAccess: () -> Unit,
     onOpenNotification: (ActiveNotificationItem) -> Unit,
     onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
@@ -171,14 +172,21 @@ fun BuiltInNotificationCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Notifications (${item.colSpan}×${item.rowSpan})",
+                            text = "${HomeGridConfig.formatSubSpan(item.colSpan)}×${HomeGridConfig.formatSubSpan(item.rowSpan)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF93C5FD),
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onRemoveCard, modifier = Modifier.size(28.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SubGridNudgePill("W−") { onResizeSpan(item.colSpan - 1, item.rowSpan) }
+                        SubGridNudgePill("W+") { onResizeSpan(item.colSpan + 1, item.rowSpan) }
+                        SubGridNudgePill("H−") { onResizeSpan(item.colSpan, item.rowSpan - 1) }
+                        SubGridNudgePill("H+") { onResizeSpan(item.colSpan, item.rowSpan + 1) }
+                        IconButton(onClick = onRemoveCard, modifier = Modifier.size(26.dp)) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_delete),
                                 contentDescription = "Remove notification widget",
@@ -340,7 +348,7 @@ fun BuiltInNotificationCard(
                     .clip(CircleShape)
                     .background(Color(0xEE2563EB))
                     .border(1.5.dp, Color.White, CircleShape)
-                    .pointerInput(item.id, cellWidthPx, cellHeightPx) {
+                    .pointerInput(item.id, subCellWidthPx, subCellHeightPx) {
                         detectDragGestures(
                             onDragStart = {
                                 accumX = 0f
@@ -350,8 +358,8 @@ fun BuiltInNotificationCard(
                                 change.consume()
                                 accumX += dragAmount.x
                                 accumY += dragAmount.y
-                                val stepX = (cellWidthPx * 0.72f).coerceAtLeast(50f)
-                                val stepY = (cellHeightPx * 0.72f).coerceAtLeast(50f)
+                                val stepX = (subCellWidthPx * 0.85f).coerceAtLeast(24f)
+                                val stepY = (subCellHeightPx * 0.85f).coerceAtLeast(24f)
 
                                 var dCol = 0
                                 var dRow = 0

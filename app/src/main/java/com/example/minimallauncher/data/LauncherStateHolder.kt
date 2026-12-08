@@ -1,5 +1,6 @@
 package com.example.minimallauncher.data
 
+import android.appwidget.AppWidgetManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,13 +11,15 @@ import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HomePage
 import com.example.minimallauncher.model.LauncherFolder
+import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.LauncherState
 import java.util.UUID
 
 data class RestoreSummary(
     val pageCount: Int,
     val folderCount: Int,
-    val skippedUnboundWidgets: Int
+    val widgetsNeedRebind: Int,
+    val skippedUnavailableWidgets: Int
 )
 
 class LauncherStateHolder(
@@ -36,8 +39,14 @@ class LauncherStateHolder(
         return requested.coerceIn(0, (current.pages.size - 1).coerceAtLeast(0))
     }
 
+    private fun safeDeleteWidgetId(appWidgetId: Int) {
+        if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && appWidgetId > 0) {
+            onDeleteWidgetId(appWidgetId)
+        }
+    }
+
     // -----------------------------------------------------------------------
-    // Grid Collision & Free Slot Helpers
+    // Dynamic Sub-Grid Collision & Free Slot Helpers
     // -----------------------------------------------------------------------
 
     fun canPlaceOnPage(
@@ -45,7 +54,7 @@ class LauncherStateHolder(
         rect: GridRect,
         ignoreItemId: String? = null
     ): Boolean {
-        if (!rect.isWithinGrid()) return false
+        if (!rect.isWithinGrid(state.subColumns, state.subRows)) return false
         val page = state.pages.getOrNull(pageIndex) ?: return false
         return page.items.none { it.id != ignoreItemId && it.gridRect().overlaps(rect) }
     }
@@ -53,52 +62,73 @@ class LauncherStateHolder(
     private fun canPlaceInList(
         items: List<HomeItem>,
         rect: GridRect,
+        subColumns: Int,
+        subRows: Int,
         ignoreItemId: String? = null
     ): Boolean {
-        if (!rect.isWithinGrid()) return false
+        if (!rect.isWithinGrid(subColumns, subRows)) return false
         return items.none { it.id != ignoreItemId && it.gridRect().overlaps(rect) }
     }
 
     private fun findFreeCellInList(
         items: List<HomeItem>,
-        colSpan: Int = 1,
-        rowSpan: Int = 1,
+        subColumns: Int,
+        subRows: Int,
+        colSpan: Int = HomeGridConfig.SUBGRID_SCALE,
+        rowSpan: Int = HomeGridConfig.SUBGRID_SCALE,
         preferred: GridCell? = null,
         ignoreItemId: String? = null
     ): GridRect? {
-        val cSpan = colSpan.coerceIn(1, HomeGridConfig.COLUMNS)
-        val rSpan = rowSpan.coerceIn(1, HomeGridConfig.ROWS)
+        val cSpan = colSpan.coerceIn(1, subColumns)
+        val rSpan = rowSpan.coerceIn(1, subRows)
 
         if (preferred != null) {
-            val c = preferred.col.coerceIn(0, HomeGridConfig.COLUMNS - cSpan)
-            val r = preferred.row.coerceIn(0, HomeGridConfig.ROWS - rSpan)
+            val c = preferred.col.coerceIn(0, subColumns - cSpan)
+            val r = preferred.row.coerceIn(0, subRows - rSpan)
             val direct = GridRect(c, r, cSpan, rSpan)
-            if (canPlaceInList(items, direct, ignoreItemId)) return direct
+            if (canPlaceInList(items, direct, subColumns, subRows, ignoreItemId)) return direct
         }
 
-        // Otherwise search closest free slot if preferred is given, or top-left scan
-        val candidates = mutableListOf<GridRect>()
-        for (r in 0..(HomeGridConfig.ROWS - rSpan)) {
-            for (c in 0..(HomeGridConfig.COLUMNS - cSpan)) {
-                val rect = GridRect(c, r, cSpan, rSpan)
-                if (canPlaceInList(items, rect, ignoreItemId)) {
-                    candidates.add(rect)
+        // First scan full-cell aligned positions so newly added icons line up cleanly
+        val wholeCandidates = mutableListOf<GridRect>()
+        run {
+            var r = 0
+            while (r <= subRows - rSpan) {
+                var c = 0
+                while (c <= subColumns - cSpan) {
+                    val rect = GridRect(c, r, cSpan, rSpan)
+                    if (canPlaceInList(items, rect, subColumns, subRows, ignoreItemId)) {
+                        wholeCandidates.add(rect)
+                    }
+                    c += HomeGridConfig.SUBGRID_SCALE
+                }
+                r += HomeGridConfig.SUBGRID_SCALE
+            }
+        }
+        val pool = if (wholeCandidates.isNotEmpty()) {
+            wholeCandidates
+        } else {
+            // Fall back to any half-cell sub-grid slot
+            buildList {
+                for (r in 0..(subRows - rSpan)) {
+                    for (c in 0..(subColumns - cSpan)) {
+                        val rect = GridRect(c, r, cSpan, rSpan)
+                        if (canPlaceInList(items, rect, subColumns, subRows, ignoreItemId)) {
+                            add(rect)
+                        }
+                    }
                 }
             }
         }
-        if (candidates.isEmpty()) return null
-        if (preferred == null) return candidates.first()
-        return candidates.minByOrNull { rect ->
+        if (pool.isEmpty()) return null
+        if (preferred == null) return pool.first()
+        return pool.minByOrNull { rect ->
             val dc = rect.col - preferred.col
             val dr = rect.row - preferred.row
             dc * dc + dr * dr
         }
     }
 
-    /**
-     * Places [item] onto [targetPageIndex] at [preferred] if free, or nearest free slot on that page;
-     * if [targetPageIndex] has no room for the item's span, appends a new page and places it there.
-     */
     private fun placeItemWithOverflowPage(
         current: LauncherState,
         targetPageIndex: Int,
@@ -107,9 +137,13 @@ class LauncherStateHolder(
         preferred: GridCell? = null,
         builder: (GridRect) -> HomeItem
     ): LauncherState {
+        val subCols = current.subColumns
+        val subRows = current.subRows
+        val safeCSpan = colSpan.coerceIn(1, subCols)
+        val safeRSpan = rowSpan.coerceIn(1, subRows)
         val idxSafe = safePageIndex(current, targetPageIndex)
         val targetPage = current.pages[idxSafe]
-        val slot = findFreeCellInList(targetPage.items, colSpan, rowSpan, preferred)
+        val slot = findFreeCellInList(targetPage.items, subCols, subRows, safeCSpan, safeRSpan, preferred)
         return if (slot != null) {
             val item = builder(slot)
             val nextPages = current.pages.mapIndexed { idx, page ->
@@ -117,69 +151,99 @@ class LauncherStateHolder(
             }
             current.copy(pages = nextPages)
         } else {
-            val item = builder(GridRect(0, 0, colSpan.coerceIn(1, HomeGridConfig.COLUMNS), rowSpan.coerceIn(1, HomeGridConfig.ROWS)))
+            val item = builder(GridRect(0, 0, safeCSpan, safeRSpan))
             val newPage = HomePage(id = UUID.randomUUID().toString(), items = listOf(item))
             current.copy(pages = current.pages + newPage)
         }
     }
 
     // -----------------------------------------------------------------------
-    // Backup & Restore (includes folder widgets)
+    // Backup & Restore (keeps unbound widgets as tap-to-restore placeholders if provider is installed)
     // -----------------------------------------------------------------------
 
-    fun exportBackupJson(): String = storage.exportBackupJson(state)
+    fun exportBackupJson(resolveProvider: (Int) -> String?): String =
+        storage.exportBackupJson(state, resolveProvider)
 
     fun restoreFromBackupJson(
         rawJson: String,
-        isWidgetBound: (Int) -> Boolean
+        isWidgetBound: (Int) -> Boolean,
+        isProviderInstalled: (String) -> Boolean
     ): Result<RestoreSummary> {
         val parsed = storage.parseBackupJson(rawJson)
         val restoredRaw = parsed.getOrElse { return Result.failure(it) }
 
-        var skippedWidgets = 0
+        var widgetsNeedRebind = 0
+        var skippedUnavailable = 0
+
         val cleanedPages = restoredRaw.pages.map { page ->
-            val keptItems = page.items.filter { item ->
+            val keptItems = page.items.mapNotNull { item ->
                 if (item is HomeItem.Widget) {
-                    val bound = isWidgetBound(item.appWidgetId)
-                    if (!bound) skippedWidgets++
-                    bound
+                    when {
+                        item.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && isWidgetBound(item.appWidgetId) -> item
+                        item.providerComponent != null && isProviderInstalled(item.providerComponent) -> {
+                            widgetsNeedRebind++
+                            item.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
+                        }
+                        else -> {
+                            skippedUnavailable++
+                            null
+                        }
+                    }
                 } else {
-                    true
+                    item
                 }
             }
             page.copy(items = keptItems)
         }.ifEmpty { listOf(HomePage(id = "page_default")) }
 
         val cleanedFolders = restoredRaw.folders.mapValues { (_, folder) ->
-            val keptWidgets = folder.widgets.filter { fw ->
-                val bound = isWidgetBound(fw.appWidgetId)
-                if (!bound) skippedWidgets++
-                bound
+            val keptWidgets = folder.widgets.mapNotNull { fw ->
+                when {
+                    fw.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && isWidgetBound(fw.appWidgetId) -> fw
+                    fw.providerComponent != null && isProviderInstalled(fw.providerComponent) -> {
+                        widgetsNeedRebind++
+                        fw.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
+                    }
+                    else -> {
+                        skippedUnavailable++
+                        null
+                    }
+                }
             }
             folder.copy(widgets = keptWidgets)
         }
 
         val restoredWidgetIds = buildSet {
             cleanedPages.forEach { page ->
-                page.items.filterIsInstance<HomeItem.Widget>().forEach { add(it.appWidgetId) }
+                page.items.filterIsInstance<HomeItem.Widget>()
+                    .map { it.appWidgetId }
+                    .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+                    .forEach { add(it) }
             }
             cleanedFolders.values.forEach { folder ->
-                folder.widgets.forEach { add(it.appWidgetId) }
+                folder.widgets.map { it.appWidgetId }
+                    .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+                    .forEach { add(it) }
             }
         }
 
-        // Delete any currently bound widgets that are not present in the restored layout
+        // Delete currently bound widgets not present in the restored layout
         val existingWidgetIds = buildSet {
             state.pages.forEach { page ->
-                page.items.filterIsInstance<HomeItem.Widget>().forEach { add(it.appWidgetId) }
+                page.items.filterIsInstance<HomeItem.Widget>()
+                    .map { it.appWidgetId }
+                    .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+                    .forEach { add(it) }
             }
             state.folders.values.forEach { folder ->
-                folder.widgets.forEach { add(it.appWidgetId) }
+                folder.widgets.map { it.appWidgetId }
+                    .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+                    .forEach { add(it) }
             }
         }
         existingWidgetIds
             .filterNot { it in restoredWidgetIds }
-            .forEach { onDeleteWidgetId(it) }
+            .forEach { safeDeleteWidgetId(it) }
 
         val cleanedState = restoredRaw.copy(
             folders = cleanedFolders,
@@ -192,13 +256,14 @@ class LauncherStateHolder(
             RestoreSummary(
                 pageCount = cleanedState.pages.size,
                 folderCount = cleanedState.folders.size,
-                skippedUnboundWidgets = skippedWidgets
+                widgetsNeedRebind = widgetsNeedRebind,
+                skippedUnavailableWidgets = skippedUnavailable
             )
         )
     }
 
     // -----------------------------------------------------------------------
-    // Settings
+    // Settings & Configurable Grid Size
     // -----------------------------------------------------------------------
 
     fun setShowClockAndDate(show: Boolean) {
@@ -207,6 +272,68 @@ class LauncherStateHolder(
 
     fun setHideAppsInDrawerFolders(hide: Boolean) {
         update { it.copy(settings = it.settings.copy(hideAppsInDrawerFolders = hide)) }
+    }
+
+    fun setSubGridPositioning(enabled: Boolean) {
+        update { it.copy(settings = it.settings.copy(subGridPositioning = enabled)) }
+    }
+
+    fun setDrawerColumns(columns: Int) {
+        val clamped = columns.coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS)
+        update { it.copy(settings = it.settings.copy(drawerColumns = clamped)) }
+    }
+
+    /**
+     * Updates Home Screen grid dimensions and safely reflows any out-of-bounds or overlapping items
+     * so shrinking the grid never loses icons or clips widgets.
+     */
+    fun setHomeGridSize(columns: Int, rows: Int) {
+        val clampedCols = columns.coerceIn(HomeGridConfig.MIN_COLUMNS, HomeGridConfig.MAX_COLUMNS)
+        val clampedRows = rows.coerceIn(HomeGridConfig.MIN_ROWS, HomeGridConfig.MAX_ROWS)
+        if (clampedCols == state.settings.homeColumns && clampedRows == state.settings.homeRows) return
+
+        update { current ->
+            val nextSettings = current.settings.copy(homeColumns = clampedCols, homeRows = clampedRows)
+            val subCols = nextSettings.subColumns
+            val subRows = nextSettings.subRows
+
+            val overflowItems = mutableListOf<HomeItem>()
+            val reflowedPages = current.pages.map { page ->
+                val placedOnPage = mutableListOf<HomeItem>()
+                page.items.forEach { item ->
+                    val cSpan = item.colSpan.coerceIn(1, subCols)
+                    val rSpan = item.rowSpan.coerceIn(1, subRows)
+                    val slot = findFreeCellInList(
+                        items = placedOnPage,
+                        subColumns = subCols,
+                        subRows = subRows,
+                        colSpan = cSpan,
+                        rowSpan = rSpan,
+                        preferred = GridCell(item.col, item.row)
+                    )
+                    if (slot != null) {
+                        placedOnPage.add(withPosition(item, slot))
+                    } else {
+                        overflowItems.add(withPosition(item, GridRect(0, 0, cSpan, rSpan)))
+                    }
+                }
+                page.copy(items = placedOnPage)
+            }
+
+            var result = current.copy(settings = nextSettings, pages = reflowedPages)
+            overflowItems.forEach { item ->
+                result = placeItemWithOverflowPage(
+                    current = result,
+                    targetPageIndex = result.pages.lastIndex,
+                    colSpan = item.colSpan,
+                    rowSpan = item.rowSpan,
+                    preferred = null
+                ) { rect ->
+                    withPosition(item, rect)
+                }
+            }
+            result
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -280,13 +407,14 @@ class LauncherStateHolder(
             name = name.trim().ifEmpty { "Folder" },
             appKeys = appKeys.distinct()
         )
+        val iconSpan = HomeGridConfig.SUBGRID_SCALE
         update { current ->
             val withFolder = current.copy(folders = current.folders + (folder.id to folder))
             placeItemWithOverflowPage(
                 current = withFolder,
                 targetPageIndex = pageIndex,
-                colSpan = 1,
-                rowSpan = 1,
+                colSpan = iconSpan,
+                rowSpan = iconSpan,
                 preferred = preferredCell
             ) { rect ->
                 HomeItem.FolderRef(
@@ -314,6 +442,7 @@ class LauncherStateHolder(
             name = folderName.trim().ifEmpty { "Folder" },
             appKeys = listOf(targetAppKey, draggedAppKey).distinct()
         )
+        val iconSpan = HomeGridConfig.SUBGRID_SCALE
         update { current ->
             val targetIdx = safePageIndex(current, targetPageIndex)
             val targetItem = current.pages[targetIdx].items.firstOrNull { it.id == targetHomeItemId }
@@ -339,7 +468,14 @@ class LauncherStateHolder(
                     val finalItems = if (replaced.any { it.id == folderRef.id }) {
                         replaced
                     } else {
-                        val slot = findFreeCellInList(replaced, 1, 1, GridCell(col, row)) ?: GridRect(0, 0, 1, 1)
+                        val slot = findFreeCellInList(
+                            items = replaced,
+                            subColumns = current.subColumns,
+                            subRows = current.subRows,
+                            colSpan = iconSpan,
+                            rowSpan = iconSpan,
+                            preferred = GridCell(col, row)
+                        ) ?: GridRect(0, 0, iconSpan, iconSpan)
                         replaced + folderRef.copy(col = slot.col, row = slot.row)
                     }
                     page.copy(items = finalItems)
@@ -400,12 +536,13 @@ class LauncherStateHolder(
     ): Boolean {
         if (folderId !in state.folders) return false
         if (state.isFolderOnHome(folderId)) return false
+        val iconSpan = HomeGridConfig.SUBGRID_SCALE
         update { current ->
             placeItemWithOverflowPage(
                 current = current,
                 targetPageIndex = pageIndex,
-                colSpan = 1,
-                rowSpan = 1,
+                colSpan = iconSpan,
+                rowSpan = iconSpan,
                 preferred = preferredCell
             ) { rect ->
                 HomeItem.FolderRef(
@@ -456,7 +593,7 @@ class LauncherStateHolder(
         val existing = state.folders[folderId]
         val stillInDrawer = folderId in state.drawerFolderIds
         if (!stillInDrawer && existing != null) {
-            existing.widgets.forEach { onDeleteWidgetId(it.appWidgetId) }
+            existing.widgets.forEach { safeDeleteWidgetId(it.appWidgetId) }
         }
         update { current ->
             val nextPages = current.pages.map { page ->
@@ -478,7 +615,7 @@ class LauncherStateHolder(
         val existing = state.folders[folderId]
         val stillOnHome = state.isFolderOnHome(folderId)
         if (!stillOnHome && existing != null) {
-            existing.widgets.forEach { onDeleteWidgetId(it.appWidgetId) }
+            existing.widgets.forEach { safeDeleteWidgetId(it.appWidgetId) }
         }
         update { current ->
             val nextDrawer = current.drawerFolderIds.filterNot { it == folderId }
@@ -495,7 +632,7 @@ class LauncherStateHolder(
     }
 
     fun deleteFolderEverywhere(folderId: String) {
-        state.folders[folderId]?.widgets?.forEach { onDeleteWidgetId(it.appWidgetId) }
+        state.folders[folderId]?.widgets?.forEach { safeDeleteWidgetId(it.appWidgetId) }
         update { current ->
             val nextPages = current.pages.map { page ->
                 page.copy(items = page.items.filterNot { it is HomeItem.FolderRef && it.folderId == folderId })
@@ -509,21 +646,49 @@ class LauncherStateHolder(
     }
 
     // -----------------------------------------------------------------------
-    // Folder Widgets (Add, Resize, Remove, Move Home <-> Folder)
+    // Folder Widgets (Add, Rebind, Resize, Remove, Move Home <-> Folder)
     // -----------------------------------------------------------------------
 
-    fun addWidgetToFolder(folderId: String, appWidgetId: Int, heightDp: Int) {
-        val folder = state.folders[folderId] ?: return
+    fun addWidgetToFolder(
+        folderId: String,
+        appWidgetId: Int,
+        heightDp: Int,
+        providerComponent: String?
+    ) {
+        if (folderId !in state.folders) return
         val fw = FolderWidget(
             id = UUID.randomUUID().toString(),
             appWidgetId = appWidgetId,
-            heightDp = heightDp.coerceIn(100, 420)
+            heightDp = heightDp.coerceIn(100, 420),
+            providerComponent = providerComponent
         )
         update { current ->
             val currentFolder = current.folders[folderId] ?: return@update current
             current.copy(
                 folders = current.folders + (folderId to currentFolder.copy(widgets = currentFolder.widgets + fw))
             )
+        }
+    }
+
+    fun updateBoundFolderWidgetId(
+        folderId: String,
+        folderWidgetId: String,
+        newAppWidgetId: Int,
+        providerComponent: String?
+    ) {
+        update { current ->
+            val folder = current.folders[folderId] ?: return@update current
+            val nextWidgets = folder.widgets.map { fw ->
+                if (fw.id == folderWidgetId) {
+                    fw.copy(
+                        appWidgetId = newAppWidgetId,
+                        providerComponent = providerComponent ?: fw.providerComponent
+                    )
+                } else {
+                    fw
+                }
+            }
+            current.copy(folders = current.folders + (folderId to folder.copy(widgets = nextWidgets)))
         }
     }
 
@@ -543,7 +708,7 @@ class LauncherStateHolder(
 
     fun removeWidgetFromFolder(folderId: String, folderWidgetId: String) {
         val target = state.folders[folderId]?.widgets?.firstOrNull { it.id == folderWidgetId } ?: return
-        onDeleteWidgetId(target.appWidgetId)
+        safeDeleteWidgetId(target.appWidgetId)
         update { current ->
             val folder = current.folders[folderId] ?: return@update current
             current.copy(
@@ -554,11 +719,8 @@ class LauncherStateHolder(
         }
     }
 
-    /**
-     * Moves an existing bound widget from a Home page directly into a folder without unbinding it.
-     */
     fun moveHomeWidgetToFolder(widgetItemId: String, targetFolderId: String): Boolean {
-        val folder = state.folders[targetFolderId] ?: return false
+        if (targetFolderId !in state.folders) return false
         val widget = state.pages.asSequence()
             .flatMap { it.items.asSequence() }
             .filterIsInstance<HomeItem.Widget>()
@@ -567,7 +729,8 @@ class LauncherStateHolder(
         val folderWidget = FolderWidget(
             id = UUID.randomUUID().toString(),
             appWidgetId = widget.appWidgetId,
-            heightDp = widget.heightDp.coerceIn(110, 420)
+            heightDp = widget.heightDp.coerceIn(110, 420),
+            providerComponent = widget.providerComponent
         )
 
         update { current ->
@@ -585,16 +748,13 @@ class LauncherStateHolder(
         return true
     }
 
-    /**
-     * Moves an existing bound widget out of a folder back onto the specified Home page.
-     */
     fun moveFolderWidgetToHome(
         folderId: String,
         folderWidgetId: String,
         targetPageIndex: Int
     ): Boolean {
         val fw = state.folders[folderId]?.widgets?.firstOrNull { it.id == folderWidgetId } ?: return false
-        val rowSpan = (fw.heightDp / 95f).toInt().coerceIn(1, 3)
+        val rowSpanSub = ((fw.heightDp / 95f).toInt().coerceIn(1, 3)) * HomeGridConfig.SUBGRID_SCALE
 
         update { current ->
             val currentFolder = current.folders[folderId] ?: return@update current
@@ -606,8 +766,8 @@ class LauncherStateHolder(
             placeItemWithOverflowPage(
                 current = withoutFolderWidget,
                 targetPageIndex = targetPageIndex,
-                colSpan = HomeGridConfig.COLUMNS,
-                rowSpan = rowSpan,
+                colSpan = current.subColumns,
+                rowSpan = rowSpanSub.coerceIn(1, current.subRows),
                 preferred = null
             ) { rect ->
                 HomeItem.Widget(
@@ -617,7 +777,8 @@ class LauncherStateHolder(
                     row = rect.row,
                     colSpan = rect.colSpan,
                     rowSpan = rect.rowSpan,
-                    heightDp = fw.heightDp
+                    heightDp = fw.heightDp,
+                    providerComponent = fw.providerComponent
                 )
             }
         }
@@ -625,7 +786,7 @@ class LauncherStateHolder(
     }
 
     // -----------------------------------------------------------------------
-    // Home Screen Free-Grid Placement, Movement & Resizing
+    // Home Screen Sub-Grid Placement, Movement & Resizing
     // -----------------------------------------------------------------------
 
     fun addAppToHome(
@@ -638,12 +799,13 @@ class LauncherStateHolder(
             it is HomeItem.AppShortcut && it.appKey == appKey
         }
         if (alreadyOnPage) return false
+        val iconSpan = HomeGridConfig.SUBGRID_SCALE
         update { current ->
             placeItemWithOverflowPage(
                 current = current,
                 targetPageIndex = pageIndex,
-                colSpan = 1,
-                rowSpan = 1,
+                colSpan = iconSpan,
+                rowSpan = iconSpan,
                 preferred = preferredCell
             ) { rect ->
                 HomeItem.AppShortcut(
@@ -657,10 +819,6 @@ class LauncherStateHolder(
         return true
     }
 
-    /**
-     * Moves any Home item (app, folder, or widget) to exact grid cell [targetCell] on [targetPageIndex].
-     * Returns true if placed (at exact cell or nearest free cell when moving across pages), false if blocked.
-     */
     fun moveHomeItemToCell(
         itemId: String,
         targetPageIndex: Int,
@@ -670,17 +828,26 @@ class LauncherStateHolder(
         if (sourcePageIndex == -1) return false
         val item = state.pages[sourcePageIndex].items.firstOrNull { it.id == itemId } ?: return false
         val targetIdx = safePageIndex(state, targetPageIndex)
+        val subCols = state.subColumns
+        val subRows = state.subRows
 
-        val clampedCol = targetCell.col.coerceIn(0, HomeGridConfig.COLUMNS - item.colSpan)
-        val clampedRow = targetCell.row.coerceIn(0, HomeGridConfig.ROWS - item.rowSpan)
+        val clampedCol = targetCell.col.coerceIn(0, subCols - item.colSpan)
+        val clampedRow = targetCell.row.coerceIn(0, subRows - item.rowSpan)
         val desiredRect = GridRect(clampedCol, clampedRow, item.colSpan, item.rowSpan)
 
         val targetItems = state.pages[targetIdx].items
-        val finalRect = if (canPlaceInList(targetItems, desiredRect, ignoreItemId = itemId)) {
+        val finalRect = if (canPlaceInList(targetItems, desiredRect, subCols, subRows, ignoreItemId = itemId)) {
             desiredRect
         } else if (sourcePageIndex != targetIdx) {
-            findFreeCellInList(targetItems, item.colSpan, item.rowSpan, GridCell(clampedCol, clampedRow), itemId)
-                ?: return false
+            findFreeCellInList(
+                items = targetItems,
+                subColumns = subCols,
+                subRows = subRows,
+                colSpan = item.colSpan,
+                rowSpan = item.rowSpan,
+                preferred = GridCell(clampedCol, clampedRow),
+                ignoreItemId = itemId
+            ) ?: return false
         } else {
             return false
         }
@@ -721,7 +888,7 @@ class LauncherStateHolder(
         val page = state.pages[pageIndex]
         val itemA = page.items.firstOrNull { it.id == itemIdA } ?: return
         val itemB = page.items.firstOrNull { it.id == itemIdB } ?: return
-        if (itemA.colSpan != 1 || itemA.rowSpan != 1 || itemB.colSpan != 1 || itemB.rowSpan != 1) return
+        if (itemA.colSpan != itemB.colSpan || itemA.rowSpan != itemB.rowSpan) return
 
         val rectA = itemA.gridRect()
         val rectB = itemB.gridRect()
@@ -751,7 +918,7 @@ class LauncherStateHolder(
         when (target) {
             is HomeItem.FolderRef -> unlinkFolderFromHome(target.folderId)
             is HomeItem.Widget -> {
-                onDeleteWidgetId(target.appWidgetId)
+                safeDeleteWidgetId(target.appWidgetId)
                 update { current ->
                     val nextPages = current.pages.map { page ->
                         page.copy(items = page.items.filterNot { it.id == itemId })
@@ -775,18 +942,19 @@ class LauncherStateHolder(
     fun addWidgetToHome(
         appWidgetId: Int,
         heightDp: Int,
-        colSpan: Int,
-        rowSpan: Int,
-        pageIndex: Int
+        colSpanFullCells: Int,
+        rowSpanFullCells: Int,
+        pageIndex: Int,
+        providerComponent: String?
     ) {
-        val safeColSpan = colSpan.coerceIn(1, HomeGridConfig.COLUMNS)
-        val safeRowSpan = rowSpan.coerceIn(1, HomeGridConfig.ROWS)
         update { current ->
+            val subCSpan = (colSpanFullCells * HomeGridConfig.SUBGRID_SCALE).coerceIn(1, current.subColumns)
+            val subRSpan = (rowSpanFullCells * HomeGridConfig.SUBGRID_SCALE).coerceIn(1, current.subRows)
             placeItemWithOverflowPage(
                 current = current,
                 targetPageIndex = pageIndex,
-                colSpan = safeColSpan,
-                rowSpan = safeRowSpan,
+                colSpan = subCSpan,
+                rowSpan = subRSpan,
                 preferred = null
             ) { rect ->
                 HomeItem.Widget(
@@ -796,24 +964,45 @@ class LauncherStateHolder(
                     row = rect.row,
                     colSpan = rect.colSpan,
                     rowSpan = rect.rowSpan,
-                    heightDp = heightDp.coerceIn(100, 480)
+                    heightDp = heightDp.coerceIn(100, 480),
+                    providerComponent = providerComponent
                 )
             }
         }
     }
 
-    /**
-     * Resizes a Home widget in grid cells (colSpan 1..4, rowSpan 1..6).
-     * Automatically shifts left/up by 1 cell if needed at the grid edge and space is available.
-     * Returns true if resized, false if blocked by another item.
-     */
+    fun updateBoundHomeWidgetId(
+        itemId: String,
+        newAppWidgetId: Int,
+        providerComponent: String?
+    ) {
+        update { current ->
+            val nextPages = current.pages.map { page ->
+                page.copy(
+                    items = page.items.map { item ->
+                        if (item is HomeItem.Widget && item.id == itemId) {
+                            item.copy(
+                                appWidgetId = newAppWidgetId,
+                                providerComponent = providerComponent ?: item.providerComponent
+                            )
+                        } else {
+                            item
+                        }
+                    }
+                )
+            }
+            current.copy(pages = nextPages)
+        }
+    }
+
     fun addNotificationCardToHome(pageIndex: Int) {
         update { current ->
+            val defaultRowSpan = (2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subRows)
             placeItemWithOverflowPage(
                 current = current,
                 targetPageIndex = pageIndex,
-                colSpan = HomeGridConfig.COLUMNS,
-                rowSpan = 2,
+                colSpan = current.subColumns,
+                rowSpan = defaultRowSpan,
                 preferred = null
             ) { rect ->
                 HomeItem.NotificationCard(
@@ -828,12 +1017,13 @@ class LauncherStateHolder(
     }
 
     fun addLockShortcutToHome(pageIndex: Int, preferredCell: GridCell? = null) {
+        val iconSpan = HomeGridConfig.SUBGRID_SCALE
         update { current ->
             placeItemWithOverflowPage(
                 current = current,
                 targetPageIndex = pageIndex,
-                colSpan = 1,
-                rowSpan = 1,
+                colSpan = iconSpan,
+                rowSpan = iconSpan,
                 preferred = preferredCell
             ) { rect ->
                 HomeItem.LockScreenShortcut(
@@ -846,32 +1036,36 @@ class LauncherStateHolder(
     }
 
     /**
-     * Resizes a Home widget or built-in Notification card in grid cells.
+     * Resizes a Home widget or built-in Notification card in half-cell sub-grid units.
+     * Supports 0.5-cell precision (e.g. 1.5 x 2.5 cells).
      */
     fun resizeWidgetSpan(
         itemId: String,
-        newColSpan: Int,
-        newRowSpan: Int
+        newSubColSpan: Int,
+        newSubRowSpan: Int
     ): Boolean {
         val pageIdx = state.pages.indexOfFirst { page -> page.items.any { it.id == itemId } }
         if (pageIdx == -1) return false
         val page = state.pages[pageIdx]
         val existing = page.items.firstOrNull { it.id == itemId } ?: return false
-        val minColSpan = when (existing) {
-            is HomeItem.Widget -> 1
-            is HomeItem.NotificationCard -> 2
+        val subCols = state.subColumns
+        val subRows = state.subRows
+
+        val (minColSpan, minRowSpan) = when (existing) {
+            is HomeItem.Widget -> 1 to 1 // 0.5 x 0.5 cell minimum
+            is HomeItem.NotificationCard -> 3 to 2 // 1.5 x 1.0 cell minimum
             else -> return false
         }
 
-        val targetColSpan = newColSpan.coerceIn(minColSpan, HomeGridConfig.COLUMNS)
-        val targetRowSpan = newRowSpan.coerceIn(1, HomeGridConfig.ROWS)
+        val targetColSpan = newSubColSpan.coerceIn(minColSpan, subCols)
+        val targetRowSpan = newSubRowSpan.coerceIn(minRowSpan, subRows)
         if (targetColSpan == existing.colSpan && targetRowSpan == existing.rowSpan) return true
 
-        val clampedCol = existing.col.coerceIn(0, HomeGridConfig.COLUMNS - targetColSpan)
-        val clampedRow = existing.row.coerceIn(0, HomeGridConfig.ROWS - targetRowSpan)
+        val clampedCol = existing.col.coerceIn(0, subCols - targetColSpan)
+        val clampedRow = existing.row.coerceIn(0, subRows - targetRowSpan)
         val candidate = GridRect(clampedCol, clampedRow, targetColSpan, targetRowSpan)
 
-        if (!canPlaceInList(page.items, candidate, ignoreItemId = itemId)) {
+        if (!canPlaceInList(page.items, candidate, subCols, subRows, ignoreItemId = itemId)) {
             return false
         }
 
@@ -889,7 +1083,7 @@ class LauncherStateHolder(
                                     row = candidate.row,
                                     colSpan = candidate.colSpan,
                                     rowSpan = candidate.rowSpan,
-                                    heightDp = (candidate.rowSpan * 96).coerceIn(90, 560)
+                                    heightDp = (candidate.rowSpan * 48).coerceIn(90, 560)
                                 )
                                 item is HomeItem.NotificationCard -> item.copy(
                                     col = candidate.col,
