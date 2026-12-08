@@ -45,6 +45,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -705,6 +706,7 @@ private fun DraggableHomeTile(
 ) {
     val haptic = LocalHapticFeedback.current
     var rootPosition by remember { mutableStateOf(Offset.Zero) }
+    var tileCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val latestPayload by rememberUpdatedState(payload)
     val latestStart by rememberUpdatedState(onStartDrag)
     val latestDelta by rememberUpdatedState(onDragDelta)
@@ -721,6 +723,7 @@ private fun DraggableHomeTile(
             .fillMaxWidth()
             .alpha(if (isBeingDragged) 0.28f else 1f)
             .onGloballyPositioned { coords ->
+                tileCoords = coords
                 rootPosition = coords.positionInRoot()
                 onBoundsChanged(coords.boundsInRoot())
             }
@@ -741,7 +744,11 @@ private fun DraggableHomeTile(
                     onDragStart = { localOffset ->
                         movedDistance = 0f
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        latestStart(latestPayload, rootPosition + localOffset)
+                        val startRoot = tileCoords
+                            ?.takeIf { it.isAttached }
+                            ?.localToRoot(localOffset)
+                            ?: (rootPosition + localOffset)
+                        latestStart(latestPayload, startRoot)
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()

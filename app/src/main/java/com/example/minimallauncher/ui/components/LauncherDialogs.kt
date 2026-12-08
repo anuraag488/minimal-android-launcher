@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -565,7 +567,8 @@ fun LauncherSettingsDialog(
     onOpenAccessibilitySettings: () -> Unit,
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
-    onOpenDefaultHomeSettings: () -> Unit
+    onOpenDefaultHomeSettings: () -> Unit,
+    onRestartLauncher: () -> Unit
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -1029,6 +1032,14 @@ fun LauncherSettingsDialog(
                     onOpenDefaultHomeSettings()
                 }
 
+                ActionMenuRow(
+                    iconRes = R.drawable.ic_refresh,
+                    label = "Restart launcher"
+                ) {
+                    onDismiss()
+                    onRestartLauncher()
+                }
+
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1271,6 +1282,7 @@ fun FolderOpenOverlay(
     onRenameClick: () -> Unit,
     onManageAppsClick: () -> Unit,
     onAddWidgetClick: () -> Unit,
+    onAddShortcutClick: (() -> Unit)? = null,
     defaultRemoveWidgetPadding: Boolean = false,
     onResizeFolderWidget: (folderWidgetId: String, deltaDp: Int) -> Unit,
     onOpenFolderWidgetSettings: (appWidgetId: Int) -> Unit,
@@ -1280,6 +1292,7 @@ fun FolderOpenOverlay(
     onRemoveFolderWidget: (folderWidgetId: String) -> Unit,
     onLinkToggle: () -> Unit,
     onDeleteOrUnlinkClick: () -> Unit,
+    onDeleteEverywhereClick: (() -> Unit)? = null,
     onResetMostUsedClick: (() -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
@@ -1292,6 +1305,7 @@ fun FolderOpenOverlay(
     }
     val folderIconSize = (46.dp * (iconSizePercent / 100f)).coerceIn(32.dp, 76.dp)
     var editingWidgetId by remember(folder.id) { mutableStateOf<String?>(null) }
+    var overflowMenuExpanded by remember(folder.id) { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -1382,28 +1396,175 @@ fun FolderOpenOverlay(
                         }
                     }
 
-                    if (!isSmart) {
-                        Row {
-                            IconButton(onClick = onAddWidgetClick) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_widgets),
-                                    contentDescription = stringResource(R.string.add_widget_to_folder),
-                                    tint = LocalLauncherPalette.current.secondary
+                    Box {
+                        val palette = LocalLauncherPalette.current
+                        IconButton(
+                            onClick = { overflowMenuExpanded = true },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_more_vert),
+                                contentDescription = stringResource(R.string.more_options),
+                                tint = palette.textSecondary
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = overflowMenuExpanded,
+                            onDismissRequest = { overflowMenuExpanded = false }
+                        ) {
+                            if (!isSmart) {
+                                DropdownMenuItem(
+                                    text = { Text("Add / manage apps") },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_add),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowMenuExpanded = false
+                                        onManageAppsClick()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.add_widget_to_folder)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_widgets),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowMenuExpanded = false
+                                        onAddWidgetClick()
+                                    }
+                                )
+                                if (onAddShortcutClick != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.add_shortcut)) },
+                                        leadingIcon = {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_shortcut),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowMenuExpanded = false
+                                            onAddShortcutClick()
+                                        }
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("Rename folder") },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_edit),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowMenuExpanded = false
+                                        onRenameClick()
+                                    }
+                                )
+                                HorizontalDivider(color = palette.divider)
+                            }
+
+                            if (!isLinked) {
+                                val linkLabel = if (location == FolderLocation.DRAWER) {
+                                    if (isSmart) "Pin to Home" else "Link to Home"
+                                } else {
+                                    if (isSmart) "Show in Drawer" else "Link to Drawer"
+                                }
+                                val linkIcon = when {
+                                    !isSmart -> R.drawable.ic_link
+                                    location == FolderLocation.DRAWER -> R.drawable.ic_home
+                                    else -> R.drawable.ic_apps
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(linkLabel) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(linkIcon),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowMenuExpanded = false
+                                        onLinkToggle()
+                                    }
                                 )
                             }
-                            IconButton(onClick = onRenameClick) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_edit),
-                                    contentDescription = "Rename folder",
-                                    tint = LocalLauncherPalette.current.textSecondary
+
+                            if (isLinked || isSmart) {
+                                val unlinkLabel = if (location == FolderLocation.HOME) {
+                                    if (isSmart) "Remove from Home" else "Unlink from Home"
+                                } else {
+                                    if (isSmart) "Hide in Drawer" else "Unlink from Drawer"
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(unlinkLabel, color = palette.danger) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_close),
+                                            contentDescription = null,
+                                            tint = palette.danger,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowMenuExpanded = false
+                                        onDeleteOrUnlinkClick()
+                                    }
                                 )
                             }
-                            IconButton(onClick = onManageAppsClick) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_add),
-                                    contentDescription = "Manage apps",
-                                    tint = LocalLauncherPalette.current.textSecondary
+
+                            if (isSmart && onResetMostUsedClick != null && folderApps.isNotEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text("Reset most-used history", color = palette.danger) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_delete),
+                                            contentDescription = null,
+                                            tint = palette.danger,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowMenuExpanded = false
+                                        onResetMostUsedClick()
+                                    }
                                 )
+                            } else if (!isSmart) {
+                                val deleteAction = if (!isLinked) onDeleteOrUnlinkClick else onDeleteEverywhereClick
+                                if (deleteAction != null) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (isLinked) "Delete folder everywhere" else "Delete folder",
+                                                color = palette.danger
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_delete),
+                                                contentDescription = null,
+                                                tint = palette.danger,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowMenuExpanded = false
+                                            deleteAction()
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1440,7 +1601,7 @@ fun FolderOpenOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
-                            .heightIn(max = 440.dp)
+                            .heightIn(max = 500.dp)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -1583,53 +1744,6 @@ fun FolderOpenOverlay(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = LocalLauncherPalette.current.divider)
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (!isLinked) {
-                        TextButton(onClick = onLinkToggle) {
-                            Text(
-                                text = if (location == FolderLocation.DRAWER) {
-                                    if (isSmart) "Pin to Home" else "Link to Home"
-                                } else {
-                                    if (isSmart) "Show in Drawer" else "Link to Drawer"
-                                }
-                            )
-                        }
-                    } else {
-                        TextButton(onClick = onDeleteOrUnlinkClick) {
-                            Text(
-                                text = if (location == FolderLocation.HOME) {
-                                    if (isSmart) "Remove from Home" else "Unlink from Home"
-                                } else {
-                                    if (isSmart) "Hide in Drawer" else "Unlink from Drawer"
-                                },
-                                color = LocalLauncherPalette.current.danger
-                            )
-                        }
-                    }
-
-                    Row {
-                        if (isSmart && onResetMostUsedClick != null && folderApps.isNotEmpty()) {
-                            TextButton(onClick = onResetMostUsedClick) {
-                                Text("Reset", color = LocalLauncherPalette.current.danger)
-                            }
-                        } else if (!isLinked && !isSmart) {
-                            TextButton(onClick = onDeleteOrUnlinkClick) {
-                                Text("Delete", color = LocalLauncherPalette.current.danger)
-                            }
-                        }
-                        TextButton(onClick = onDismiss) {
-                            Text(stringResource(R.string.done))
-                        }
-                    }
-                }
             }
         }
     }

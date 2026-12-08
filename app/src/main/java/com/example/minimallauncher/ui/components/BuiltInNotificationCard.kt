@@ -2178,12 +2178,26 @@ private fun NotificationsSectionHeader(
     onLongPress: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    var pendingClearConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pendingClearConfirm, expanded, clearableCount) {
+        if (!expanded || clearableCount == 0) {
+            pendingClearConfirm = false
+        } else if (pendingClearConfirm) {
+            delay(3_000L)
+            pendingClearConfirm = false
+        }
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .combinedClickable(
-                onClick = onToggleExpanded,
+                onClick = {
+                    pendingClearConfirm = false
+                    onToggleExpanded()
+                },
                 onLongClick = onLongPress
             )
             .padding(horizontal = 4.dp, vertical = 2.dp),
@@ -2211,18 +2225,30 @@ private fun NotificationsSectionHeader(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (hasAccess && clearableCount > 0) {
-                TextButton(
-                    onClick = onClearAll,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                    modifier = Modifier.height(26.dp)
+            if (hasAccess && expanded && clearableCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (pendingClearConfirm) palette.dangerContainer else Color.Transparent)
+                        .clickable {
+                            if (pendingClearConfirm) {
+                                pendingClearConfirm = false
+                                onClearAll()
+                            } else {
+                                pendingClearConfirm = true
+                            }
+                        }
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Clear all",
+                        text = if (pendingClearConfirm) "Confirm?" else "Clear all",
                         style = MaterialTheme.typography.labelSmall,
-                        color = palette.primary
+                        fontWeight = if (pendingClearConfirm) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (pendingClearConfirm) Color.White else palette.primary
                     )
                 }
+                Spacer(modifier = Modifier.width(6.dp))
             }
             Icon(
                 painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),

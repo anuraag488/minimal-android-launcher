@@ -287,7 +287,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        val cleanRestart = clearSavedStateOnNextCreate
+        clearSavedStateOnNextCreate = false
+        super.onCreate(if (cleanRestart) null else savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -337,6 +339,7 @@ class MainActivity : ComponentActivity() {
                     onUninstallApp = ::uninstallApp,
                     onChangeWallpaper = ::openWallpaperPicker,
                     onOpenDefaultHomeSettings = ::openDefaultHomeSettings,
+                    onRestartLauncher = ::restartLauncher,
                     resumeTick = resumeTick,
                     onBackupLayout = ::startBackupExport,
                     onRestoreLayout = ::startBackupImport,
@@ -766,6 +769,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun restartLauncher() {
+        clearSavedStateOnNextCreate = true
+        showToast("Restarting launcher…")
+        NotificationHub.refresh()
+        window.decorView.post {
+            recreate()
+        }
+    }
+
     private fun startBackupExport() {
         val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmm").format(LocalDateTime.now())
         runCatching {
@@ -956,6 +968,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val REQUEST_CONFIGURE_WIDGET = 4001
         private const val REQUEST_RECONFIGURE_WIDGET = 4002
+
+        @Volatile
+        private var clearSavedStateOnNextCreate: Boolean = false
     }
 }
 
@@ -997,6 +1012,7 @@ private fun LauncherRoot(
     onUninstallApp: (AppInfo) -> Unit,
     onChangeWallpaper: () -> Unit,
     onOpenDefaultHomeSettings: () -> Unit,
+    onRestartLauncher: () -> Unit,
     resumeTick: Int,
     permissionTick: Int,
     onRequestLocationPermission: () -> Unit,
@@ -1346,6 +1362,7 @@ private fun LauncherRoot(
         rootSize,
         currentPageIndex,
         launcherState.pages,
+        launcherState.settings,
         pageGridBounds.toMap(),
         homeTileBounds.toMap(),
         drawerTileBounds.toMap(),
@@ -1495,14 +1512,17 @@ private fun LauncherRoot(
 
         dismissImmediateOverlays()
 
+        val liveState = stateHolder.state
+        val livePageIndex = pagerState.currentPage.coerceIn(0, (liveState.pages.size - 1).coerceAtLeast(0))
+
         val finalHover = computeHoverTarget(
             drag = drag,
-            state = launcherState,
+            state = liveState,
             stateHolder = stateHolder,
-            currentPageIndex = currentPageIndex,
+            livePageIndex = livePageIndex,
             rootSize = rootSize,
             topZoneHeightPx = topZoneHeightPx,
-            gridBounds = pageGridBounds[currentPageIndex],
+            gridBounds = pageGridBounds[livePageIndex],
             homeTileBounds = homeTileBounds,
             drawerTileBounds = drawerTileBounds
         )
@@ -1511,11 +1531,11 @@ private fun LauncherRoot(
 
         when (val payload = drag.payload) {
             is DragPayload.DrawerFolder -> {
-                val folder = launcherState.resolveFolder(payload.folderId, appsByKey.keys)
+                val folder = liveState.resolveFolder(payload.folderId, appsByKey.keys)
                 val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
                     GridCell(it.rect.col, it.rect.row)
                 }
-                val linked = stateHolder.linkFolderToHome(payload.folderId, currentPageIndex, preferredCell)
+                val linked = stateHolder.linkFolderToHome(payload.folderId, livePageIndex, preferredCell)
                 isDrawerOpen = false
                 drawerSearchQuery = ""
                 if (linked && folder != null) {
@@ -1536,13 +1556,13 @@ private fun LauncherRoot(
                                 draggedHomeItemId = null,
                                 targetHomeItemId = finalHover.itemId,
                                 targetAppKey = finalHover.appKey,
-                                targetPageIndex = currentPageIndex
+                                targetPageIndex = livePageIndex
                             )
                             onShowToast("Created Home folder")
                         }
                         is HoverTarget.HomeFolder -> {
                             stateHolder.dropAppIntoFolder(finalHover.folderId, payload.appKey)
-                            val name = launcherState.folders[finalHover.folderId]?.name ?: "folder"
+                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
                             onShowToast("Added to $name")
                         }
                         else -> {
@@ -1550,9 +1570,9 @@ private fun LauncherRoot(
                             val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
                                 GridCell(it.rect.col, it.rect.row)
                             }
-                            val added = stateHolder.addAppToHome(payload.appKey, currentPageIndex, preferredCell)
+                            val added = stateHolder.addAppToHome(payload.appKey, livePageIndex, preferredCell)
                             if (added && app != null) {
-                                onShowToast("Pinned '${app.label}' to Page ${currentPageIndex + 1}")
+                                onShowToast("Pinned '${app.label}' to Page ${livePageIndex + 1}")
                             } else if (app != null) {
                                 onShowToast("'${app.label}' is already on this page")
                             }
@@ -1566,7 +1586,7 @@ private fun LauncherRoot(
                         }
                         is HoverTarget.DrawerFolder -> {
                             stateHolder.dropAppIntoFolder(finalHover.folderId, payload.appKey)
-                            val name = launcherState.folders[finalHover.folderId]?.name ?: "folder"
+                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
                             onShowToast("Added to $name")
                         }
                         else -> Unit
@@ -1575,7 +1595,7 @@ private fun LauncherRoot(
             }
 
             is DragPayload.DrawerShortcut -> {
-                val sc = launcherState.pinnedShortcuts[payload.shortcutId]
+                val sc = liveState.pinnedShortcuts[payload.shortcutId]
                 if (drag.promotedToHome || finalHover == HoverTarget.TopHomeDropZone) {
                     isDrawerOpen = false
                     drawerSearchQuery = ""
@@ -1588,7 +1608,7 @@ private fun LauncherRoot(
                                     removeFromDrawer = false
                                 )
                             ) {
-                                val name = launcherState.folders[finalHover.folderId]?.name ?: "folder"
+                                val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
                                 onShowToast("Added to $name")
                             }
                         }
@@ -1598,12 +1618,12 @@ private fun LauncherRoot(
                             }
                             val pinned = stateHolder.pinDrawerShortcutToHome(
                                 shortcutId = payload.shortcutId,
-                                pageIndex = currentPageIndex,
+                                pageIndex = livePageIndex,
                                 preferredCell = preferredCell
                             )
                             if (sc != null) {
                                 onShowToast(
-                                    if (pinned) "Pinned '${sc.label}' to Page ${currentPageIndex + 1}"
+                                    if (pinned) "Pinned '${sc.label}' to Page ${livePageIndex + 1}"
                                     else "'${sc.label}' is already on this page"
                                 )
                             }
@@ -1619,7 +1639,7 @@ private fun LauncherRoot(
                                     removeFromDrawer = true
                                 )
                             ) {
-                                val name = launcherState.folders[finalHover.folderId]?.name ?: "folder"
+                                val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
                                 onShowToast("Moved shortcut into $name")
                             }
                         }
@@ -1643,7 +1663,7 @@ private fun LauncherRoot(
                             draggedHomeItemId = payload.itemId,
                             targetHomeItemId = finalHover.itemId,
                             targetAppKey = finalHover.appKey,
-                            targetPageIndex = currentPageIndex
+                            targetPageIndex = livePageIndex
                         )
                         onShowToast("Created folder")
                     }
@@ -1653,19 +1673,19 @@ private fun LauncherRoot(
                             appKey = payload.appKey,
                             draggedHomeItemId = payload.itemId
                         )
-                        val name = launcherState.folders[finalHover.folderId]?.name ?: "folder"
+                        val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
                         onShowToast("Added to $name")
                     }
                     is HoverTarget.HomeGridSlot -> {
                         stateHolder.moveHomeItemToCell(
                             itemId = payload.itemId,
-                            targetPageIndex = currentPageIndex,
+                            targetPageIndex = livePageIndex,
                             targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
                         )
                     }
                     else -> {
-                        if (payload.sourcePageIndex != currentPageIndex) {
-                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                        if (payload.sourcePageIndex != livePageIndex) {
+                            stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
                         }
                     }
                 }
@@ -1675,33 +1695,33 @@ private fun LauncherRoot(
                 when (finalHover) {
                     HoverTarget.TopRemoveZone -> {
                         stateHolder.removeHomeItem(payload.itemId)
-                        val wasLinked = launcherState.isFolderLinked(payload.folderId)
+                        val wasLinked = liveState.isFolderLinked(payload.folderId)
                         onShowToast(if (wasLinked) "Unlinked from Home" else "Removed folder")
                     }
                     is HoverTarget.HomeApp -> {
-                        if (payload.sourcePageIndex == currentPageIndex) {
-                            stateHolder.swapHomeItemsOnPage(currentPageIndex, payload.itemId, finalHover.itemId)
+                        if (payload.sourcePageIndex == livePageIndex) {
+                            stateHolder.swapHomeItemsOnPage(livePageIndex, payload.itemId, finalHover.itemId)
                         } else {
-                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                            stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
                         }
                     }
                     is HoverTarget.HomeFolder -> {
-                        if (payload.sourcePageIndex == currentPageIndex) {
-                            stateHolder.swapHomeItemsOnPage(currentPageIndex, payload.itemId, finalHover.itemId)
+                        if (payload.sourcePageIndex == livePageIndex) {
+                            stateHolder.swapHomeItemsOnPage(livePageIndex, payload.itemId, finalHover.itemId)
                         } else {
-                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                            stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
                         }
                     }
                     is HoverTarget.HomeGridSlot -> {
                         stateHolder.moveHomeItemToCell(
                             itemId = payload.itemId,
-                            targetPageIndex = currentPageIndex,
+                            targetPageIndex = livePageIndex,
                             targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
                         )
                     }
                     else -> {
-                        if (payload.sourcePageIndex != currentPageIndex) {
-                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                        if (payload.sourcePageIndex != livePageIndex) {
+                            stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
                         }
                     }
                 }
@@ -1717,14 +1737,14 @@ private fun LauncherRoot(
                     is HoverTarget.HomeFolder -> {
                         if (resizingWidgetId == payload.itemId) resizingWidgetId = null
                         if (stateHolder.moveHomeWidgetToFolder(payload.itemId, finalHover.folderId)) {
-                            val name = launcherState.folders[finalHover.folderId]?.name ?: "folder"
+                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
                             onShowToast("Placed widget inside $name")
                         }
                     }
                     is HoverTarget.HomeGridSlot -> {
                         val moved = stateHolder.moveHomeItemToCell(
                             itemId = payload.itemId,
-                            targetPageIndex = currentPageIndex,
+                            targetPageIndex = livePageIndex,
                             targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
                         )
                         if (!moved) {
@@ -1732,9 +1752,9 @@ private fun LauncherRoot(
                         }
                     }
                     else -> {
-                        if (payload.sourcePageIndex != currentPageIndex) {
-                            if (!stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)) {
-                                onShowToast("Not enough space on Page ${currentPageIndex + 1}")
+                        if (payload.sourcePageIndex != livePageIndex) {
+                            if (!stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)) {
+                                onShowToast("Not enough space on Page ${livePageIndex + 1}")
                             }
                         }
                     }
@@ -1751,7 +1771,7 @@ private fun LauncherRoot(
                     is HoverTarget.HomeGridSlot -> {
                         val moved = stateHolder.moveHomeItemToCell(
                             itemId = payload.itemId,
-                            targetPageIndex = currentPageIndex,
+                            targetPageIndex = livePageIndex,
                             targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
                         )
                         if (!moved) {
@@ -1759,9 +1779,9 @@ private fun LauncherRoot(
                         }
                     }
                     else -> {
-                        if (payload.sourcePageIndex != currentPageIndex) {
-                            if (!stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)) {
-                                onShowToast("Not enough space on Page ${currentPageIndex + 1}")
+                        if (payload.sourcePageIndex != livePageIndex) {
+                            if (!stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)) {
+                                onShowToast("Not enough space on Page ${livePageIndex + 1}")
                             }
                         }
                     }
@@ -1775,36 +1795,36 @@ private fun LauncherRoot(
                         onShowToast("Lock shortcut removed")
                     }
                     is HoverTarget.HomeApp -> {
-                        if (payload.sourcePageIndex == currentPageIndex) {
-                            stateHolder.swapHomeItemsOnPage(currentPageIndex, payload.itemId, finalHover.itemId)
+                        if (payload.sourcePageIndex == livePageIndex) {
+                            stateHolder.swapHomeItemsOnPage(livePageIndex, payload.itemId, finalHover.itemId)
                         } else {
-                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                            stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
                         }
                     }
                     is HoverTarget.HomeFolder -> {
-                        if (payload.sourcePageIndex == currentPageIndex) {
-                            stateHolder.swapHomeItemsOnPage(currentPageIndex, payload.itemId, finalHover.itemId)
+                        if (payload.sourcePageIndex == livePageIndex) {
+                            stateHolder.swapHomeItemsOnPage(livePageIndex, payload.itemId, finalHover.itemId)
                         } else {
-                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                            stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
                         }
                     }
                     is HoverTarget.HomeGridSlot -> {
                         stateHolder.moveHomeItemToCell(
                             itemId = payload.itemId,
-                            targetPageIndex = currentPageIndex,
+                            targetPageIndex = livePageIndex,
                             targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
                         )
                     }
                     else -> {
-                        if (payload.sourcePageIndex != currentPageIndex) {
-                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                        if (payload.sourcePageIndex != livePageIndex) {
+                            stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
                         }
                     }
                 }
             }
 
             is DragPayload.HomePinnedShortcut -> {
-                val pkg = launcherState.pinnedShortcuts[payload.shortcutId]?.packageName.orEmpty()
+                val pkg = liveState.pinnedShortcuts[payload.shortcutId]?.packageName.orEmpty()
                 when (finalHover) {
                     HoverTarget.TopRemoveZone -> {
                         stateHolder.removeHomeItem(payload.itemId)
@@ -1818,27 +1838,27 @@ private fun LauncherRoot(
                                 draggedHomeItemId = payload.itemId
                             )
                         ) {
-                            val name = launcherState.folders[finalHover.folderId]?.name ?: "folder"
+                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
                             onShowToast("Moved shortcut into $name")
                         }
                     }
                     is HoverTarget.HomeApp -> {
-                        if (payload.sourcePageIndex == currentPageIndex) {
-                            stateHolder.swapHomeItemsOnPage(currentPageIndex, payload.itemId, finalHover.itemId)
+                        if (payload.sourcePageIndex == livePageIndex) {
+                            stateHolder.swapHomeItemsOnPage(livePageIndex, payload.itemId, finalHover.itemId)
                         } else {
-                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                            stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
                         }
                     }
                     is HoverTarget.HomeGridSlot -> {
                         stateHolder.moveHomeItemToCell(
                             itemId = payload.itemId,
-                            targetPageIndex = currentPageIndex,
+                            targetPageIndex = livePageIndex,
                             targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
                         )
                     }
                     else -> {
-                        if (payload.sourcePageIndex != currentPageIndex) {
-                            stateHolder.moveHomeItemToPage(payload.itemId, currentPageIndex)
+                        if (payload.sourcePageIndex != livePageIndex) {
+                            stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
                         }
                     }
                 }
@@ -1891,8 +1911,8 @@ private fun LauncherRoot(
                 drawerAutoFocusSearch = true
                 isDrawerOpen = true
             },
-            onLaunchApp = ::launchTrackedApp,
-            onLaunchPinnedShortcut = ::launchTrackedPinnedShortcut,
+            onLaunchApp = { launchTrackedApp(it) },
+            onLaunchPinnedShortcut = { launchTrackedPinnedShortcut(it) },
             onFolderClick = { folder ->
                 openFolderTarget = FolderContextTarget(folder.id, FolderLocation.HOME)
             },
@@ -1916,7 +1936,7 @@ private fun LauncherRoot(
                     next
                 }
             },
-            onEndHomeDrag = ::handleDragEnd,
+            onEndHomeDrag = { handleDragEnd(it) },
             onCancelHomeDrag = {
                 val wasDragging = activeDrag?.hasEnteredDragMode == true
                 activeDrag = null
@@ -2047,7 +2067,7 @@ private fun LauncherRoot(
                         next
                     }
                 },
-                onEndDrag = ::handleDragEnd,
+                onEndDrag = { handleDragEnd(it) },
                 onCancelDrag = {
                     val wasDragging = activeDrag?.hasEnteredDragMode == true
                     activeDrag = null
@@ -2213,6 +2233,13 @@ private fun LauncherRoot(
                     onAddWidgetClick = {
                         widgetPickerDestination = WidgetDestination.FolderTarget(folder.id)
                     },
+                    onAddShortcutClick = if (!isSmart) {
+                        {
+                            shortcutPickerDestination = PinDestination.FolderTarget(folder.id)
+                        }
+                    } else {
+                        null
+                    },
                     defaultRemoveWidgetPadding = launcherState.settings.removeWidgetPadding,
                     onResizeFolderWidget = { fwId, deltaDp ->
                         stateHolder.resizeFolderWidget(folder.id, fwId, deltaDp)
@@ -2264,7 +2291,17 @@ private fun LauncherRoot(
                             }
                         } else {
                             stateHolder.deleteFolderEverywhere(folder.id)
+                            onShowToast("Deleted '${folder.name}'")
                         }
+                    },
+                    onDeleteEverywhereClick = if (!isSmart) {
+                        {
+                            openFolderTarget = null
+                            stateHolder.deleteFolderEverywhere(folder.id)
+                            onShowToast("Deleted '${folder.name}'")
+                        }
+                    } else {
+                        null
                     },
                     onResetMostUsedClick = if (isSmart) {
                         {
@@ -2693,7 +2730,8 @@ private fun LauncherRoot(
             onOpenAccessibilitySettings = onOpenAccessibilitySettings,
             onBackupLayout = onBackupLayout,
             onRestoreLayout = onRestoreLayout,
-            onOpenDefaultHomeSettings = onOpenDefaultHomeSettings
+            onOpenDefaultHomeSettings = onOpenDefaultHomeSettings,
+            onRestartLauncher = onRestartLauncher
         )
     }
 
