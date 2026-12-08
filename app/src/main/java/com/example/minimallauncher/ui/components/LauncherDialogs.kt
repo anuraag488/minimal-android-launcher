@@ -392,6 +392,7 @@ fun LauncherSettingsDialog(
     onToggleClockAndDate: (Boolean) -> Unit,
     onToggleHideDrawerFolderApps: (Boolean) -> Unit,
     onToggleSubGridPositioning: (Boolean) -> Unit,
+    onToggleHideOngoingNotifications: (Boolean) -> Unit,
     onHomeGridSizeChange: (columns: Int, rows: Int) -> Unit,
     onDrawerColumnsChange: (Int) -> Unit,
     onOpenNotificationAccessSettings: () -> Unit,
@@ -478,6 +479,15 @@ fun LauncherSettingsDialog(
                     subtitle = "Keep drawer apps hidden from the main list once placed in a drawer folder (still searchable)",
                     checked = settings.hideAppsInDrawerFolders,
                     onCheckedChange = onToggleHideDrawerFolderApps
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                SettingToggleRow(
+                    title = "Hide ongoing & non-clearable notifications",
+                    subtitle = "Filter persistent, foreground, and non-dismissible notifications out of the Notification widget",
+                    checked = settings.hideOngoingNotifications,
+                    onCheckedChange = onToggleHideOngoingNotifications
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))

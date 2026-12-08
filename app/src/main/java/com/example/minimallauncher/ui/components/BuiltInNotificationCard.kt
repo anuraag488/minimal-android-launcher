@@ -85,6 +85,7 @@ fun BuiltInNotificationCard(
     item: HomeItem.NotificationCard,
     pageIndex: Int,
     notifications: List<ActiveNotificationItem>,
+    hiddenOngoingCount: Int,
     hasNotificationAccess: Boolean,
     isResizing: Boolean,
     subCellWidthPx: Float,
@@ -305,7 +306,11 @@ fun BuiltInNotificationCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "No active notifications",
+                            text = if (hiddenOngoingCount > 0) {
+                                "No clearable notifications ($hiddenOngoingCount ongoing hidden)"
+                            } else {
+                                "No active notifications"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0x99FFFFFF)
                         )

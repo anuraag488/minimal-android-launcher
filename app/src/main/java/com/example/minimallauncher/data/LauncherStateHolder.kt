@@ -278,6 +278,10 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(subGridPositioning = enabled)) }
     }
 
+    fun setHideOngoingNotifications(hide: Boolean) {
+        update { it.copy(settings = it.settings.copy(hideOngoingNotifications = hide)) }
+    }
+
     fun setDrawerColumns(columns: Int) {
         val clamped = columns.coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS)
         update { it.copy(settings = it.settings.copy(drawerColumns = clamped)) }

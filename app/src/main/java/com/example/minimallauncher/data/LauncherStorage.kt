@@ -75,7 +75,8 @@ class LauncherStorage(context: Context) {
             drawerColumns = (settingsObj?.optInt("drawerColumns", HomeGridConfig.DEFAULT_DRAWER_COLUMNS)
                 ?: HomeGridConfig.DEFAULT_DRAWER_COLUMNS)
                 .coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS),
-            subGridPositioning = settingsObj?.optBoolean("subGridPositioning", true) ?: true
+            subGridPositioning = settingsObj?.optBoolean("subGridPositioning", true) ?: true,
+            hideOngoingNotifications = settingsObj?.optBoolean("hideOngoingNotifications", false) ?: false
         )
 
         val foldersMap = linkedMapOf<String, LauncherFolder>()
@@ -307,6 +308,7 @@ class LauncherStorage(context: Context) {
             put("homeRows", state.settings.homeRows)
             put("drawerColumns", state.settings.drawerColumns)
             put("subGridPositioning", state.settings.subGridPositioning)
+            put("hideOngoingNotifications", state.settings.hideOngoingNotifications)
         }
         root.put("settings", settingsObj)
 
