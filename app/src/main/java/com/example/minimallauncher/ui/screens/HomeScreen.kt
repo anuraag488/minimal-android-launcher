@@ -3,10 +3,8 @@ package com.example.minimallauncher.ui.screens
 import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,16 +24,12 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items as lazyRowItems
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,7 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -83,20 +76,15 @@ import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.FloatingSearchButtonPosition
-import com.example.minimallauncher.model.MostUsedConfig
-import com.example.minimallauncher.model.MostUsedEntry
 import com.example.minimallauncher.model.PinnedShortcut
-import com.example.minimallauncher.model.RecentSearchConfig
 import com.example.minimallauncher.model.RecentSearchItem
-import com.example.minimallauncher.model.RecentSearchStyleOption
-import com.example.minimallauncher.model.SmartFolders
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import com.example.minimallauncher.R
 import com.example.minimallauncher.service.ActiveNotificationItem
 import com.example.minimallauncher.service.NotificationActionItem
 import com.example.minimallauncher.ui.components.AppIconImage
+import com.example.minimallauncher.ui.components.BuiltInAppDrawerCard
 import com.example.minimallauncher.ui.components.BuiltInNotificationCard
 import com.example.minimallauncher.ui.components.LockScreenShortcutIcon
 import com.example.minimallauncher.ui.components.PinnedShortcutIcon
@@ -115,7 +103,7 @@ fun HomeScreen(
     allApps: List<AppInfo>,
     appsByKey: Map<String, AppInfo>,
     refreshKey: Int = 0,
-    verticalScrollState: ScrollState = rememberScrollState(),
+    getPageScrollState: (pageId: String) -> ScrollState = { ScrollState(0) },
     shortcutIcons: Map<String, ImageBitmap?>,
     cachedContactPhotos: Map<String, ImageBitmap?>,
     appWidgetHost: LauncherAppWidgetHost,
@@ -131,7 +119,7 @@ fun HomeScreen(
     hoverTarget: HoverTarget?,
     isDropTargetActive: Boolean,
     isDragActive: Boolean,
-    onRegisterGridBounds: (pageIndex: Int, rect: Rect) -> Unit,
+    onRegisterGridBounds: (pageIndex: Int, rect: Rect, renderedSubRows: Int, subCellHeightPx: Float) -> Unit,
     onRegisterTileBounds: (pageIndex: Int, itemId: String, rect: Rect) -> Unit,
     onUnregisterTileBounds: (pageIndex: Int, itemId: String) -> Unit,
     onLongPressEmptySpace: () -> Unit,
@@ -152,6 +140,7 @@ fun HomeScreen(
     onResizeWidgetRect: (itemId: String, newRect: GridRect) -> Boolean,
     onOpenWidgetSettings: (appWidgetId: Int) -> Unit,
     onToggleHomeWidgetPadding: (itemId: String) -> Unit,
+    onToggleAppDrawerCardExpandHeight: (itemId: String) -> Unit = {},
     onMoveWidgetToFolderClick: (itemId: String) -> Unit,
     onRebindHomeWidgetClick: (HomeItem.Widget) -> Unit,
     onRemoveHomeItem: (String) -> Unit,
@@ -275,9 +264,13 @@ fun HomeScreen(
                 val tileLabelGap = (tilePadding * 0.6f + 2.dp).coerceIn(2.dp, 7.dp)
                 val showIndicatorRow = state.settings.showPageIndicator && state.pages.size > 1
 
-                val isVerticalPrimaryPage = state.settings.verticalScrollHome &&
-                    pageIndex == state.safePrimaryPageIndex
-                var dynamicNotifBottomPx by remember(page.id) { mutableIntStateOf(0) }
+                val isVerticalPage = state.settings.verticalScrollHome
+                val pageScrollState = remember(page.id) { getPageScrollState(page.id) }
+                val dynamicCardBottomsPx = remember(page.id) { mutableStateMapOf<String, Int>() }
+                val activeDynamicIds = remember(page.items) { page.items.map { it.id }.toSet() }
+                val maxDynamicBottomPx = dynamicCardBottomsPx.entries
+                    .filter { it.key in activeDynamicIds }
+                    .maxOfOrNull { it.value } ?: 0
 
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val viewportHeightDp = maxHeight
@@ -286,31 +279,31 @@ fun HomeScreen(
                         homeVerticalMargin +
                         (if (showIndicatorRow) 0.dp else homeVerticalMargin)
                     val baseGridHeightDp = (viewportHeightDp - reservedVerticalDp).coerceAtLeast(360.dp)
-                    val fixedSubCellHeightDp = baseGridHeightDp / state.subRows
+                    val viewportSubRows = state.settings.viewportSubRows
+                    val fixedSubCellHeightDp = baseGridHeightDp / viewportSubRows
+                    val fixedSubCellHeightPx = with(density) { fixedSubCellHeightDp.toPx() }
 
-                    val verticalGridHeightDp = if (isVerticalPrimaryPage) {
-                        if (isDragActive || resizingWidgetId != null) {
-                            baseGridHeightDp
-                        } else if (page.items.isEmpty()) {
-                            44.dp
+                    val maxUsedSubRow = page.items.maxOfOrNull { it.row + it.rowSpan } ?: 0
+                    val renderedSubRows = if (isVerticalPage) {
+                        val target = if (isDragActive || resizingWidgetId != null) {
+                            maxOf(viewportSubRows + 4, maxUsedSubRow + 6)
                         } else {
-                            val maxUsedSubRow = page.items.maxOf { it.row + it.rowSpan }
-                                .coerceIn(HomeGridConfig.SUBGRID_SCALE, state.subRows)
-                            val usedRowsHeight = fixedSubCellHeightDp * maxUsedSubRow
-                            val dynBottomDp = with(density) { dynamicNotifBottomPx.toDp() }
-                            maxOf(usedRowsHeight, dynBottomDp)
+                            maxOf(viewportSubRows, maxUsedSubRow + 2)
                         }
+                        target.coerceIn(viewportSubRows, state.subRows)
                     } else {
-                        baseGridHeightDp
+                        state.subRows
                     }
+                    val maxDynamicBottomDp = with(density) { maxDynamicBottomPx.toDp() }
+                    val verticalGridHeightDp = maxOf(fixedSubCellHeightDp * renderedSubRows, maxDynamicBottomDp)
 
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .then(
-                                if (isVerticalPrimaryPage) {
+                                if (isVerticalPage) {
                                     Modifier.verticalScroll(
-                                        state = verticalScrollState,
+                                        state = pageScrollState,
                                         enabled = !isDragActive && resizingWidgetId == null
                                     )
                                 } else {
@@ -321,7 +314,7 @@ fun HomeScreen(
                                 start = homeHorizontalMargin,
                                 end = homeHorizontalMargin,
                                 top = homeVerticalMargin,
-                                bottom = if (isVerticalPrimaryPage) {
+                                bottom = if (isVerticalPage) {
                                     if (state.settings.floatingSearchButtonPosition != FloatingSearchButtonPosition.OFF) 88.dp else 28.dp
                                 } else if (showIndicatorRow) {
                                     0.dp
@@ -342,7 +335,7 @@ fun HomeScreen(
 
                     // Free-placement configurable grid with 0.5-cell sub-grid precision
                     BoxWithConstraints(
-                        modifier = (if (isVerticalPrimaryPage) {
+                        modifier = (if (isVerticalPage) {
                             Modifier
                                 .fillMaxWidth()
                                 .height(verticalGridHeightDp)
@@ -351,16 +344,20 @@ fun HomeScreen(
                                 .weight(1f)
                                 .fillMaxWidth()
                         }).onGloballyPositioned { coords ->
-                            onRegisterGridBounds(pageIndex, coords.boundsInRoot())
+                            val cellHPx = if (isVerticalPage) {
+                                fixedSubCellHeightPx
+                            } else {
+                                (coords.size.height.toFloat() / state.subRows.coerceAtLeast(1)).coerceAtLeast(1f)
+                            }
+                            onRegisterGridBounds(pageIndex, coords.boundsInRoot(), renderedSubRows, cellHPx)
                         }
                     ) {
                         val fullCols = state.settings.homeColumns
                         val fullRows = state.settings.homeRows
-                        val effectiveGridHeightDp = if (isVerticalPrimaryPage) baseGridHeightDp else maxHeight
                         val cellWidthDp = maxWidth / fullCols
-                        val cellHeightDp = effectiveGridHeightDp / fullRows
+                        val cellHeightDp = if (isVerticalPage) fixedSubCellHeightDp * HomeGridConfig.SUBGRID_SCALE else maxHeight / fullRows
                         val subCellWidthDp = maxWidth / state.subColumns
-                        val subCellHeightDp = effectiveGridHeightDp / state.subRows
+                        val subCellHeightDp = if (isVerticalPage) fixedSubCellHeightDp else maxHeight / state.subRows
                         val subCellWidthPx = with(density) { subCellWidthDp.toPx() }
                         val subCellHeightPx = with(density) { subCellHeightDp.toPx() }
                         val baseIconSize = (minOf(cellWidthDp, cellHeightDp) * 0.64f).coerceIn(32.dp, 60.dp)
@@ -600,7 +597,7 @@ fun HomeScreen(
                                     is HomeItem.NotificationCard -> {
                                         val isCardResizing = resizingWidgetId == item.id
                                         val useDynamic = state.settings.notificationDynamicHeight && !isCardResizing
-                                        val availableBelowDp = if (isVerticalPrimaryPage) {
+                                        val availableBelowDp = if (isVerticalPage) {
                                             state.settings.notificationMaxHeightDp.dp
                                         } else {
                                             (maxHeight - (subCellHeightDp * item.row)).coerceAtLeast(120.dp)
@@ -616,10 +613,10 @@ fun HomeScreen(
                                                 .width(subCellWidthDp * item.colSpan)
                                                 .wrapContentHeight()
                                                 .onSizeChanged { sz ->
-                                                    if (isVerticalPrimaryPage) {
+                                                    if (isVerticalPage) {
                                                         val bottom = cardTopPx + sz.height
-                                                        if (bottom != dynamicNotifBottomPx) {
-                                                            dynamicNotifBottomPx = bottom
+                                                        if (dynamicCardBottomsPx[item.id] != bottom) {
+                                                            dynamicCardBottomsPx[item.id] = bottom
                                                         }
                                                     }
                                                 }
@@ -675,6 +672,81 @@ fun HomeScreen(
                                                 },
                                                 onResizeRect = { newRect ->
                                                     onResizeWidgetRect(item.id, newRect)
+                                                },
+                                                onRemoveCard = { onRemoveHomeItem(item.id) },
+                                                onStartDrag = { payload, startPos ->
+                                                    onStartHomeDrag(payload, startPos)
+                                                },
+                                                onDragDelta = onHomeDragDelta,
+                                                onEndDrag = { onEndHomeDrag(false) },
+                                                onCancelDrag = onCancelHomeDrag
+                                            )
+                                        }
+                                    }
+
+                                    is HomeItem.AppDrawerCard -> {
+                                        val isDrawerCardResizing = resizingWidgetId == item.id
+                                        val useExpanded = item.expandHeight && isVerticalPage && !isDrawerCardResizing
+                                        val cardTopPx = with(density) { (subCellHeightDp * item.row).toPx() }.toInt()
+                                        val drawerCardModifier = if (useExpanded) {
+                                            Modifier
+                                                .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row)
+                                                .width(subCellWidthDp * item.colSpan)
+                                                .wrapContentHeight()
+                                                .onSizeChanged { sz ->
+                                                    val bottom = cardTopPx + sz.height
+                                                    if (dynamicCardBottomsPx[item.id] != bottom) {
+                                                        dynamicCardBottomsPx[item.id] = bottom
+                                                    }
+                                                }
+                                        } else {
+                                            itemModifier
+                                        }
+                                        Box(
+                                            modifier = drawerCardModifier
+                                                .zIndex(if (isDrawerCardResizing) 10f else 0f)
+                                                .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
+                                        ) {
+                                            BuiltInAppDrawerCard(
+                                                item = item,
+                                                pageIndex = pageIndex,
+                                                state = state,
+                                                allApps = allApps,
+                                                appsByKey = appsByKey,
+                                                shortcutIcons = shortcutIcons,
+                                                cachedContactPhotos = cachedContactPhotos,
+                                                refreshKey = refreshKey,
+                                                isResizing = isDrawerCardResizing,
+                                                isOnVerticalPage = isVerticalPage,
+                                                cornerRadiusDp = state.settings.notificationCornerRadiusDp,
+                                                removeOuterPadding = state.settings.removeWidgetPadding,
+                                                maxSubColumns = state.subColumns,
+                                                maxSubRows = state.subRows,
+                                                subCellWidthPx = subCellWidthPx,
+                                                subCellHeightPx = subCellHeightPx,
+                                                onLaunchApp = onLaunchApp,
+                                                onLaunchPinnedShortcut = onLaunchPinnedShortcut,
+                                                onOpenContact = onOpenContact,
+                                                onFolderClick = onFolderClick,
+                                                onLongPressApp = onLongPressInlineApp,
+                                                onLongPressFolder = onLongPressInlineFolder,
+                                                onLongPressShortcut = onLongPressInlineShortcut,
+                                                onLongPressContact = onLongPressInlineContact,
+                                                onLongPressRecentSearchItem = onLongPressRecentSearchItem,
+                                                onClearRecentSearches = onClearRecentSearches,
+                                                onOpenSearch = onOpenSearch,
+                                                onCreateDrawerFolder = onCreateDrawerFolder,
+                                                onOpenSettings = onOpenSettings,
+                                                onLongPressCard = { onLongPressWidget(item.id) },
+                                                onFinishResize = onFinishResizeWidget,
+                                                onResizeSpan = { newC, newR ->
+                                                    onResizeWidgetSpan(item.id, newC, newR)
+                                                },
+                                                onResizeRect = { newRect ->
+                                                    onResizeWidgetRect(item.id, newRect)
+                                                },
+                                                onToggleExpandHeight = {
+                                                    onToggleAppDrawerCardExpandHeight(item.id)
                                                 },
                                                 onRemoveCard = { onRemoveHomeItem(item.id) },
                                                 onStartDrag = { payload, startPos ->
@@ -829,30 +901,6 @@ fun HomeScreen(
                         }
                     }
 
-                    // Inline Recently Searched + Most Used + All Apps feed on the Primary page when Vertical Home is enabled
-                    if (isVerticalPrimaryPage) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        InlineVerticalAppFeed(
-                            state = state,
-                            allApps = allApps,
-                            appsByKey = appsByKey,
-                            shortcutIcons = shortcutIcons,
-                            cachedContactPhotos = cachedContactPhotos,
-                            refreshKey = refreshKey,
-                            onLaunchApp = onLaunchApp,
-                            onLaunchPinnedShortcut = onLaunchPinnedShortcut,
-                            onOpenContact = onOpenContact,
-                            onFolderClick = onFolderClick,
-                            onLongPressApp = onLongPressInlineApp,
-                            onLongPressFolder = onLongPressInlineFolder,
-                            onLongPressShortcut = onLongPressInlineShortcut,
-                            onLongPressContact = onLongPressInlineContact,
-                            onLongPressRecentSearchItem = onLongPressRecentSearchItem,
-                            onClearRecentSearches = onClearRecentSearches,
-                            onCreateDrawerFolder = onCreateDrawerFolder,
-                            onOpenSettings = onOpenSettings
-                        )
-                    }
                     }
                 }
             }
@@ -929,629 +977,6 @@ fun HomeScreen(
     }
 }
 
-private sealed interface InlineRecentItem {
-    val rawItem: RecentSearchItem
-    val itemId: String
-    val label: String
-
-    data class AppItem(override val rawItem: RecentSearchItem.App, val app: AppInfo) : InlineRecentItem {
-        override val itemId: String get() = rawItem.id
-        override val label: String get() = app.label
-    }
-
-    data class ShortcutItem(override val rawItem: RecentSearchItem.Shortcut, val shortcut: PinnedShortcut) : InlineRecentItem {
-        override val itemId: String get() = rawItem.id
-        override val label: String get() = shortcut.label
-    }
-
-    data class FolderItem(override val rawItem: RecentSearchItem.Folder, val folder: LauncherFolder) : InlineRecentItem {
-        override val itemId: String get() = rawItem.id
-        override val label: String get() = folder.name
-    }
-
-    data class ContactItem(override val rawItem: RecentSearchItem.Contact, val contact: CachedContact) : InlineRecentItem {
-        override val itemId: String get() = rawItem.id
-        override val label: String get() = contact.displayName
-    }
-}
-
-private sealed interface InlineFeedTile {
-    val stableKey: String
-    val sortName: String
-
-    data class FolderTile(val folder: LauncherFolder) : InlineFeedTile {
-        override val stableKey: String get() = "vfolder_${folder.id}"
-        override val sortName: String get() = folder.name
-    }
-
-    data class AppTile(val app: AppInfo) : InlineFeedTile {
-        override val stableKey: String get() = "vapp_${app.key}"
-        override val sortName: String get() = app.label
-    }
-
-    data class ShortcutTile(val shortcut: PinnedShortcut) : InlineFeedTile {
-        override val stableKey: String get() = "vsc_${shortcut.id}"
-        override val sortName: String get() = shortcut.label
-    }
-
-    data class ContactTile(val contact: CachedContact) : InlineFeedTile {
-        override val stableKey: String get() = "vcontact_${contact.lookupKey}"
-        override val sortName: String get() = contact.displayName
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun InlineVerticalAppFeed(
-    state: LauncherState,
-    allApps: List<AppInfo>,
-    appsByKey: Map<String, AppInfo>,
-    shortcutIcons: Map<String, ImageBitmap?>,
-    cachedContactPhotos: Map<String, ImageBitmap?>,
-    refreshKey: Int,
-    onLaunchApp: (AppInfo) -> Unit,
-    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
-    onOpenContact: (CachedContact) -> Unit,
-    onFolderClick: (LauncherFolder) -> Unit,
-    onLongPressApp: (AppInfo, Rect?) -> Unit,
-    onLongPressFolder: (LauncherFolder, Rect?) -> Unit,
-    onLongPressShortcut: (PinnedShortcut, Rect?) -> Unit,
-    onLongPressContact: (CachedContact, Rect?) -> Unit,
-    onLongPressRecentSearchItem: (RecentSearchItem, Rect?) -> Unit,
-    onClearRecentSearches: () -> Unit,
-    onCreateDrawerFolder: () -> Unit,
-    onOpenSettings: () -> Unit
-) {
-    val palette = LocalLauncherPalette.current
-    val haptic = LocalHapticFeedback.current
-    val drawerCols = state.settings.drawerColumns.coerceIn(
-        HomeGridConfig.MIN_DRAWER_COLUMNS,
-        HomeGridConfig.MAX_DRAWER_COLUMNS
-    )
-    val iconShape = state.settings.iconShape
-    val iconScale = state.settings.iconSizePercent / 100f
-    val tilePadding = state.settings.iconTilePaddingDp.dp
-    val labelGap = (tilePadding * 0.6f + 2.dp).coerceIn(2.dp, 8.dp)
-    val horizontalGap = (tilePadding * 1.5f + 2.dp).coerceIn(2.dp, 20.dp)
-    val verticalGap = (tilePadding * 1.5f + 6.dp).coerceIn(4.dp, 24.dp)
-
-    val nowMillis = remember(state.appUsageStats, refreshKey) {
-        System.currentTimeMillis()
-    }
-
-    val recentItems = remember(
-        state.recentSearchItems,
-        state.settings.showRecentSearchesInDrawer,
-        state.settings.recentSearchLimit,
-        state.folders,
-        state.pinnedShortcuts,
-        state.cachedContacts,
-        appsByKey,
-        nowMillis
-    ) {
-        if (!state.settings.showRecentSearchesInDrawer) {
-            emptyList()
-        } else {
-            val limit = state.settings.recentSearchLimit.coerceIn(
-                RecentSearchConfig.MIN_LIMIT,
-                RecentSearchConfig.MAX_LIMIT
-            )
-            state.recentSearchItems.mapNotNull { item ->
-                when (item) {
-                    is RecentSearchItem.App -> appsByKey[item.appKey]?.let { InlineRecentItem.AppItem(item, it) }
-                    is RecentSearchItem.Shortcut -> state.pinnedShortcuts[item.shortcutId]?.let { InlineRecentItem.ShortcutItem(item, it) }
-                    is RecentSearchItem.Folder -> state.resolveFolder(item.folderId, appsByKey.keys, nowMillis)?.let { InlineRecentItem.FolderItem(item, it) }
-                    is RecentSearchItem.Contact -> state.cachedContacts[item.lookupKey]?.let { InlineRecentItem.ContactItem(item, it) }
-                }
-            }.take(limit)
-        }
-    }
-
-    val mostUsedTiles = remember(
-        state.appUsageStats,
-        state.pinnedShortcuts,
-        state.cachedContacts,
-        state.settings.showMostUsedAppsInDrawer,
-        state.settings.mostUsedIncludeApps,
-        state.settings.mostUsedIncludeShortcuts,
-        state.settings.mostUsedIncludeContacts,
-        appsByKey,
-        drawerCols,
-        nowMillis
-    ) {
-        if (!state.settings.showMostUsedAppsInDrawer) {
-            emptyList()
-        } else {
-            val maxItems = drawerCols * MostUsedConfig.DRAWER_MAX_ROWS
-            state.topMostUsedEntries(
-                limit = maxItems,
-                availableAppKeys = appsByKey.keys,
-                nowMillis = nowMillis
-            ).mapNotNull { entry ->
-                when (entry) {
-                    is MostUsedEntry.App -> appsByKey[entry.appKey]?.let { InlineFeedTile.AppTile(it) }
-                    is MostUsedEntry.Shortcut -> state.pinnedShortcuts[entry.shortcutId]?.let { InlineFeedTile.ShortcutTile(it) }
-                    is MostUsedEntry.Contact -> InlineFeedTile.ContactTile(entry.contact)
-                }
-            }
-        }
-    }
-
-    val hiddenInFolders = remember(state.drawerFolderIds, state.folders, state.settings.hideAppsInDrawerFolders) {
-        state.appsHiddenInDrawer()
-    }
-
-    val drawerTiles = remember(
-        allApps,
-        appsByKey,
-        hiddenInFolders,
-        state.drawerFolderIds,
-        state.folders,
-        state.drawerShortcutIds,
-        state.pinnedShortcuts,
-        state.drawerContactLookupKeys,
-        state.cachedContacts,
-        state.settings.showMostUsedFolderInDrawer,
-        state.settings.mostUsedIncludeApps,
-        state.settings.mostUsedIncludeShortcuts,
-        state.settings.mostUsedIncludeContacts,
-        state.settings.mostUsedFolderLimit,
-        state.appUsageStats,
-        nowMillis
-    ) {
-        val folders = buildList<InlineFeedTile> {
-            if (state.settings.showMostUsedFolderInDrawer) {
-                state.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys, nowMillis)?.let { smart ->
-                    add(InlineFeedTile.FolderTile(smart))
-                }
-            }
-            state.drawerFolderIds
-                .mapNotNull { state.folders[it] }
-                .forEach { add(InlineFeedTile.FolderTile(it)) }
-        }
-        val items = buildList<InlineFeedTile> {
-            state.drawerShortcutIds
-                .mapNotNull { state.pinnedShortcuts[it] }
-                .forEach { add(InlineFeedTile.ShortcutTile(it)) }
-            state.drawerContactLookupKeys
-                .mapNotNull { state.cachedContacts[it] }
-                .forEach { add(InlineFeedTile.ContactTile(it)) }
-            allApps
-                .filterNot { it.key in hiddenInFolders }
-                .forEach { add(InlineFeedTile.AppTile(it)) }
-        }.sortedBy { it.sortName.lowercase() }
-
-        folders + items
-    }
-
-    val feedShape = RoundedCornerShape(22.dp)
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(feedShape)
-            .background(palette.drawerBackground)
-            .border(1.dp, palette.borderSubtle, feedShape)
-            .padding(horizontal = 10.dp, vertical = 12.dp)
-    ) {
-        val tileCellWidth = ((maxWidth - horizontalGap * (drawerCols - 1)) / drawerCols).coerceAtLeast(48.dp)
-        val baseIcon = (tileCellWidth * 0.62f).coerceIn(34.dp, 54.dp)
-        val maxSafeIcon = (tileCellWidth - (tilePadding * 2)).coerceAtLeast(24.dp)
-        val iconSize = (baseIcon * iconScale).coerceIn(28.dp, minOf(96.dp, maxSafeIcon))
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(verticalGap)
-        ) {
-            // 1. Recently Searched
-            if (recentItems.isNotEmpty()) {
-                val recentRadiusDp = state.settings.recentSearchCornerRadiusDp.coerceIn(
-                    RecentSearchConfig.MIN_CORNER_RADIUS_DP,
-                    RecentSearchConfig.MAX_CORNER_RADIUS_DP
-                ).dp
-                val recentShape = RoundedCornerShape(recentRadiusDp)
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Recently Searched",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.primary
-                    )
-                    Text(
-                        text = "Clear",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted,
-                        modifier = Modifier
-                            .clip(recentShape)
-                            .clickable(onClick = onClearRecentSearches)
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
-                }
-
-                if (state.settings.recentSearchStyle == RecentSearchStyleOption.ICON_GRID) {
-                    recentItems.chunked(drawerCols).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(horizontalGap)
-                        ) {
-                            rowItems.forEach { recent ->
-                                key("vrecent_${recent.itemId}") {
-                                    var tileRect by remember(recent.itemId) { mutableStateOf<Rect?>(null) }
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .onGloballyPositioned { tileRect = it.boundsInRoot() }
-                                            .clip(recentShape)
-                                            .combinedClickable(
-                                                onClick = {
-                                                    when (recent) {
-                                                        is InlineRecentItem.AppItem -> onLaunchApp(recent.app)
-                                                        is InlineRecentItem.ShortcutItem -> onLaunchPinnedShortcut(recent.shortcut)
-                                                        is InlineRecentItem.FolderItem -> onFolderClick(recent.folder)
-                                                        is InlineRecentItem.ContactItem -> onOpenContact(recent.contact)
-                                                    }
-                                                },
-                                                onLongClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    onLongPressRecentSearchItem(recent.rawItem, tileRect)
-                                                }
-                                            )
-                                            .padding(horizontal = 2.dp, vertical = tilePadding),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        when (recent) {
-                                            is InlineRecentItem.AppItem -> AppIconImage(
-                                                app = recent.app,
-                                                size = iconSize,
-                                                iconShape = iconShape
-                                            )
-                                            is InlineRecentItem.ShortcutItem -> {
-                                                val parentIcon = appsByKey.values
-                                                    .firstOrNull { it.packageName == recent.shortcut.packageName }?.icon
-                                                PinnedShortcutIcon(
-                                                    shortcut = recent.shortcut,
-                                                    icon = shortcutIcons[recent.shortcut.id],
-                                                    parentAppIcon = parentIcon,
-                                                    size = iconSize,
-                                                    iconShape = iconShape
-                                                )
-                                            }
-                                            is InlineRecentItem.FolderItem -> FolderPreviewIcon(
-                                                folder = recent.folder,
-                                                appsByKey = appsByKey,
-                                                isLinked = state.isFolderLinked(recent.folder.id),
-                                                size = iconSize,
-                                                iconShape = iconShape,
-                                                pinnedShortcuts = state.pinnedShortcuts,
-                                                shortcutIcons = shortcutIcons,
-                                                cachedContacts = state.cachedContacts,
-                                                cachedContactPhotos = cachedContactPhotos
-                                            )
-                                            is InlineRecentItem.ContactItem -> ContactAvatarIcon(
-                                                displayName = recent.contact.displayName,
-                                                photo = cachedContactPhotos[recent.contact.lookupKey],
-                                                size = iconSize,
-                                                iconShape = iconShape
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(labelGap))
-                                        GridTileLabel(recent.label)
-                                    }
-                                }
-                            }
-                            repeat(drawerCols - rowItems.size) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-                } else {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(horizontal = 2.dp)
-                    ) {
-                        lazyRowItems(
-                            items = recentItems,
-                            key = { "vrecent_chip_${it.itemId}" }
-                        ) { recent ->
-                            var chipRect by remember(recent.itemId) { mutableStateOf<Rect?>(null) }
-                            Row(
-                                modifier = Modifier
-                                    .onGloballyPositioned { chipRect = it.boundsInRoot() }
-                                    .clip(recentShape)
-                                    .background(palette.cardSurfaceSubtle)
-                                    .border(0.75.dp, palette.borderSubtle, recentShape)
-                                    .combinedClickable(
-                                        onClick = {
-                                            when (recent) {
-                                                is InlineRecentItem.AppItem -> onLaunchApp(recent.app)
-                                                is InlineRecentItem.ShortcutItem -> onLaunchPinnedShortcut(recent.shortcut)
-                                                is InlineRecentItem.FolderItem -> onFolderClick(recent.folder)
-                                                is InlineRecentItem.ContactItem -> onOpenContact(recent.contact)
-                                            }
-                                        },
-                                        onLongClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onLongPressRecentSearchItem(recent.rawItem, chipRect)
-                                        }
-                                    )
-                                    .padding(start = 7.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                when (recent) {
-                                    is InlineRecentItem.AppItem -> AppIconImage(
-                                        app = recent.app,
-                                        size = 24.dp,
-                                        iconShape = iconShape
-                                    )
-                                    is InlineRecentItem.ShortcutItem -> {
-                                        val parentIcon = appsByKey.values
-                                            .firstOrNull { it.packageName == recent.shortcut.packageName }?.icon
-                                        PinnedShortcutIcon(
-                                            shortcut = recent.shortcut,
-                                            icon = shortcutIcons[recent.shortcut.id],
-                                            parentAppIcon = parentIcon,
-                                            size = 24.dp,
-                                            iconShape = iconShape
-                                        )
-                                    }
-                                    is InlineRecentItem.FolderItem -> FolderPreviewIcon(
-                                        folder = recent.folder,
-                                        appsByKey = appsByKey,
-                                        isLinked = state.isFolderLinked(recent.folder.id),
-                                        size = 24.dp,
-                                        iconShape = iconShape,
-                                        pinnedShortcuts = state.pinnedShortcuts,
-                                        shortcutIcons = shortcutIcons,
-                                        cachedContacts = state.cachedContacts,
-                                        cachedContactPhotos = cachedContactPhotos
-                                    )
-                                    is InlineRecentItem.ContactItem -> ContactAvatarIcon(
-                                        displayName = recent.contact.displayName,
-                                        photo = cachedContactPhotos[recent.contact.lookupKey],
-                                        size = 24.dp,
-                                        iconShape = iconShape,
-                                        showBadge = false
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(7.dp))
-                                Text(
-                                    text = recent.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = palette.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-
-                HorizontalDivider(color = palette.divider)
-            }
-
-            // 2. Most Used
-            if (mostUsedTiles.isNotEmpty()) {
-                Text(
-                    text = "Most Used",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.tertiary,
-                    modifier = Modifier.padding(start = 4.dp)
-                )
-
-                mostUsedTiles.chunked(drawerCols).forEach { rowTiles ->
-                    InlineFeedTileRow(
-                        rowTiles = rowTiles,
-                        columns = drawerCols,
-                        horizontalGap = horizontalGap,
-                        tilePadding = tilePadding,
-                        iconSize = iconSize,
-                        labelGap = labelGap,
-                        state = state,
-                        appsByKey = appsByKey,
-                        shortcutIcons = shortcutIcons,
-                        cachedContactPhotos = cachedContactPhotos,
-                        keyPrefix = "vmu_",
-                        onLaunchApp = onLaunchApp,
-                        onLaunchPinnedShortcut = onLaunchPinnedShortcut,
-                        onOpenContact = onOpenContact,
-                        onFolderClick = onFolderClick,
-                        onLongPressApp = onLongPressApp,
-                        onLongPressFolder = onLongPressFolder,
-                        onLongPressShortcut = onLongPressShortcut,
-                        onLongPressContact = onLongPressContact
-                    )
-                }
-
-                HorizontalDivider(color = palette.divider)
-            }
-
-            // 3. All Apps, Folders, Shortcuts & Contacts
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "All Apps",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textSecondary
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onCreateDrawerFolder,
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_folder_add),
-                            contentDescription = "New folder",
-                            tint = palette.textSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_settings),
-                            contentDescription = "Launcher settings",
-                            tint = palette.textSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
-            drawerTiles.chunked(drawerCols).forEach { rowTiles ->
-                InlineFeedTileRow(
-                    rowTiles = rowTiles,
-                    columns = drawerCols,
-                    horizontalGap = horizontalGap,
-                    tilePadding = tilePadding,
-                    iconSize = iconSize,
-                    labelGap = labelGap,
-                    state = state,
-                    appsByKey = appsByKey,
-                    shortcutIcons = shortcutIcons,
-                    cachedContactPhotos = cachedContactPhotos,
-                    keyPrefix = "vall_",
-                    onLaunchApp = onLaunchApp,
-                    onLaunchPinnedShortcut = onLaunchPinnedShortcut,
-                    onOpenContact = onOpenContact,
-                    onFolderClick = onFolderClick,
-                    onLongPressApp = onLongPressApp,
-                    onLongPressFolder = onLongPressFolder,
-                    onLongPressShortcut = onLongPressShortcut,
-                    onLongPressContact = onLongPressContact
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun InlineFeedTileRow(
-    rowTiles: List<InlineFeedTile>,
-    columns: Int,
-    horizontalGap: Dp,
-    tilePadding: Dp,
-    iconSize: Dp,
-    labelGap: Dp,
-    state: LauncherState,
-    appsByKey: Map<String, AppInfo>,
-    shortcutIcons: Map<String, ImageBitmap?>,
-    cachedContactPhotos: Map<String, ImageBitmap?>,
-    keyPrefix: String,
-    onLaunchApp: (AppInfo) -> Unit,
-    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
-    onOpenContact: (CachedContact) -> Unit,
-    onFolderClick: (LauncherFolder) -> Unit,
-    onLongPressApp: (AppInfo, Rect?) -> Unit,
-    onLongPressFolder: (LauncherFolder, Rect?) -> Unit,
-    onLongPressShortcut: (PinnedShortcut, Rect?) -> Unit,
-    onLongPressContact: (CachedContact, Rect?) -> Unit
-) {
-    val haptic = LocalHapticFeedback.current
-    val iconShape = state.settings.iconShape
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(horizontalGap)
-    ) {
-        rowTiles.forEach { tile ->
-            key("$keyPrefix${tile.stableKey}") {
-                var tileRect by remember(tile.stableKey) { mutableStateOf<Rect?>(null) }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .onGloballyPositioned { tileRect = it.boundsInRoot() }
-                        .clip(RoundedCornerShape(14.dp))
-                        .combinedClickable(
-                            onClick = {
-                                when (tile) {
-                                    is InlineFeedTile.FolderTile -> onFolderClick(tile.folder)
-                                    is InlineFeedTile.AppTile -> onLaunchApp(tile.app)
-                                    is InlineFeedTile.ShortcutTile -> onLaunchPinnedShortcut(tile.shortcut)
-                                    is InlineFeedTile.ContactTile -> onOpenContact(tile.contact)
-                                }
-                            },
-                            onLongClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                when (tile) {
-                                    is InlineFeedTile.FolderTile -> onLongPressFolder(tile.folder, tileRect)
-                                    is InlineFeedTile.AppTile -> onLongPressApp(tile.app, tileRect)
-                                    is InlineFeedTile.ShortcutTile -> onLongPressShortcut(tile.shortcut, tileRect)
-                                    is InlineFeedTile.ContactTile -> onLongPressContact(tile.contact, tileRect)
-                                }
-                            }
-                        )
-                        .padding(horizontal = 2.dp, vertical = tilePadding),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    when (tile) {
-                        is InlineFeedTile.FolderTile -> {
-                            FolderPreviewIcon(
-                                folder = tile.folder,
-                                appsByKey = appsByKey,
-                                isLinked = state.isFolderLinked(tile.folder.id),
-                                size = iconSize,
-                                iconShape = iconShape,
-                                pinnedShortcuts = state.pinnedShortcuts,
-                                shortcutIcons = shortcutIcons,
-                                cachedContacts = state.cachedContacts,
-                                cachedContactPhotos = cachedContactPhotos
-                            )
-                            Spacer(modifier = Modifier.height(labelGap))
-                            GridTileLabel(tile.folder.name)
-                        }
-                        is InlineFeedTile.AppTile -> {
-                            AppIconImage(
-                                app = tile.app,
-                                size = iconSize,
-                                iconShape = iconShape
-                            )
-                            Spacer(modifier = Modifier.height(labelGap))
-                            GridTileLabel(tile.app.label)
-                        }
-                        is InlineFeedTile.ShortcutTile -> {
-                            val parentIcon = appsByKey.values
-                                .firstOrNull { it.packageName == tile.shortcut.packageName }?.icon
-                            PinnedShortcutIcon(
-                                shortcut = tile.shortcut,
-                                icon = shortcutIcons[tile.shortcut.id],
-                                parentAppIcon = parentIcon,
-                                size = iconSize,
-                                iconShape = iconShape
-                            )
-                            Spacer(modifier = Modifier.height(labelGap))
-                            GridTileLabel(tile.shortcut.label)
-                        }
-                        is InlineFeedTile.ContactTile -> {
-                            ContactAvatarIcon(
-                                displayName = tile.contact.displayName,
-                                photo = cachedContactPhotos[tile.contact.lookupKey],
-                                size = iconSize,
-                                iconShape = iconShape
-                            )
-                            Spacer(modifier = Modifier.height(labelGap))
-                            GridTileLabel(tile.contact.displayName)
-                        }
-                    }
-                }
-            }
-        }
-        repeat(columns - rowTiles.size) {
-            Spacer(modifier = Modifier.weight(1f))
-        }
-    }
-}
 
 @Composable
 private fun DraggableHomeTile(

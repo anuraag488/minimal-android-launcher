@@ -584,6 +584,30 @@ class LauncherStorage(context: Context) {
                         )
                     )
                 }
+                "app_drawer_card" -> {
+                    val colSpan = if (obj.has("colSpan")) {
+                        obj.optInt("colSpan", 4) * factor
+                    } else {
+                        subCols
+                    }.coerceIn(4, subCols)
+                    val rowSpan = if (obj.has("rowSpan")) {
+                        obj.optInt("rowSpan", 4) * factor
+                    } else {
+                        4 * HomeGridConfig.SUBGRID_SCALE
+                    }.coerceIn(4, subRows)
+                    val expandHeight = obj.optBoolean("expandHeight", false)
+                    val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
+                    placed.add(
+                        HomeItem.AppDrawerCard(
+                            id = id,
+                            col = rect.col,
+                            row = rect.row,
+                            colSpan = rect.colSpan,
+                            rowSpan = rect.rowSpan,
+                            expandHeight = expandHeight
+                        )
+                    )
+                }
                 "lock_shortcut" -> {
                     val rect = allocateRect(reqCol, reqRow, iconSpan, iconSpan)
                     placed.add(
@@ -753,6 +777,12 @@ class LauncherStorage(context: Context) {
                         obj.put("type", "notification_card")
                         obj.put("colSpan", item.colSpan)
                         obj.put("rowSpan", item.rowSpan)
+                    }
+                    is HomeItem.AppDrawerCard -> {
+                        obj.put("type", "app_drawer_card")
+                        obj.put("colSpan", item.colSpan)
+                        obj.put("rowSpan", item.rowSpan)
+                        obj.put("expandHeight", item.expandHeight)
                     }
                     is HomeItem.LockScreenShortcut -> {
                         obj.put("type", "lock_shortcut")

@@ -467,6 +467,7 @@ fun HomeBackgroundMenuDialog(
     onAddShortcut: () -> Unit,
     onAddContact: () -> Unit,
     onAddNotificationCard: () -> Unit,
+    onAddAppDrawerCard: () -> Unit,
     onAddLockShortcut: () -> Unit,
     onAddMostUsedFolder: () -> Unit,
     onAddFolder: () -> Unit,
@@ -511,6 +512,10 @@ fun HomeBackgroundMenuDialog(
                 ActionMenuRow(R.drawable.ic_notifications, stringResource(R.string.add_notification_card)) {
                     onDismiss()
                     onAddNotificationCard()
+                }
+                ActionMenuRow(R.drawable.ic_apps, "Add App Drawer widget") {
+                    onDismiss()
+                    onAddAppDrawerCard()
                 }
                 ActionMenuRow(R.drawable.ic_lock, stringResource(R.string.add_lock_shortcut)) {
                     onDismiss()
@@ -967,8 +972,8 @@ fun LauncherSettingsDialog(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         SettingToggleRow(
-                            title = "Vertically scrollable Home",
-                            subtitle = "Scroll down on the Home page to show Recently Searched, Most Used, and all apps in one continuous page",
+                            title = "Vertically scrollable Home pages",
+                            subtitle = "Scroll vertically on any Home page to stack taller widgets or extra rows (up to 24 rows). Add an App Drawer widget to any page via long-press Home.",
                             checked = settings.verticalScrollHome,
                             onCheckedChange = onToggleVerticalScrollHome
                         )

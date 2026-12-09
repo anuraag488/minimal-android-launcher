@@ -16,6 +16,7 @@ object HomeGridConfig {
     const val DEFAULT_ROWS = 6
     const val MIN_ROWS = 4
     const val MAX_ROWS = 10
+    const val VERTICAL_MAX_ROWS = 24
 
     const val DEFAULT_DRAWER_COLUMNS = 4
     const val MIN_DRAWER_COLUMNS = 3
@@ -578,6 +579,15 @@ sealed interface HomeItem {
         override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE
     ) : HomeItem
 
+    data class AppDrawerCard(
+        override val id: String,
+        override val col: Int = 0,
+        override val row: Int = 0,
+        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
+        override val rowSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
+        val expandHeight: Boolean = false
+    ) : HomeItem
+
     data class LockScreenShortcut(
         override val id: String,
         override val col: Int = 0,
@@ -663,7 +673,10 @@ data class LauncherSettings(
     val calendarEventCount: Int = CalendarWidgetConfig.DEFAULT_EVENT_COUNT
 ) {
     val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
-    val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE
+    val viewportSubRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE
+    val subRows: Int
+        get() = (if (verticalScrollHome) maxOf(homeRows, HomeGridConfig.VERTICAL_MAX_ROWS) else homeRows) *
+            HomeGridConfig.SUBGRID_SCALE
 }
 
 data class LauncherState(
@@ -841,6 +854,12 @@ sealed interface DragPayload {
         val rowSpan: Int,
         val sourcePageIndex: Int
     ) : DragPayload
+    data class HomeAppDrawerCard(
+        val itemId: String,
+        val colSpan: Int,
+        val rowSpan: Int,
+        val sourcePageIndex: Int
+    ) : DragPayload
     data class HomeLockShortcut(
         val itemId: String,
         val sourcePageIndex: Int
@@ -901,7 +920,7 @@ data class ActiveDrag(
 ) {
     val hasEnteredDragMode: Boolean
         get() = when (payload) {
-            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> totalDistancePx >= 10f
+            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard, is DragPayload.HomeAppDrawerCard -> totalDistancePx >= 10f
             is DragPayload.FolderApp, is DragPayload.FolderShortcut, is DragPayload.FolderContact -> totalDistancePx >= 18f
             else -> totalDistancePx >= 28f
         }
@@ -919,6 +938,7 @@ data class ActiveDrag(
             is DragPayload.HomeFolder,
             is DragPayload.HomeWidget,
             is DragPayload.HomeNotificationCard,
+            is DragPayload.HomeAppDrawerCard,
             is DragPayload.HomeLockShortcut,
             is DragPayload.HomePinnedShortcut,
             is DragPayload.HomeContact -> hasEnteredDragMode

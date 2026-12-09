@@ -591,6 +591,49 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(removeWidgetPadding = remove)) }
     }
 
+    private fun reflowStateForSettings(
+        current: LauncherState,
+        nextSettings: LauncherSettings
+    ): LauncherState {
+        val subCols = nextSettings.subColumns
+        val subRows = nextSettings.subRows
+        val overflowItems = mutableListOf<HomeItem>()
+        val reflowedPages = current.pages.map { page ->
+            val placedOnPage = mutableListOf<HomeItem>()
+            page.items.forEach { item ->
+                val cSpan = item.colSpan.coerceIn(1, subCols)
+                val rSpan = item.rowSpan.coerceIn(1, subRows)
+                val slot = findFreeCellInList(
+                    items = placedOnPage,
+                    subColumns = subCols,
+                    subRows = subRows,
+                    colSpan = cSpan,
+                    rowSpan = rSpan,
+                    preferred = GridCell(item.col, item.row)
+                )
+                if (slot != null) {
+                    placedOnPage.add(withPosition(item, slot))
+                } else {
+                    overflowItems.add(withPosition(item, GridRect(0, 0, cSpan, rSpan)))
+                }
+            }
+            page.copy(items = placedOnPage)
+        }
+        var result = current.copy(settings = nextSettings, pages = reflowedPages)
+        overflowItems.forEach { item ->
+            result = placeItemWithOverflowPage(
+                current = result,
+                targetPageIndex = result.pages.lastIndex,
+                colSpan = item.colSpan,
+                rowSpan = item.rowSpan,
+                preferred = null
+            ) { rect ->
+                withPosition(item, rect)
+            }
+        }
+        return result
+    }
+
     fun setVerticalScrollHome(enabled: Boolean) {
         update { current ->
             val nextFab = if (
@@ -601,12 +644,15 @@ class LauncherStateHolder(
             } else {
                 current.settings.floatingSearchButtonPosition
             }
-            current.copy(
-                settings = current.settings.copy(
-                    verticalScrollHome = enabled,
-                    floatingSearchButtonPosition = nextFab
-                )
+            val nextSettings = current.settings.copy(
+                verticalScrollHome = enabled,
+                floatingSearchButtonPosition = nextFab
             )
+            if (!enabled) {
+                reflowStateForSettings(current, nextSettings)
+            } else {
+                current.copy(settings = nextSettings)
+            }
         }
     }
 
@@ -2062,6 +2108,7 @@ class LauncherStateHolder(
             }
             is HomeItem.AppShortcut,
             is HomeItem.NotificationCard,
+            is HomeItem.AppDrawerCard,
             is HomeItem.LockScreenShortcut,
             is HomeItem.ContactRef -> {
                 update { current ->
@@ -2164,6 +2211,49 @@ class LauncherStateHolder(
         }
     }
 
+    fun addAppDrawerCardToHome(pageIndex: Int) {
+        update { current ->
+            val defaultRowSpan = (4 * HomeGridConfig.SUBGRID_SCALE).coerceIn(4, current.subRows)
+            val defaultExpand = current.settings.verticalScrollHome
+            placeItemWithOverflowPage(
+                current = current,
+                targetPageIndex = pageIndex,
+                colSpan = current.subColumns,
+                rowSpan = defaultRowSpan,
+                preferred = null
+            ) { rect ->
+                HomeItem.AppDrawerCard(
+                    id = UUID.randomUUID().toString(),
+                    col = rect.col,
+                    row = rect.row,
+                    colSpan = rect.colSpan,
+                    rowSpan = rect.rowSpan,
+                    expandHeight = defaultExpand
+                )
+            }
+        }
+    }
+
+    fun toggleAppDrawerCardExpandHeight(itemId: String): Boolean {
+        var nextExpanded = false
+        update { current ->
+            val nextPages = current.pages.map { page ->
+                page.copy(
+                    items = page.items.map { item ->
+                        if (item is HomeItem.AppDrawerCard && item.id == itemId) {
+                            nextExpanded = !item.expandHeight
+                            item.copy(expandHeight = nextExpanded)
+                        } else {
+                            item
+                        }
+                    }
+                )
+            }
+            current.copy(pages = nextPages)
+        }
+        return nextExpanded
+    }
+
     fun addLockShortcutToHome(pageIndex: Int, preferredCell: GridCell? = null) {
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
         update { current ->
@@ -2202,6 +2292,7 @@ class LauncherStateHolder(
         val (minColSpan, minRowSpan) = when (existing) {
             is HomeItem.Widget -> 1 to 1 // 0.5 x 0.5 cell minimum
             is HomeItem.NotificationCard -> 3 to 2 // 1.5 x 1.0 cell minimum
+            is HomeItem.AppDrawerCard -> 4 to 4 // 2.0 x 2.0 cell minimum
             else -> return false
         }
 
@@ -2239,6 +2330,12 @@ class LauncherStateHolder(
                                     colSpan = candidate.colSpan,
                                     rowSpan = candidate.rowSpan
                                 )
+                                item is HomeItem.AppDrawerCard -> item.copy(
+                                    col = candidate.col,
+                                    row = candidate.row,
+                                    colSpan = candidate.colSpan,
+                                    rowSpan = candidate.rowSpan
+                                )
                                 else -> item
                             }
                         }
@@ -2270,6 +2367,7 @@ class LauncherStateHolder(
         val (minColSpan, minRowSpan) = when (existing) {
             is HomeItem.Widget -> 1 to 1 // 0.5 x 0.5 cell minimum
             is HomeItem.NotificationCard -> 3 to 2 // 1.5 x 1.0 cell minimum
+            is HomeItem.AppDrawerCard -> 4 to 4 // 2.0 x 2.0 cell minimum
             else -> return false
         }
 
@@ -2316,6 +2414,12 @@ class LauncherStateHolder(
                                     heightDp = (candidate.rowSpan * 48).coerceIn(90, 560)
                                 )
                                 item is HomeItem.NotificationCard -> item.copy(
+                                    col = candidate.col,
+                                    row = candidate.row,
+                                    colSpan = candidate.colSpan,
+                                    rowSpan = candidate.rowSpan
+                                )
+                                item is HomeItem.AppDrawerCard -> item.copy(
                                     col = candidate.col,
                                     row = candidate.row,
                                     colSpan = candidate.colSpan,
@@ -2445,6 +2549,12 @@ class LauncherStateHolder(
             rowSpan = rect.rowSpan
         )
         is HomeItem.NotificationCard -> item.copy(
+            col = rect.col,
+            row = rect.row,
+            colSpan = rect.colSpan,
+            rowSpan = rect.rowSpan
+        )
+        is HomeItem.AppDrawerCard -> item.copy(
             col = rect.col,
             row = rect.row,
             colSpan = rect.colSpan,

@@ -52,7 +52,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -1106,6 +1106,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class PageGridMetrics(
+    val rect: Rect,
+    val renderedSubRows: Int,
+    val subCellHeightPx: Float
+)
+
 private data class FolderContextTarget(
     val folderId: String,
     val location: FolderLocation,
@@ -1189,7 +1195,7 @@ private class LauncherUiState {
 
     var activeDrag by mutableStateOf<ActiveDrag?>(null)
     var rootSize by mutableStateOf(IntSize.Zero)
-    val pageGridBounds = mutableStateMapOf<Int, Rect>()
+    val pageGridMetrics = mutableStateMapOf<Int, PageGridMetrics>()
     val homeTileBounds = mutableStateMapOf<String, Rect>()
     val drawerTileBounds = mutableStateMapOf<String, Rect>()
 
@@ -1284,7 +1290,7 @@ private class LauncherUiState {
             is DragPayload.FolderApp,
             is DragPayload.FolderShortcut,
             is DragPayload.FolderContact -> touchFallback
-            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> touchFallback
+            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard, is DragPayload.HomeAppDrawerCard -> touchFallback
         }
     }
 
@@ -1400,7 +1406,7 @@ private class LauncherUiState {
                     )
                 }
             }
-            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> Unit
+            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard, is DragPayload.HomeAppDrawerCard -> Unit
         }
     }
 }
@@ -1441,7 +1447,7 @@ private fun LauncherRoot(
         initialPage = launcherState.safePrimaryPageIndex,
         pageCount = { launcherState.pages.size.coerceAtLeast(1) }
     )
-    val homeVerticalScrollState = rememberScrollState()
+    val pageScrollStates = remember { mutableStateMapOf<String, ScrollState>() }
 
     LaunchedEffect(launcherState.pages.size) {
         val maxPage = (launcherState.pages.size - 1).coerceAtLeast(0)
@@ -1535,9 +1541,11 @@ private fun LauncherRoot(
                 ui.isDrawerOpen = false
             }
             launcherState.settings.verticalScrollHome &&
-                pagerState.currentPage == launcherState.safePrimaryPageIndex &&
-                homeVerticalScrollState.value > 0 -> {
-                scope.launch { homeVerticalScrollState.animateScrollTo(0) }
+                (launcherState.pages.getOrNull(pagerState.currentPage)?.id?.let { pageScrollStates[it]?.value ?: 0 } ?: 0) > 0 -> {
+                val activeScroll = launcherState.pages.getOrNull(pagerState.currentPage)?.id?.let { pageScrollStates[it] }
+                if (activeScroll != null) {
+                    scope.launch { activeScroll.animateScrollTo(0) }
+                }
             }
             pagerState.currentPage != launcherState.safePrimaryPageIndex -> scope.launch { pagerState.animateScrollToPage(launcherState.safePrimaryPageIndex) }
         }
@@ -1573,6 +1581,7 @@ private fun LauncherRoot(
                         is DragPayload.HomeFolder -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
                         is DragPayload.HomeWidget -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
                         is DragPayload.HomeNotificationCard -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
+                        is DragPayload.HomeAppDrawerCard -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
                         is DragPayload.HomeLockShortcut -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
                         is DragPayload.HomePinnedShortcut -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
                         is DragPayload.HomeContact -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
@@ -1601,7 +1610,7 @@ private fun LauncherRoot(
         currentPageIndex,
         launcherState.pages,
         launcherState.settings,
-        ui.pageGridBounds.toMap(),
+        ui.pageGridMetrics.toMap(),
         ui.homeTileBounds.toMap(),
         ui.drawerTileBounds.toMap(),
         topZoneHeightPx
@@ -1613,7 +1622,7 @@ private fun LauncherRoot(
             currentPageIndex = currentPageIndex,
             rootSize = ui.rootSize,
             topZoneHeightPx = topZoneHeightPx,
-            gridBounds = ui.pageGridBounds[currentPageIndex],
+            gridMetrics = ui.pageGridMetrics[currentPageIndex],
             homeTileBounds = ui.homeTileBounds,
             drawerTileBounds = ui.drawerTileBounds
         )
@@ -1624,6 +1633,7 @@ private fun LauncherRoot(
         is DragPayload.HomeFolder -> payload.itemId
         is DragPayload.HomeWidget -> payload.itemId
         is DragPayload.HomeNotificationCard -> payload.itemId
+        is DragPayload.HomeAppDrawerCard -> payload.itemId
         is DragPayload.HomeLockShortcut -> payload.itemId
         is DragPayload.HomePinnedShortcut -> payload.itemId
         is DragPayload.HomeContact -> payload.itemId
@@ -1657,7 +1667,7 @@ private fun LauncherRoot(
             allApps = ui.allApps,
             appsByKey = appsByKey,
             refreshKey = resumeTick,
-            verticalScrollState = homeVerticalScrollState,
+            getPageScrollState = { pageId -> pageScrollStates.getOrPut(pageId) { ScrollState(0) } },
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
             appWidgetHost = appWidgetHost,
@@ -1673,7 +1683,9 @@ private fun LauncherRoot(
             hoverTarget = hoverTarget,
             isDropTargetActive = ui.activeDrag?.isOverHomeCanvas == true && hoverTarget != HoverTarget.BottomCancelZone,
             isDragActive = ui.activeDrag?.hasEnteredDragMode == true,
-            onRegisterGridBounds = { pageIdx, rect -> ui.pageGridBounds[pageIdx] = rect },
+            onRegisterGridBounds = { pageIdx, rect, renderedSubRows, cellHPx ->
+                ui.pageGridMetrics[pageIdx] = PageGridMetrics(rect, renderedSubRows, cellHPx)
+            },
             onRegisterTileBounds = { pageIdx, itemId, rect -> ui.homeTileBounds["$pageIdx:$itemId"] = rect },
             onUnregisterTileBounds = { pageIdx, itemId -> ui.homeTileBounds.remove("$pageIdx:$itemId") },
             onLongPressEmptySpace = { ui.isHomeMenuOpen = true },
@@ -1706,7 +1718,7 @@ private fun LauncherRoot(
                 ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.HOME, anchor)
             },
             onStartHomeDrag = { payload, startPos ->
-                if (payload !is DragPayload.HomeWidget && payload !is DragPayload.HomeNotificationCard) {
+                if (payload !is DragPayload.HomeWidget && payload !is DragPayload.HomeNotificationCard && payload !is DragPayload.HomeAppDrawerCard) {
                     ui.resizingWidgetId = null
                 }
                 ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos)
@@ -1744,6 +1756,10 @@ private fun LauncherRoot(
                 callbacks.onOpenWidgetSettings(appWidgetId)
             },
             onToggleHomeWidgetPadding = { itemId -> stateHolder.toggleHomeWidgetPadding(itemId) },
+            onToggleAppDrawerCardExpandHeight = { itemId ->
+                val expanded = stateHolder.toggleAppDrawerCardExpandHeight(itemId)
+                callbacks.onShowToast(if (expanded) "App Drawer widget: Auto height" else "App Drawer widget: Fixed height")
+            },
             onMoveWidgetToFolderClick = { widgetItemId -> ui.movingWidgetToFolderId = widgetItemId },
             onRebindHomeWidgetClick = { widgetItem ->
                 widgetItem.providerComponent?.let { comp ->
@@ -2434,6 +2450,7 @@ private fun BoxScope.LauncherDragChromeOverlay(
         drag.payload is DragPayload.HomeFolder ||
         drag.payload is DragPayload.HomeWidget ||
         drag.payload is DragPayload.HomeNotificationCard ||
+        drag.payload is DragPayload.HomeAppDrawerCard ||
         drag.payload is DragPayload.HomeLockShortcut ||
         drag.payload is DragPayload.HomePinnedShortcut ||
         drag.payload is DragPayload.HomeContact ||
@@ -3280,6 +3297,10 @@ private fun LauncherDialogsHost(
                 stateHolder.addNotificationCardToHome(currentPageIndex)
                 callbacks.onShowToast("Notification widget added")
             },
+            onAddAppDrawerCard = {
+                stateHolder.addAppDrawerCardToHome(currentPageIndex)
+                callbacks.onShowToast("App Drawer widget added")
+            },
             onAddLockShortcut = {
                 stateHolder.addLockShortcutToHome(currentPageIndex)
                 callbacks.onShowToast("Lock Screen shortcut added")
@@ -3672,7 +3693,7 @@ private fun handleLauncherDragEnd(
         currentPageIndex = livePageIndex,
         rootSize = ui.rootSize,
         topZoneHeightPx = topZoneHeightPx,
-        gridBounds = ui.pageGridBounds[livePageIndex],
+        gridMetrics = ui.pageGridMetrics[livePageIndex],
         homeTileBounds = ui.homeTileBounds,
         drawerTileBounds = ui.drawerTileBounds
     )
@@ -3917,6 +3938,33 @@ private fun handleLauncherDragEnd(
                     if (ui.resizingWidgetId == payload.itemId) ui.resizingWidgetId = null
                     stateHolder.removeHomeItem(payload.itemId)
                     callbacks.onShowToast("Notification widget removed")
+                }
+                is HoverTarget.HomeGridSlot -> {
+                    val moved = stateHolder.moveHomeItemToCell(
+                        itemId = payload.itemId,
+                        targetPageIndex = livePageIndex,
+                        targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
+                    )
+                    if (!moved) {
+                        callbacks.onShowToast("Not enough space there")
+                    }
+                }
+                else -> {
+                    if (payload.sourcePageIndex != livePageIndex) {
+                        if (!stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)) {
+                            callbacks.onShowToast("Not enough space on Page ${livePageIndex + 1}")
+                        }
+                    }
+                }
+            }
+        }
+
+        is DragPayload.HomeAppDrawerCard -> {
+            when (finalHover) {
+                HoverTarget.TopRemoveZone -> {
+                    if (ui.resizingWidgetId == payload.itemId) ui.resizingWidgetId = null
+                    stateHolder.removeHomeItem(payload.itemId)
+                    callbacks.onShowToast("App Drawer widget removed")
                 }
                 is HoverTarget.HomeGridSlot -> {
                     val moved = stateHolder.moveHomeItemToCell(
@@ -4411,7 +4459,7 @@ private fun computeHoverTarget(
     currentPageIndex: Int,
     rootSize: IntSize,
     topZoneHeightPx: Float,
-    gridBounds: Rect?,
+    gridMetrics: PageGridMetrics?,
     homeTileBounds: Map<String, Rect>,
     drawerTileBounds: Map<String, Rect>
 ): HoverTarget? {
@@ -4484,6 +4532,7 @@ private fun computeHoverTarget(
         p is DragPayload.HomeFolder ||
         p is DragPayload.HomeWidget ||
         p is DragPayload.HomeNotificationCard ||
+        p is DragPayload.HomeAppDrawerCard ||
         p is DragPayload.HomeLockShortcut ||
         p is DragPayload.HomePinnedShortcut ||
         p is DragPayload.HomeContact ||
@@ -4506,6 +4555,7 @@ private fun computeHoverTarget(
         is DragPayload.HomeFolder -> p.itemId
         is DragPayload.HomeWidget -> p.itemId
         is DragPayload.HomeNotificationCard -> p.itemId
+        is DragPayload.HomeAppDrawerCard -> p.itemId
         is DragPayload.HomeLockShortcut -> p.itemId
         is DragPayload.HomePinnedShortcut -> p.itemId
         is DragPayload.HomeContact -> p.itemId
@@ -4513,7 +4563,7 @@ private fun computeHoverTarget(
     }
 
     // 3. Hit-test existing Home apps/folders for merging, swapping, or dropping into folders
-    if (p !is DragPayload.DrawerFolder && p !is DragPayload.HomeNotificationCard) {
+    if (p !is DragPayload.DrawerFolder && p !is DragPayload.HomeNotificationCard && p !is DragPayload.HomeAppDrawerCard) {
         for (item in page.items) {
             if (item.id == excludedItemId) continue
             val rect = homeTileBounds["$currentPageIndex:${item.id}"] ?: continue
@@ -4536,6 +4586,7 @@ private fun computeHoverTarget(
                     }
                     is HomeItem.Widget,
                     is HomeItem.NotificationCard,
+                    is HomeItem.AppDrawerCard,
                     is HomeItem.LockScreenShortcut,
                     is HomeItem.PinnedShortcutRef,
                     is HomeItem.ContactRef -> Unit
@@ -4545,23 +4596,26 @@ private fun computeHoverTarget(
     }
 
     // 4. Snap to configurable sub-grid (0.5-cell) or full-cell slot for ghost placement preview
-    if (gridBounds != null && gridBounds.width > 0f && gridBounds.height > 0f && gridBounds.contains(pos)) {
+    val gridBounds = gridMetrics?.rect
+    if (gridMetrics != null && gridBounds != null && gridBounds.width > 0f && gridBounds.height > 0f && gridBounds.contains(pos)) {
         val subCols = state.subColumns
-        val subRows = state.subRows
+        val maxSubRows = gridMetrics.renderedSubRows.coerceIn(1, state.subRows)
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
-        val (colSpan, rowSpan) = when (val p = drag.payload) {
-            is DragPayload.HomeWidget -> p.colSpan to p.rowSpan
-            is DragPayload.HomeNotificationCard -> p.colSpan to p.rowSpan
+        val (colSpan, rowSpan) = when (val pl = drag.payload) {
+            is DragPayload.HomeWidget -> pl.colSpan to pl.rowSpan
+            is DragPayload.HomeNotificationCard -> pl.colSpan to pl.rowSpan
+            is DragPayload.HomeAppDrawerCard -> pl.colSpan to pl.rowSpan
             else -> iconSpan to iconSpan
         }
         val subCellW = gridBounds.width / subCols
-        val subCellH = gridBounds.height / subRows
+        val subCellH = gridMetrics.subCellHeightPx.coerceAtLeast(1f)
         val rawSubCol = floor((pos.x - gridBounds.left) / subCellW).toInt()
         val rawSubRow = floor((pos.y - gridBounds.top) / subCellH).toInt()
 
         val useSubSnap = state.settings.subGridPositioning ||
             drag.payload is DragPayload.HomeWidget ||
-            drag.payload is DragPayload.HomeNotificationCard
+            drag.payload is DragPayload.HomeNotificationCard ||
+            drag.payload is DragPayload.HomeAppDrawerCard
 
         val centeredCol = rawSubCol - (colSpan / 2)
         val centeredRow = rawSubRow - (rowSpan / 2)
@@ -4569,7 +4623,7 @@ private fun computeHoverTarget(
         val snappedRow = if (useSubSnap) centeredRow else (centeredRow / iconSpan) * iconSpan
 
         val targetCol = snappedCol.coerceIn(0, (subCols - colSpan).coerceAtLeast(0))
-        val targetRow = snappedRow.coerceIn(0, (subRows - rowSpan).coerceAtLeast(0))
+        val targetRow = snappedRow.coerceIn(0, (maxSubRows - rowSpan).coerceAtLeast(0))
         val slotRect = GridRect(targetCol, targetRow, colSpan, rowSpan)
         val canPlace = stateHolder.canPlaceOnPage(currentPageIndex, slotRect, ignoreItemId = excludedItemId)
         return HoverTarget.HomeGridSlot(slotRect, canPlace)
