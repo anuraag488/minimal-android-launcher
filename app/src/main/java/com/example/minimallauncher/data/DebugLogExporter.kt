@@ -60,7 +60,8 @@ object DebugLogExporter {
     fun buildDebugReport(
         context: Context,
         state: LauncherState,
-        appWidgetManager: AppWidgetManager?
+        appWidgetManager: AppWidgetManager?,
+        errorsOnly: Boolean = false
     ): String {
         val appContext = context.applicationContext
         val now = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z").format(ZonedDateTime.now())
@@ -78,12 +79,16 @@ object DebugLogExporter {
         val folderWidgets = state.folders.values.flatMap { it.widgets }
         val settings = state.settings
 
-        return buildString(64 * 1024) {
-            appendLine("=== Minimal Launcher Debug Report ===")
+        return buildString(if (errorsOnly) 16 * 1024 else 64 * 1024) {
+            appendLine(
+                if (errorsOnly) "=== Minimal Launcher Error Log Report ==="
+                else "=== Minimal Launcher Debug Report ==="
+            )
             appendLine("Exported: $now")
             appendLine("Package: $pkgName")
             appendLine("Version: $versionName ($versionCode)")
             appendLine("PID: ${Process.myPid()} | UID: ${Process.myUid()}")
+            appendLine("Scope: ${if (errorsOnly) "Errors & Fatal (*:E) + Crash Log" else "All Process Logs"}")
             appendLine()
 
             appendLine("=== Device & OS ===")
@@ -139,8 +144,11 @@ object DebugLogExporter {
             appendLine()
 
             val pid = Process.myPid()
-            appendLine("=== Process Logcat (PID $pid) ===")
-            appendLine(collectOwnProcessLogcat(pid))
+            appendLine(
+                if (errorsOnly) "=== Process Error Logcat (PID $pid, E/F only) ==="
+                else "=== Process Logcat (PID $pid) ==="
+            )
+            appendLine(collectOwnProcessLogcat(pid, errorsOnly))
         }
     }
 
@@ -163,17 +171,41 @@ object DebugLogExporter {
         }.getOrDefault("unknown" to 0L)
     }
 
-    private fun collectOwnProcessLogcat(pid: Int): String {
-        val primary = runLogcatCommand(listOf("logcat", "-d", "-v", "threadtime", "--pid=$pid"))
-        if (primary.isNotBlank()) return primary
+    private fun collectOwnProcessLogcat(pid: Int, errorsOnly: Boolean): String {
+        val primaryCmd = if (errorsOnly) {
+            listOf("logcat", "-d", "-v", "threadtime", "--pid=$pid", "*:E")
+        } else {
+            listOf("logcat", "-d", "-v", "threadtime", "--pid=$pid")
+        }
+        val (primaryOk, primaryLines) = runLogcatCommand(primaryCmd)
+        if (primaryOk) {
+            return formatLogcatOutput(primaryLines, errorsOnly)
+        }
 
-        val fallback = runLogcatCommand(listOf("logcat", "-d", "-v", "threadtime"))
-        if (fallback.isNotBlank()) return fallback
-
-        return "(no logcat lines available for this process)"
+        val fallbackCmd = if (errorsOnly) {
+            listOf("logcat", "-d", "-v", "threadtime", "*:E")
+        } else {
+            listOf("logcat", "-d", "-v", "threadtime")
+        }
+        val (_, fallbackLines) = runLogcatCommand(fallbackCmd)
+        return formatLogcatOutput(fallbackLines, errorsOnly)
     }
 
-    private fun runLogcatCommand(command: List<String>): String {
+    private fun formatLogcatOutput(lines: List<String>, errorsOnly: Boolean): String {
+        val hasRealEntries = lines.any { line ->
+            line.isNotBlank() && !line.startsWith("--------- beginning of")
+        }
+        if (!hasRealEntries) {
+            return if (errorsOnly) {
+                "(no error or fatal logcat entries recorded for this process)"
+            } else {
+                "(no logcat lines available for this process)"
+            }
+        }
+        return lines.joinToString("\n").trimEnd()
+    }
+
+    private fun runLogcatCommand(command: List<String>): Pair<Boolean, List<String>> {
         return runCatching {
             val process = ProcessBuilder(command)
                 .redirectErrorStream(true)
@@ -209,10 +241,11 @@ object DebugLogExporter {
             }
             readerThread.join(1000L)
 
-            ring.joinToString("\n").trimEnd()
+            val succeeded = finished && runCatching { process.exitValue() == 0 }.getOrDefault(false)
+            succeeded to ring.toList()
         }.getOrElse { err ->
             Log.w(TAG, "Failed to read logcat via ${command.joinToString(" ")}", err)
-            ""
+            false to emptyList()
         }
     }
 }

@@ -164,6 +164,7 @@ fun LauncherSettingsDialog(
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
     onExportDebugLogs: () -> Unit,
+    onExportErrorLogs: () -> Unit,
     onClearCrashLog: () -> Unit,
     onOpenDefaultHomeSettings: () -> Unit,
     onRestartLauncher: () -> Unit
@@ -1386,6 +1387,19 @@ fun LauncherSettingsDialog(
                         ) {
                             onDismiss()
                             onExportDebugLogs()
+                        }
+
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_info,
+                            label = if (hasSavedCrashLog) {
+                                "Export error logs only (crash log captured)"
+                            } else {
+                                "Export error logs only"
+                            },
+                            tint = if (hasSavedCrashLog) palette.warning else palette.textPrimary
+                        ) {
+                            onDismiss()
+                            onExportErrorLogs()
                         }
 
                         if (hasSavedCrashLog) {

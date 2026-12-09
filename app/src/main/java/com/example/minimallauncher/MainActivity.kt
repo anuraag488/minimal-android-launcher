@@ -220,18 +220,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var pendingLogExportErrorsOnly: Boolean = false
+
     private val exportLogsDocumentLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain")
     ) { uri ->
+        val errorsOnly = pendingLogExportErrorsOnly
+        pendingLogExportErrorsOnly = false
         if (uri == null) return@registerForActivityResult
         val stateSnapshot = stateHolder.state
-        showToast("Exporting debug logs…")
+        showToast(if (errorsOnly) "Exporting error logs…" else "Exporting debug logs…")
         Thread({
             val result = runCatching {
                 val report = DebugLogExporter.buildDebugReport(
                     context = this,
                     state = stateSnapshot,
-                    appWidgetManager = appWidgetManager
+                    appWidgetManager = appWidgetManager,
+                    errorsOnly = errorsOnly
                 )
                 contentResolver.openOutputStream(uri)?.use { out ->
                     out.write(report.toByteArray(Charsets.UTF_8))
@@ -240,7 +245,7 @@ class MainActivity : ComponentActivity() {
             }
             runOnUiThread {
                 result.onSuccess {
-                    showToast("Debug logs saved")
+                    showToast(if (errorsOnly) "Error logs saved" else "Debug logs saved")
                 }.onFailure { err ->
                     showToast("Log export failed: ${err.localizedMessage ?: "unknown error"}")
                 }
@@ -330,6 +335,7 @@ class MainActivity : ComponentActivity() {
                         onBackupLayout = ::startBackupExport,
                         onRestoreLayout = ::startBackupImport,
                         onExportDebugLogs = ::startDebugLogExport,
+                        onExportErrorLogs = ::startErrorLogExport,
                         onClearCrashLog = ::clearSavedCrashLog,
                         onRequestLocationPermission = {
                             locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -826,10 +832,22 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startDebugLogExport() {
+        pendingLogExportErrorsOnly = false
         val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(LocalDateTime.now())
         runCatching {
             exportLogsDocumentLauncher.launch("minimal-launcher-logs-$stamp.txt")
         }.onFailure {
+            showToast("Unable to open file picker")
+        }
+    }
+
+    private fun startErrorLogExport() {
+        pendingLogExportErrorsOnly = true
+        val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(LocalDateTime.now())
+        runCatching {
+            exportLogsDocumentLauncher.launch("minimal-launcher-errors-$stamp.txt")
+        }.onFailure {
+            pendingLogExportErrorsOnly = false
             showToast("Unable to open file picker")
         }
     }
