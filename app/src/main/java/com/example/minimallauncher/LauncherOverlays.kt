@@ -1063,7 +1063,6 @@ internal fun LauncherDialogsHost(
             },
             onHideFolderAppsModeChange = { stateHolder.setHideFolderAppsMode(it) },
             onToggleHideFolderAppsInDrawerHighlights = { stateHolder.setHideFolderAppsInDrawerHighlights(it) },
-            onToggleSortDrawerFoldersAlphabetically = { stateHolder.setSortDrawerFoldersAlphabetically(it) },
             onToggleShowFolderSections = { stateHolder.setShowFolderSections(it) },
             onToggleSubGridPositioning = { stateHolder.setSubGridPositioning(it) },
             onToggleShowMostUsedAppsInDrawer = { stateHolder.setShowMostUsedAppsInDrawer(it) },

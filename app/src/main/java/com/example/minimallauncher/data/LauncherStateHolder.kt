@@ -474,22 +474,11 @@ class LauncherStateHolder(
     }
 
     fun setHideFolderAppsMode(mode: HideFolderAppsMode) {
-        update {
-            it.copy(
-                settings = it.settings.copy(
-                    hideFolderAppsMode = mode,
-                    hideAppsInDrawerFolders = mode != HideFolderAppsMode.OFF
-                )
-            )
-        }
+        update { it.copy(settings = it.settings.copy(hideFolderAppsMode = mode)) }
     }
 
     fun setHideFolderAppsInDrawerHighlights(hide: Boolean) {
         update { it.copy(settings = it.settings.copy(hideFolderAppsInDrawerHighlights = hide)) }
-    }
-
-    fun setSortDrawerFoldersAlphabetically(sorted: Boolean) {
-        update { it.copy(settings = it.settings.copy(sortDrawerFoldersAlphabetically = sorted)) }
     }
 
     fun setShowFolderSections(show: Boolean) {

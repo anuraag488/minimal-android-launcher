@@ -318,12 +318,11 @@ fun AppDrawerOverlay(
         }
     }
 
-    // Folders always come first in the drawer grid (Most Used pinned first, then user folders sorted A–Z by default)
+    // Folders always come first in the drawer grid (Most Used pinned first, then user folders sorted A–Z)
     val drawerFolders = remember(
         state.drawerFolderIds,
         state.folders,
         state.settings.showMostUsedFolderInDrawer,
-        state.settings.sortDrawerFoldersAlphabetically,
         state.settings.mostUsedIncludeApps,
         state.settings.mostUsedIncludeShortcuts,
         state.settings.mostUsedIncludeContacts,
@@ -344,15 +343,11 @@ fun AppDrawerOverlay(
                     }
                 }
             }
-            val userFolders = state.drawerFolderIds
+            state.drawerFolderIds
                 .mapNotNull { state.folders[it] }
                 .filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
-            val orderedUserFolders = if (state.settings.sortDrawerFoldersAlphabetically) {
-                userFolders.sortedBy { it.name.lowercase() }
-            } else {
-                userFolders
-            }
-            orderedUserFolders.forEach { add(it) }
+                .sortedBy { it.name.lowercase() }
+                .forEach { add(it) }
         }
     }
 

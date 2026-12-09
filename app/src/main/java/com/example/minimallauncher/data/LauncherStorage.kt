@@ -42,7 +42,6 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
-import kotlin.math.roundToInt
 
 class LauncherStorage(context: Context) {
 
@@ -111,16 +110,11 @@ class LauncherStorage(context: Context) {
         val root = JSONObject(rawJson)
         if (requireLauncherKeys) {
             val hasRecognizedKey = root.has("pages") ||
-                root.has("homeItems") ||
                 root.has("folders") ||
                 root.has("settings") ||
                 root.optString("backupFormat") == BACKUP_FORMAT
             require(hasRecognizedKey) { "File is not a valid Minimal Launcher backup" }
         }
-
-        // Legacy v1-v3 files stored full-cell integers (scale = 1); v4 stores half-cell sub-grid units (scale = 2)
-        val unitScale = root.optInt("gridUnitScale", 1).coerceIn(1, HomeGridConfig.SUBGRID_SCALE)
-        val factor = HomeGridConfig.SUBGRID_SCALE / unitScale
 
         val settingsObj = root.optJSONObject("settings")
         val settings = LauncherSettings(
@@ -147,16 +141,10 @@ class LauncherStorage(context: Context) {
                     LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP,
                     LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP
                 ),
-            hideAppsInDrawerFolders = HideFolderAppsMode.fromStorageKey(
-                settingsObj?.optString("hideFolderAppsMode"),
-                settingsObj?.optBoolean("hideAppsInDrawerFolders", true) ?: true
-            ) != HideFolderAppsMode.OFF,
             hideFolderAppsMode = HideFolderAppsMode.fromStorageKey(
-                settingsObj?.optString("hideFolderAppsMode"),
-                settingsObj?.optBoolean("hideAppsInDrawerFolders", true) ?: true
+                settingsObj?.optString("hideFolderAppsMode")
             ),
             hideFolderAppsInDrawerHighlights = settingsObj?.optBoolean("hideFolderAppsInDrawerHighlights", true) ?: true,
-            sortDrawerFoldersAlphabetically = settingsObj?.optBoolean("sortDrawerFoldersAlphabetically", true) ?: true,
             showFolderSections = settingsObj?.optBoolean("showFolderSections", false) ?: false,
             homeColumns = (settingsObj?.optInt("homeColumns", HomeGridConfig.DEFAULT_COLUMNS)
                 ?: HomeGridConfig.DEFAULT_COLUMNS).coerceIn(HomeGridConfig.MIN_COLUMNS, HomeGridConfig.MAX_COLUMNS),
@@ -396,12 +384,11 @@ class LauncherStorage(context: Context) {
                     val pageObj = pagesArray.optJSONObject(p) ?: continue
                     val pageId = pageObj.optString("id").ifBlank { UUID.randomUUID().toString() }
                     val itemsArr = pageObj.optJSONArray("items") ?: JSONArray()
-                    add(HomePage(id = pageId, items = parseHomeItems(itemsArr, foldersMap, shortcutsMap, contactsMap, settings, factor)))
+                    add(HomePage(id = pageId, items = parseHomeItems(itemsArr, foldersMap, shortcutsMap, contactsMap, settings)))
                 }
             }
         } else {
-            val legacyArr = root.optJSONArray("homeItems") ?: JSONArray()
-            listOf(HomePage(id = "page_default", items = parseHomeItems(legacyArr, foldersMap, shortcutsMap, contactsMap, settings, factor)))
+            emptyList()
         }.ifEmpty {
             listOf(HomePage(id = "page_default"))
         }
@@ -423,23 +410,6 @@ class LauncherStorage(context: Context) {
                         lastLaunchMillis = lastLaunch,
                         totalLaunches = total
                     )
-                }
-            }
-        } else {
-            // Migrate legacy all-time appLaunchCounts seamlessly into recency-weighted entries
-            val countsObj = root.optJSONObject("appLaunchCounts")
-            if (countsObj != null) {
-                val keys = countsObj.keys()
-                while (keys.hasNext()) {
-                    val appKey = keys.next()
-                    val count = countsObj.optInt(appKey, 0)
-                    if (appKey.isNotBlank() && count > 0) {
-                        usageStats[appKey] = AppUsageStats(
-                            score = count.toDouble(),
-                            lastLaunchMillis = nowMillis,
-                            totalLaunches = count
-                        )
-                    }
                 }
             }
         }
@@ -525,8 +495,7 @@ class LauncherStorage(context: Context) {
         foldersMap: Map<String, LauncherFolder>,
         shortcutsMap: Map<String, PinnedShortcut>,
         contactsMap: Map<String, CachedContact>,
-        settings: LauncherSettings,
-        factor: Int
+        settings: LauncherSettings
     ): List<HomeItem> {
         val subCols = settings.subColumns
         val subRows = settings.subRows
@@ -576,8 +545,8 @@ class LauncherStorage(context: Context) {
             val obj = arr.optJSONObject(i) ?: continue
             val id = obj.optString("id")
             if (id.isBlank()) continue
-            val reqCol = if (obj.has("col")) obj.optInt("col") * factor else null
-            val reqRow = if (obj.has("row")) obj.optInt("row") * factor else null
+            val reqCol = if (obj.has("col")) obj.optInt("col") else null
+            val reqRow = if (obj.has("row")) obj.optInt("row") else null
 
             when (obj.optString("type")) {
                 "app" -> {
@@ -598,16 +567,8 @@ class LauncherStorage(context: Context) {
                     val appWidgetId = obj.optInt("appWidgetId", AppWidgetManager.INVALID_APPWIDGET_ID)
                     val providerComponent = obj.optString("providerComponent").takeIf { it.isNotBlank() }
                     val heightDp = obj.optInt("heightDp", 180).coerceIn(80, 600)
-                    val colSpan = if (obj.has("colSpan")) {
-                        obj.optInt("colSpan", 4) * factor
-                    } else {
-                        subCols
-                    }.coerceIn(1, subCols)
-                    val rowSpan = if (obj.has("rowSpan")) {
-                        obj.optInt("rowSpan", 2) * factor
-                    } else {
-                        ((heightDp / 95f).roundToInt().coerceIn(1, 4)) * HomeGridConfig.SUBGRID_SCALE
-                    }.coerceIn(1, subRows)
+                    val colSpan = obj.optInt("colSpan", subCols).coerceIn(1, subCols)
+                    val rowSpan = obj.optInt("rowSpan", 2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(1, subRows)
 
                     val removePadding = if (obj.has("removePadding") && !obj.isNull("removePadding")) {
                         obj.optBoolean("removePadding")
@@ -632,16 +593,8 @@ class LauncherStorage(context: Context) {
                     }
                 }
                 "notification_card" -> {
-                    val colSpan = if (obj.has("colSpan")) {
-                        obj.optInt("colSpan", 4) * factor
-                    } else {
-                        subCols
-                    }.coerceIn(3, subCols)
-                    val rowSpan = if (obj.has("rowSpan")) {
-                        obj.optInt("rowSpan", 2) * factor
-                    } else {
-                        2 * HomeGridConfig.SUBGRID_SCALE
-                    }.coerceIn(2, subRows)
+                    val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
+                    val rowSpan = obj.optInt("rowSpan", 2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, subRows)
                     val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
                     placed.add(
                         HomeItem.NotificationCard(
@@ -701,7 +654,6 @@ class LauncherStorage(context: Context) {
         resolveProvider: ((Int) -> String?)?
     ): JSONObject {
         val root = JSONObject()
-        root.put("gridUnitScale", HomeGridConfig.SUBGRID_SCALE)
 
         val settingsObj = JSONObject().apply {
             put("showClockAndDate", state.settings.showClockAndDate)
@@ -709,10 +661,8 @@ class LauncherStorage(context: Context) {
             put("homeHorizontalMarginDp", state.settings.homeHorizontalMarginDp)
             put("homeVerticalMarginDp", state.settings.homeVerticalMarginDp)
             put("iconTilePaddingDp", state.settings.iconTilePaddingDp)
-            put("hideAppsInDrawerFolders", state.settings.hideFolderAppsMode != HideFolderAppsMode.OFF)
             put("hideFolderAppsMode", state.settings.hideFolderAppsMode.storageKey)
             put("hideFolderAppsInDrawerHighlights", state.settings.hideFolderAppsInDrawerHighlights)
-            put("sortDrawerFoldersAlphabetically", state.settings.sortDrawerFoldersAlphabetically)
             put("showFolderSections", state.settings.showFolderSections)
             put("homeColumns", state.settings.homeColumns)
             put("homeRows", state.settings.homeRows)

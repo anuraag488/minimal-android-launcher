@@ -81,6 +81,7 @@ import kotlin.math.roundToInt
 private enum class SettingsSectionId {
     THEME,
     GRID,
+    APP_DRAWER,
     FOLDERS,
     GESTURES,
     SPACING,
@@ -106,7 +107,6 @@ fun LauncherSettingsDialog(
     onResetLayoutSpacing: () -> Unit,
     onHideFolderAppsModeChange: (HideFolderAppsMode) -> Unit,
     onToggleHideFolderAppsInDrawerHighlights: (Boolean) -> Unit,
-    onToggleSortDrawerFoldersAlphabetically: (Boolean) -> Unit,
     onToggleShowFolderSections: (Boolean) -> Unit,
     onToggleSubGridPositioning: (Boolean) -> Unit,
     onToggleShowMostUsedAppsInDrawer: (Boolean) -> Unit,
@@ -188,15 +188,21 @@ fun LauncherSettingsDialog(
     }
 
     val gridSummary = buildString {
-        append("Home ${settings.homeColumns}×${settings.homeRows} • Drawer ${settings.drawerColumns} cols")
+        append("${settings.homeColumns}×${settings.homeRows} grid")
+        if (settings.subGridPositioning) append(" • 0.5-cell")
+        if (settings.showClockAndDate) append(" • Clock")
+    }
+
+    val appDrawerSummary = buildString {
+        append("${settings.drawerColumns} cols")
         if (settings.drawerHeightPercent < 100) append(" • ${settings.drawerHeightPercent}% height")
         if (settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM) append(" • Bottom search")
         if (settings.drawerAzRailPosition != DrawerAzRailPosition.OFF) append(" • A–Z ${settings.drawerAzRailPosition.label}")
+        if (settings.showDrawerSections) append(" • Sections")
     }
 
     val foldersSummary = buildList {
         add(if (settings.showFolderSections) "Sections on" else "Unified grid")
-        add(if (settings.sortDrawerFoldersAlphabetically) "A–Z sort" else "Custom order")
         add(
             when (settings.hideFolderAppsMode) {
                 HideFolderAppsMode.OFF -> "Show all apps"
@@ -425,10 +431,10 @@ fun LauncherSettingsDialog(
                         )
                     }
 
-                    // 2. Grid & Layout
+                    // 2. Home Grid & Layout
                     CollapsibleSettingsSection(
-                        iconRes = R.drawable.ic_widgets,
-                        title = "Grid & Layout",
+                        iconRes = R.drawable.ic_home,
+                        title = "Home Grid & Layout",
                         summary = gridSummary,
                         expanded = SettingsSectionId.GRID in expandedSections,
                         onToggle = { toggleSection(SettingsSectionId.GRID) }
@@ -446,13 +452,6 @@ fun LauncherSettingsDialog(
                             min = HomeGridConfig.MIN_ROWS,
                             max = HomeGridConfig.MAX_ROWS,
                             onChange = { newRows -> onHomeGridSizeChange(settings.homeColumns, newRows) }
-                        )
-                        GridStepperRow(
-                            title = "Drawer columns",
-                            value = settings.drawerColumns,
-                            min = HomeGridConfig.MIN_DRAWER_COLUMNS,
-                            max = HomeGridConfig.MAX_DRAWER_COLUMNS,
-                            onChange = onDrawerColumnsChange
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
@@ -482,7 +481,6 @@ fun LauncherSettingsDialog(
                             onCheckedChange = onTogglePageIndicator
                         )
 
-
                         Spacer(modifier = Modifier.height(6.dp))
 
                         SettingToggleRow(
@@ -491,18 +489,25 @@ fun LauncherSettingsDialog(
                             checked = settings.removeWidgetPadding,
                             onCheckedChange = onToggleRemoveWidgetPadding
                         )
+                    }
 
-                        Spacer(modifier = Modifier.height(8.dp))
-                        HorizontalDivider(color = palette.divider)
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Text(
-                            text = "One-Handed App Drawer",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = palette.primary,
-                            fontWeight = FontWeight.SemiBold
+                    // 3. App Drawer
+                    CollapsibleSettingsSection(
+                        iconRes = R.drawable.ic_apps,
+                        title = "App Drawer",
+                        summary = appDrawerSummary,
+                        expanded = SettingsSectionId.APP_DRAWER in expandedSections,
+                        onToggle = { toggleSection(SettingsSectionId.APP_DRAWER) }
+                    ) {
+                        GridStepperRow(
+                            title = "Drawer columns",
+                            value = settings.drawerColumns,
+                            min = HomeGridConfig.MIN_DRAWER_COLUMNS,
+                            max = HomeGridConfig.MAX_DRAWER_COLUMNS,
+                            onChange = onDrawerColumnsChange
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         SettingSliderRow(
                             title = "App Drawer height",
@@ -565,7 +570,7 @@ fun LauncherSettingsDialog(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Scrub along the left or right edge of the App Drawer to jump straight to any letter",
+                            text = "Scrub along the left or right edge of the App Drawer to filter by letter (starts with & contains)",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textMuted
                         )
@@ -600,9 +605,128 @@ fun LauncherSettingsDialog(
                                 }
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = palette.divider)
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        SettingToggleRow(
+                            title = "Show sections in App Drawer",
+                            subtitle = "Separate Folders, Most Used, Recently Searched, and remaining apps with headers and dividers",
+                            checked = settings.showDrawerSections,
+                            onCheckedChange = onToggleShowDrawerSections
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Show Most Used in Drawer",
+                            subtitle = "Show up to 2 rows of your most-used items right after Folders (7-day half-life)",
+                            checked = settings.showMostUsedAppsInDrawer,
+                            onCheckedChange = onToggleShowMostUsedAppsInDrawer
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Show Most Used folder in Drawer",
+                            subtitle = "Display an auto-updated Most Used smart folder (can also be pinned to Home)",
+                            checked = settings.showMostUsedFolderInDrawer,
+                            onCheckedChange = onToggleShowMostUsedFolderInDrawer
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Show recently searched in Drawer",
+                            subtitle = "Merge recently searched apps, folders, shortcuts & contacts right after Most Used",
+                            checked = settings.showRecentSearchesInDrawer,
+                            onCheckedChange = onToggleShowRecentSearchesInDrawer
+                        )
+
+                        if (settings.showRecentSearchesInDrawer) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            SettingSliderRow(
+                                title = "Recently searched items",
+                                subtitle = "Maximum number of recently searched items shown in the App Drawer",
+                                value = settings.recentSearchLimit,
+                                min = RecentSearchConfig.MIN_LIMIT,
+                                max = RecentSearchConfig.MAX_LIMIT,
+                                step = RecentSearchConfig.LIMIT_STEP,
+                                valueSuffix = " items",
+                                onValueChange = onRecentSearchLimitChange
+                            )
+
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Recently searched layout",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "Display as a multi-row icon grid like Most Used, or a compact chip strip",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                RecentSearchStyleOption.entries.forEach { option ->
+                                    val isSelected = option == settings.recentSearchStyle
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                            .border(
+                                                width = if (isSelected) 1.5.dp else 1.dp,
+                                                color = if (isSelected) palette.primary else palette.borderSubtle,
+                                                shape = RoundedCornerShape(12.dp)
+                                            )
+                                            .clickable { onRecentSearchStyleChange(option) }
+                                            .padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = option.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+                            SettingSliderRow(
+                                title = "Recently searched corner radius",
+                                subtitle = "Adjust corner roundness of recent search chips & item highlights",
+                                value = settings.recentSearchCornerRadiusDp,
+                                min = RecentSearchConfig.MIN_CORNER_RADIUS_DP,
+                                max = RecentSearchConfig.MAX_CORNER_RADIUS_DP,
+                                step = RecentSearchConfig.CORNER_RADIUS_STEP_DP,
+                                valueSuffix = "dp",
+                                onValueChange = onRecentSearchCornerRadiusChange
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+                        HorizontalDivider(color = palette.divider)
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_close,
+                            label = "Clear recent searches",
+                            tint = palette.textSecondary
+                        ) {
+                            onClearRecentSearches()
+                        }
                     }
 
-                    // 3. Folders
+                    // 4. Folders
                     CollapsibleSettingsSection(
                         iconRes = R.drawable.ic_folder,
                         title = "Folders",
@@ -626,15 +750,6 @@ fun LauncherSettingsDialog(
                             onCheckedChange = onToggleShowMostUsedFolderSections
                         )
 
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        SettingToggleRow(
-                            title = "Sort drawer folders A–Z",
-                            subtitle = "List App Drawer folders in alphabetical order (Most Used stays first)",
-                            checked = settings.sortDrawerFoldersAlphabetically,
-                            onCheckedChange = onToggleSortDrawerFoldersAlphabetically
-                        )
-
                         Spacer(modifier = Modifier.height(10.dp))
                         HorizontalDivider(color = palette.divider)
                         Spacer(modifier = Modifier.height(10.dp))
@@ -645,7 +760,7 @@ fun LauncherSettingsDialog(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Hide apps placed inside folders from the App Drawer grid (they always remain searchable)",
+                            text = "Hide apps placed inside folders from the App Drawer grid (they remain searchable)",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textMuted
                         )
@@ -919,42 +1034,14 @@ fun LauncherSettingsDialog(
                         )
                     }
 
-                    // 5. Most Used & Search
+                    // Most Used
                     CollapsibleSettingsSection(
                         iconRes = R.drawable.ic_star,
-                        title = "Most Used & Search",
+                        title = "Most Used",
                         summary = mostUsedSummary,
                         expanded = SettingsSectionId.MOST_USED in expandedSections,
                         onToggle = { toggleSection(SettingsSectionId.MOST_USED) }
                     ) {
-                        SettingToggleRow(
-                            title = "Show Most Used in Drawer",
-                            subtitle = "Show up to 2 rows of your most-used items right after Folders in the App Drawer (7-day half-life)",
-                            checked = settings.showMostUsedAppsInDrawer,
-                            onCheckedChange = onToggleShowMostUsedAppsInDrawer
-                        )
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        SettingToggleRow(
-                            title = "Show Most Used folder in Drawer",
-                            subtitle = "Display an auto-updated Most Used smart folder (can also be pinned to Home)",
-                            checked = settings.showMostUsedFolderInDrawer,
-                            onCheckedChange = onToggleShowMostUsedFolderInDrawer
-                        )
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        SettingToggleRow(
-                            title = "Show sections in App Drawer",
-                            subtitle = "Separate Folders, Most Used, Recently Searched, and remaining apps with section headers and dividers",
-                            checked = settings.showDrawerSections,
-                            onCheckedChange = onToggleShowDrawerSections
-                        )
-
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
                         Text(
                             text = "Include in Most Used",
                             style = MaterialTheme.typography.titleSmall,
@@ -1006,95 +1093,9 @@ fun LauncherSettingsDialog(
                             onValueChange = onMostUsedFolderLimitChange
                         )
 
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        SettingToggleRow(
-                            title = "Show recently searched in Drawer",
-                            subtitle = "Merge recently searched apps, folders, shortcuts & contacts right after Most Used in the App Drawer",
-                            checked = settings.showRecentSearchesInDrawer,
-                            onCheckedChange = onToggleShowRecentSearchesInDrawer
-                        )
-
-                        if (settings.showRecentSearchesInDrawer) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            SettingSliderRow(
-                                title = "Recently searched items",
-                                subtitle = "Maximum number of recently searched items shown in the App Drawer",
-                                value = settings.recentSearchLimit,
-                                min = RecentSearchConfig.MIN_LIMIT,
-                                max = RecentSearchConfig.MAX_LIMIT,
-                                step = RecentSearchConfig.LIMIT_STEP,
-                                valueSuffix = " items",
-                                onValueChange = onRecentSearchLimitChange
-                            )
-
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Recently searched layout",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = palette.textPrimary
-                            )
-                            Text(
-                                text = "Display as a multi-row icon grid like Most Used, or a compact chip strip",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textMuted
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                RecentSearchStyleOption.entries.forEach { option ->
-                                    val isSelected = option == settings.recentSearchStyle
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                                            .border(
-                                                width = if (isSelected) 1.5.dp else 1.dp,
-                                                color = if (isSelected) palette.primary else palette.borderSubtle,
-                                                shape = RoundedCornerShape(12.dp)
-                                            )
-                                            .clickable { onRecentSearchStyleChange(option) }
-                                            .padding(vertical = 8.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = option.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-                            SettingSliderRow(
-                                title = "Recently searched corner radius",
-                                subtitle = "Adjust corner roundness of recent search chips & item highlights",
-                                value = settings.recentSearchCornerRadiusDp,
-                                min = RecentSearchConfig.MIN_CORNER_RADIUS_DP,
-                                max = RecentSearchConfig.MAX_CORNER_RADIUS_DP,
-                                step = RecentSearchConfig.CORNER_RADIUS_STEP_DP,
-                                valueSuffix = "dp",
-                                onValueChange = onRecentSearchCornerRadiusChange
-                            )
-                        }
-
                         Spacer(modifier = Modifier.height(4.dp))
                         HorizontalDivider(color = palette.divider)
                         Spacer(modifier = Modifier.height(4.dp))
-
-                        ActionMenuRow(
-                            iconRes = R.drawable.ic_close,
-                            label = "Clear recent searches",
-                            tint = palette.textSecondary
-                        ) {
-                            onClearRecentSearches()
-                        }
 
                         ActionMenuRow(
                             iconRes = R.drawable.ic_delete,
