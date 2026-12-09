@@ -76,7 +76,6 @@ import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
-import com.example.minimallauncher.ui.theme.frostedGlassSurface
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 import com.example.minimallauncher.widget.LauncherAppWidgetHostView
 import kotlinx.coroutines.delay
@@ -210,16 +209,16 @@ fun FolderPreviewIcon(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .frostedGlassSurface(
-                    palette = palette,
-                    baseColor = palette.folderIconSurface,
-                    shape = folderShape,
-                    borderWidth = 1.dp,
-                    overrideBorderColor = when {
+                .clip(folderShape)
+                .background(palette.folderIconSurface)
+                .border(
+                    width = 1.dp,
+                    color = when {
                         isSmart -> palette.tertiary.copy(alpha = 0.85f)
                         isLinked -> palette.primary.copy(alpha = 0.8f)
-                        else -> null
-                    }
+                        else -> palette.folderIconBorder
+                    },
+                    shape = folderShape
                 )
                 .padding(innerPadding),
             contentAlignment = Alignment.Center

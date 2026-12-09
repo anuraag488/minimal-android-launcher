@@ -1,6 +1,7 @@
 package com.example.minimallauncher.ui.components
 
 import android.appwidget.AppWidgetManager
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -69,7 +70,6 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -102,15 +102,12 @@ import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.ThemeAccentOption
 import com.example.minimallauncher.model.ThemeAppearanceConfig
-import com.example.minimallauncher.model.BlurConfig
-import com.example.minimallauncher.model.FontStyleOption
 import com.example.minimallauncher.model.ThemeModeOption
+import com.example.minimallauncher.model.WallpaperColorSource
 import com.example.minimallauncher.model.WallpaperThemeVariant
 import com.example.minimallauncher.model.WeatherConfig
 import com.example.minimallauncher.model.WidgetProviderItem
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
-import com.example.minimallauncher.ui.theme.frostedGlassSurface
-import com.example.minimallauncher.ui.theme.resolveFontFamily
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 import kotlin.math.roundToInt
 
@@ -157,12 +154,9 @@ fun AppLongPressMenuOverlay(
         ) {
             Column(
                 modifier = Modifier
-                    .frostedGlassSurface(
-                        palette = palette,
-                        baseColor = palette.dialogSurface,
-                        shape = popupShape,
-                        borderWidth = 1.dp
-                    )
+                    .clip(popupShape)
+                    .background(palette.dialogSurface)
+                    .border(1.dp, palette.borderSubtle, popupShape)
                     .verticalScroll(rememberScrollState())
                     .padding(14.dp)
             ) {
@@ -599,13 +593,9 @@ fun LauncherSettingsDialog(
     onToggleTransparentNavigationBar: (Boolean) -> Unit,
     onThemeModeChange: (ThemeModeOption) -> Unit,
     onWallpaperThemeVariantChange: (WallpaperThemeVariant) -> Unit,
+    onWallpaperColorSourceChange: (WallpaperColorSource) -> Unit,
     onThemeAccentChange: (ThemeAccentOption) -> Unit,
     onSurfaceOpacityChange: (Int) -> Unit,
-    onToggleFrostedGlass: (Boolean) -> Unit,
-    onBlurRadiusChange: (Int) -> Unit,
-    onFontStyleChange: (FontStyleOption) -> Unit,
-    onImportCustomFont: () -> Unit,
-    onClearCustomFont: () -> Unit,
     onToggleHideOngoingNotifications: (Boolean) -> Unit,
     onToggleNotificationDynamicHeight: (Boolean) -> Unit,
     onNotificationMaxHeightChange: (Int) -> Unit,
@@ -642,19 +632,13 @@ fun LauncherSettingsDialog(
     val themeSummary = buildString {
         append(settings.themeMode.label)
         if (settings.themeMode == ThemeModeOption.WALLPAPER) {
-            append(" (${settings.wallpaperThemeVariant.label})")
+            val srcShort = if (settings.wallpaperColorSource == WallpaperColorSource.DIRECT) "Direct" else "Material You"
+            append(" (${settings.wallpaperThemeVariant.label}, $srcShort)")
         }
-        if (settings.frostedGlassEnabled) {
-            append(" • Glass ${settings.blurRadiusDp}dp")
+        if (settings.themeAccent != ThemeAccentOption.AUTO) {
+            append(" • ${settings.themeAccent.label}")
         }
-        if (settings.fontStyle != FontStyleOption.SYSTEM) {
-            val fontLbl = if (settings.fontStyle == FontStyleOption.CUSTOM && settings.customFontName.isNotBlank()) {
-                settings.customFontName.substringBeforeLast('.')
-            } else {
-                settings.fontStyle.label
-            }
-            append(" • $fontLbl")
-        }
+        append(" • ${settings.surfaceOpacityPercent}% opacity")
     }
 
     val gridSummary = "Home ${settings.homeColumns}×${settings.homeRows} • Drawer ${settings.drawerColumns} cols" +
@@ -780,7 +764,7 @@ fun LauncherSettingsDialog(
                     // 1. Theme & System Bars
                     CollapsibleSettingsSection(
                         iconRes = R.drawable.ic_wallpaper,
-                        title = "Theme, Glass & Fonts",
+                        title = "Theme & System Bars",
                         summary = themeSummary,
                         expanded = SettingsSectionId.THEME in expandedSections,
                         onToggle = { toggleSection(SettingsSectionId.THEME) }
@@ -802,6 +786,34 @@ fun LauncherSettingsDialog(
                                 selectedVariant = settings.wallpaperThemeVariant,
                                 onSelectVariant = onWallpaperThemeVariantChange
                             )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Wallpaper color source",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            WallpaperColorSourcePickerRow(
+                                selectedSource = settings.wallpaperColorSource,
+                                supportsMaterialYou = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                                onSelectSource = onWallpaperColorSourceChange
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = if (settings.wallpaperColorSource == WallpaperColorSource.DIRECT) {
+                                    "Extracts primary, secondary & tertiary colors directly from your wallpaper on all Android versions"
+                                } else {
+                                    "Follows Android 12+ system Wallpaper & style Material You palette"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textHint
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+                            ExtractedWallpaperColorsStrip(
+                                swatches = palette.extractedWallpaperColors
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
@@ -818,27 +830,6 @@ fun LauncherSettingsDialog(
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
-                        SettingToggleRow(
-                            title = "Blur & frosted glass",
-                            subtitle = "Apply frosted sheen, specular rims, and live backdrop blur behind drawer, folders & menus (Android 12+)",
-                            checked = settings.frostedGlassEnabled,
-                            onCheckedChange = onToggleFrostedGlass
-                        )
-
-                        if (settings.frostedGlassEnabled) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            SettingSliderRow(
-                                title = "Backdrop blur strength",
-                                subtitle = "Blur radius behind App Drawer, folders, and dialogs",
-                                value = settings.blurRadiusDp,
-                                min = BlurConfig.MIN_BLUR_RADIUS_DP,
-                                max = BlurConfig.MAX_BLUR_RADIUS_DP,
-                                step = BlurConfig.BLUR_RADIUS_STEP_DP,
-                                valueSuffix = "dp",
-                                onValueChange = onBlurRadiusChange
-                            )
-                        }
-
                         SettingSliderRow(
                             title = "Surface opacity",
                             subtitle = "Adjust translucency of cards, folders, drawer, and dialogs",
@@ -850,68 +841,6 @@ fun LauncherSettingsDialog(
                             onValueChange = onSurfaceOpacityChange
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
-                        HorizontalDivider(color = palette.divider)
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Text(
-                            text = "Font style",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = "Choose a built-in typography style or import any .ttf / .otf font file",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textMuted
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FontStylePickerGrid(
-                            selectedStyle = settings.fontStyle,
-                            customFontName = settings.customFontName,
-                            onSelectStyle = { style ->
-                                if (style == FontStyleOption.CUSTOM && settings.customFontName.isBlank()) {
-                                    onImportCustomFont()
-                                } else {
-                                    onFontStyleChange(style)
-                                }
-                            }
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TextButton(
-                                onClick = onImportCustomFont,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = if (settings.customFontName.isNotBlank()) {
-                                        "Change .ttf / .otf font"
-                                    } else {
-                                        "Import custom .ttf / .otf font"
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = palette.primary
-                                )
-                            }
-                            if (settings.customFontName.isNotBlank()) {
-                                TextButton(
-                                    onClick = onClearCustomFont,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = "Remove custom",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.danger
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(6.dp))
-                        HorizontalDivider(color = palette.divider)
                         Spacer(modifier = Modifier.height(6.dp))
 
                         SettingToggleRow(
@@ -1929,12 +1858,9 @@ fun FolderOpenOverlay(
         ) {
             Column(
                 modifier = Modifier
-                    .frostedGlassSurface(
-                        palette = overlayPalette,
-                        baseColor = overlayPalette.dialogSurface,
-                        shape = folderPopupShape,
-                        borderWidth = 1.dp
-                    )
+                    .clip(folderPopupShape)
+                    .background(overlayPalette.dialogSurface)
+                    .border(1.dp, overlayPalette.borderSubtle, folderPopupShape)
                     .padding(16.dp)
             ) {
                 Row(
@@ -2827,12 +2753,9 @@ fun FolderOptionsOverlay(
         ) {
             Column(
                 modifier = Modifier
-                    .frostedGlassSurface(
-                        palette = palette,
-                        baseColor = palette.dialogSurface,
-                        shape = popupShape,
-                        borderWidth = 1.dp
-                    )
+                    .clip(popupShape)
+                    .background(palette.dialogSurface)
+                    .border(1.dp, palette.borderSubtle, popupShape)
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp)
             ) {
@@ -3136,12 +3059,9 @@ fun LockShortcutOptionsOverlay(
         ) {
             Column(
                 modifier = Modifier
-                    .frostedGlassSurface(
-                        palette = palette,
-                        baseColor = palette.dialogSurface,
-                        shape = popupShape,
-                        borderWidth = 1.dp
-                    )
+                    .clip(popupShape)
+                    .background(palette.dialogSurface)
+                    .border(1.dp, palette.borderSubtle, popupShape)
                     .padding(16.dp)
             ) {
                 Text(
@@ -3275,12 +3195,9 @@ fun PinnedShortcutOptionsOverlay(
         ) {
             Column(
                 modifier = Modifier
-                    .frostedGlassSurface(
-                        palette = palette,
-                        baseColor = palette.dialogSurface,
-                        shape = popupShape,
-                        borderWidth = 1.dp
-                    )
+                    .clip(popupShape)
+                    .background(palette.dialogSurface)
+                    .border(1.dp, palette.borderSubtle, popupShape)
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp)
             ) {
@@ -3611,7 +3528,11 @@ private fun ThemeAccentPickerRow(
         ThemeAccentOption.entries.forEach { option ->
             val isSelected = option == selectedAccent
             val swatchArgb = if (isDark) option.darkPrimaryArgb else option.lightPrimaryArgb
-            val swatchColor = swatchArgb?.let { Color(it) } ?: palette.primary
+            val swatchColor = when {
+                option == ThemeAccentOption.WALLPAPER -> palette.extractedWallpaperColors.firstOrNull() ?: palette.primary
+                swatchArgb != null -> Color(swatchArgb)
+                else -> palette.primary
+            }
             Column(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
@@ -3655,73 +3576,6 @@ private fun ThemeAccentPickerRow(
     }
 }
 
-@Composable
-private fun FontStylePickerGrid(
-    selectedStyle: FontStyleOption,
-    customFontName: String,
-    onSelectStyle: (FontStyleOption) -> Unit
-) {
-    val context = LocalContext.current
-    val palette = LocalLauncherPalette.current
-    val rows = remember { FontStyleOption.entries.chunked(3) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        rows.forEach { rowItems ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                rowItems.forEach { option ->
-                    val isSelected = option == selectedStyle
-                    val previewFamily = remember(option, customFontName) {
-                        resolveFontFamily(context, option)
-                    }
-                    val displayLabel = if (option == FontStyleOption.CUSTOM && customFontName.isNotBlank()) {
-                        customFontName.substringBeforeLast('.')
-                    } else {
-                        option.label
-                    }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                            .border(
-                                width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) palette.primary else palette.borderSubtle,
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            .clickable { onSelectStyle(option) }
-                            .padding(vertical = 8.dp, horizontal = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = option.sampleText,
-                            fontFamily = previewFamily,
-                            fontWeight = if (option == FontStyleOption.LIGHT) FontWeight.Light else FontWeight.Medium,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = displayLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) palette.onPrimaryContainer else palette.textMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                repeat(3 - rowItems.size) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun WallpaperVariantPickerRow(
@@ -3760,6 +3614,92 @@ private fun WallpaperVariantPickerRow(
         }
     }
 }
+
+@Composable
+private fun WallpaperColorSourcePickerRow(
+    selectedSource: WallpaperColorSource,
+    supportsMaterialYou: Boolean,
+    onSelectSource: (WallpaperColorSource) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val options = if (supportsMaterialYou) {
+        WallpaperColorSource.entries
+    } else {
+        listOf(WallpaperColorSource.DIRECT)
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { source ->
+            val isSelected = source == selectedSource || (!supportsMaterialYou && source == WallpaperColorSource.DIRECT)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle)
+                    .border(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) palette.primary else palette.borderSubtle,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onSelectSource(source) }
+                    .padding(vertical = 8.dp, horizontal = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = source.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtractedWallpaperColorsStrip(
+    swatches: List<Color>
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.cardSurfaceSubtle)
+            .border(1.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = if (swatches.isNotEmpty()) "Extracted wallpaper colors" else "No wallpaper colors reported",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (swatches.isNotEmpty()) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                swatches.forEach { color ->
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(color)
+                            .border(1.dp, palette.borderStrong, CircleShape)
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun WeatherConfigDialog(
     currentApiKey: String,
@@ -4235,12 +4175,9 @@ fun ContactOptionsOverlay(
         ) {
             Column(
                 modifier = Modifier
-                    .frostedGlassSurface(
-                        palette = palette,
-                        baseColor = palette.dialogSurface,
-                        shape = popupShape,
-                        borderWidth = 1.dp
-                    )
+                    .clip(popupShape)
+                    .background(palette.dialogSurface)
+                    .border(1.dp, palette.borderSubtle, popupShape)
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp)
             ) {

@@ -28,9 +28,8 @@ import com.example.minimallauncher.model.RecentSearchItem
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.ThemeAccentOption
 import com.example.minimallauncher.model.ThemeAppearanceConfig
-import com.example.minimallauncher.model.BlurConfig
-import com.example.minimallauncher.model.FontStyleOption
 import com.example.minimallauncher.model.ThemeModeOption
+import com.example.minimallauncher.model.WallpaperColorSource
 import com.example.minimallauncher.model.WallpaperThemeVariant
 import com.example.minimallauncher.model.WeatherConfig
 import java.util.UUID
@@ -586,6 +585,10 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(wallpaperThemeVariant = variant)) }
     }
 
+    fun setWallpaperColorSource(source: WallpaperColorSource) {
+        update { it.copy(settings = it.settings.copy(wallpaperColorSource = source)) }
+    }
+
     fun setThemeAccent(accent: ThemeAccentOption) {
         update { it.copy(settings = it.settings.copy(themeAccent = accent)) }
     }
@@ -598,48 +601,6 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(surfaceOpacityPercent = clamped)) }
     }
 
-    fun setFrostedGlassEnabled(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(frostedGlassEnabled = enabled)) }
-    }
-
-    fun setBlurRadiusDp(radiusDp: Int) {
-        val clamped = radiusDp.coerceIn(
-            BlurConfig.MIN_BLUR_RADIUS_DP,
-            BlurConfig.MAX_BLUR_RADIUS_DP
-        )
-        update { it.copy(settings = it.settings.copy(blurRadiusDp = clamped)) }
-    }
-
-    fun setFontStyle(style: FontStyleOption) {
-        update { it.copy(settings = it.settings.copy(fontStyle = style)) }
-    }
-
-    fun setCustomFont(displayName: String) {
-        update {
-            it.copy(
-                settings = it.settings.copy(
-                    fontStyle = FontStyleOption.CUSTOM,
-                    customFontName = displayName.trim()
-                )
-            )
-        }
-    }
-
-    fun clearCustomFont() {
-        update {
-            val nextStyle = if (it.settings.fontStyle == FontStyleOption.CUSTOM) {
-                FontStyleOption.SYSTEM
-            } else {
-                it.settings.fontStyle
-            }
-            it.copy(
-                settings = it.settings.copy(
-                    fontStyle = nextStyle,
-                    customFontName = ""
-                )
-            )
-        }
-    }
 
     fun setShowWeatherInNotificationCard(show: Boolean) {
         update { it.copy(settings = it.settings.copy(showWeatherInNotificationCard = show)) }

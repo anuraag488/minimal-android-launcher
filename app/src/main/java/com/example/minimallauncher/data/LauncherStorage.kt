@@ -27,9 +27,8 @@ import com.example.minimallauncher.model.RecentSearchItem
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.ThemeAccentOption
 import com.example.minimallauncher.model.ThemeAppearanceConfig
-import com.example.minimallauncher.model.BlurConfig
-import com.example.minimallauncher.model.FontStyleOption
 import com.example.minimallauncher.model.ThemeModeOption
+import com.example.minimallauncher.model.WallpaperColorSource
 import com.example.minimallauncher.model.WallpaperThemeVariant
 import com.example.minimallauncher.model.WeatherConfig
 import org.json.JSONArray
@@ -154,6 +153,7 @@ class LauncherStorage(context: Context) {
             transparentNavigationBar = settingsObj?.optBoolean("transparentNavigationBar", true) ?: true,
             themeMode = ThemeModeOption.fromStorageKey(settingsObj?.optString("themeMode")),
             wallpaperThemeVariant = WallpaperThemeVariant.fromStorageKey(settingsObj?.optString("wallpaperThemeVariant")),
+            wallpaperColorSource = WallpaperColorSource.fromStorageKey(settingsObj?.optString("wallpaperColorSource")),
             themeAccent = ThemeAccentOption.fromStorageKey(settingsObj?.optString("themeAccent")),
             surfaceOpacityPercent = (
                 settingsObj?.optInt("surfaceOpacityPercent", ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT)
@@ -162,13 +162,6 @@ class LauncherStorage(context: Context) {
                     ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
                     ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
                 ),
-            frostedGlassEnabled = settingsObj?.optBoolean("frostedGlassEnabled", true) ?: true,
-            blurRadiusDp = (
-                settingsObj?.optInt("blurRadiusDp", BlurConfig.DEFAULT_BLUR_RADIUS_DP)
-                    ?: BlurConfig.DEFAULT_BLUR_RADIUS_DP
-                ).coerceIn(BlurConfig.MIN_BLUR_RADIUS_DP, BlurConfig.MAX_BLUR_RADIUS_DP),
-            fontStyle = FontStyleOption.fromStorageKey(settingsObj?.optString("fontStyle")),
-            customFontName = settingsObj?.optString("customFontName", "") ?: "",
             showWeatherInNotificationCard = settingsObj?.optBoolean("showWeatherInNotificationCard", true) ?: true,
             weatherApiKey = settingsObj?.optString("weatherApiKey", "") ?: "",
             weatherUseFahrenheit = settingsObj?.optBoolean("weatherUseFahrenheit", false) ?: false,
@@ -659,12 +652,9 @@ class LauncherStorage(context: Context) {
             put("transparentNavigationBar", state.settings.transparentNavigationBar)
             put("themeMode", state.settings.themeMode.storageKey)
             put("wallpaperThemeVariant", state.settings.wallpaperThemeVariant.storageKey)
+            put("wallpaperColorSource", state.settings.wallpaperColorSource.storageKey)
             put("themeAccent", state.settings.themeAccent.storageKey)
             put("surfaceOpacityPercent", state.settings.surfaceOpacityPercent)
-            put("frostedGlassEnabled", state.settings.frostedGlassEnabled)
-            put("blurRadiusDp", state.settings.blurRadiusDp)
-            put("fontStyle", state.settings.fontStyle.storageKey)
-            put("customFontName", state.settings.customFontName)
             put("showWeatherInNotificationCard", state.settings.showWeatherInNotificationCard)
             put("weatherApiKey", state.settings.weatherApiKey)
             put("weatherUseFahrenheit", state.settings.weatherUseFahrenheit)

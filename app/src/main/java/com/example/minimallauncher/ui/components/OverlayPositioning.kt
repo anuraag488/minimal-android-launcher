@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -44,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
-import com.example.minimallauncher.ui.theme.frostedGlassSurface
 import kotlin.math.roundToInt
 
 /**
@@ -268,13 +268,9 @@ internal fun LauncherBottomSheetDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .frostedGlassSurface(
-                            palette = palette,
-                            baseColor = palette.dialogSurface,
-                            shape = sheetShape,
-                            borderWidth = borderWidth,
-                            overrideBorderColor = borderColor
-                        )
+                        .clip(sheetShape)
+                        .background(palette.dialogSurface)
+                        .border(borderWidth, borderColor ?: palette.borderSubtle, sheetShape)
                 ) {
                     if (showHandle) {
                         Box(
