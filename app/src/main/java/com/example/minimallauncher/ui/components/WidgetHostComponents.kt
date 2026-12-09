@@ -8,6 +8,7 @@ import android.widget.ListView
 import android.widget.ScrollView
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.util.SizeF
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -97,7 +98,6 @@ private fun AppWidgetHostContent(
     val secondaryArgb = palette.secondary.toArgb()
     val tertiaryArgb = palette.tertiary.toArgb()
     val surfaceArgb = palette.cardSurface.toArgb()
-    val errorArgb = palette.danger.toArgb()
     val systemIsDark = WidgetColorResources.isSystemInDarkMode(context)
 
     val colorCacheKey = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && themeThirdPartyWidgets) {
@@ -106,7 +106,6 @@ private fun AppWidgetHostContent(
             secondaryArgb = secondaryArgb,
             tertiaryArgb = tertiaryArgb,
             surfaceArgb = surfaceArgb,
-            errorArgb = errorArgb,
             isDark = isDark,
             isAmoled = isAmoled,
             systemIsDark = systemIsDark
@@ -122,7 +121,6 @@ private fun AppWidgetHostContent(
                 secondaryArgb = secondaryArgb,
                 tertiaryArgb = tertiaryArgb,
                 surfaceArgb = surfaceArgb,
-                errorArgb = errorArgb,
                 isDark = isDark,
                 isAmoled = isAmoled,
                 systemIsDark = systemIsDark
@@ -137,13 +135,28 @@ private fun AppWidgetHostContent(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 appWidgetHost.createView(
-                    ctx.applicationContext,
+                    ctx,
                     appWidgetId,
                     providerInfo
                 ).apply {
                     enableWidgetNestedScroll(this)
                     if (this is LauncherAppWidgetHostView) {
                         onWidgetLongPress = { latestOnLongPress() }
+                    }
+                    appliedState.resetFor(this)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        setOnLightBackground(!isDark)
+                        appliedState.lastIsDark = isDark
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && colorResources != null && colorCacheKey != null) {
+                        runCatching {
+                            setColorResources(colorResources)
+                            Log.d("WidgetTheme", "factory setColorResources(${colorResources.size()}) ok for widget $appWidgetId (${providerInfo.provider.shortClassName})")
+                        }.onFailure { err ->
+                            Log.w("WidgetTheme", "factory setColorResources failed for widget $appWidgetId", err)
+                        }
+                        appliedState.lastColorKey = colorCacheKey
+                        appliedState.hasCustomColorResources = true
                     }
                 }
             },
@@ -162,12 +175,22 @@ private fun AppWidgetHostContent(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     if (colorResources != null && colorCacheKey != null) {
                         if (appliedState.lastColorKey != colorCacheKey) {
-                            runCatching { hostView.setColorResources(colorResources) }
+                            runCatching {
+                                hostView.setColorResources(colorResources)
+                                Log.d("WidgetTheme", "update setColorResources(${colorResources.size()}) ok for widget $appWidgetId (${providerInfo.provider.shortClassName})")
+                            }.onFailure { err ->
+                                Log.w("WidgetTheme", "update setColorResources failed for widget $appWidgetId", err)
+                            }
                             appliedState.lastColorKey = colorCacheKey
                             appliedState.hasCustomColorResources = true
                         }
                     } else if (appliedState.hasCustomColorResources) {
-                        runCatching { hostView.resetColorResources() }
+                        runCatching {
+                            hostView.resetColorResources()
+                            Log.d("WidgetTheme", "resetColorResources ok for widget $appWidgetId")
+                        }.onFailure { err ->
+                            Log.w("WidgetTheme", "resetColorResources failed for widget $appWidgetId", err)
+                        }
                         appliedState.lastColorKey = null
                         appliedState.hasCustomColorResources = false
                     }

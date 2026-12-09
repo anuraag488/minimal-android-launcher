@@ -17,8 +17,9 @@ import kotlin.math.sin
  * Zero-dependency Material You widget color resource builder using sRGB <-> Oklab/OkLCH
  * with CIE L* tone-to-Oklab lightness mapping and sRGB gamut clamping.
  *
- * Produces a [SparseIntArray] compatible with [android.appwidget.AppWidgetHostView.setColorResources]
- * covering all 65 API 31+ tonal stops (accent1..3, neutral1..2) and API 34+ semantic tokens.
+ * Strictly populates the 65 validated AOSP tonal stops
+ * (android.R.color.system_neutral1_0 .. android.R.color.system_accent3_1000) accepted by
+ * [android.appwidget.AppWidgetHostView.setColorResources] across Android 12–17+.
  */
 object WidgetColorResources {
 
@@ -26,6 +27,38 @@ object WidgetColorResources {
 
     private val MATERIAL_STOPS = intArrayOf(
         0, 10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000
+    )
+
+    private val NEUTRAL1_IDS = intArrayOf(
+        android.R.color.system_neutral1_0,
+        android.R.color.system_neutral1_10,
+        android.R.color.system_neutral1_50,
+        android.R.color.system_neutral1_100,
+        android.R.color.system_neutral1_200,
+        android.R.color.system_neutral1_300,
+        android.R.color.system_neutral1_400,
+        android.R.color.system_neutral1_500,
+        android.R.color.system_neutral1_600,
+        android.R.color.system_neutral1_700,
+        android.R.color.system_neutral1_800,
+        android.R.color.system_neutral1_900,
+        android.R.color.system_neutral1_1000
+    )
+
+    private val NEUTRAL2_IDS = intArrayOf(
+        android.R.color.system_neutral2_0,
+        android.R.color.system_neutral2_10,
+        android.R.color.system_neutral2_50,
+        android.R.color.system_neutral2_100,
+        android.R.color.system_neutral2_200,
+        android.R.color.system_neutral2_300,
+        android.R.color.system_neutral2_400,
+        android.R.color.system_neutral2_500,
+        android.R.color.system_neutral2_600,
+        android.R.color.system_neutral2_700,
+        android.R.color.system_neutral2_800,
+        android.R.color.system_neutral2_900,
+        android.R.color.system_neutral2_1000
     )
 
     private val ACCENT1_IDS = intArrayOf(
@@ -76,38 +109,6 @@ object WidgetColorResources {
         android.R.color.system_accent3_1000
     )
 
-    private val NEUTRAL1_IDS = intArrayOf(
-        android.R.color.system_neutral1_0,
-        android.R.color.system_neutral1_10,
-        android.R.color.system_neutral1_50,
-        android.R.color.system_neutral1_100,
-        android.R.color.system_neutral1_200,
-        android.R.color.system_neutral1_300,
-        android.R.color.system_neutral1_400,
-        android.R.color.system_neutral1_500,
-        android.R.color.system_neutral1_600,
-        android.R.color.system_neutral1_700,
-        android.R.color.system_neutral1_800,
-        android.R.color.system_neutral1_900,
-        android.R.color.system_neutral1_1000
-    )
-
-    private val NEUTRAL2_IDS = intArrayOf(
-        android.R.color.system_neutral2_0,
-        android.R.color.system_neutral2_10,
-        android.R.color.system_neutral2_50,
-        android.R.color.system_neutral2_100,
-        android.R.color.system_neutral2_200,
-        android.R.color.system_neutral2_300,
-        android.R.color.system_neutral2_400,
-        android.R.color.system_neutral2_500,
-        android.R.color.system_neutral2_600,
-        android.R.color.system_neutral2_700,
-        android.R.color.system_neutral2_800,
-        android.R.color.system_neutral2_900,
-        android.R.color.system_neutral2_1000
-    )
-
     fun isSystemInDarkMode(context: Context): Boolean {
         val mask = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         return mask == Configuration.UI_MODE_NIGHT_YES
@@ -118,12 +119,11 @@ object WidgetColorResources {
         secondaryArgb: Int,
         tertiaryArgb: Int,
         surfaceArgb: Int,
-        errorArgb: Int,
         isDark: Boolean,
         isAmoled: Boolean,
         systemIsDark: Boolean
     ): String {
-        return "$primaryArgb|$secondaryArgb|$tertiaryArgb|$surfaceArgb|$errorArgb|$isDark|$isAmoled|$systemIsDark"
+        return "$primaryArgb|$secondaryArgb|$tertiaryArgb|$surfaceArgb|$isDark|$isAmoled|$systemIsDark"
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
@@ -132,7 +132,6 @@ object WidgetColorResources {
         secondaryArgb: Int,
         tertiaryArgb: Int,
         surfaceArgb: Int,
-        errorArgb: Int,
         isDark: Boolean,
         isAmoled: Boolean,
         systemIsDark: Boolean
@@ -141,7 +140,6 @@ object WidgetColorResources {
         val secondary = argbToOklch(secondaryArgb)
         val tertiary = argbToOklch(tertiaryArgb)
         val surface = argbToOklch(surfaceArgb)
-        val error = argbToOklch(errorArgb)
 
         val isMonochrome = primary.c < 0.015
         val accent1Chroma = if (isMonochrome) 0.0 else primary.c.coerceIn(0.06, 0.165)
@@ -161,15 +159,14 @@ object WidgetColorResources {
             isAmoled -> 0.012
             else -> (neutral1Chroma * 1.65).coerceIn(0.014, 0.028)
         }
-        val errorChroma = error.c.coerceIn(0.11, 0.17)
 
         val invertForNightMismatch = isDark != systemIsDark
 
-        val map = SparseIntArray(128)
+        val map = SparseIntArray(65)
 
         fun putTonalRamp(ids: IntArray, chroma: Double, hue: Double, isNeutral: Boolean) {
             for (i in MATERIAL_STOPS.indices) {
-                val baseTone = 100.0 - (MATERIAL_STOPS[i] / 10.0) // 0->100, 10->99, 50->95, ..., 1000->0
+                val baseTone = 100.0 - (MATERIAL_STOPS[i] / 10.0)
                 val orientedTone = if (invertForNightMismatch) 100.0 - baseTone else baseTone
                 val finalTone = if (isNeutral && isAmoled && isDark) {
                     applyAmoledToneCurve(orientedTone)
@@ -180,186 +177,13 @@ object WidgetColorResources {
             }
         }
 
+        putTonalRamp(NEUTRAL1_IDS, neutral1Chroma, neutralHue, isNeutral = true)
+        putTonalRamp(NEUTRAL2_IDS, neutral2Chroma, neutralHue, isNeutral = true)
         putTonalRamp(ACCENT1_IDS, accent1Chroma, primary.h, isNeutral = false)
         putTonalRamp(ACCENT2_IDS, accent2Chroma, accent2Hue, isNeutral = false)
         putTonalRamp(ACCENT3_IDS, accent3Chroma, accent3Hue, isNeutral = false)
-        putTonalRamp(NEUTRAL1_IDS, neutral1Chroma, neutralHue, isNeutral = true)
-        putTonalRamp(NEUTRAL2_IDS, neutral2Chroma, neutralHue, isNeutral = true)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            putApi34SemanticColors(
-                map = map,
-                isDark = isDark,
-                isAmoled = isAmoled,
-                accent1Chroma = accent1Chroma,
-                accent1Hue = primary.h,
-                accent2Chroma = accent2Chroma,
-                accent2Hue = accent2Hue,
-                accent3Chroma = accent3Chroma,
-                accent3Hue = accent3Hue,
-                neutral1Chroma = neutral1Chroma,
-                neutral2Chroma = neutral2Chroma,
-                neutralHue = neutralHue,
-                errorChroma = errorChroma,
-                errorHue = error.h
-            )
-        }
 
         return map
-    }
-
-    /**
-     * Populates both `_dark` and `_light` API 34+ semantic tokens with the launcher's active
-     * light/dark/AMOLED theme so Material 3 widgets follow the launcher's theme choice even
-     * when the launcher theme differs from the system night mode.
-     */
-    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private fun putApi34SemanticColors(
-        map: SparseIntArray,
-        isDark: Boolean,
-        isAmoled: Boolean,
-        accent1Chroma: Double,
-        accent1Hue: Double,
-        accent2Chroma: Double,
-        accent2Hue: Double,
-        accent3Chroma: Double,
-        accent3Hue: Double,
-        neutral1Chroma: Double,
-        neutral2Chroma: Double,
-        neutralHue: Double,
-        errorChroma: Double,
-        errorHue: Double
-    ) {
-        fun a1(t: Double) = oklchToneToArgb(t, accent1Chroma, accent1Hue)
-        fun a2(t: Double) = oklchToneToArgb(t, accent2Chroma, accent2Hue)
-        fun a3(t: Double) = oklchToneToArgb(t, accent3Chroma, accent3Hue)
-        fun n1(t: Double) = oklchToneToArgb(t, neutral1Chroma, neutralHue)
-        fun n2(t: Double) = oklchToneToArgb(t, neutral2Chroma, neutralHue)
-        fun err(t: Double) = oklchToneToArgb(t, errorChroma, errorHue)
-
-        val primaryColor = if (isDark) a1(80.0) else a1(40.0)
-        val onPrimaryColor = if (isDark) a1(20.0) else a1(100.0)
-        val primaryContainerColor = if (isDark) a1(30.0) else a1(90.0)
-        val onPrimaryContainerColor = if (isDark) a1(90.0) else a1(10.0)
-
-        val secondaryColor = if (isDark) a2(80.0) else a2(40.0)
-        val onSecondaryColor = if (isDark) a2(20.0) else a2(100.0)
-        val secondaryContainerColor = if (isDark) a2(30.0) else a2(90.0)
-        val onSecondaryContainerColor = if (isDark) a2(90.0) else a2(10.0)
-
-        val tertiaryColor = if (isDark) a3(80.0) else a3(40.0)
-        val onTertiaryColor = if (isDark) a3(20.0) else a3(100.0)
-        val tertiaryContainerColor = if (isDark) a3(30.0) else a3(90.0)
-        val onTertiaryContainerColor = if (isDark) a3(90.0) else a3(10.0)
-
-        val surfaceColor = when {
-            isDark && isAmoled -> n1(0.0)
-            isDark -> n1(6.0)
-            else -> n1(98.0)
-        }
-        val surfaceDimColor = when {
-            isDark && isAmoled -> n1(0.0)
-            isDark -> n1(6.0)
-            else -> n1(87.0)
-        }
-        val surfaceBrightColor = when {
-            isDark && isAmoled -> n1(16.0)
-            isDark -> n1(24.0)
-            else -> n1(98.0)
-        }
-        val surfaceLowestColor = when {
-            isDark && isAmoled -> n1(0.0)
-            isDark -> n1(4.0)
-            else -> n1(100.0)
-        }
-        val surfaceLowColor = when {
-            isDark && isAmoled -> n1(3.0)
-            isDark -> n1(10.0)
-            else -> n1(96.0)
-        }
-        val surfaceContainerColor = when {
-            isDark && isAmoled -> n1(5.0)
-            isDark -> n1(12.0)
-            else -> n1(94.0)
-        }
-        val surfaceHighColor = when {
-            isDark && isAmoled -> n1(9.0)
-            isDark -> n1(17.0)
-            else -> n1(92.0)
-        }
-        val surfaceHighestColor = when {
-            isDark && isAmoled -> n1(13.0)
-            isDark -> n1(22.0)
-            else -> n1(90.0)
-        }
-
-        val onSurfaceColor = if (isDark) n1(90.0) else n1(10.0)
-        val onSurfaceVariantColor = if (isDark) n2(80.0) else n2(30.0)
-        val outlineColor = if (isDark) n2(60.0) else n2(50.0)
-        val outlineVariantColor = if (isDark) n2(30.0) else n2(80.0)
-
-        val errorColor = if (isDark) err(80.0) else err(40.0)
-        val onErrorColor = if (isDark) err(20.0) else err(100.0)
-        val errorContainerColor = if (isDark) err(30.0) else err(90.0)
-        val onErrorContainerColor = if (isDark) err(90.0) else err(10.0)
-
-        fun putPair(darkId: Int, lightId: Int, color: Int) {
-            map.put(darkId, color)
-            map.put(lightId, color)
-        }
-
-        putPair(android.R.color.system_primary_dark, android.R.color.system_primary_light, primaryColor)
-        putPair(android.R.color.system_on_primary_dark, android.R.color.system_on_primary_light, onPrimaryColor)
-        putPair(android.R.color.system_primary_container_dark, android.R.color.system_primary_container_light, primaryContainerColor)
-        putPair(android.R.color.system_on_primary_container_dark, android.R.color.system_on_primary_container_light, onPrimaryContainerColor)
-
-        putPair(android.R.color.system_secondary_dark, android.R.color.system_secondary_light, secondaryColor)
-        putPair(android.R.color.system_on_secondary_dark, android.R.color.system_on_secondary_light, onSecondaryColor)
-        putPair(android.R.color.system_secondary_container_dark, android.R.color.system_secondary_container_light, secondaryContainerColor)
-        putPair(android.R.color.system_on_secondary_container_dark, android.R.color.system_on_secondary_container_light, onSecondaryContainerColor)
-
-        putPair(android.R.color.system_tertiary_dark, android.R.color.system_tertiary_light, tertiaryColor)
-        putPair(android.R.color.system_on_tertiary_dark, android.R.color.system_on_tertiary_light, onTertiaryColor)
-        putPair(android.R.color.system_tertiary_container_dark, android.R.color.system_tertiary_container_light, tertiaryContainerColor)
-        putPair(android.R.color.system_on_tertiary_container_dark, android.R.color.system_on_tertiary_container_light, onTertiaryContainerColor)
-
-        putPair(android.R.color.system_surface_dark, android.R.color.system_surface_light, surfaceColor)
-        putPair(android.R.color.system_surface_dim_dark, android.R.color.system_surface_dim_light, surfaceDimColor)
-        putPair(android.R.color.system_surface_bright_dark, android.R.color.system_surface_bright_light, surfaceBrightColor)
-        putPair(android.R.color.system_surface_container_lowest_dark, android.R.color.system_surface_container_lowest_light, surfaceLowestColor)
-        putPair(android.R.color.system_surface_container_low_dark, android.R.color.system_surface_container_low_light, surfaceLowColor)
-        putPair(android.R.color.system_surface_container_dark, android.R.color.system_surface_container_light, surfaceContainerColor)
-        putPair(android.R.color.system_surface_container_high_dark, android.R.color.system_surface_container_high_light, surfaceHighColor)
-        putPair(android.R.color.system_surface_container_highest_dark, android.R.color.system_surface_container_highest_light, surfaceHighestColor)
-
-        putPair(android.R.color.system_on_surface_dark, android.R.color.system_on_surface_light, onSurfaceColor)
-        putPair(android.R.color.system_on_surface_variant_dark, android.R.color.system_on_surface_variant_light, onSurfaceVariantColor)
-        putPair(android.R.color.system_outline_dark, android.R.color.system_outline_light, outlineColor)
-        putPair(android.R.color.system_outline_variant_dark, android.R.color.system_outline_variant_light, outlineVariantColor)
-
-        putPair(android.R.color.system_background_dark, android.R.color.system_background_light, surfaceColor)
-        putPair(android.R.color.system_on_background_dark, android.R.color.system_on_background_light, onSurfaceColor)
-
-        putPair(android.R.color.system_error_dark, android.R.color.system_error_light, errorColor)
-        putPair(android.R.color.system_on_error_dark, android.R.color.system_on_error_light, onErrorColor)
-        putPair(android.R.color.system_error_container_dark, android.R.color.system_error_container_light, errorContainerColor)
-        putPair(android.R.color.system_on_error_container_dark, android.R.color.system_on_error_container_light, onErrorContainerColor)
-
-        // Fixed accent tokens (theme-independent in Material 3)
-        map.put(android.R.color.system_primary_fixed, a1(90.0))
-        map.put(android.R.color.system_primary_fixed_dim, a1(80.0))
-        map.put(android.R.color.system_on_primary_fixed, a1(10.0))
-        map.put(android.R.color.system_on_primary_fixed_variant, a1(30.0))
-
-        map.put(android.R.color.system_secondary_fixed, a2(90.0))
-        map.put(android.R.color.system_secondary_fixed_dim, a2(80.0))
-        map.put(android.R.color.system_on_secondary_fixed, a2(10.0))
-        map.put(android.R.color.system_on_secondary_fixed_variant, a2(30.0))
-
-        map.put(android.R.color.system_tertiary_fixed, a3(90.0))
-        map.put(android.R.color.system_tertiary_fixed_dim, a3(80.0))
-        map.put(android.R.color.system_on_tertiary_fixed, a3(10.0))
-        map.put(android.R.color.system_on_tertiary_fixed_variant, a3(30.0))
     }
 
     private fun applyAmoledToneCurve(tone: Double): Double = when {
