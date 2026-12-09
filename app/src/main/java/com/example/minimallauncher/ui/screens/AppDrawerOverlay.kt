@@ -81,6 +81,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -484,37 +485,87 @@ fun AppDrawerOverlay(
         draggedShortcutId != null ||
         draggedContactLookupKey != null
 
-    // Swipe down at the top of the app grid to close the drawer
-    val swipeDownToCloseConnection = remember(onClose, isAnyDragActive) {
-        var accumulatedDown = 0f
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val closeGridDragThresholdPx = with(density) { 72.dp.toPx() }
+    val closeGridFlingThresholdPx = with(density) { 420.dp.toPx() }
+    val closeHandleDragThresholdPx = with(density) { 56.dp.toPx() }
+
+    val swipeCloseTracker = remember { DrawerSwipeCloseTracker() }
+
+    // Swipe down at the top of the app grid to close the drawer — only when the gesture
+    // started cleanly at rest at row 0, never scrolled the grid, and never reversed upward.
+    val swipeDownToCloseConnection = remember(
+        onClose,
+        isAnyDragActive,
+        gridState,
+        closeGridDragThresholdPx,
+        closeGridFlingThresholdPx
+    ) {
         object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (isAnyDragActive) {
+                    swipeCloseTracker.invalidate()
+                    return Offset.Zero
+                }
+                if (source == NestedScrollSource.UserInput && available.y < -2f) {
+                    swipeCloseTracker.gestureMovedUp = true
+                    swipeCloseTracker.accumulatedDownPx = 0f
+                }
+                return Offset.Zero
+            }
+
             override fun onPostScroll(
                 consumed: Offset,
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
                 if (isAnyDragActive) {
-                    accumulatedDown = 0f
+                    swipeCloseTracker.invalidate()
                     return Offset.Zero
                 }
                 if (source == NestedScrollSource.UserInput) {
-                    if (available.y > 0f && consumed.y == 0f) {
-                        accumulatedDown += available.y
-                        if (accumulatedDown >= 120f) {
-                            accumulatedDown = 0f
+                    if (consumed.y != 0f) {
+                        swipeCloseTracker.gestureScrolledGrid = true
+                        swipeCloseTracker.accumulatedDownPx = 0f
+                    } else if (available.y < 0f) {
+                        swipeCloseTracker.gestureMovedUp = true
+                        swipeCloseTracker.accumulatedDownPx = 0f
+                    } else if (
+                        available.y > 0f &&
+                        swipeCloseTracker.canTrigger() &&
+                        gridState.firstVisibleItemIndex == 0 &&
+                        gridState.firstVisibleItemScrollOffset == 0
+                    ) {
+                        swipeCloseTracker.accumulatedDownPx += available.y
+                        if (swipeCloseTracker.accumulatedDownPx >= closeGridDragThresholdPx) {
+                            swipeCloseTracker.invalidate()
                             keyboardController?.hide()
                             onClose()
                         }
-                    } else if (available.y < 0f || consumed.y != 0f) {
-                        accumulatedDown = 0f
                     }
                 }
                 return Offset.Zero
             }
 
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (available.y <= 0f) {
+                    swipeCloseTracker.gestureMovedUp = true
+                    swipeCloseTracker.accumulatedDownPx = 0f
+                }
+                return Velocity.Zero
+            }
+
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                accumulatedDown = 0f
-                if (!isAnyDragActive && available.y > 700f) {
+                val shouldClose = !isAnyDragActive &&
+                    swipeCloseTracker.canTrigger() &&
+                    consumed.y == 0f &&
+                    gridState.firstVisibleItemIndex == 0 &&
+                    gridState.firstVisibleItemScrollOffset == 0 &&
+                    available.y > closeGridFlingThresholdPx
+                swipeCloseTracker.invalidate()
+                if (shouldClose) {
                     keyboardController?.hide()
                     onClose()
                 }
@@ -522,10 +573,6 @@ fun AppDrawerOverlay(
             }
         }
     }
-
-    val gridState = rememberLazyGridState()
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
 
     val drawerHeightPercent = state.settings.drawerHeightPercent.coerceIn(
         DrawerLayoutConfig.MIN_HEIGHT_PERCENT,
@@ -723,7 +770,7 @@ fun AppDrawerOverlay(
                     .navigationBarsPadding()
                     .padding(horizontal = if (showAzRail) 10.dp else 16.dp)
                     .clickable(
-                        enabled = isCompactDrawer,
+                        enabled = !isDraggingOverHome,
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {}
@@ -733,21 +780,27 @@ fun AppDrawerOverlay(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(onClose, isAnyDragActive) {
+                    .pointerInput(onClose, isAnyDragActive, closeHandleDragThresholdPx) {
                         var pullDown = 0f
+                        var reversedUp = false
                         detectVerticalDragGestures(
-                            onDragStart = { pullDown = 0f },
+                            onDragStart = {
+                                pullDown = 0f
+                                reversedUp = false
+                            },
                             onVerticalDrag = { _, dragAmount ->
                                 if (isAnyDragActive) return@detectVerticalDragGestures
-                                if (dragAmount > 0f) {
+                                if (dragAmount < -2f) {
+                                    reversedUp = true
+                                    pullDown = 0f
+                                } else if (!reversedUp && dragAmount > 0f) {
                                     pullDown += dragAmount
-                                    if (pullDown >= 72f) {
+                                    if (pullDown >= closeHandleDragThresholdPx) {
                                         pullDown = 0f
+                                        reversedUp = true
                                         keyboardController?.hide()
                                         onClose()
                                     }
-                                } else {
-                                    pullDown = 0f
                                 }
                             }
                         )
@@ -926,6 +979,19 @@ fun AppDrawerOverlay(
                         columns = GridCells.Fixed(drawerCols),
                         modifier = Modifier
                             .fillMaxSize()
+                            .pointerInput(gridState, swipeCloseTracker) {
+                                awaitEachGesture {
+                                    awaitFirstDown(
+                                        requireUnconsumed = false,
+                                        pass = PointerEventPass.Initial
+                                    )
+                                    swipeCloseTracker.onTouchDown(
+                                        isRestingAtTop = gridState.firstVisibleItemIndex == 0 &&
+                                            gridState.firstVisibleItemScrollOffset == 0 &&
+                                            !gridState.isScrollInProgress
+                                    )
+                                }
+                            }
                             .nestedScroll(swipeDownToCloseConnection),
                         contentPadding = PaddingValues(top = 4.dp, bottom = if (isBottomSearch) 12.dp else 24.dp),
                         verticalArrangement = Arrangement.spacedBy((drawerTilePadding * 1.5f + 6.dp).coerceIn(4.dp, 26.dp)),
@@ -1684,6 +1750,30 @@ fun AppDrawerOverlay(
             }
             }
         }
+    }
+}
+
+private class DrawerSwipeCloseTracker {
+    var gestureStartedAtTop: Boolean = false
+    var gestureScrolledGrid: Boolean = false
+    var gestureMovedUp: Boolean = false
+    var accumulatedDownPx: Float = 0f
+
+    fun onTouchDown(isRestingAtTop: Boolean) {
+        gestureStartedAtTop = isRestingAtTop
+        gestureScrolledGrid = false
+        gestureMovedUp = false
+        accumulatedDownPx = 0f
+    }
+
+    fun canTrigger(): Boolean =
+        gestureStartedAtTop && !gestureScrolledGrid && !gestureMovedUp
+
+    fun invalidate() {
+        gestureStartedAtTop = false
+        gestureScrolledGrid = true
+        gestureMovedUp = true
+        accumulatedDownPx = 0f
     }
 }
 

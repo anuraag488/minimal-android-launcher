@@ -2362,6 +2362,37 @@ fun FolderOpenOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         if (isSmart) {
+                            Text(
+                                text = "Launch apps, shortcuts, or contacts and your most-used ones will appear here automatically.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LocalLauncherPalette.current.textMuted
+                            )
+                        } else {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                TextButton(onClick = onManageAppsClick) {
+                                    Text("Add apps to folder")
+                                }
+                                if (onAddContactClick != null) {
+                                    TextButton(onClick = onAddContactClick) {
+                                        Text("Add contact to folder")
+                                    }
+                                }
+                                TextButton(onClick = onAddWidgetClick) {
+                                    Text("Add widget to folder")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .heightIn(max = 500.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (isSmart) {
                             if (showSmartFolderSections) {
                                 val smartApps = remember(smartMostUsedEntries) {
                                     smartMostUsedEntries.filterIsInstance<MostUsedEntry.App>()
