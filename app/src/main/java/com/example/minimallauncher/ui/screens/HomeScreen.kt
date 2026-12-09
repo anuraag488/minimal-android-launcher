@@ -372,6 +372,14 @@ fun HomeScreen(
                                                 .zIndex(if (isWidgetResizing) 10f else 0f)
                                                 .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
                                         ) {
+                                            val widgetPkg = remember(item.appWidgetId, item.providerComponent) {
+                                                appWidgetManager.getAppWidgetInfo(item.appWidgetId)?.provider?.packageName
+                                                    ?: item.providerComponent?.substringBefore('/')
+                                            }
+                                            val widgetAppIcon = remember(widgetPkg, appsByKey) {
+                                                if (widgetPkg.isNullOrBlank()) null
+                                                else appsByKey.values.firstOrNull { it.packageName == widgetPkg }?.icon
+                                            }
                                             GridWidgetCard(
                                                 widgetItem = item,
                                                 pageIndex = pageIndex,
@@ -380,6 +388,8 @@ fun HomeScreen(
                                                 isResizing = isWidgetResizing,
                                                 removePadding = item.removePadding ?: state.settings.removeWidgetPadding,
                                                 colorEffect = item.colorEffect ?: state.settings.widgetColorEffect,
+                                                cornerRadiusDp = state.settings.notificationCornerRadiusDp,
+                                                appIconBitmap = widgetAppIcon,
                                                 hasFolders = hasFolders,
                                                 maxSubColumns = state.subColumns,
                                                 maxSubRows = state.subRows,

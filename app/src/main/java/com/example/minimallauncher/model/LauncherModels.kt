@@ -86,8 +86,11 @@ object SmartFolders {
 }
 
 object RecentSearchConfig {
-    const val MAX_ITEMS = 12
-    const val MAX_ROWS = 2
+    const val STORAGE_MAX_ITEMS = 20
+    const val DEFAULT_LIMIT = 8
+    const val MIN_LIMIT = 2
+    const val MAX_LIMIT = 20
+    const val LIMIT_STEP = 1
     const val DEFAULT_CORNER_RADIUS_DP = 12
     const val MIN_CORNER_RADIUS_DP = 0
     const val MAX_CORNER_RADIUS_DP = 24
@@ -114,12 +117,18 @@ enum class WidgetColorEffect(
     val shortLabel: String
 ) {
     NONE("none", "Original", "FX"),
+    THEME_MATCH("theme_match", "Notification Style", "Theme"),
+    APP_BORDER("app_border", "Theme + App Border", "Border"),
+    THEME_TINT("theme_tint", "Theme Blend", "Blend"),
+    DARK_INVERT("dark_invert", "Dark Invert", "Dark"),
     GRAYSCALE("grayscale", "Grayscale", "Gray"),
     ACCENT_TINT("accent_tint", "Accent Tint", "Tint"),
     MUTED("muted", "Muted", "Mute"),
     DIM("dim", "Dim", "Dim"),
-    DARK_INVERT("dark_invert", "Dark Invert", "Dark"),
     WARM("warm", "Warm", "Warm");
+
+    val usesNotificationSurface: Boolean
+        get() = this == THEME_MATCH || this == APP_BORDER || this == THEME_TINT
 
     fun next(): WidgetColorEffect {
         val list = entries
@@ -652,6 +661,7 @@ data class LauncherSettings(
     val mostUsedIncludeContacts: Boolean = true,
     val mostUsedFolderLimit: Int = SmartFolders.SMART_FOLDER_APP_LIMIT,
     val showRecentSearchesInDrawer: Boolean = true,
+    val recentSearchLimit: Int = RecentSearchConfig.DEFAULT_LIMIT,
     val recentSearchStyle: RecentSearchStyleOption = RecentSearchStyleOption.ICON_GRID,
     val recentSearchCornerRadiusDp: Int = RecentSearchConfig.DEFAULT_CORNER_RADIUS_DP,
     val iconSizePercent: Int = IconAppearanceConfig.DEFAULT_SIZE_PERCENT,

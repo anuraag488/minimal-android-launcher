@@ -4,7 +4,9 @@ import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.Color as AndroidColor
 import android.graphics.Paint
+import android.util.SparseIntArray
 import android.view.View
 import android.os.Build
 import android.os.Bundle
@@ -51,6 +53,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
@@ -76,11 +80,13 @@ import com.example.minimallauncher.model.GridRect
 import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.IconShapeOption
+import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.WidgetColorEffect
+import com.example.minimallauncher.ui.theme.LauncherPalette
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 import com.example.minimallauncher.widget.LauncherAppWidgetHostView
@@ -580,6 +586,8 @@ fun GridWidgetCard(
     isResizing: Boolean,
     removePadding: Boolean,
     colorEffect: WidgetColorEffect = WidgetColorEffect.NONE,
+    cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
+    appIconBitmap: ImageBitmap? = null,
     hasFolders: Boolean,
     maxSubColumns: Int,
     maxSubRows: Int,
@@ -619,22 +627,48 @@ fun GridWidgetCard(
     val latestEndDrag by rememberUpdatedState(onEndWidgetDrag)
     val latestCancelDrag by rememberUpdatedState(onCancelWidgetDrag)
 
+    val usesNotificationSurface = colorEffect.usesNotificationSurface
+    val safeCornerDp = cornerRadiusDp.coerceIn(
+        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+    ).dp
+    val cardShape = RoundedCornerShape(if (usesNotificationSurface) safeCornerDp else 18.dp)
+    val appAccentBorder = remember(appIconBitmap, palette.isDark, palette.primary, colorEffect) {
+        if (colorEffect == WidgetColorEffect.APP_BORDER) {
+            extractWidgetAppAccentBorder(
+                iconBitmap = appIconBitmap,
+                isDarkTheme = palette.isDark,
+                fallback = palette.primary.copy(alpha = 0.72f)
+            )
+        } else {
+            palette.borderSubtle
+        }
+    }
+
     val outerPad = when {
         isResizing -> 9.dp
         removePadding -> 0.dp
         else -> 4.dp
     }
     val cardBg = when {
-        isResizing -> palette.cardSurface
+        isResizing -> palette.dialogSurface
+        usesNotificationSurface -> palette.cardSurface
         removePadding -> Color.Transparent
         else -> palette.widgetIdleSurface
     }
     val cardBorderWidth = when {
         isResizing -> 2.dp
+        colorEffect == WidgetColorEffect.APP_BORDER -> 1.25.dp
+        usesNotificationSurface -> 1.dp
         removePadding -> 0.dp
         else -> 0.5.dp
     }
-    val cardBorderColor = if (isResizing) palette.primary else palette.widgetIdleBorder
+    val cardBorderColor = when {
+        isResizing -> palette.primary
+        colorEffect == WidgetColorEffect.APP_BORDER -> appAccentBorder
+        usesNotificationSurface -> palette.borderSubtle
+        else -> palette.widgetIdleBorder
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -642,13 +676,13 @@ fun GridWidgetCard(
                 .fillMaxSize()
                 .padding(outerPad)
                 .then(
-                    if (isResizing || !removePadding) {
+                    if (isResizing || usesNotificationSurface || !removePadding) {
                         Modifier
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(cardShape)
                             .background(cardBg)
                             .then(
                                 if (cardBorderWidth > 0.dp) {
-                                    Modifier.border(cardBorderWidth, cardBorderColor, RoundedCornerShape(18.dp))
+                                    Modifier.border(cardBorderWidth, cardBorderColor, cardShape)
                                 } else {
                                     Modifier
                                 }
@@ -832,6 +866,8 @@ fun GridWidgetCard(
                 ) {
                     val widthDp = maxWidth.value.toInt().coerceAtLeast(64)
                     val heightDp = maxHeight.value.toInt().coerceAtLeast(64)
+                    val fxSignature = buildWidgetFxSignature(colorEffect, palette)
+                    var lastAppliedFx by remember(widgetItem.appWidgetId) { mutableStateOf<String?>(null) }
 
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
@@ -844,14 +880,18 @@ fun GridWidgetCard(
                                 if (this is LauncherAppWidgetHostView) {
                                     onWidgetLongPress = onLongPressWidget
                                 }
-                                applyWidgetColorEffect(this, colorEffect, palette.primary)
+                                applyWidgetColorEffect(this, colorEffect, palette)
+                                lastAppliedFx = fxSignature
                             }
                         },
                         update = { hostView ->
                             if (hostView is LauncherAppWidgetHostView) {
                                 hostView.onWidgetLongPress = onLongPressWidget
                             }
-                            applyWidgetColorEffect(hostView, colorEffect, palette.primary)
+                            if (lastAppliedFx != fxSignature) {
+                                applyWidgetColorEffect(hostView, colorEffect, palette)
+                                lastAppliedFx = fxSignature
+                            }
                             if (removePadding) {
                                 hostView.setPadding(0, 0, 0, 0)
                             } else {
@@ -917,6 +957,8 @@ fun FolderWidgetCard(
     isEditing: Boolean,
     removePadding: Boolean,
     colorEffect: WidgetColorEffect = WidgetColorEffect.NONE,
+    cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
+    appIconBitmap: ImageBitmap? = null,
     onLongPress: () -> Unit,
     onFinishEdit: () -> Unit,
     onResizeDeltaDp: (Int) -> Unit,
@@ -938,20 +980,53 @@ fun FolderWidgetCard(
     }
     val hasWidgetSettings = providerInfo?.configure != null
 
+    val usesNotificationSurface = colorEffect.usesNotificationSurface
+    val safeCornerDp = cornerRadiusDp.coerceIn(
+        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+    ).dp
+    val folderWidgetShape = RoundedCornerShape(if (usesNotificationSurface) safeCornerDp else 16.dp)
+    val appAccentBorder = remember(appIconBitmap, palette.isDark, palette.primary, colorEffect) {
+        if (colorEffect == WidgetColorEffect.APP_BORDER) {
+            extractWidgetAppAccentBorder(
+                iconBitmap = appIconBitmap,
+                isDarkTheme = palette.isDark,
+                fallback = palette.primary.copy(alpha = 0.72f)
+            )
+        } else {
+            palette.borderSubtle
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (isEditing || !removePadding) {
+                if (isEditing || usesNotificationSurface || !removePadding) {
                     Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (isEditing) palette.cardSurfaceElevated else palette.cardSurfaceSubtle)
-                        .border(
-                            width = if (isEditing) 1.5.dp else 0.5.dp,
-                            color = if (isEditing) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(16.dp)
+                        .clip(folderWidgetShape)
+                        .background(
+                            when {
+                                isEditing -> palette.cardSurfaceElevated
+                                usesNotificationSurface -> palette.cardSurface
+                                else -> palette.cardSurfaceSubtle
+                            }
                         )
-                        .padding(6.dp)
+                        .border(
+                            width = when {
+                                isEditing -> 1.5.dp
+                                colorEffect == WidgetColorEffect.APP_BORDER -> 1.25.dp
+                                usesNotificationSurface -> 1.dp
+                                else -> 0.5.dp
+                            },
+                            color = when {
+                                isEditing -> palette.primary
+                                colorEffect == WidgetColorEffect.APP_BORDER -> appAccentBorder
+                                else -> palette.borderSubtle
+                            },
+                            shape = folderWidgetShape
+                        )
+                        .padding(if (removePadding && !isEditing) 0.dp else 6.dp)
                 } else {
                     Modifier
                 }
@@ -1075,6 +1150,8 @@ fun FolderWidgetCard(
             ) {
                 val widthDp = maxWidth.value.toInt().coerceAtLeast(100)
                 val heightDp = folderWidget.heightDp
+                val fxSignature = buildWidgetFxSignature(colorEffect, palette)
+                var lastAppliedFx by remember(folderWidget.appWidgetId) { mutableStateOf<String?>(null) }
 
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
@@ -1087,14 +1164,18 @@ fun FolderWidgetCard(
                             if (this is LauncherAppWidgetHostView) {
                                 onWidgetLongPress = onLongPress
                             }
-                            applyWidgetColorEffect(this, colorEffect, palette.primary)
+                            applyWidgetColorEffect(this, colorEffect, palette)
+                            lastAppliedFx = fxSignature
                         }
                     },
                     update = { hostView ->
                         if (hostView is LauncherAppWidgetHostView) {
                             hostView.onWidgetLongPress = onLongPress
                         }
-                        applyWidgetColorEffect(hostView, colorEffect, palette.primary)
+                        if (lastAppliedFx != fxSignature) {
+                            applyWidgetColorEffect(hostView, colorEffect, palette)
+                            lastAppliedFx = fxSignature
+                        }
                         if (removePadding) {
                             hostView.setPadding(0, 0, 0, 0)
                         } else {
@@ -1789,12 +1870,217 @@ private fun ResizeHandleGrip(
     }
 }
 
+
+private fun buildWidgetFxSignature(
+    effect: WidgetColorEffect,
+    palette: LauncherPalette
+): String {
+    return if (effect == WidgetColorEffect.NONE) {
+        "none"
+    } else {
+        "${effect.storageKey}|${palette.isDark}|${palette.isAmoled}|${palette.primary.toArgb()}|${palette.secondary.toArgb()}|${palette.tertiary.toArgb()}|${palette.cardSurface.toArgb()}"
+    }
+}
+
+private fun extractWidgetAppAccentBorder(
+    iconBitmap: ImageBitmap?,
+    isDarkTheme: Boolean,
+    fallback: Color
+): Color {
+    if (iconBitmap == null) return fallback
+    val bmp = runCatching { iconBitmap.asAndroidBitmap() }.getOrNull() ?: return fallback
+    val w = bmp.width
+    val h = bmp.height
+    if (w <= 0 || h <= 0) return fallback
+
+    val stepX = (w / 14).coerceAtLeast(1)
+    val stepY = (h / 14).coerceAtLeast(1)
+    val hsv = FloatArray(3)
+    var bestArgb: Int? = null
+    var bestScore = -1f
+
+    var y = stepY / 2
+    while (y < h) {
+        var x = stepX / 2
+        while (x < w) {
+            val px = bmp.getPixel(x, y)
+            val alpha = AndroidColor.alpha(px)
+            if (alpha >= 180) {
+                AndroidColor.colorToHSV(px, hsv)
+                val sat = hsv[1]
+                val valB = hsv[2]
+                // Favor vivid, non-near-white and non-near-black brand colors
+                if (sat > 0.18f && valB > 0.15f && !(sat < 0.25f && valB > 0.90f)) {
+                    val score = sat * 1.4f + (1f - kotlin.math.abs(valB - 0.62f))
+                    if (score > bestScore) {
+                        bestScore = score
+                        bestArgb = px
+                    }
+                }
+            }
+            x += stepX
+        }
+        y += stepY
+    }
+
+    val chosen = bestArgb ?: return fallback
+    AndroidColor.colorToHSV(chosen, hsv)
+    if (isDarkTheme) {
+        if (hsv[2] < 0.56f) hsv[2] = 0.56f
+        if (hsv[1] > 0.08f && hsv[1] < 0.35f) hsv[1] = 0.35f
+    } else {
+        if (hsv[2] > 0.72f) hsv[2] = 0.72f
+    }
+    return Color(AndroidColor.HSVToColor(hsv)).copy(alpha = 0.78f)
+}
+
+private fun tonalStopColor(seed: Color, lightness: Float, satScale: Float): Int {
+    val hsv = FloatArray(3)
+    AndroidColor.colorToHSV(seed.toArgb(), hsv)
+    val targetS = (hsv[1] * satScale).coerceIn(0f, 1f)
+    val base = Color(AndroidColor.HSVToColor(floatArrayOf(hsv[0], targetS, 0.55f)))
+    val mixed = when {
+        lightness >= 0.995f -> Color.White
+        lightness <= 0.005f -> Color.Black
+        lightness >= 0.5f -> lerp(base, Color.White, ((lightness - 0.5f) / 0.5f).coerceIn(0f, 1f))
+        else -> lerp(Color.Black, base, (lightness / 0.5f).coerceIn(0f, 1f))
+    }
+    return mixed.toArgb()
+}
+
+private fun putTonalPalette(
+    out: SparseIntArray,
+    resIds: IntArray,
+    seed: Color,
+    satScale: Float,
+    amoledDarkNeutrals: Boolean = false
+) {
+    // Corresponds to Material 3 system stops: 0, 10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000
+    val lightnessStops = floatArrayOf(
+        1.00f, 0.99f, 0.95f, 0.90f, 0.80f, 0.70f, 0.60f, 0.50f, 0.40f, 0.30f, 0.20f, 0.11f, 0.00f
+    )
+    for (i in resIds.indices) {
+        val tone = if (amoledDarkNeutrals && i >= 11) {
+            if (i == 11) 0xFF0A0C10.toInt() else AndroidColor.BLACK
+        } else {
+            tonalStopColor(seed, lightnessStops[i], satScale)
+        }
+        out.put(resIds[i], tone)
+    }
+}
+
+/**
+ * Generates an Android 12+ [SparseIntArray] mapping all 65 Material You `android.R.color.system_*`
+ * tokens directly from the launcher's active [LauncherPalette] (including Direct Wallpaper colors,
+ * chosen Accent color, Dark/AMOLED/Light mode) so third-party widgets adopt the exact same colors
+ * as the built-in Notification Widget.
+ */
+private fun buildWidgetColorResources(palette: LauncherPalette): SparseIntArray {
+    val map = SparseIntArray(65)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return map
+
+    val accent1Ids = intArrayOf(
+        android.R.color.system_accent1_0,
+        android.R.color.system_accent1_10,
+        android.R.color.system_accent1_50,
+        android.R.color.system_accent1_100,
+        android.R.color.system_accent1_200,
+        android.R.color.system_accent1_300,
+        android.R.color.system_accent1_400,
+        android.R.color.system_accent1_500,
+        android.R.color.system_accent1_600,
+        android.R.color.system_accent1_700,
+        android.R.color.system_accent1_800,
+        android.R.color.system_accent1_900,
+        android.R.color.system_accent1_1000
+    )
+    val accent2Ids = intArrayOf(
+        android.R.color.system_accent2_0,
+        android.R.color.system_accent2_10,
+        android.R.color.system_accent2_50,
+        android.R.color.system_accent2_100,
+        android.R.color.system_accent2_200,
+        android.R.color.system_accent2_300,
+        android.R.color.system_accent2_400,
+        android.R.color.system_accent2_500,
+        android.R.color.system_accent2_600,
+        android.R.color.system_accent2_700,
+        android.R.color.system_accent2_800,
+        android.R.color.system_accent2_900,
+        android.R.color.system_accent2_1000
+    )
+    val accent3Ids = intArrayOf(
+        android.R.color.system_accent3_0,
+        android.R.color.system_accent3_10,
+        android.R.color.system_accent3_50,
+        android.R.color.system_accent3_100,
+        android.R.color.system_accent3_200,
+        android.R.color.system_accent3_300,
+        android.R.color.system_accent3_400,
+        android.R.color.system_accent3_500,
+        android.R.color.system_accent3_600,
+        android.R.color.system_accent3_700,
+        android.R.color.system_accent3_800,
+        android.R.color.system_accent3_900,
+        android.R.color.system_accent3_1000
+    )
+    val neutral1Ids = intArrayOf(
+        android.R.color.system_neutral1_0,
+        android.R.color.system_neutral1_10,
+        android.R.color.system_neutral1_50,
+        android.R.color.system_neutral1_100,
+        android.R.color.system_neutral1_200,
+        android.R.color.system_neutral1_300,
+        android.R.color.system_neutral1_400,
+        android.R.color.system_neutral1_500,
+        android.R.color.system_neutral1_600,
+        android.R.color.system_neutral1_700,
+        android.R.color.system_neutral1_800,
+        android.R.color.system_neutral1_900,
+        android.R.color.system_neutral1_1000
+    )
+    val neutral2Ids = intArrayOf(
+        android.R.color.system_neutral2_0,
+        android.R.color.system_neutral2_10,
+        android.R.color.system_neutral2_50,
+        android.R.color.system_neutral2_100,
+        android.R.color.system_neutral2_200,
+        android.R.color.system_neutral2_300,
+        android.R.color.system_neutral2_400,
+        android.R.color.system_neutral2_500,
+        android.R.color.system_neutral2_600,
+        android.R.color.system_neutral2_700,
+        android.R.color.system_neutral2_800,
+        android.R.color.system_neutral2_900,
+        android.R.color.system_neutral2_1000
+    )
+
+    putTonalPalette(map, accent1Ids, palette.primary, satScale = 1.0f)
+    putTonalPalette(map, accent2Ids, palette.secondary, satScale = 0.65f)
+    putTonalPalette(map, accent3Ids, palette.tertiary, satScale = 0.85f)
+    putTonalPalette(map, neutral1Ids, palette.primary, satScale = 0.14f, amoledDarkNeutrals = palette.isAmoled)
+    putTonalPalette(map, neutral2Ids, palette.primary, satScale = 0.24f, amoledDarkNeutrals = palette.isAmoled)
+    return map
+}
+
 private fun applyWidgetColorEffect(
     hostView: AppWidgetHostView,
     effect: WidgetColorEffect,
-    accentColor: Color
+    palette: LauncherPalette
 ) {
-    if (effect == WidgetColorEffect.NONE) {
+    // 1. Android 12+ dynamic widget color resource injection (Notification Widget palette match)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        runCatching {
+            if (effect.usesNotificationSurface) {
+                hostView.setColorResources(buildWidgetColorResources(palette))
+            } else {
+                hostView.resetColorResources()
+            }
+        }
+    }
+
+    // 2. Hardware-layer ColorMatrix filter (only for filter-based effects)
+    if (effect == WidgetColorEffect.NONE || effect == WidgetColorEffect.THEME_MATCH || effect == WidgetColorEffect.APP_BORDER) {
         if (hostView.layerType != View.LAYER_TYPE_NONE) {
             hostView.setLayerType(View.LAYER_TYPE_NONE, null)
         }
@@ -1803,12 +2089,30 @@ private fun applyWidgetColorEffect(
 
     val matrix = ColorMatrix()
     when (effect) {
-        WidgetColorEffect.NONE -> Unit
+        WidgetColorEffect.NONE,
+        WidgetColorEffect.THEME_MATCH,
+        WidgetColorEffect.APP_BORDER -> Unit
+        WidgetColorEffect.THEME_TINT -> {
+            // Softly harmonizes legacy non-Material You widgets toward the active theme & accent
+            // while preserving natural colors and crisp text legibility.
+            val tintTarget = lerp(palette.primary, Color.White, if (palette.isDark) 0.58f else 0.70f)
+            val sat = ColorMatrix().apply { setSaturation(0.76f) }
+            val scale = ColorMatrix().apply {
+                val gain = if (palette.isDark) 0.90f else 0.96f
+                setScale(
+                    (tintTarget.red * gain).coerceIn(0.68f, 1.0f),
+                    (tintTarget.green * gain).coerceIn(0.68f, 1.0f),
+                    (tintTarget.blue * gain).coerceIn(0.68f, 1.0f),
+                    1f
+                )
+            }
+            matrix.setConcat(scale, sat)
+        }
         WidgetColorEffect.GRAYSCALE -> {
             matrix.setSaturation(0f)
         }
         WidgetColorEffect.ACCENT_TINT -> {
-            val tinted = lerp(accentColor, Color.White, 0.24f)
+            val tinted = lerp(palette.primary, Color.White, 0.24f)
             val tr = tinted.red.coerceIn(0.25f, 1f)
             val tg = tinted.green.coerceIn(0.25f, 1f)
             val tb = tinted.blue.coerceIn(0.25f, 1f)

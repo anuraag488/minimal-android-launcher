@@ -1108,14 +1108,16 @@ class MainActivity : ComponentActivity() {
 private data class FolderContextTarget(
     val folderId: String,
     val location: FolderLocation,
-    val anchorRect: Rect? = null
+    val anchorRect: Rect? = null,
+    val recentSearchItemId: String? = null
 )
 
 private data class AppMenuTarget(
     val app: AppInfo,
     val homeItemId: String?,
     val folderId: String? = null,
-    val anchorRect: Rect? = null
+    val anchorRect: Rect? = null,
+    val recentSearchItemId: String? = null
 )
 
 private data class PinnedShortcutMenuTarget(
@@ -1124,7 +1126,8 @@ private data class PinnedShortcutMenuTarget(
     val folderId: String? = null,
     val isInDrawer: Boolean = false,
     val isMostUsedOnly: Boolean = false,
-    val anchorRect: Rect? = null
+    val anchorRect: Rect? = null,
+    val recentSearchItemId: String? = null
 )
 
 private data class ContactMenuTarget(
@@ -1133,7 +1136,8 @@ private data class ContactMenuTarget(
     val folderId: String? = null,
     val isInDrawer: Boolean = false,
     val isMostUsedOnly: Boolean = false,
-    val anchorRect: Rect? = null
+    val anchorRect: Rect? = null,
+    val recentSearchItemId: String? = null
 )
 
 private class LauncherActivityCallbacks(
@@ -1896,9 +1900,51 @@ private fun LauncherRoot(
                     val anchor = ui.drawerTileBounds["folder:${folder.id}"]
                     ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER, anchor)
                 },
-                onRemoveRecentSearchItem = { itemId ->
-                    stateHolder.removeRecentSearchItem(itemId)
-                    callbacks.onShowToast("Removed from recent searches")
+                onLongPressRecentSearchItem = { recentItem, anchorRect ->
+                    when (recentItem) {
+                        is RecentSearchItem.App -> {
+                            appsByKey[recentItem.appKey]?.let { app ->
+                                ui.appMenuTarget = AppMenuTarget(
+                                    app = app,
+                                    homeItemId = null,
+                                    anchorRect = anchorRect,
+                                    recentSearchItemId = recentItem.id
+                                )
+                            }
+                        }
+                        is RecentSearchItem.Folder -> {
+                            ui.folderOptionsTarget = FolderContextTarget(
+                                folderId = recentItem.folderId,
+                                location = FolderLocation.DRAWER,
+                                anchorRect = anchorRect,
+                                recentSearchItemId = recentItem.id
+                            )
+                        }
+                        is RecentSearchItem.Shortcut -> {
+                            val inDrawer = launcherState.isShortcutInDrawer(recentItem.shortcutId)
+                            ui.shortcutMenuTarget = PinnedShortcutMenuTarget(
+                                shortcutId = recentItem.shortcutId,
+                                homeItemId = null,
+                                folderId = null,
+                                isInDrawer = inDrawer,
+                                isMostUsedOnly = !inDrawer,
+                                anchorRect = anchorRect,
+                                recentSearchItemId = recentItem.id
+                            )
+                        }
+                        is RecentSearchItem.Contact -> {
+                            launcherState.cachedContacts[recentItem.lookupKey]?.let { contact ->
+                                val inDrawer = launcherState.isContactInDrawer(contact.lookupKey)
+                                ui.contactMenuTarget = ContactMenuTarget(
+                                    contact = contact,
+                                    isInDrawer = inDrawer,
+                                    isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in launcherState.appUsageStats),
+                                    anchorRect = anchorRect,
+                                    recentSearchItemId = recentItem.id
+                                )
+                            }
+                        }
+                    }
                 },
                 onClearRecentSearches = {
                     stateHolder.clearRecentSearchItems()
@@ -2518,6 +2564,7 @@ private fun LauncherInWindowOverlays(
                 },
                 defaultRemoveWidgetPadding = launcherState.settings.removeWidgetPadding,
                 defaultWidgetColorEffect = launcherState.settings.widgetColorEffect,
+                defaultWidgetCornerRadiusDp = launcherState.settings.notificationCornerRadiusDp,
                 onResizeFolderWidget = { fwId, deltaDp -> stateHolder.resizeFolderWidget(folder.id, fwId, deltaDp) },
                 onOpenFolderWidgetSettings = { appWidgetId -> callbacks.onOpenWidgetSettings(appWidgetId) },
                 onToggleFolderWidgetPadding = { fwId -> stateHolder.toggleFolderWidgetPadding(folder.id, fwId) },
@@ -2653,7 +2700,13 @@ private fun LauncherInWindowOverlays(
                 callbacks.onShowToast("Added to $folderName")
             },
             onAppInfo = { callbacks.onOpenAppInfo(target.app) },
-            onUninstall = { callbacks.onUninstallApp(target.app) }
+            onUninstall = { callbacks.onUninstallApp(target.app) },
+            onRemoveFromRecentSearches = target.recentSearchItemId?.let { recentId ->
+                {
+                    stateHolder.removeRecentSearchItem(recentId)
+                    callbacks.onShowToast("Removed from recent searches")
+                }
+            }
         )
     }
 
@@ -2706,6 +2759,12 @@ private fun LauncherInWindowOverlays(
                     }
                 } else {
                     null
+                },
+                onRemoveFromRecentSearches = target.recentSearchItemId?.let { recentId ->
+                    {
+                        stateHolder.removeRecentSearchItem(recentId)
+                        callbacks.onShowToast("Removed from recent searches")
+                    }
                 }
             )
         }
@@ -2821,6 +2880,12 @@ private fun LauncherInWindowOverlays(
                         }
                     }
                     syncPinnedShortcutsForPkg(context, stateHolder, pkg)
+                },
+                onRemoveFromRecentSearches = target.recentSearchItemId?.let { recentId ->
+                    {
+                        stateHolder.removeRecentSearchItem(recentId)
+                        callbacks.onShowToast("Removed from recent searches")
+                    }
                 }
             )
         }
@@ -2953,6 +3018,12 @@ private fun LauncherInWindowOverlays(
                 }
             } else {
                 null
+            },
+            onRemoveFromRecentSearches = target.recentSearchItemId?.let { recentId ->
+                {
+                    stateHolder.removeRecentSearchItem(recentId)
+                    callbacks.onShowToast("Removed from recent searches")
+                }
             }
         )
     }
@@ -3189,6 +3260,7 @@ private fun LauncherDialogsHost(
             onToggleMostUsedIncludeContacts = { stateHolder.setMostUsedIncludeContacts(it) },
             onMostUsedFolderLimitChange = { stateHolder.setMostUsedFolderLimit(it) },
             onToggleShowRecentSearchesInDrawer = { stateHolder.setShowRecentSearchesInDrawer(it) },
+            onRecentSearchLimitChange = { stateHolder.setRecentSearchLimit(it) },
             onRecentSearchStyleChange = { stateHolder.setRecentSearchStyle(it) },
             onRecentSearchCornerRadiusChange = { stateHolder.setRecentSearchCornerRadiusDp(it) },
             onClearRecentSearches = {

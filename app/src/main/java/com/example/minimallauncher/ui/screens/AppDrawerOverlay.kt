@@ -143,22 +143,39 @@ private sealed interface ResolvedMostUsedTile {
 }
 
 private sealed interface ResolvedRecentSearch {
+    val rawItem: RecentSearchItem
     val itemId: String
     val label: String
 
-    data class AppItem(override val itemId: String, val app: AppInfo) : ResolvedRecentSearch {
+    data class AppItem(
+        override val rawItem: RecentSearchItem.App,
+        val app: AppInfo
+    ) : ResolvedRecentSearch {
+        override val itemId: String get() = rawItem.id
         override val label: String get() = app.label
     }
 
-    data class ShortcutItem(override val itemId: String, val shortcut: PinnedShortcut) : ResolvedRecentSearch {
+    data class ShortcutItem(
+        override val rawItem: RecentSearchItem.Shortcut,
+        val shortcut: PinnedShortcut
+    ) : ResolvedRecentSearch {
+        override val itemId: String get() = rawItem.id
         override val label: String get() = shortcut.label
     }
 
-    data class FolderItem(override val itemId: String, val folder: LauncherFolder) : ResolvedRecentSearch {
+    data class FolderItem(
+        override val rawItem: RecentSearchItem.Folder,
+        val folder: LauncherFolder
+    ) : ResolvedRecentSearch {
+        override val itemId: String get() = rawItem.id
         override val label: String get() = folder.name
     }
 
-    data class ContactItem(override val itemId: String, val contact: CachedContact) : ResolvedRecentSearch {
+    data class ContactItem(
+        override val rawItem: RecentSearchItem.Contact,
+        val contact: CachedContact
+    ) : ResolvedRecentSearch {
+        override val itemId: String get() = rawItem.id
         override val label: String get() = contact.displayName
     }
 }
@@ -205,7 +222,7 @@ fun AppDrawerOverlay(
     onMessageContact: (CachedContact) -> Unit,
     onLongPressContact: (CachedContact) -> Unit,
     onFolderClick: (LauncherFolder) -> Unit,
-    onRemoveRecentSearchItem: (String) -> Unit,
+    onLongPressRecentSearchItem: (RecentSearchItem, Rect?) -> Unit,
     onClearRecentSearches: () -> Unit,
     onStartDrag: (DragPayload, Offset) -> Unit,
     onDragDelta: (Offset) -> Unit,
@@ -367,6 +384,7 @@ fun AppDrawerOverlay(
     val resolvedRecentSearches = remember(
         state.recentSearchItems,
         state.settings.showRecentSearchesInDrawer,
+        state.settings.recentSearchLimit,
         state.folders,
         state.pinnedShortcuts,
         state.cachedContacts,
@@ -377,22 +395,26 @@ fun AppDrawerOverlay(
         if (!state.settings.showRecentSearchesInDrawer || isSearching) {
             emptyList()
         } else {
+            val limit = state.settings.recentSearchLimit.coerceIn(
+                RecentSearchConfig.MIN_LIMIT,
+                RecentSearchConfig.MAX_LIMIT
+            )
             state.recentSearchItems.mapNotNull { item ->
                 when (item) {
                     is RecentSearchItem.App -> appsByKey[item.appKey]?.let {
-                        ResolvedRecentSearch.AppItem(item.id, it)
+                        ResolvedRecentSearch.AppItem(item, it)
                     }
                     is RecentSearchItem.Shortcut -> state.pinnedShortcuts[item.shortcutId]?.let {
-                        ResolvedRecentSearch.ShortcutItem(item.id, it)
+                        ResolvedRecentSearch.ShortcutItem(item, it)
                     }
                     is RecentSearchItem.Folder -> state.resolveFolder(item.folderId, appsByKey.keys, nowMillis)?.let {
-                        ResolvedRecentSearch.FolderItem(item.id, it)
+                        ResolvedRecentSearch.FolderItem(item, it)
                     }
                     is RecentSearchItem.Contact -> state.cachedContacts[item.lookupKey]?.let {
-                        ResolvedRecentSearch.ContactItem(item.id, it)
+                        ResolvedRecentSearch.ContactItem(item, it)
                     }
                 }
-            }
+            }.take(limit)
         }
     }
     val visibleAppShortcuts = remember(isSearching, appShortcutSearchResults, unifiedTiles) {
@@ -862,7 +884,7 @@ fun AppDrawerOverlay(
                                 RecentSearchConfig.MAX_CORNER_RADIUS_DP
                             ).dp
                             val recentChipShape = RoundedCornerShape(recentRadiusDp)
-                            val recentGridItems = resolvedRecentSearches.take(drawerCols * RecentSearchConfig.MAX_ROWS)
+                            val recentGridItems = resolvedRecentSearches
 
                             item(span = { GridItemSpan(drawerCols) }, key = "header_recent_searches") {
                                 Row(
@@ -894,9 +916,11 @@ fun AppDrawerOverlay(
                                     items = recentGridItems,
                                     key = { "recent_grid_${it.itemId}" }
                                 ) { recent ->
+                                    var tileRect by remember(recent.itemId) { mutableStateOf<Rect?>(null) }
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .onGloballyPositioned { tileRect = it.boundsInRoot() }
                                             .clip(recentChipShape)
                                             .combinedClickable(
                                                 onClick = {
@@ -909,8 +933,9 @@ fun AppDrawerOverlay(
                                                     }
                                                 },
                                                 onLongClick = {
+                                                    keyboardController?.hide()
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    onRemoveRecentSearchItem(recent.itemId)
+                                                    onLongPressRecentSearchItem(recent.rawItem, tileRect)
                                                 }
                                             )
                                             .padding(horizontal = 2.dp, vertical = drawerTilePadding),
@@ -971,8 +996,10 @@ fun AppDrawerOverlay(
                                             items = resolvedRecentSearches,
                                             key = { "recent_${it.itemId}" }
                                         ) { recent ->
+                                            var chipRect by remember(recent.itemId) { mutableStateOf<Rect?>(null) }
                                             Row(
                                                 modifier = Modifier
+                                                    .onGloballyPositioned { chipRect = it.boundsInRoot() }
                                                     .clip(recentChipShape)
                                                     .background(palette.cardSurfaceSubtle)
                                                     .border(0.75.dp, palette.borderSubtle, recentChipShape)
@@ -987,8 +1014,9 @@ fun AppDrawerOverlay(
                                                             }
                                                         },
                                                         onLongClick = {
+                                                            keyboardController?.hide()
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            onRemoveRecentSearchItem(recent.itemId)
+                                                            onLongPressRecentSearchItem(recent.rawItem, chipRect)
                                                         }
                                                     )
                                                     .padding(start = 7.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),

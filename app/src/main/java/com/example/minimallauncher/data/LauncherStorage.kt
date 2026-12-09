@@ -144,6 +144,10 @@ class LauncherStorage(context: Context) {
                     ?: SmartFolders.SMART_FOLDER_APP_LIMIT
                 ).coerceIn(SmartFolders.MIN_FOLDER_LIMIT, SmartFolders.MAX_FOLDER_LIMIT),
             showRecentSearchesInDrawer = settingsObj?.optBoolean("showRecentSearchesInDrawer", true) ?: true,
+            recentSearchLimit = (
+                settingsObj?.optInt("recentSearchLimit", RecentSearchConfig.DEFAULT_LIMIT)
+                    ?: RecentSearchConfig.DEFAULT_LIMIT
+                ).coerceIn(RecentSearchConfig.MIN_LIMIT, RecentSearchConfig.MAX_LIMIT),
             recentSearchStyle = RecentSearchStyleOption.fromStorageKey(settingsObj?.optString("recentSearchStyle")),
             recentSearchCornerRadiusDp = (
                 settingsObj?.optInt("recentSearchCornerRadiusDp", RecentSearchConfig.DEFAULT_CORNER_RADIUS_DP)
@@ -385,7 +389,7 @@ class LauncherStorage(context: Context) {
                     "contact" -> if (ref in contactsMap) RecentSearchItem.Contact(ref) else null
                     else -> null
                 }
-                if (parsed != null && seen.add(parsed.id) && size < RecentSearchConfig.MAX_ITEMS) {
+                if (parsed != null && seen.add(parsed.id) && size < RecentSearchConfig.STORAGE_MAX_ITEMS) {
                     add(parsed)
                 }
             }
@@ -656,6 +660,7 @@ class LauncherStorage(context: Context) {
             put("mostUsedIncludeContacts", state.settings.mostUsedIncludeContacts)
             put("mostUsedFolderLimit", state.settings.mostUsedFolderLimit)
             put("showRecentSearchesInDrawer", state.settings.showRecentSearchesInDrawer)
+            put("recentSearchLimit", state.settings.recentSearchLimit)
             put("recentSearchStyle", state.settings.recentSearchStyle.storageKey)
             put("recentSearchCornerRadiusDp", state.settings.recentSearchCornerRadiusDp)
             put("iconSizePercent", state.settings.iconSizePercent)
@@ -814,7 +819,7 @@ class LauncherStorage(context: Context) {
         root.put("cachedContacts", contactsArr)
 
         val recentArr = JSONArray()
-        state.recentSearchItems.take(RecentSearchConfig.MAX_ITEMS).forEach { item ->
+        state.recentSearchItems.take(RecentSearchConfig.STORAGE_MAX_ITEMS).forEach { item ->
             val rObj = JSONObject()
             when (item) {
                 is RecentSearchItem.App -> {

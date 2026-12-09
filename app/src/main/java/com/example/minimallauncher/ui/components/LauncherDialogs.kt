@@ -133,7 +133,8 @@ fun AppLongPressMenuOverlay(
     onRemoveFromCurrentFolder: (() -> Unit)?,
     onAddToFolder: (String) -> Unit,
     onAppInfo: () -> Unit,
-    onUninstall: () -> Unit
+    onUninstall: () -> Unit,
+    onRemoveFromRecentSearches: (() -> Unit)? = null
 ) {
     var pickingFolder by remember(app.key) { mutableStateOf(false) }
     var pickingFolderForShortcut by remember(app.key) { mutableStateOf<AppShortcutItem?>(null) }
@@ -406,6 +407,20 @@ fun AppLongPressMenuOverlay(
                             modifier = Modifier.padding(horizontal = 6.dp)
                         )
                     }
+
+                    if (onRemoveFromRecentSearches != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = palette.divider)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_close,
+                            label = "Remove from recently searched",
+                            tint = palette.warning
+                        ) {
+                            onDismiss()
+                            onRemoveFromRecentSearches()
+                        }
+                    }
                 }
             }
         }
@@ -586,6 +601,7 @@ fun LauncherSettingsDialog(
     onToggleMostUsedIncludeContacts: (Boolean) -> Unit,
     onMostUsedFolderLimitChange: (Int) -> Unit,
     onToggleShowRecentSearchesInDrawer: (Boolean) -> Unit,
+    onRecentSearchLimitChange: (Int) -> Unit,
     onRecentSearchStyleChange: (RecentSearchStyleOption) -> Unit,
     onRecentSearchCornerRadiusChange: (Int) -> Unit,
     onClearRecentSearches: () -> Unit,
@@ -854,7 +870,7 @@ fun LauncherSettingsDialog(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Apply a color filter to app widgets (can also be overridden per widget in resize mode)",
+                            text = "Match Notification Widget colors (with Android 12+ theme palette injection) or apply a filter — overridable per widget in resize mode",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textMuted
                         )
@@ -1147,7 +1163,19 @@ fun LauncherSettingsDialog(
                         )
 
                         if (settings.showRecentSearchesInDrawer) {
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
+                            SettingSliderRow(
+                                title = "Recently searched items",
+                                subtitle = "Maximum number of recently searched items shown in the App Drawer",
+                                value = settings.recentSearchLimit,
+                                min = RecentSearchConfig.MIN_LIMIT,
+                                max = RecentSearchConfig.MAX_LIMIT,
+                                step = RecentSearchConfig.LIMIT_STEP,
+                                valueSuffix = " items",
+                                onValueChange = onRecentSearchLimitChange
+                            )
+
+                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "Recently searched layout",
                                 style = MaterialTheme.typography.titleSmall,
@@ -1886,6 +1914,7 @@ fun FolderOpenOverlay(
     onAddContactClick: (() -> Unit)? = null,
     defaultRemoveWidgetPadding: Boolean = false,
     defaultWidgetColorEffect: WidgetColorEffect = WidgetColorEffect.NONE,
+    defaultWidgetCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     onResizeFolderWidget: (folderWidgetId: String, deltaDp: Int) -> Unit,
     onOpenFolderWidgetSettings: (appWidgetId: Int) -> Unit,
     onToggleFolderWidgetPadding: (folderWidgetId: String) -> Unit,
@@ -2369,6 +2398,14 @@ fun FolderOpenOverlay(
                             if (folder.widgets.isNotEmpty()) {
                                 folder.widgets.forEach { fw ->
                                     key(fw.id) {
+                                        val fwPkg = remember(fw.appWidgetId, fw.providerComponent) {
+                                            appWidgetManager.getAppWidgetInfo(fw.appWidgetId)?.provider?.packageName
+                                                ?: fw.providerComponent?.substringBefore('/')
+                                        }
+                                        val fwAppIcon = remember(fwPkg, appsByKey) {
+                                            if (fwPkg.isNullOrBlank()) null
+                                            else appsByKey.values.firstOrNull { it.packageName == fwPkg }?.icon
+                                        }
                                         FolderWidgetCard(
                                             folderWidget = fw,
                                             appWidgetHost = appWidgetHost,
@@ -2376,6 +2413,8 @@ fun FolderOpenOverlay(
                                             isEditing = editingWidgetId == fw.id,
                                             removePadding = fw.removePadding ?: defaultRemoveWidgetPadding,
                                             colorEffect = fw.colorEffect ?: defaultWidgetColorEffect,
+                                            cornerRadiusDp = defaultWidgetCornerRadiusDp,
+                                            appIconBitmap = fwAppIcon,
                                             onLongPress = { editingWidgetId = fw.id },
                                             onFinishEdit = { editingWidgetId = null },
                                             onResizeDeltaDp = { delta ->
@@ -2818,7 +2857,8 @@ fun FolderOptionsOverlay(
     onLinkToOther: () -> Unit,
     onUnlinkCurrent: () -> Unit,
     onDeleteEverywhere: () -> Unit,
-    onResetMostUsed: (() -> Unit)? = null
+    onResetMostUsed: (() -> Unit)? = null,
+    onRemoveFromRecentSearches: (() -> Unit)? = null
 ) {
     val isSmart = SmartFolders.isSmartFolder(folder.id)
 
@@ -2903,6 +2943,19 @@ fun FolderOptionsOverlay(
                     ) {
                         onDismiss()
                         onDeleteEverywhere()
+                    }
+                }
+                if (onRemoveFromRecentSearches != null) {
+                    HorizontalDivider(
+                        color = palette.divider,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                    OptionRow(
+                        label = "Remove from recently searched",
+                        tint = palette.warning
+                    ) {
+                        onDismiss()
+                        onRemoveFromRecentSearches()
                     }
                 }
             }
@@ -3326,7 +3379,8 @@ fun PinnedShortcutOptionsOverlay(
     onMoveToHome: (() -> Unit)?,
     onAddToDrawer: (() -> Unit)? = null,
     onMoveToFolder: (String) -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onRemoveFromRecentSearches: (() -> Unit)? = null
 ) {
     var pickingFolder by remember(shortcut.id) { mutableStateOf(false) }
 
@@ -3443,6 +3497,15 @@ fun PinnedShortcutOptionsOverlay(
                     if ((isOnHomeContext || isInDrawerContext || isMostUsedOnly) && folders.isNotEmpty()) {
                         OptionRow("Move to folder") {
                             pickingFolder = true
+                        }
+                    }
+                    if (onRemoveFromRecentSearches != null) {
+                        OptionRow(
+                            label = "Remove from recently searched",
+                            tint = palette.warning
+                        ) {
+                            onDismiss()
+                            onRemoveFromRecentSearches()
                         }
                     }
                     OptionRow(
@@ -4474,7 +4537,8 @@ fun ContactOptionsOverlay(
     onPinOrMoveToHome: (() -> Unit)? = null,
     onAddToDrawer: (() -> Unit)? = null,
     onMoveToFolder: ((String) -> Unit)? = null,
-    onRemove: (() -> Unit)? = null
+    onRemove: (() -> Unit)? = null,
+    onRemoveFromRecentSearches: (() -> Unit)? = null
 ) {
     val palette = LocalLauncherPalette.current
     var pickingFolder by remember(contact.lookupKey) { mutableStateOf(false) }
@@ -4658,6 +4722,23 @@ fun ContactOptionsOverlay(
                         ) {
                             onDismiss()
                             onRemove()
+                        }
+                    }
+
+                    if (onRemoveFromRecentSearches != null) {
+                        if (onRemove == null) {
+                            HorizontalDivider(
+                                color = palette.divider,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+                        }
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_close,
+                            label = "Remove from recently searched",
+                            tint = palette.warning
+                        ) {
+                            onDismiss()
+                            onRemoveFromRecentSearches()
                         }
                     }
                 }

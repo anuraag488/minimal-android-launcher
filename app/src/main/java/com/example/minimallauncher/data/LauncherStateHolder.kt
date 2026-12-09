@@ -517,6 +517,14 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(showRecentSearchesInDrawer = show)) }
     }
 
+    fun setRecentSearchLimit(limit: Int) {
+        val clamped = limit.coerceIn(
+            RecentSearchConfig.MIN_LIMIT,
+            RecentSearchConfig.MAX_LIMIT
+        )
+        update { it.copy(settings = it.settings.copy(recentSearchLimit = clamped)) }
+    }
+
     fun setRecentSearchStyle(style: RecentSearchStyleOption) {
         update { it.copy(settings = it.settings.copy(recentSearchStyle = style)) }
     }
@@ -532,7 +540,7 @@ class LauncherStateHolder(
     fun recordRecentSearchItem(item: RecentSearchItem) {
         update { current ->
             val next = (listOf(item) + current.recentSearchItems.filterNot { it.id == item.id })
-                .take(RecentSearchConfig.MAX_ITEMS)
+                .take(RecentSearchConfig.STORAGE_MAX_ITEMS)
             current.copy(recentSearchItems = next)
         }
     }
@@ -542,7 +550,7 @@ class LauncherStateHolder(
         val entry = RecentSearchItem.Contact(contact.lookupKey)
         update { current ->
             val next = (listOf(entry) + current.recentSearchItems.filterNot { it.id == entry.id })
-                .take(RecentSearchConfig.MAX_ITEMS)
+                .take(RecentSearchConfig.STORAGE_MAX_ITEMS)
             current.copy(
                 cachedContacts = current.cachedContacts + (contact.lookupKey to contact),
                 recentSearchItems = next
