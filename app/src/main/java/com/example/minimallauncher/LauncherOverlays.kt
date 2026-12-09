@@ -1133,6 +1133,8 @@ internal fun LauncherDialogsHost(
             onBackupLayout = callbacks.onBackupLayout,
             onRestoreLayout = callbacks.onRestoreLayout,
             onExportDebugLogs = callbacks.onExportDebugLogs,
+            onShareDebugLogs = callbacks.onShareDebugLogs,
+            onClearCrashLog = callbacks.onClearCrashLog,
             onOpenDefaultHomeSettings = callbacks.onOpenDefaultHomeSettings,
             onRestartLauncher = callbacks.onRestartLauncher
         )

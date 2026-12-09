@@ -330,6 +330,8 @@ class MainActivity : ComponentActivity() {
                         onBackupLayout = ::startBackupExport,
                         onRestoreLayout = ::startBackupImport,
                         onExportDebugLogs = ::startDebugLogExport,
+                        onShareDebugLogs = ::startDebugLogShare,
+                        onClearCrashLog = ::clearSavedCrashLog,
                         onRequestLocationPermission = {
                             locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                         },
@@ -831,6 +833,37 @@ class MainActivity : ComponentActivity() {
         }.onFailure {
             showToast("Unable to open file picker")
         }
+    }
+
+    private fun startDebugLogShare() {
+        val stateSnapshot = stateHolder.state
+        showToast("Preparing debug logs…")
+        Thread({
+            val result = runCatching {
+                val (file, report) = DebugLogExporter.writeShareableDebugReportFile(
+                    context = this,
+                    state = stateSnapshot,
+                    appWidgetManager = appWidgetManager
+                )
+                DebugLogExporter.buildShareIntent(this, file, report)
+            }
+            runOnUiThread {
+                result.onSuccess { shareIntent ->
+                    runCatching {
+                        startActivity(Intent.createChooser(shareIntent, "Share debug logs"))
+                    }.onFailure {
+                        showToast("No app available to share debug logs")
+                    }
+                }.onFailure { err ->
+                    showToast("Share failed: ${err.localizedMessage ?: "unknown error"}")
+                }
+            }
+        }, "DebugLogShare").start()
+    }
+
+    private fun clearSavedCrashLog() {
+        val cleared = DebugLogExporter.clearSavedCrashLog(this)
+        showToast(if (cleared) "Saved crash log cleared" else "No saved crash log")
     }
 
     private fun openCalendarEvent(event: UpcomingCalendarEvent) {

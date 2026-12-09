@@ -165,6 +165,8 @@ fun LauncherSettingsDialog(
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
     onExportDebugLogs: () -> Unit,
+    onShareDebugLogs: () -> Unit,
+    onClearCrashLog: () -> Unit,
     onOpenDefaultHomeSettings: () -> Unit,
     onRestartLauncher: () -> Unit
 ) {
@@ -257,7 +259,7 @@ fun LauncherSettingsDialog(
         hasContactsPermission
     ).count { it }
     val context = LocalContext.current
-    val hasSavedCrashLog = remember { DebugLogExporter.hasSavedCrashLog(context) }
+    var hasSavedCrashLog by remember { mutableStateOf(DebugLogExporter.hasSavedCrashLog(context)) }
     val systemSummary = "$enabledPermissionsCount/3 permissions • Backup & Debug Logs"
 
     LauncherBottomSheetDialog(
@@ -1400,6 +1402,25 @@ fun LauncherSettingsDialog(
                         ) {
                             onDismiss()
                             onExportDebugLogs()
+                        }
+
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_share,
+                            label = "Share debug logs"
+                        ) {
+                            onDismiss()
+                            onShareDebugLogs()
+                        }
+
+                        if (hasSavedCrashLog) {
+                            ActionMenuRow(
+                                iconRes = R.drawable.ic_delete,
+                                label = "Clear saved crash log",
+                                tint = palette.danger
+                            ) {
+                                hasSavedCrashLog = false
+                                onClearCrashLog()
+                            }
                         }
 
                         HorizontalDivider(

@@ -84,6 +84,15 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
+        <provider
+            android:name=".data.DebugLogFileProvider"
+            android:authorities="${applicationId}.debuglogprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/debug_log_file_paths" />
+        </provider>
     </application>
 
 </manifest>
