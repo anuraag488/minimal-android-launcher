@@ -23,6 +23,8 @@ import com.example.minimallauncher.model.NotificationTextMatchMode
 import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.RecentSearchConfig
+import com.example.minimallauncher.model.RecentSearchStyleOption
+import com.example.minimallauncher.model.WidgetColorEffect
 import com.example.minimallauncher.model.RecentSearchItem
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.ThemeAccentOption
@@ -142,6 +144,11 @@ class LauncherStorage(context: Context) {
                     ?: SmartFolders.SMART_FOLDER_APP_LIMIT
                 ).coerceIn(SmartFolders.MIN_FOLDER_LIMIT, SmartFolders.MAX_FOLDER_LIMIT),
             showRecentSearchesInDrawer = settingsObj?.optBoolean("showRecentSearchesInDrawer", true) ?: true,
+            recentSearchStyle = RecentSearchStyleOption.fromStorageKey(settingsObj?.optString("recentSearchStyle")),
+            recentSearchCornerRadiusDp = (
+                settingsObj?.optInt("recentSearchCornerRadiusDp", RecentSearchConfig.DEFAULT_CORNER_RADIUS_DP)
+                    ?: RecentSearchConfig.DEFAULT_CORNER_RADIUS_DP
+                ).coerceIn(RecentSearchConfig.MIN_CORNER_RADIUS_DP, RecentSearchConfig.MAX_CORNER_RADIUS_DP),
             iconSizePercent = (
                 settingsObj?.optInt("iconSizePercent", IconAppearanceConfig.DEFAULT_SIZE_PERCENT)
                     ?: IconAppearanceConfig.DEFAULT_SIZE_PERCENT
@@ -149,6 +156,7 @@ class LauncherStorage(context: Context) {
             iconShape = IconShapeOption.fromStorageKey(settingsObj?.optString("iconShape")),
             reshapeLegacyIcons = settingsObj?.optBoolean("reshapeLegacyIcons", false) ?: false,
             removeWidgetPadding = settingsObj?.optBoolean("removeWidgetPadding", false) ?: false,
+            widgetColorEffect = WidgetColorEffect.fromStorageKey(settingsObj?.optString("widgetColorEffect")),
             transparentStatusBar = settingsObj?.optBoolean("transparentStatusBar", true) ?: true,
             transparentNavigationBar = settingsObj?.optBoolean("transparentNavigationBar", true) ?: true,
             themeMode = ThemeModeOption.fromStorageKey(settingsObj?.optString("themeMode")),
@@ -244,6 +252,7 @@ class LauncherStorage(context: Context) {
                     } else {
                         null
                     }
+                    val colorEffect = WidgetColorEffect.fromStorageKeyOrNull(wObj.optString("colorEffect"))
                     if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID || providerComponent != null) {
                         add(
                             FolderWidget(
@@ -251,7 +260,8 @@ class LauncherStorage(context: Context) {
                                 appWidgetId = appWidgetId,
                                 heightDp = heightDp,
                                 providerComponent = providerComponent,
-                                removePadding = removePadding
+                                removePadding = removePadding,
+                                colorEffect = colorEffect
                             )
                         )
                     }
@@ -530,6 +540,7 @@ class LauncherStorage(context: Context) {
                     } else {
                         null
                     }
+                    val colorEffect = WidgetColorEffect.fromStorageKeyOrNull(obj.optString("colorEffect"))
                     if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID || providerComponent != null) {
                         val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
                         placed.add(
@@ -542,7 +553,8 @@ class LauncherStorage(context: Context) {
                                 rowSpan = rect.rowSpan,
                                 heightDp = heightDp,
                                 providerComponent = providerComponent,
-                                removePadding = removePadding
+                                removePadding = removePadding,
+                                colorEffect = colorEffect
                             )
                         )
                     }
@@ -644,10 +656,13 @@ class LauncherStorage(context: Context) {
             put("mostUsedIncludeContacts", state.settings.mostUsedIncludeContacts)
             put("mostUsedFolderLimit", state.settings.mostUsedFolderLimit)
             put("showRecentSearchesInDrawer", state.settings.showRecentSearchesInDrawer)
+            put("recentSearchStyle", state.settings.recentSearchStyle.storageKey)
+            put("recentSearchCornerRadiusDp", state.settings.recentSearchCornerRadiusDp)
             put("iconSizePercent", state.settings.iconSizePercent)
             put("iconShape", state.settings.iconShape.storageKey)
             put("reshapeLegacyIcons", state.settings.reshapeLegacyIcons)
             put("removeWidgetPadding", state.settings.removeWidgetPadding)
+            put("widgetColorEffect", state.settings.widgetColorEffect.storageKey)
             put("transparentStatusBar", state.settings.transparentStatusBar)
             put("transparentNavigationBar", state.settings.transparentNavigationBar)
             put("themeMode", state.settings.themeMode.storageKey)
@@ -683,6 +698,9 @@ class LauncherStorage(context: Context) {
                 }
                 if (fw.removePadding != null) {
                     wObj.put("removePadding", fw.removePadding)
+                }
+                if (fw.colorEffect != null) {
+                    wObj.put("colorEffect", fw.colorEffect.storageKey)
                 }
                 widgetsArr.put(wObj)
             }
@@ -727,6 +745,9 @@ class LauncherStorage(context: Context) {
                         }
                         if (item.removePadding != null) {
                             obj.put("removePadding", item.removePadding)
+                        }
+                        if (item.colorEffect != null) {
+                            obj.put("colorEffect", item.colorEffect.storageKey)
                         }
                     }
                     is HomeItem.NotificationCard -> {

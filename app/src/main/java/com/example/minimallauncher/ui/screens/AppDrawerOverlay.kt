@@ -91,6 +91,8 @@ import com.example.minimallauncher.model.IconShapeOption
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.MostUsedConfig
+import com.example.minimallauncher.model.RecentSearchConfig
+import com.example.minimallauncher.model.RecentSearchStyleOption
 import com.example.minimallauncher.model.MostUsedEntry
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.RecentSearchItem
@@ -853,37 +855,114 @@ fun AppDrawerOverlay(
                         verticalArrangement = Arrangement.spacedBy((drawerTilePadding * 1.5f + 6.dp).coerceIn(4.dp, 26.dp)),
                         horizontalArrangement = Arrangement.spacedBy(drawerHorizontalSpacing)
                     ) {
-                        // 0. Recently Searched strip (compact horizontal pills when not actively typing)
+                        // 0. Recently Searched (multi-row Icon Grid like Most Used, or Compact Chips with configurable corner radius)
                         if (resolvedRecentSearches.isNotEmpty()) {
-                            item(span = { GridItemSpan(drawerCols) }, key = "recent_searches_section") {
-                                Column(
+                            val recentRadiusDp = state.settings.recentSearchCornerRadiusDp.coerceIn(
+                                RecentSearchConfig.MIN_CORNER_RADIUS_DP,
+                                RecentSearchConfig.MAX_CORNER_RADIUS_DP
+                            ).dp
+                            val recentChipShape = RoundedCornerShape(recentRadiusDp)
+                            val recentGridItems = resolvedRecentSearches.take(drawerCols * RecentSearchConfig.MAX_ROWS)
+
+                            item(span = { GridItemSpan(drawerCols) }, key = "header_recent_searches") {
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(bottom = 2.dp)
+                                        .padding(start = 4.dp, bottom = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Row(
+                                    Text(
+                                        text = "Recently Searched",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = palette.primary
+                                    )
+                                    Text(
+                                        text = "Clear",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textMuted,
+                                        modifier = Modifier
+                                            .clip(recentChipShape)
+                                            .clickable(onClick = onClearRecentSearches)
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+
+                            if (state.settings.recentSearchStyle == RecentSearchStyleOption.ICON_GRID) {
+                                items(
+                                    items = recentGridItems,
+                                    key = { "recent_grid_${it.itemId}" }
+                                ) { recent ->
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(start = 4.dp, bottom = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                            .clip(recentChipShape)
+                                            .combinedClickable(
+                                                onClick = {
+                                                    keyboardController?.hide()
+                                                    when (recent) {
+                                                        is ResolvedRecentSearch.AppItem -> onLaunchApp(recent.app)
+                                                        is ResolvedRecentSearch.ShortcutItem -> onLaunchPinnedShortcut(recent.shortcut)
+                                                        is ResolvedRecentSearch.FolderItem -> onFolderClick(recent.folder)
+                                                        is ResolvedRecentSearch.ContactItem -> onOpenContact(recent.contact)
+                                                    }
+                                                },
+                                                onLongClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    onRemoveRecentSearchItem(recent.itemId)
+                                                }
+                                            )
+                                            .padding(horizontal = 2.dp, vertical = drawerTilePadding),
+                                        horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        Text(
-                                            text = "Recently Searched",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = palette.primary
-                                        )
-                                        Text(
-                                            text = "Clear",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = palette.textMuted,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(999.dp))
-                                                .clickable(onClick = onClearRecentSearches)
-                                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                                        )
+                                        when (recent) {
+                                            is ResolvedRecentSearch.AppItem -> {
+                                                AppIconImage(
+                                                    app = recent.app,
+                                                    size = drawerIconSize,
+                                                    iconShape = iconShape
+                                                )
+                                            }
+                                            is ResolvedRecentSearch.ShortcutItem -> {
+                                                val parentIcon = appsByKey.values
+                                                    .firstOrNull { it.packageName == recent.shortcut.packageName }?.icon
+                                                PinnedShortcutIcon(
+                                                    shortcut = recent.shortcut,
+                                                    icon = shortcutIcons[recent.shortcut.id],
+                                                    parentAppIcon = parentIcon,
+                                                    size = drawerIconSize,
+                                                    iconShape = iconShape
+                                                )
+                                            }
+                                            is ResolvedRecentSearch.FolderItem -> {
+                                                FolderPreviewIcon(
+                                                    folder = recent.folder,
+                                                    appsByKey = appsByKey,
+                                                    isLinked = state.isFolderLinked(recent.folder.id),
+                                                    size = drawerIconSize,
+                                                    iconShape = iconShape,
+                                                    pinnedShortcuts = state.pinnedShortcuts,
+                                                    shortcutIcons = shortcutIcons,
+                                                    cachedContacts = state.cachedContacts,
+                                                    cachedContactPhotos = cachedContactPhotos
+                                                )
+                                            }
+                                            is ResolvedRecentSearch.ContactItem -> {
+                                                ContactAvatarIcon(
+                                                    displayName = recent.contact.displayName,
+                                                    photo = cachedContactPhotos[recent.contact.lookupKey],
+                                                    size = drawerIconSize,
+                                                    iconShape = iconShape
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(drawerLabelGap))
+                                        GridTileLabel(recent.label)
                                     }
-
+                                }
+                            } else {
+                                item(span = { GridItemSpan(drawerCols) }, key = "recent_searches_chips") {
                                     LazyRow(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         contentPadding = PaddingValues(horizontal = 2.dp)
@@ -894,9 +973,9 @@ fun AppDrawerOverlay(
                                         ) { recent ->
                                             Row(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .clip(recentChipShape)
                                                     .background(palette.cardSurfaceSubtle)
-                                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(999.dp))
+                                                    .border(0.75.dp, palette.borderSubtle, recentChipShape)
                                                     .combinedClickable(
                                                         onClick = {
                                                             keyboardController?.hide()
@@ -968,10 +1047,14 @@ fun AppDrawerOverlay(
                                             }
                                         }
                                     }
-
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    HorizontalDivider(color = palette.divider)
                                 }
+                            }
+
+                            item(span = { GridItemSpan(drawerCols) }, key = "divider_recent_searches") {
+                                HorizontalDivider(
+                                    color = palette.divider,
+                                    modifier = Modifier.padding(vertical = 2.dp)
+                                )
                             }
                         }
 

@@ -2,6 +2,10 @@ package com.example.minimallauncher.ui.components
 
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.view.View
 import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
@@ -47,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -75,6 +80,7 @@ import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
+import com.example.minimallauncher.model.WidgetColorEffect
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 import com.example.minimallauncher.widget.LauncherAppWidgetHostView
@@ -573,6 +579,7 @@ fun GridWidgetCard(
     appWidgetManager: AppWidgetManager,
     isResizing: Boolean,
     removePadding: Boolean,
+    colorEffect: WidgetColorEffect = WidgetColorEffect.NONE,
     hasFolders: Boolean,
     maxSubColumns: Int,
     maxSubRows: Int,
@@ -584,6 +591,7 @@ fun GridWidgetCard(
     onResizeRect: (GridRect) -> Boolean,
     onWidgetSettingsClick: () -> Unit,
     onToggleRemovePadding: () -> Unit,
+    onCycleColorEffect: () -> Unit = {},
     onMoveToFolderClick: () -> Unit,
     onRebindWidgetClick: () -> Unit,
     onRemove: () -> Unit,
@@ -721,6 +729,11 @@ fun GridWidgetCard(
                             highlighted = removePadding,
                             onClick = onToggleRemovePadding
                         )
+                        SubGridNudgePill(
+                            label = colorEffect.shortLabel,
+                            highlighted = colorEffect != WidgetColorEffect.NONE,
+                            onClick = onCycleColorEffect
+                        )
                         if (hasWidgetSettings) {
                             IconButton(
                                 onClick = onWidgetSettingsClick,
@@ -831,12 +844,14 @@ fun GridWidgetCard(
                                 if (this is LauncherAppWidgetHostView) {
                                     onWidgetLongPress = onLongPressWidget
                                 }
+                                applyWidgetColorEffect(this, colorEffect, palette.primary)
                             }
                         },
                         update = { hostView ->
                             if (hostView is LauncherAppWidgetHostView) {
                                 hostView.onWidgetLongPress = onLongPressWidget
                             }
+                            applyWidgetColorEffect(hostView, colorEffect, palette.primary)
                             if (removePadding) {
                                 hostView.setPadding(0, 0, 0, 0)
                             } else {
@@ -901,11 +916,13 @@ fun FolderWidgetCard(
     appWidgetManager: AppWidgetManager,
     isEditing: Boolean,
     removePadding: Boolean,
+    colorEffect: WidgetColorEffect = WidgetColorEffect.NONE,
     onLongPress: () -> Unit,
     onFinishEdit: () -> Unit,
     onResizeDeltaDp: (Int) -> Unit,
     onWidgetSettingsClick: () -> Unit,
     onToggleRemovePadding: () -> Unit,
+    onCycleColorEffect: () -> Unit = {},
     onMoveToHome: () -> Unit,
     onRebindWidgetClick: () -> Unit,
     onRemove: () -> Unit,
@@ -961,6 +978,11 @@ fun FolderWidgetCard(
                         label = if (removePadding) "0dp" else "Pad",
                         highlighted = removePadding,
                         onClick = onToggleRemovePadding
+                    )
+                    SubGridNudgePill(
+                        label = colorEffect.shortLabel,
+                        highlighted = colorEffect != WidgetColorEffect.NONE,
+                        onClick = onCycleColorEffect
                     )
                     IconButton(onClick = { onResizeDeltaDp(-32) }, modifier = Modifier.size(28.dp)) {
                         Icon(
@@ -1065,12 +1087,14 @@ fun FolderWidgetCard(
                             if (this is LauncherAppWidgetHostView) {
                                 onWidgetLongPress = onLongPress
                             }
+                            applyWidgetColorEffect(this, colorEffect, palette.primary)
                         }
                     },
                     update = { hostView ->
                         if (hostView is LauncherAppWidgetHostView) {
                             hostView.onWidgetLongPress = onLongPress
                         }
+                        applyWidgetColorEffect(hostView, colorEffect, palette.primary)
                         if (removePadding) {
                             hostView.setPadding(0, 0, 0, 0)
                         } else {
@@ -1763,4 +1787,73 @@ private fun ResizeHandleGrip(
             }
         }
     }
+}
+
+private fun applyWidgetColorEffect(
+    hostView: AppWidgetHostView,
+    effect: WidgetColorEffect,
+    accentColor: Color
+) {
+    if (effect == WidgetColorEffect.NONE) {
+        if (hostView.layerType != View.LAYER_TYPE_NONE) {
+            hostView.setLayerType(View.LAYER_TYPE_NONE, null)
+        }
+        return
+    }
+
+    val matrix = ColorMatrix()
+    when (effect) {
+        WidgetColorEffect.NONE -> Unit
+        WidgetColorEffect.GRAYSCALE -> {
+            matrix.setSaturation(0f)
+        }
+        WidgetColorEffect.ACCENT_TINT -> {
+            val tinted = lerp(accentColor, Color.White, 0.24f)
+            val tr = tinted.red.coerceIn(0.25f, 1f)
+            val tg = tinted.green.coerceIn(0.25f, 1f)
+            val tb = tinted.blue.coerceIn(0.25f, 1f)
+            matrix.set(
+                floatArrayOf(
+                    0.213f * tr, 0.715f * tr, 0.072f * tr, 0f, 0f,
+                    0.213f * tg, 0.715f * tg, 0.072f * tg, 0f, 0f,
+                    0.213f * tb, 0.715f * tb, 0.072f * tb, 0f, 0f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        }
+        WidgetColorEffect.MUTED -> {
+            matrix.setSaturation(0.38f)
+        }
+        WidgetColorEffect.DIM -> {
+            val dim = 0.72f
+            matrix.setScale(dim, dim, dim, 1f)
+        }
+        WidgetColorEffect.DARK_INVERT -> {
+            // Hue-preserving luminance inversion: bright white widgets become dark charcoal
+            // while preserving natural accent hues (blue stays blue, red stays red, green stays green).
+            matrix.set(
+                floatArrayOf(
+                    0.5051f, -1.2584f, -0.1267f, 0f, 242.4f,
+                    -0.3749f, -0.3784f, -0.1267f, 0f, 242.4f,
+                    -0.3749f, -1.2584f, 0.7533f, 0f, 242.4f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        }
+        WidgetColorEffect.WARM -> {
+            matrix.set(
+                floatArrayOf(
+                    0.96f, 0.14f, 0.04f, 0f, 6f,
+                    0.06f, 0.90f, 0.04f, 0f, 0f,
+                    0.02f, 0.08f, 0.72f, 0f, -6f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        }
+    }
+
+    val paint = Paint().apply {
+        colorFilter = ColorMatrixColorFilter(matrix)
+    }
+    hostView.setLayerType(View.LAYER_TYPE_HARDWARE, paint)
 }

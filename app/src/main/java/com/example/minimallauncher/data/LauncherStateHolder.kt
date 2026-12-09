@@ -24,6 +24,8 @@ import com.example.minimallauncher.model.NotificationRule
 import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.RecentSearchConfig
+import com.example.minimallauncher.model.RecentSearchStyleOption
+import com.example.minimallauncher.model.WidgetColorEffect
 import com.example.minimallauncher.model.RecentSearchItem
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.ThemeAccentOption
@@ -515,6 +517,18 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(showRecentSearchesInDrawer = show)) }
     }
 
+    fun setRecentSearchStyle(style: RecentSearchStyleOption) {
+        update { it.copy(settings = it.settings.copy(recentSearchStyle = style)) }
+    }
+
+    fun setRecentSearchCornerRadiusDp(radiusDp: Int) {
+        val clamped = radiusDp.coerceIn(
+            RecentSearchConfig.MIN_CORNER_RADIUS_DP,
+            RecentSearchConfig.MAX_CORNER_RADIUS_DP
+        )
+        update { it.copy(settings = it.settings.copy(recentSearchCornerRadiusDp = clamped)) }
+    }
+
     fun recordRecentSearchItem(item: RecentSearchItem) {
         update { current ->
             val next = (listOf(item) + current.recentSearchItems.filterNot { it.id == item.id })
@@ -567,6 +581,10 @@ class LauncherStateHolder(
 
     fun setRemoveWidgetPadding(remove: Boolean) {
         update { it.copy(settings = it.settings.copy(removeWidgetPadding = remove)) }
+    }
+
+    fun setWidgetColorEffect(effect: WidgetColorEffect) {
+        update { it.copy(settings = it.settings.copy(widgetColorEffect = effect)) }
     }
 
     fun setTransparentStatusBar(transparent: Boolean) {
@@ -685,6 +703,47 @@ class LauncherStateHolder(
             }
             current.copy(folders = current.folders + (folderId to folder.copy(widgets = nextWidgets)))
         }
+    }
+
+    fun cycleHomeWidgetColorEffect(itemId: String): WidgetColorEffect {
+        var nextEffect = WidgetColorEffect.NONE
+        update { current ->
+            val defaultFx = current.settings.widgetColorEffect
+            val nextPages = current.pages.map { page ->
+                page.copy(
+                    items = page.items.map { item ->
+                        if (item is HomeItem.Widget && item.id == itemId) {
+                            val currentFx = item.colorEffect ?: defaultFx
+                            nextEffect = currentFx.next()
+                            item.copy(colorEffect = nextEffect)
+                        } else {
+                            item
+                        }
+                    }
+                )
+            }
+            current.copy(pages = nextPages)
+        }
+        return nextEffect
+    }
+
+    fun cycleFolderWidgetColorEffect(folderId: String, folderWidgetId: String): WidgetColorEffect {
+        var nextEffect = WidgetColorEffect.NONE
+        update { current ->
+            val folder = current.folders[folderId] ?: return@update current
+            val defaultFx = current.settings.widgetColorEffect
+            val nextWidgets = folder.widgets.map { fw ->
+                if (fw.id == folderWidgetId) {
+                    val currentFx = fw.colorEffect ?: defaultFx
+                    nextEffect = currentFx.next()
+                    fw.copy(colorEffect = nextEffect)
+                } else {
+                    fw
+                }
+            }
+            current.copy(folders = current.folders + (folderId to folder.copy(widgets = nextWidgets)))
+        }
+        return nextEffect
     }
 
     private fun incrementUsageStat(
@@ -1292,7 +1351,8 @@ class LauncherStateHolder(
             appWidgetId = widget.appWidgetId,
             heightDp = widget.heightDp.coerceIn(110, 420),
             providerComponent = widget.providerComponent,
-            removePadding = widget.removePadding
+            removePadding = widget.removePadding,
+            colorEffect = widget.colorEffect
         )
 
         update { current ->
@@ -1341,7 +1401,8 @@ class LauncherStateHolder(
                     rowSpan = rect.rowSpan,
                     heightDp = fw.heightDp,
                     providerComponent = fw.providerComponent,
-                    removePadding = fw.removePadding
+                    removePadding = fw.removePadding,
+                    colorEffect = fw.colorEffect
                 )
             }
         }

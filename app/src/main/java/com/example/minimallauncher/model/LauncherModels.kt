@@ -86,7 +86,56 @@ object SmartFolders {
 }
 
 object RecentSearchConfig {
-    const val MAX_ITEMS = 8
+    const val MAX_ITEMS = 12
+    const val MAX_ROWS = 2
+    const val DEFAULT_CORNER_RADIUS_DP = 12
+    const val MIN_CORNER_RADIUS_DP = 0
+    const val MAX_CORNER_RADIUS_DP = 24
+    const val CORNER_RADIUS_STEP_DP = 2
+}
+
+enum class RecentSearchStyleOption(
+    val storageKey: String,
+    val label: String
+) {
+    ICON_GRID("icon_grid", "Icon grid"),
+    CHIPS("chips", "Compact chips");
+
+    companion object {
+        fun fromStorageKey(key: String?): RecentSearchStyleOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: ICON_GRID
+        }
+    }
+}
+
+enum class WidgetColorEffect(
+    val storageKey: String,
+    val label: String,
+    val shortLabel: String
+) {
+    NONE("none", "Original", "FX"),
+    GRAYSCALE("grayscale", "Grayscale", "Gray"),
+    ACCENT_TINT("accent_tint", "Accent Tint", "Tint"),
+    MUTED("muted", "Muted", "Mute"),
+    DIM("dim", "Dim", "Dim"),
+    DARK_INVERT("dark_invert", "Dark Invert", "Dark"),
+    WARM("warm", "Warm", "Warm");
+
+    fun next(): WidgetColorEffect {
+        val list = entries
+        return list[(ordinal + 1) % list.size]
+    }
+
+    companion object {
+        fun fromStorageKey(key: String?): WidgetColorEffect {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: NONE
+        }
+
+        fun fromStorageKeyOrNull(key: String?): WidgetColorEffect? {
+            if (key.isNullOrBlank()) return null
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
+        }
+    }
 }
 
 sealed interface RecentSearchItem {
@@ -471,7 +520,8 @@ data class FolderWidget(
     val appWidgetId: Int,
     val heightDp: Int = 160,
     val providerComponent: String? = null,
-    val removePadding: Boolean? = null
+    val removePadding: Boolean? = null,
+    val colorEffect: WidgetColorEffect? = null
 )
 
 /**
@@ -530,7 +580,8 @@ sealed interface HomeItem {
         override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
         val heightDp: Int = 180,
         val providerComponent: String? = null,
-        val removePadding: Boolean? = null
+        val removePadding: Boolean? = null,
+        val colorEffect: WidgetColorEffect? = null
     ) : HomeItem
 
     data class NotificationCard(
@@ -601,10 +652,13 @@ data class LauncherSettings(
     val mostUsedIncludeContacts: Boolean = true,
     val mostUsedFolderLimit: Int = SmartFolders.SMART_FOLDER_APP_LIMIT,
     val showRecentSearchesInDrawer: Boolean = true,
+    val recentSearchStyle: RecentSearchStyleOption = RecentSearchStyleOption.ICON_GRID,
+    val recentSearchCornerRadiusDp: Int = RecentSearchConfig.DEFAULT_CORNER_RADIUS_DP,
     val iconSizePercent: Int = IconAppearanceConfig.DEFAULT_SIZE_PERCENT,
     val iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     val reshapeLegacyIcons: Boolean = false,
     val removeWidgetPadding: Boolean = false,
+    val widgetColorEffect: WidgetColorEffect = WidgetColorEffect.NONE,
     val transparentStatusBar: Boolean = true,
     val transparentNavigationBar: Boolean = true,
     val themeMode: ThemeModeOption = ThemeModeOption.DARK,

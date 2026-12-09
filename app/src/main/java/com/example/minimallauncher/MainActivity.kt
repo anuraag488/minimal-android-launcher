@@ -1730,6 +1730,10 @@ private fun LauncherRoot(
                 callbacks.onOpenWidgetSettings(appWidgetId)
             },
             onToggleHomeWidgetPadding = { itemId -> stateHolder.toggleHomeWidgetPadding(itemId) },
+            onCycleHomeWidgetColorEffect = { itemId ->
+                val fx = stateHolder.cycleHomeWidgetColorEffect(itemId)
+                callbacks.onShowToast("Widget color: ${fx.label}")
+            },
             onMoveWidgetToFolderClick = { widgetItemId -> ui.movingWidgetToFolderId = widgetItemId },
             onRebindHomeWidgetClick = { widgetItem ->
                 widgetItem.providerComponent?.let { comp ->
@@ -2513,9 +2517,14 @@ private fun LauncherInWindowOverlays(
                     null
                 },
                 defaultRemoveWidgetPadding = launcherState.settings.removeWidgetPadding,
+                defaultWidgetColorEffect = launcherState.settings.widgetColorEffect,
                 onResizeFolderWidget = { fwId, deltaDp -> stateHolder.resizeFolderWidget(folder.id, fwId, deltaDp) },
                 onOpenFolderWidgetSettings = { appWidgetId -> callbacks.onOpenWidgetSettings(appWidgetId) },
                 onToggleFolderWidgetPadding = { fwId -> stateHolder.toggleFolderWidgetPadding(folder.id, fwId) },
+                onCycleFolderWidgetColorEffect = { fwId ->
+                    val fx = stateHolder.cycleFolderWidgetColorEffect(folder.id, fwId)
+                    callbacks.onShowToast("Widget color: ${fx.label}")
+                },
                 onMoveFolderWidgetToHome = { fwId ->
                     if (stateHolder.moveFolderWidgetToHome(folder.id, fwId, currentPageIndex)) {
                         ui.openFolderTarget = null
@@ -3180,6 +3189,8 @@ private fun LauncherDialogsHost(
             onToggleMostUsedIncludeContacts = { stateHolder.setMostUsedIncludeContacts(it) },
             onMostUsedFolderLimitChange = { stateHolder.setMostUsedFolderLimit(it) },
             onToggleShowRecentSearchesInDrawer = { stateHolder.setShowRecentSearchesInDrawer(it) },
+            onRecentSearchStyleChange = { stateHolder.setRecentSearchStyle(it) },
+            onRecentSearchCornerRadiusChange = { stateHolder.setRecentSearchCornerRadiusDp(it) },
             onClearRecentSearches = {
                 stateHolder.clearRecentSearchItems()
                 callbacks.onShowToast("Recent searches cleared")
@@ -3192,6 +3203,7 @@ private fun LauncherDialogsHost(
             onIconShapeChange = { stateHolder.setIconShape(it) },
             onToggleReshapeLegacyIcons = { stateHolder.setReshapeLegacyIcons(it) },
             onToggleRemoveWidgetPadding = { stateHolder.setRemoveWidgetPadding(it) },
+            onWidgetColorEffectChange = { stateHolder.setWidgetColorEffect(it) },
             onToggleTransparentStatusBar = { stateHolder.setTransparentStatusBar(it) },
             onToggleTransparentNavigationBar = { stateHolder.setTransparentNavigationBar(it) },
             onThemeModeChange = { stateHolder.setThemeMode(it) },
@@ -3367,9 +3379,13 @@ private fun LauncherDialogsHost(
             is WidgetDestination.RebindHomeWidget -> "Restore Widget"
             is WidgetDestination.RebindFolderWidget -> "Restore Folder Widget"
         }
+        val appIconsByPkg = remember(ui.allApps) {
+            ui.allApps.associate { it.packageName to it.icon }
+        }
         WidgetPickerDialog(
             title = pickerTitle,
             widgets = ui.availableWidgets,
+            appIconsByPackage = appIconsByPkg,
             isLoading = ui.isLoadingWidgets,
             onDismiss = { ui.widgetPickerDestination = null },
             onSelectWidget = { item ->
@@ -3385,10 +3401,14 @@ private fun LauncherDialogsHost(
             is PinDestination.FolderTarget -> "Add Shortcut to ${launcherState.folders[dest.folderId]?.name ?: "Folder"}"
             PinDestination.DrawerTarget -> "Add Shortcut to App Drawer"
         }
+        val shortcutAppIconsByPkg = remember(ui.allApps) {
+            ui.allApps.associate { it.packageName to it.icon }
+        }
         ShortcutPickerDialog(
             title = pickerTitle,
             appShortcuts = ui.availableAppShortcuts,
             createActivities = ui.availableCreateShortcuts,
+            appIconsByPackage = shortcutAppIconsByPkg,
             hasShortcutPermission = ui.shortcutPickerHasHostPerm,
             isLoading = ui.isLoadingShortcuts,
             onDismiss = { ui.shortcutPickerDestination = null },

@@ -106,6 +106,9 @@ import com.example.minimallauncher.model.ThemeModeOption
 import com.example.minimallauncher.model.WallpaperColorSource
 import com.example.minimallauncher.model.WallpaperThemeVariant
 import com.example.minimallauncher.model.WeatherConfig
+import com.example.minimallauncher.model.RecentSearchConfig
+import com.example.minimallauncher.model.RecentSearchStyleOption
+import com.example.minimallauncher.model.WidgetColorEffect
 import com.example.minimallauncher.model.WidgetProviderItem
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
@@ -583,12 +586,15 @@ fun LauncherSettingsDialog(
     onToggleMostUsedIncludeContacts: (Boolean) -> Unit,
     onMostUsedFolderLimitChange: (Int) -> Unit,
     onToggleShowRecentSearchesInDrawer: (Boolean) -> Unit,
+    onRecentSearchStyleChange: (RecentSearchStyleOption) -> Unit,
+    onRecentSearchCornerRadiusChange: (Int) -> Unit,
     onClearRecentSearches: () -> Unit,
     onResetMostUsedHistory: () -> Unit,
     onIconSizePercentChange: (Int) -> Unit,
     onIconShapeChange: (IconShapeOption) -> Unit,
     onToggleReshapeLegacyIcons: (Boolean) -> Unit,
     onToggleRemoveWidgetPadding: (Boolean) -> Unit,
+    onWidgetColorEffectChange: (WidgetColorEffect) -> Unit,
     onToggleTransparentStatusBar: (Boolean) -> Unit,
     onToggleTransparentNavigationBar: (Boolean) -> Unit,
     onThemeModeChange: (ThemeModeOption) -> Unit,
@@ -841,7 +847,24 @@ fun LauncherSettingsDialog(
                             onValueChange = onSurfaceOpacityChange
                         )
 
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Third-party widget color effect",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Apply a color filter to app widgets (can also be overridden per widget in resize mode)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
                         Spacer(modifier = Modifier.height(6.dp))
+                        WidgetColorEffectPickerRow(
+                            selectedEffect = settings.widgetColorEffect,
+                            onSelectEffect = onWidgetColorEffectChange
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         SettingToggleRow(
                             title = "Transparent status bar",
@@ -1118,10 +1141,67 @@ fun LauncherSettingsDialog(
 
                         SettingToggleRow(
                             title = "Show recently searched in Drawer",
-                            subtitle = "Display a quick strip of recently searched apps, folders, shortcuts & contacts",
+                            subtitle = "Show recently searched apps, folders, shortcuts & contacts at the top of the App Drawer",
                             checked = settings.showRecentSearchesInDrawer,
                             onCheckedChange = onToggleShowRecentSearchesInDrawer
                         )
+
+                        if (settings.showRecentSearchesInDrawer) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Recently searched layout",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "Display as a multi-row icon grid like Most Used, or a compact chip strip",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                RecentSearchStyleOption.entries.forEach { option ->
+                                    val isSelected = option == settings.recentSearchStyle
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                            .border(
+                                                width = if (isSelected) 1.5.dp else 1.dp,
+                                                color = if (isSelected) palette.primary else palette.borderSubtle,
+                                                shape = RoundedCornerShape(12.dp)
+                                            )
+                                            .clickable { onRecentSearchStyleChange(option) }
+                                            .padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = option.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+                            SettingSliderRow(
+                                title = "Recently searched corner radius",
+                                subtitle = "Adjust corner roundness of recent search chips & item highlights",
+                                value = settings.recentSearchCornerRadiusDp,
+                                min = RecentSearchConfig.MIN_CORNER_RADIUS_DP,
+                                max = RecentSearchConfig.MAX_CORNER_RADIUS_DP,
+                                step = RecentSearchConfig.CORNER_RADIUS_STEP_DP,
+                                valueSuffix = "dp",
+                                onValueChange = onRecentSearchCornerRadiusChange
+                            )
+                        }
 
                         Spacer(modifier = Modifier.height(4.dp))
                         HorizontalDivider(color = palette.divider)
@@ -1805,9 +1885,11 @@ fun FolderOpenOverlay(
     onAddShortcutClick: (() -> Unit)? = null,
     onAddContactClick: (() -> Unit)? = null,
     defaultRemoveWidgetPadding: Boolean = false,
+    defaultWidgetColorEffect: WidgetColorEffect = WidgetColorEffect.NONE,
     onResizeFolderWidget: (folderWidgetId: String, deltaDp: Int) -> Unit,
     onOpenFolderWidgetSettings: (appWidgetId: Int) -> Unit,
     onToggleFolderWidgetPadding: (folderWidgetId: String) -> Unit,
+    onCycleFolderWidgetColorEffect: (folderWidgetId: String) -> Unit = {},
     onMoveFolderWidgetToHome: (folderWidgetId: String) -> Unit,
     onRebindFolderWidget: (FolderWidget) -> Unit,
     onRemoveFolderWidget: (folderWidgetId: String) -> Unit,
@@ -2293,6 +2375,7 @@ fun FolderOpenOverlay(
                                             appWidgetManager = appWidgetManager,
                                             isEditing = editingWidgetId == fw.id,
                                             removePadding = fw.removePadding ?: defaultRemoveWidgetPadding,
+                                            colorEffect = fw.colorEffect ?: defaultWidgetColorEffect,
                                             onLongPress = { editingWidgetId = fw.id },
                                             onFinishEdit = { editingWidgetId = null },
                                             onResizeDeltaDp = { delta ->
@@ -2304,6 +2387,9 @@ fun FolderOpenOverlay(
                                             },
                                             onToggleRemovePadding = {
                                                 onToggleFolderWidgetPadding(fw.id)
+                                            },
+                                            onCycleColorEffect = {
+                                                onCycleFolderWidgetColorEffect(fw.id)
                                             },
                                             onMoveToHome = {
                                                 editingWidgetId = null
@@ -2824,19 +2910,28 @@ fun FolderOptionsOverlay(
     }
 }
 
+private data class WidgetAppGroup(
+    val packageName: String,
+    val appName: String,
+    val items: List<WidgetProviderItem>
+)
+
 @Composable
 fun WidgetPickerDialog(
     title: String = "Add Widget",
     widgets: List<WidgetProviderItem>,
+    appIconsByPackage: Map<String, ImageBitmap?> = emptyMap(),
     isLoading: Boolean,
     onDismiss: () -> Unit,
     onSelectWidget: (WidgetProviderItem) -> Unit
 ) {
+    val palette = LocalLauncherPalette.current
     var query by remember { mutableStateOf("") }
+    var expandedPackages by remember { mutableStateOf<Set<String>>(emptySet()) }
 
-    val filtered = remember(widgets, query) {
+    val groups = remember(widgets, query) {
         val trimmed = query.trim()
-        if (trimmed.isEmpty()) {
+        val filtered = if (trimmed.isEmpty()) {
             widgets
         } else {
             widgets.filter {
@@ -2844,136 +2939,193 @@ fun WidgetPickerDialog(
                     it.appName.contains(trimmed, ignoreCase = true)
             }
         }
+        filtered
+            .groupBy { it.providerInfo.provider.packageName }
+            .map { (pkg, list) ->
+                WidgetAppGroup(
+                    packageName = pkg,
+                    appName = list.first().appName,
+                    items = list.sortedBy { it.label.lowercase() }
+                )
+            }
+            .sortedBy { it.appName.lowercase() }
     }
+
+    val isSearching = query.isNotBlank()
+    val allExpanded = groups.isNotEmpty() && groups.all { it.packageName in expandedPackages }
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.84f
+        maxHeightFraction = 0.86f
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = LocalLauncherPalette.current.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = stringResource(R.string.cancel),
-                            tint = LocalLauncherPalette.current.textPrimary
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!isSearching && groups.size > 1) {
+                    TextButton(
+                        onClick = {
+                            expandedPackages = if (allExpanded) {
+                                emptySet()
+                            } else {
+                                groups.map { it.packageName }.toSet()
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = if (allExpanded) "Collapse all" else "Expand all",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.primary
                         )
                     }
                 }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.cancel),
+                        tint = palette.textPrimary
+                    )
+                }
+            }
 
-                Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    placeholder = { Text(stringResource(R.string.search_widgets_placeholder)) }
-                )
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                placeholder = { Text(stringResource(R.string.search_widgets_placeholder)) }
+            )
 
-                Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-                when {
-                    isLoading -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(180.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("Loading widgets…", color = LocalLauncherPalette.current.textSecondary)
-                        }
+            when {
+                isLoading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Loading widgets…", color = palette.textSecondary)
                     }
-                    filtered.isEmpty() -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(180.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stringResource(R.string.no_widgets_found),
-                                color = LocalLauncherPalette.current.textSecondary
-                            )
-                        }
+                }
+                groups.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.no_widgets_found),
+                            color = palette.textSecondary
+                        )
                     }
-                    else -> {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 420.dp),
-                            contentPadding = PaddingValues(vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(
-                                items = filtered,
-                                key = { it.providerInfo.provider.flattenToShortString() }
-                            ) { item ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(LocalLauncherPalette.current.cardSurfaceSubtle)
-                                        .clickable { onSelectWidget(item) }
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (item.preview != null) {
-                                        Image(
-                                            bitmap = item.preview,
-                                            contentDescription = item.label,
-                                            modifier = Modifier
-                                                .size(56.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(LocalLauncherPalette.current.divider)
-                                        )
-                                    } else {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(56.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(LocalLauncherPalette.current.borderSubtle),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_widgets),
-                                                contentDescription = null,
-                                                tint = LocalLauncherPalette.current.textPrimary
-                                            )
+                }
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 460.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        groups.forEach { group ->
+                            val isExpanded = isSearching || group.packageName in expandedPackages
+                            val appIcon = appIconsByPackage[group.packageName]
+                            val countText = if (group.items.size == 1) "1 widget" else "${group.items.size} widgets"
+
+                            item(key = "wgrp_${group.packageName}") {
+                                PickerAppGroupHeader(
+                                    appName = group.appName,
+                                    countText = countText,
+                                    appIcon = appIcon,
+                                    fallbackIconRes = R.drawable.ic_widgets,
+                                    expanded = isExpanded,
+                                    onToggle = {
+                                        expandedPackages = if (group.packageName in expandedPackages) {
+                                            expandedPackages - group.packageName
+                                        } else {
+                                            expandedPackages + group.packageName
                                         }
                                     }
+                                )
+                            }
 
-                                    Spacer(modifier = Modifier.width(12.dp))
+                            if (isExpanded) {
+                                items(
+                                    items = group.items,
+                                    key = { "witem_${it.providerInfo.provider.flattenToShortString()}" }
+                                ) { item ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 10.dp)
+                                            .clip(RoundedCornerShape(15.dp))
+                                            .background(palette.cardSurfaceSubtle)
+                                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(15.dp))
+                                            .clickable { onSelectWidget(item) }
+                                            .padding(11.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (item.preview != null) {
+                                            Image(
+                                                bitmap = item.preview,
+                                                contentDescription = item.label,
+                                                modifier = Modifier
+                                                    .size(54.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(palette.divider)
+                                            )
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(54.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(palette.borderSubtle),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_widgets),
+                                                    contentDescription = null,
+                                                    tint = palette.textPrimary
+                                                )
+                                            }
+                                        }
 
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = item.label,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = LocalLauncherPalette.current.textPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = "${item.appName} • ${item.defaultColSpan}×${item.defaultRowSpan}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = LocalLauncherPalette.current.textMuted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.label,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = palette.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${item.defaultColSpan}×${item.defaultRowSpan} cells",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = palette.textMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -2981,9 +3133,9 @@ fun WidgetPickerDialog(
                     }
                 }
             }
+        }
     }
 }
-
 @Composable
 private fun ActionMenuRow(
     iconRes: Int,
@@ -3862,11 +4014,33 @@ fun WeatherConfigDialog(
     }
 }
 
+private sealed interface GroupedShortcutEntry {
+    val stableKey: String
+    val label: String
+
+    data class AppShortcutEntry(val item: AvailableAppShortcutItem) : GroupedShortcutEntry {
+        override val stableKey: String get() = "app_sc_${item.packageName}_${item.shortcutInfo.id}"
+        override val label: String get() = item.label
+    }
+
+    data class CreateActivityEntry(val item: CreateShortcutActivityItem) : GroupedShortcutEntry {
+        override val stableKey: String get() = "create_sc_${item.packageName}_${item.activityName}"
+        override val label: String get() = item.label
+    }
+}
+
+private data class ShortcutAppGroup(
+    val packageName: String,
+    val appName: String,
+    val entries: List<GroupedShortcutEntry>
+)
+
 @Composable
 fun ShortcutPickerDialog(
     title: String = "Add Shortcut",
     appShortcuts: List<AvailableAppShortcutItem>,
     createActivities: List<CreateShortcutActivityItem>,
+    appIconsByPackage: Map<String, ImageBitmap?> = emptyMap(),
     hasShortcutPermission: Boolean,
     isLoading: Boolean,
     onDismiss: () -> Unit,
@@ -3875,10 +4049,11 @@ fun ShortcutPickerDialog(
 ) {
     val palette = LocalLauncherPalette.current
     var query by remember { mutableStateOf("") }
+    var expandedPackages by remember { mutableStateOf<Set<String>>(emptySet()) }
 
-    val filteredAppShortcuts = remember(appShortcuts, query) {
+    val groups = remember(appShortcuts, createActivities, query) {
         val q = query.trim()
-        if (q.isEmpty()) {
+        val matchedAppSc = if (q.isEmpty()) {
             appShortcuts
         } else {
             appShortcuts.filter {
@@ -3886,11 +4061,7 @@ fun ShortcutPickerDialog(
                     it.appName.contains(q, ignoreCase = true)
             }
         }
-    }
-
-    val filteredCreateActivities = remember(createActivities, query) {
-        val q = query.trim()
-        if (q.isEmpty()) {
+        val matchedCreate = if (q.isEmpty()) {
             createActivities
         } else {
             createActivities.filter {
@@ -3898,231 +4069,267 @@ fun ShortcutPickerDialog(
                     it.appName.contains(q, ignoreCase = true)
             }
         }
+
+        val byPkg = linkedMapOf<String, MutableList<GroupedShortcutEntry>>()
+        val namesByPkg = hashMapOf<String, String>()
+
+        matchedAppSc.forEach { item ->
+            namesByPkg.putIfAbsent(item.packageName, item.appName)
+            byPkg.getOrPut(item.packageName) { mutableListOf() }
+                .add(GroupedShortcutEntry.AppShortcutEntry(item))
+        }
+        matchedCreate.forEach { item ->
+            namesByPkg.putIfAbsent(item.packageName, item.appName)
+            byPkg.getOrPut(item.packageName) { mutableListOf() }
+                .add(GroupedShortcutEntry.CreateActivityEntry(item))
+        }
+
+        byPkg.map { (pkg, list) ->
+            ShortcutAppGroup(
+                packageName = pkg,
+                appName = namesByPkg[pkg] ?: pkg,
+                entries = list.sortedBy { it.label.lowercase() }
+            )
+        }.sortedBy { it.appName.lowercase() }
     }
+
+    val isSearching = query.isNotBlank()
+    val allExpanded = groups.isNotEmpty() && groups.all { it.packageName in expandedPackages }
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.84f
+        maxHeightFraction = 0.86f
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!isSearching && groups.size > 1) {
+                    TextButton(
+                        onClick = {
+                            expandedPackages = if (allExpanded) {
+                                emptySet()
+                            } else {
+                                groups.map { it.packageName }.toSet()
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = if (allExpanded) "Collapse all" else "Expand all",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.primary
+                        )
+                    }
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.cancel),
+                        tint = palette.textPrimary
                     )
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = stringResource(R.string.cancel),
-                            tint = palette.textPrimary
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                placeholder = { Text(stringResource(R.string.search_shortcuts_placeholder)) }
+            )
+
+            if (!hasShortcutPermission && !isLoading) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Set Minimal Launcher as your default Home app to list all app shortcuts. Custom shortcuts below are always available.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            when {
+                isLoading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Loading shortcuts…", color = palette.textSecondary)
+                    }
+                }
+
+                groups.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.no_shortcuts_found),
+                            color = palette.textSecondary
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 460.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        groups.forEach { group ->
+                            val isExpanded = isSearching || group.packageName in expandedPackages
+                            val appIcon = appIconsByPackage[group.packageName]
+                            val countText = if (group.entries.size == 1) "1 shortcut" else "${group.entries.size} shortcuts"
 
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    placeholder = { Text(stringResource(R.string.search_shortcuts_placeholder)) }
-                )
-
-                if (!hasShortcutPermission && !isLoading) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Set Minimal Launcher as your default Home app to list all app shortcuts. Custom shortcuts below are always available.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                when {
-                    isLoading -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(180.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("Loading shortcuts…", color = palette.textSecondary)
-                        }
-                    }
-
-                    filteredAppShortcuts.isEmpty() && filteredCreateActivities.isEmpty() -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(180.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stringResource(R.string.no_shortcuts_found),
-                                color = palette.textSecondary
-                            )
-                        }
-                    }
-
-                    else -> {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 420.dp),
-                            contentPadding = PaddingValues(vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (filteredAppShortcuts.isNotEmpty()) {
-                                item(key = "header_app_shortcuts") {
-                                    Text(
-                                        text = "App Shortcuts (${filteredAppShortcuts.size})",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.primary,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                                    )
-                                }
-                                items(
-                                    items = filteredAppShortcuts,
-                                    key = { "app_sc_${it.packageName}_${it.shortcutInfo.id}" }
-                                ) { item ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(palette.cardSurfaceSubtle)
-                                            .clickable { onSelectAppShortcut(item) }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (item.icon != null) {
-                                            Image(
-                                                bitmap = item.icon,
-                                                contentDescription = item.label,
-                                                modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                            )
+                            item(key = "sgrp_${group.packageName}") {
+                                PickerAppGroupHeader(
+                                    appName = group.appName,
+                                    countText = countText,
+                                    appIcon = appIcon,
+                                    fallbackIconRes = R.drawable.ic_shortcut,
+                                    expanded = isExpanded,
+                                    onToggle = {
+                                        expandedPackages = if (group.packageName in expandedPackages) {
+                                            expandedPackages - group.packageName
                                         } else {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(palette.borderSubtle),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.ic_shortcut),
-                                                    contentDescription = null,
-                                                    tint = palette.textPrimary,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = item.label,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Medium,
-                                                color = palette.textPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = item.appName,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = palette.textMuted,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            expandedPackages + group.packageName
                                         }
                                     }
-                                }
+                                )
                             }
 
-                            if (filteredCreateActivities.isNotEmpty()) {
-                                item(key = "header_create_shortcuts") {
-                                    Text(
-                                        text = "Custom Shortcuts (${filteredCreateActivities.size})",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.secondary,
-                                        modifier = Modifier.padding(
-                                            start = 4.dp,
-                                            top = if (filteredAppShortcuts.isNotEmpty()) 10.dp else 2.dp,
-                                            bottom = 2.dp
-                                        )
-                                    )
-                                }
+                            if (isExpanded) {
                                 items(
-                                    items = filteredCreateActivities,
-                                    key = { "create_sc_${it.packageName}_${it.activityName}" }
-                                ) { item ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(palette.cardSurfaceSubtle)
-                                            .clickable { onSelectCreateActivity(item) }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (item.icon != null) {
-                                            Image(
-                                                bitmap = item.icon,
-                                                contentDescription = item.label,
+                                    items = group.entries,
+                                    key = { it.stableKey }
+                                ) { entry ->
+                                    when (entry) {
+                                        is GroupedShortcutEntry.AppShortcutEntry -> {
+                                            val item = entry.item
+                                            Row(
                                                 modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                            )
-                                        } else {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(palette.borderSubtle),
-                                                contentAlignment = Alignment.Center
+                                                    .fillMaxWidth()
+                                                    .padding(start = 10.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(palette.cardSurfaceSubtle)
+                                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                                                    .clickable { onSelectAppShortcut(item) }
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.ic_shortcut),
-                                                    contentDescription = null,
-                                                    tint = palette.textPrimary,
-                                                    modifier = Modifier.size(18.dp)
+                                                if (item.icon != null) {
+                                                    Image(
+                                                        bitmap = item.icon,
+                                                        contentDescription = item.label,
+                                                        modifier = Modifier
+                                                            .size(34.dp)
+                                                            .clip(RoundedCornerShape(9.dp))
+                                                    )
+                                                } else {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(34.dp)
+                                                            .clip(RoundedCornerShape(9.dp))
+                                                            .background(palette.borderSubtle),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(
+                                                            painter = painterResource(R.drawable.ic_shortcut),
+                                                            contentDescription = null,
+                                                            tint = palette.textPrimary,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.width(12.dp))
+                                                Text(
+                                                    text = item.label,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = palette.textPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
                                                 )
                                             }
                                         }
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = item.label,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Medium,
-                                                color = palette.textPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            val sub = if (item.appName.equals(item.label, ignoreCase = true)) {
-                                                "Tap to configure"
-                                            } else {
-                                                "${item.appName} • Tap to configure"
+
+                                        is GroupedShortcutEntry.CreateActivityEntry -> {
+                                            val item = entry.item
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 10.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(palette.cardSurfaceSubtle)
+                                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                                                    .clickable { onSelectCreateActivity(item) }
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                if (item.icon != null) {
+                                                    Image(
+                                                        bitmap = item.icon,
+                                                        contentDescription = item.label,
+                                                        modifier = Modifier
+                                                            .size(34.dp)
+                                                            .clip(RoundedCornerShape(9.dp))
+                                                    )
+                                                } else {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(34.dp)
+                                                            .clip(RoundedCornerShape(9.dp))
+                                                            .background(palette.borderSubtle),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(
+                                                            painter = painterResource(R.drawable.ic_add),
+                                                            contentDescription = null,
+                                                            tint = palette.secondary,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.width(12.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = item.label,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = palette.textPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = "Configure shortcut",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = palette.secondary,
+                                                        maxLines = 1
+                                                    )
+                                                }
                                             }
-                                            Text(
-                                                text = sub,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = palette.textMuted,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
                                         }
                                     }
                                 }
@@ -4131,9 +4338,122 @@ fun ShortcutPickerDialog(
                     }
                 }
             }
+        }
     }
 }
 
+@Composable
+private fun PickerAppGroupHeader(
+    appName: String,
+    countText: String,
+    appIcon: ImageBitmap?,
+    fallbackIconRes: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (expanded) palette.cardSurfaceElevated else palette.cardSurfaceSubtle)
+            .border(
+                width = if (expanded) 1.dp else 0.75.dp,
+                color = if (expanded) palette.primary.copy(alpha = 0.45f) else palette.borderSubtle,
+                shape = RoundedCornerShape(14.dp)
+            )
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (appIcon != null) {
+            Image(
+                bitmap = appIcon,
+                contentDescription = appName,
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(8.dp))
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(palette.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(fallbackIconRes),
+                    contentDescription = null,
+                    tint = palette.onPrimaryContainer,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = appName,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = countText,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textMuted,
+                maxLines = 1
+            )
+        }
+        Icon(
+            painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+            contentDescription = if (expanded) "Collapse" else "Expand",
+            tint = palette.textSecondary,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
+private fun WidgetColorEffectPickerRow(
+    selectedEffect: WidgetColorEffect,
+    onSelectEffect: (WidgetColorEffect) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        WidgetColorEffect.entries.forEach { effect ->
+            val isSelected = effect == selectedEffect
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                    .border(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) palette.primary else palette.borderSubtle,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onSelectEffect(effect) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = effect.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
 @Composable
 fun ContactOptionsOverlay(
     contact: CachedContact,
