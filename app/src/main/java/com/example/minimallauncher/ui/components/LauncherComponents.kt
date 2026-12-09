@@ -8,6 +8,9 @@ import android.graphics.Color as AndroidColor
 import android.graphics.Paint
 import android.util.SparseIntArray
 import android.view.View
+import android.view.ViewGroup
+import android.widget.ListView
+import android.widget.ScrollView
 import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
@@ -36,11 +39,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -93,7 +98,12 @@ import com.example.minimallauncher.widget.LauncherAppWidgetHostView
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -859,71 +869,88 @@ fun GridWidgetCard(
                     }
                 }
             } else {
+                val colorScheme = MaterialTheme.colorScheme
+                val colorMapping = remember(colorScheme, palette.isAmoled, colorEffect.usesNotificationSurface) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && colorEffect.usesNotificationSurface) {
+                        buildWidgetColorMapping(colorScheme, palette.isAmoled)
+                    } else {
+                        null
+                    }
+                }
+
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
-                    val widthDp = maxWidth.value.toInt().coerceAtLeast(64)
-                    val heightDp = maxHeight.value.toInt().coerceAtLeast(64)
-                    val fxSignature = buildWidgetFxSignature(colorEffect, palette)
-                    var lastAppliedFx by remember(widgetItem.appWidgetId) { mutableStateOf<String?>(null) }
+                    val widthDp = maxWidth.value.coerceAtLeast(64f)
+                    val heightDp = maxHeight.value.coerceAtLeast(64f)
 
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx ->
-                            appWidgetHost.createView(ctx, widgetItem.appWidgetId, providerInfo).apply {
-                                setAppWidget(widgetItem.appWidgetId, providerInfo)
+                    key(widgetItem.appWidgetId) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                appWidgetHost.createView(
+                                    ctx.applicationContext,
+                                    widgetItem.appWidgetId,
+                                    providerInfo
+                                ).apply {
+                                    enableWidgetNestedScroll(this)
+                                    if (this is LauncherAppWidgetHostView) {
+                                        onWidgetLongPress = onLongPressWidget
+                                    }
+                                }
+                            },
+                            update = { hostView ->
+                                enableWidgetNestedScroll(hostView)
+                                if (hostView is LauncherAppWidgetHostView) {
+                                    hostView.onWidgetLongPress = onLongPressWidget
+                                }
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                    hostView.setOnLightBackground(!palette.isDark)
+                                }
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    if (colorMapping != null) {
+                                        runCatching { hostView.setColorResources(colorMapping) }
+                                    } else {
+                                        runCatching { hostView.resetColorResources() }
+                                    }
+                                    hostView.updateAppWidgetSize(
+                                        Bundle(),
+                                        arrayListOf(SizeF(widthDp, heightDp))
+                                    )
+                                } else {
+                                    val wInt = widthDp.roundToInt()
+                                    val hInt = heightDp.roundToInt()
+                                    @Suppress("DEPRECATION")
+                                    hostView.updateAppWidgetSize(
+                                        null,
+                                        wInt,
+                                        hInt,
+                                        wInt,
+                                        hInt
+                                    )
+                                    hostView.updateAppWidgetOptions(Bundle())
+                                }
                                 if (removePadding) {
-                                    setPadding(0, 0, 0, 0)
+                                    hostView.setPadding(0, 0, 0, 0)
+                                } else {
+                                    val defaultPad = AppWidgetHostView.getDefaultPaddingForWidget(
+                                        hostView.context,
+                                        providerInfo.provider,
+                                        null
+                                    )
+                                    hostView.setPadding(
+                                        defaultPad.left,
+                                        defaultPad.top,
+                                        defaultPad.right,
+                                        defaultPad.bottom
+                                    )
                                 }
-                                if (this is LauncherAppWidgetHostView) {
-                                    onWidgetLongPress = onLongPressWidget
-                                }
-                                applyWidgetColorEffect(this, colorEffect, palette)
-                                lastAppliedFx = fxSignature
+                                applyWidgetColorFilterLayer(hostView, colorEffect, palette)
                             }
-                        },
-                        update = { hostView ->
-                            if (hostView is LauncherAppWidgetHostView) {
-                                hostView.onWidgetLongPress = onLongPressWidget
-                            }
-                            if (lastAppliedFx != fxSignature) {
-                                applyWidgetColorEffect(hostView, colorEffect, palette)
-                                lastAppliedFx = fxSignature
-                            }
-                            if (removePadding) {
-                                hostView.setPadding(0, 0, 0, 0)
-                            } else {
-                                val defaultPad = AppWidgetHostView.getDefaultPaddingForWidget(
-                                    hostView.context,
-                                    providerInfo.provider,
-                                    null
-                                )
-                                hostView.setPadding(
-                                    defaultPad.left,
-                                    defaultPad.top,
-                                    defaultPad.right,
-                                    defaultPad.bottom
-                                )
-                            }
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                hostView.updateAppWidgetSize(
-                                    Bundle(),
-                                    listOf(SizeF(widthDp.toFloat(), heightDp.toFloat()))
-                                )
-                            } else {
-                                @Suppress("DEPRECATION")
-                                hostView.updateAppWidgetSize(
-                                    Bundle(),
-                                    widthDp,
-                                    heightDp,
-                                    widthDp,
-                                    heightDp
-                                )
-                            }
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }
@@ -1143,71 +1170,88 @@ fun FolderWidgetCard(
                 }
             }
         } else {
+            val colorScheme = MaterialTheme.colorScheme
+            val colorMapping = remember(colorScheme, palette.isAmoled, colorEffect.usesNotificationSurface) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && colorEffect.usesNotificationSurface) {
+                    buildWidgetColorMapping(colorScheme, palette.isAmoled)
+                } else {
+                    null
+                }
+            }
+
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(folderWidget.heightDp.dp)
             ) {
-                val widthDp = maxWidth.value.toInt().coerceAtLeast(100)
-                val heightDp = folderWidget.heightDp
-                val fxSignature = buildWidgetFxSignature(colorEffect, palette)
-                var lastAppliedFx by remember(folderWidget.appWidgetId) { mutableStateOf<String?>(null) }
+                val widthDp = maxWidth.value.coerceAtLeast(100f)
+                val heightDp = folderWidget.heightDp.toFloat().coerceAtLeast(64f)
 
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        appWidgetHost.createView(ctx, folderWidget.appWidgetId, providerInfo).apply {
-                            setAppWidget(folderWidget.appWidgetId, providerInfo)
+                key(folderWidget.appWidgetId) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            appWidgetHost.createView(
+                                ctx.applicationContext,
+                                folderWidget.appWidgetId,
+                                providerInfo
+                            ).apply {
+                                enableWidgetNestedScroll(this)
+                                if (this is LauncherAppWidgetHostView) {
+                                    onWidgetLongPress = onLongPress
+                                }
+                            }
+                        },
+                        update = { hostView ->
+                            enableWidgetNestedScroll(hostView)
+                            if (hostView is LauncherAppWidgetHostView) {
+                                hostView.onWidgetLongPress = onLongPress
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                hostView.setOnLightBackground(!palette.isDark)
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                if (colorMapping != null) {
+                                    runCatching { hostView.setColorResources(colorMapping) }
+                                } else {
+                                    runCatching { hostView.resetColorResources() }
+                                }
+                                hostView.updateAppWidgetSize(
+                                    Bundle(),
+                                    arrayListOf(SizeF(widthDp, heightDp))
+                                )
+                            } else {
+                                val wInt = widthDp.roundToInt()
+                                val hInt = heightDp.roundToInt()
+                                @Suppress("DEPRECATION")
+                                hostView.updateAppWidgetSize(
+                                    null,
+                                    wInt,
+                                    hInt,
+                                    wInt,
+                                    hInt
+                                )
+                                hostView.updateAppWidgetOptions(Bundle())
+                            }
                             if (removePadding) {
-                                setPadding(0, 0, 0, 0)
+                                hostView.setPadding(0, 0, 0, 0)
+                            } else {
+                                val defaultPad = AppWidgetHostView.getDefaultPaddingForWidget(
+                                    hostView.context,
+                                    providerInfo.provider,
+                                    null
+                                )
+                                hostView.setPadding(
+                                    defaultPad.left,
+                                    defaultPad.top,
+                                    defaultPad.right,
+                                    defaultPad.bottom
+                                )
                             }
-                            if (this is LauncherAppWidgetHostView) {
-                                onWidgetLongPress = onLongPress
-                            }
-                            applyWidgetColorEffect(this, colorEffect, palette)
-                            lastAppliedFx = fxSignature
+                            applyWidgetColorFilterLayer(hostView, colorEffect, palette)
                         }
-                    },
-                    update = { hostView ->
-                        if (hostView is LauncherAppWidgetHostView) {
-                            hostView.onWidgetLongPress = onLongPress
-                        }
-                        if (lastAppliedFx != fxSignature) {
-                            applyWidgetColorEffect(hostView, colorEffect, palette)
-                            lastAppliedFx = fxSignature
-                        }
-                        if (removePadding) {
-                            hostView.setPadding(0, 0, 0, 0)
-                        } else {
-                            val defaultPad = AppWidgetHostView.getDefaultPaddingForWidget(
-                                hostView.context,
-                                providerInfo.provider,
-                                null
-                            )
-                            hostView.setPadding(
-                                defaultPad.left,
-                                defaultPad.top,
-                                defaultPad.right,
-                                defaultPad.bottom
-                            )
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            hostView.updateAppWidgetSize(
-                                Bundle(),
-                                listOf(SizeF(widthDp.toFloat(), heightDp.toFloat()))
-                            )
-                        } else {
-                            @Suppress("DEPRECATION")
-                            hostView.updateAppWidgetSize(
-                                Bundle(),
-                                widthDp,
-                                heightDp,
-                                widthDp,
-                                heightDp
-                            )
-                        }
-                    }
-                )
+                    )
+                }
             }
         }
     }
@@ -1871,26 +1915,14 @@ private fun ResizeHandleGrip(
 }
 
 
-private fun buildWidgetFxSignature(
-    effect: WidgetColorEffect,
-    palette: LauncherPalette
-): String {
-    return if (effect == WidgetColorEffect.NONE) {
-        "none"
-    } else {
-        listOf(
-            effect.storageKey,
-            palette.isDark,
-            palette.isAmoled,
-            palette.primary.toArgb(),
-            palette.primaryContainer.toArgb(),
-            palette.secondary.toArgb(),
-            palette.tertiary.toArgb(),
-            palette.cardSurface.toArgb(),
-            palette.cardSurfaceElevated.toArgb(),
-            palette.cardSurfaceSubtle.toArgb(),
-            palette.textPrimary.toArgb()
-        ).joinToString("|")
+private fun enableWidgetNestedScroll(view: View) {
+    if (view is ViewGroup) {
+        for (i in 0 until view.childCount) {
+            enableWidgetNestedScroll(view.getChildAt(i))
+        }
+    }
+    if (view is ListView || view is ScrollView) {
+        view.isNestedScrollingEnabled = true
     }
 }
 
@@ -1921,7 +1953,6 @@ private fun extractWidgetAppAccentBorder(
                 AndroidColor.colorToHSV(px, hsv)
                 val sat = hsv[1]
                 val valB = hsv[2]
-                // Favor vivid, non-near-white and non-near-black brand colors
                 if (sat > 0.18f && valB > 0.15f && !(sat < 0.25f && valB > 0.90f)) {
                     val score = sat * 1.4f + (1f - kotlin.math.abs(valB - 0.62f))
                     if (score > bestScore) {
@@ -1946,348 +1977,235 @@ private fun extractWidgetAppAccentBorder(
     return Color(AndroidColor.HSVToColor(hsv)).copy(alpha = 0.78f)
 }
 
-private fun tonalStopColor(seed: Color, lightness: Float, satScale: Float): Int {
-    val hsv = FloatArray(3)
-    AndroidColor.colorToHSV(seed.toArgb(), hsv)
-    val targetS = (hsv[1] * satScale).coerceIn(0f, 1f)
-    val base = Color(AndroidColor.HSVToColor(floatArrayOf(hsv[0], targetS, 0.55f)))
-    val mixed = when {
-        lightness >= 0.995f -> Color.White
-        lightness <= 0.005f -> Color.Black
-        lightness >= 0.5f -> lerp(base, Color.White, ((lightness - 0.5f) / 0.5f).coerceIn(0f, 1f))
-        else -> lerp(Color.Black, base, (lightness / 0.5f).coerceIn(0f, 1f))
-    }
-    return mixed.toArgb()
-}
-
-private fun putTonalPalette(
-    out: SparseIntArray,
-    resIds: IntArray,
-    seed: Color,
-    satScale: Float,
-    amoledDarkNeutrals: Boolean = false
+/**
+ * Self-contained perceptual CIE L*C*h tonal palette matching Material 3's tone(0..100) scale
+ * without requiring an external color-utilities dependency. Always produces opaque 0xFFRRGGBB colors
+ * required by Android 12+ [AppWidgetHostView.setColorResources].
+ */
+private class WidgetTonalPalette(
+    private val hueRad: Double,
+    private val chroma: Double
 ) {
-    // Corresponds to Material 3 system stops: 0, 10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000
-    val lightnessStops = floatArrayOf(
-        1.00f, 0.99f, 0.95f, 0.90f, 0.80f, 0.70f, 0.60f, 0.50f, 0.40f, 0.30f, 0.20f, 0.11f, 0.00f
-    )
-    for (i in resIds.indices) {
-        val tone = if (amoledDarkNeutrals && i >= 11) {
-            if (i == 11) 0xFF0A0C10.toInt() else AndroidColor.BLACK
-        } else {
-            tonalStopColor(seed, lightnessStops[i], satScale)
+    fun tone(tone: Int): Int {
+        if (tone <= 0) return AndroidColor.BLACK
+        if (tone >= 100) return AndroidColor.WHITE
+        val targetL = tone.toDouble()
+        val cosH = cos(hueRad)
+        val sinH = sin(hueRad)
+
+        if (chroma <= 0.01) {
+            val rgb = labToLinearRgb(targetL, 0.0, 0.0)
+            return AndroidColor.rgb(
+                linearToSrgbChannel(rgb[0]),
+                linearToSrgbChannel(rgb[1]),
+                linearToSrgbChannel(rgb[2])
+            )
         }
-        out.put(resIds[i], tone)
-    }
-}
 
-private fun putAndroid14SemanticWidgetColors(
-    out: SparseIntArray,
-    palette: LauncherPalette
-) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
-
-    val surfaceArgb = palette.cardSurface.toArgb()
-    val surfaceLowArgb = palette.cardSurfaceSubtle.toArgb()
-    val surfaceElevArgb = palette.cardSurfaceElevated.toArgb()
-    val surfaceHighArgb = lerp(
-        palette.cardSurfaceElevated.copy(alpha = 1f),
-        palette.primaryContainer.copy(alpha = 1f),
-        if (palette.isDark) 0.16f else 0.10f
-    ).copy(alpha = palette.cardSurfaceElevated.alpha).toArgb()
-
-    val onSurfaceArgb = palette.textPrimary.copy(alpha = 1f).toArgb()
-    val onSurfaceVarArgb = palette.textSecondary.copy(alpha = 1f).toArgb()
-    val outlineArgb = palette.borderStrong.toArgb()
-    val outlineVarArgb = palette.borderSubtle.toArgb()
-
-    val primaryArgb = palette.primary.copy(alpha = 1f).toArgb()
-    val onPrimaryArgb = palette.onPrimary.copy(alpha = 1f).toArgb()
-    val primaryContArgb = palette.primaryContainer.copy(alpha = 1f).toArgb()
-    val onPrimaryContArgb = palette.onPrimaryContainer.copy(alpha = 1f).toArgb()
-
-    val secondaryArgb = palette.secondary.copy(alpha = 1f).toArgb()
-    val onSecondaryArgb = if (palette.isDark) Color(0xFF042F22).toArgb() else Color.White.toArgb()
-    val secondaryContArgb = lerp(
-        palette.cardSurfaceElevated.copy(alpha = 1f),
-        palette.secondary.copy(alpha = 1f),
-        if (palette.isDark) 0.28f else 0.18f
-    ).toArgb()
-    val onSecondaryContArgb = if (palette.isDark) {
-        lerp(palette.secondary.copy(alpha = 1f), Color.White, 0.72f).toArgb()
-    } else {
-        lerp(palette.secondary.copy(alpha = 1f), Color(0xFF0F172A), 0.45f).toArgb()
+        var lo = 0.0
+        var hi = chroma
+        val full = labToLinearRgb(targetL, chroma * cosH, chroma * sinH)
+        if (isInSrgbGamut(full)) {
+            return AndroidColor.rgb(
+                linearToSrgbChannel(full[0]),
+                linearToSrgbChannel(full[1]),
+                linearToSrgbChannel(full[2])
+            )
+        }
+        repeat(14) {
+            val mid = 0.5 * (lo + hi)
+            val probe = labToLinearRgb(targetL, mid * cosH, mid * sinH)
+            if (isInSrgbGamut(probe)) {
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        val best = labToLinearRgb(targetL, lo * cosH, lo * sinH)
+        return AndroidColor.rgb(
+            linearToSrgbChannel(best[0]),
+            linearToSrgbChannel(best[1]),
+            linearToSrgbChannel(best[2])
+        )
     }
 
-    val tertiaryArgb = palette.tertiary.copy(alpha = 1f).toArgb()
-    val onTertiaryArgb = if (palette.isDark) Color(0xFF1F1600).toArgb() else Color.White.toArgb()
-    val tertiaryContArgb = lerp(
-        palette.cardSurfaceElevated.copy(alpha = 1f),
-        palette.tertiary.copy(alpha = 1f),
-        if (palette.isDark) 0.28f else 0.18f
-    ).toArgb()
-    val onTertiaryContArgb = if (palette.isDark) {
-        lerp(palette.tertiary.copy(alpha = 1f), Color.White, 0.72f).toArgb()
-    } else {
-        lerp(palette.tertiary.copy(alpha = 1f), Color(0xFF0F172A), 0.45f).toArgb()
+    companion object {
+        fun fromColor(
+            color: Color,
+            maxChroma: Double = 48.0,
+            fallbackHueSource: Color? = null
+        ): WidgetTonalPalette {
+            val argb = color.copy(alpha = 1f).toArgb()
+            val lab = argbToLab(argb)
+            var hue = atan2(lab[2], lab[1])
+            var c = hypot(lab[1], lab[2])
+            if (c < 2.0 && fallbackHueSource != null) {
+                val fbLab = argbToLab(fallbackHueSource.copy(alpha = 1f).toArgb())
+                val fbChroma = hypot(fbLab[1], fbLab[2])
+                if (fbChroma >= 2.0) {
+                    hue = atan2(fbLab[2], fbLab[1])
+                    c = fbChroma
+                }
+            }
+            return WidgetTonalPalette(hueRad = hue, chroma = c.coerceAtMost(maxChroma))
+        }
+
+        private fun srgbChannelToLinear(channel: Int): Double {
+            val c = channel / 255.0
+            return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+        }
+
+        private fun linearToSrgbChannel(v: Double): Int {
+            val clamped = v.coerceIn(0.0, 1.0)
+            val srgb = if (clamped <= 0.0031308) {
+                12.92 * clamped
+            } else {
+                1.055 * clamped.pow(1.0 / 2.4) - 0.055
+            }
+            return (srgb.coerceIn(0.0, 1.0) * 255.0).roundToInt()
+        }
+
+        private fun argbToLab(argb: Int): DoubleArray {
+            val rl = srgbChannelToLinear(AndroidColor.red(argb))
+            val gl = srgbChannelToLinear(AndroidColor.green(argb))
+            val bl = srgbChannelToLinear(AndroidColor.blue(argb))
+            val x = (0.4124564 * rl + 0.3575761 * gl + 0.1804375 * bl) / 0.95047
+            val y = (0.2126729 * rl + 0.7151522 * gl + 0.0721750 * bl) / 1.00000
+            val z = (0.0193339 * rl + 0.1191920 * gl + 0.9503041 * bl) / 1.08883
+            fun f(t: Double): Double = if (t > 0.008856) t.pow(1.0 / 3.0) else (7.787 * t + 16.0 / 116.0)
+            val fx = f(x)
+            val fy = f(y)
+            val fz = f(z)
+            return doubleArrayOf(
+                116.0 * fy - 16.0,
+                500.0 * (fx - fy),
+                200.0 * (fy - fz)
+            )
+        }
+
+        private fun labToLinearRgb(l: Double, a: Double, b: Double): DoubleArray {
+            val fy = (l + 16.0) / 116.0
+            val fx = a / 500.0 + fy
+            val fz = fy - b / 200.0
+            fun finv(t: Double): Double {
+                val t3 = t * t * t
+                return if (t3 > 0.008856) t3 else (t - 16.0 / 116.0) / 7.787
+            }
+            val x = 0.95047 * finv(fx)
+            val y = 1.00000 * finv(fy)
+            val z = 1.08883 * finv(fz)
+            return doubleArrayOf(
+                3.2404542 * x - 1.5371385 * y - 0.4985314 * z,
+                -0.9692660 * x + 1.8760108 * y + 0.0415560 * z,
+                0.0556434 * x - 0.2040259 * y + 1.0572252 * z
+            )
+        }
+
+        private fun isInSrgbGamut(rgb: DoubleArray): Boolean {
+            return rgb[0] >= -0.0001 && rgb[0] <= 1.0001 &&
+                rgb[1] >= -0.0001 && rgb[1] <= 1.0001 &&
+                rgb[2] >= -0.0001 && rgb[2] <= 1.0001
+        }
     }
-
-    val errorArgb = palette.danger.copy(alpha = 1f).toArgb()
-    val onErrorArgb = if (palette.isDark) Color(0xFF3F0A0A).toArgb() else Color.White.toArgb()
-    val errorContArgb = palette.dangerContainer.copy(alpha = 1f).toArgb()
-    val onErrorContArgb = Color.White.toArgb()
-
-    // Populate both *_dark and *_light semantic tokens from the active LauncherPalette so widgets
-    // match the Notification Widget's exact surfaces, opacity, and accents regardless of OS dark/light state.
-    fun putPair(darkId: Int, lightId: Int, colorArgb: Int) {
-        out.put(darkId, colorArgb)
-        out.put(lightId, colorArgb)
-    }
-
-    // Surfaces & backgrounds
-    putPair(android.R.color.system_background_dark, android.R.color.system_background_light, surfaceArgb)
-    putPair(android.R.color.system_surface_dark, android.R.color.system_surface_light, surfaceArgb)
-    putPair(android.R.color.system_surface_dim_dark, android.R.color.system_surface_dim_light, surfaceArgb)
-    putPair(android.R.color.system_surface_bright_dark, android.R.color.system_surface_bright_light, surfaceElevArgb)
-    putPair(android.R.color.system_surface_variant_dark, android.R.color.system_surface_variant_light, surfaceElevArgb)
-    putPair(android.R.color.system_surface_container_lowest_dark, android.R.color.system_surface_container_lowest_light, surfaceArgb)
-    putPair(android.R.color.system_surface_container_low_dark, android.R.color.system_surface_container_low_light, surfaceLowArgb)
-    putPair(android.R.color.system_surface_container_dark, android.R.color.system_surface_container_light, surfaceArgb)
-    putPair(android.R.color.system_surface_container_high_dark, android.R.color.system_surface_container_high_light, surfaceElevArgb)
-    putPair(android.R.color.system_surface_container_highest_dark, android.R.color.system_surface_container_highest_light, surfaceHighArgb)
-
-    // Text & outlines
-    putPair(android.R.color.system_on_background_dark, android.R.color.system_on_background_light, onSurfaceArgb)
-    putPair(android.R.color.system_on_surface_dark, android.R.color.system_on_surface_light, onSurfaceArgb)
-    putPair(android.R.color.system_on_surface_variant_dark, android.R.color.system_on_surface_variant_light, onSurfaceVarArgb)
-    putPair(android.R.color.system_outline_dark, android.R.color.system_outline_light, outlineArgb)
-    putPair(android.R.color.system_outline_variant_dark, android.R.color.system_outline_variant_light, outlineVarArgb)
-
-    // Primary / Secondary / Tertiary
-    putPair(android.R.color.system_primary_dark, android.R.color.system_primary_light, primaryArgb)
-    putPair(android.R.color.system_on_primary_dark, android.R.color.system_on_primary_light, onPrimaryArgb)
-    putPair(android.R.color.system_primary_container_dark, android.R.color.system_primary_container_light, primaryContArgb)
-    putPair(android.R.color.system_on_primary_container_dark, android.R.color.system_on_primary_container_light, onPrimaryContArgb)
-
-    putPair(android.R.color.system_secondary_dark, android.R.color.system_secondary_light, secondaryArgb)
-    putPair(android.R.color.system_on_secondary_dark, android.R.color.system_on_secondary_light, onSecondaryArgb)
-    putPair(android.R.color.system_secondary_container_dark, android.R.color.system_secondary_container_light, secondaryContArgb)
-    putPair(android.R.color.system_on_secondary_container_dark, android.R.color.system_on_secondary_container_light, onSecondaryContArgb)
-
-    putPair(android.R.color.system_tertiary_dark, android.R.color.system_tertiary_light, tertiaryArgb)
-    putPair(android.R.color.system_on_tertiary_dark, android.R.color.system_on_tertiary_light, onTertiaryArgb)
-    putPair(android.R.color.system_tertiary_container_dark, android.R.color.system_tertiary_container_light, tertiaryContArgb)
-    putPair(android.R.color.system_on_tertiary_container_dark, android.R.color.system_on_tertiary_container_light, onTertiaryContArgb)
-
-    // Fixed accent tokens (used by Material 3 widget headers, FABs, and highlight chips)
-    out.put(android.R.color.system_primary_fixed, primaryContArgb)
-    out.put(android.R.color.system_primary_fixed_dim, primaryArgb)
-    out.put(android.R.color.system_on_primary_fixed, onPrimaryContArgb)
-    out.put(android.R.color.system_on_primary_fixed_variant, onPrimaryContArgb)
-
-    out.put(android.R.color.system_secondary_fixed, secondaryContArgb)
-    out.put(android.R.color.system_secondary_fixed_dim, secondaryArgb)
-    out.put(android.R.color.system_on_secondary_fixed, onSecondaryContArgb)
-    out.put(android.R.color.system_on_secondary_fixed_variant, onSecondaryContArgb)
-
-    out.put(android.R.color.system_tertiary_fixed, tertiaryContArgb)
-    out.put(android.R.color.system_tertiary_fixed_dim, tertiaryArgb)
-    out.put(android.R.color.system_on_tertiary_fixed, onTertiaryContArgb)
-    out.put(android.R.color.system_on_tertiary_fixed_variant, onTertiaryContArgb)
-
-    // Error & interactive control states
-    putPair(android.R.color.system_error_dark, android.R.color.system_error_light, errorArgb)
-    putPair(android.R.color.system_on_error_dark, android.R.color.system_on_error_light, onErrorArgb)
-    putPair(android.R.color.system_error_container_dark, android.R.color.system_error_container_light, errorContArgb)
-    putPair(android.R.color.system_on_error_container_dark, android.R.color.system_on_error_container_light, onErrorContArgb)
-    putPair(android.R.color.system_control_activated_dark, android.R.color.system_control_activated_light, primaryArgb)
-    putPair(android.R.color.system_control_normal_dark, android.R.color.system_control_normal_light, onSurfaceVarArgb)
 }
 
 /**
- * Generates an Android 12+ [SparseIntArray] mapping all 65 Material You `android.R.color.system_*`
- * tonal stops (anchored to the Notification Widget's exact cardSurface / cardSurfaceElevated / primary
- * tokens) plus Android 14+ (API 34+) semantic surface & accent tokens when [includeSemanticTokens] is true.
+ * Builds the strict 65-entry Android 12+ Material You color resource mapping
+ * (`system_accent1_0`..`system_accent3_1000` and `system_neutral1_0`..`system_neutral2_1000`)
+ * from [MaterialTheme.colorScheme], keeping every entry inside AOSP's accepted
+ * `FIRST_RESOURCE_COLOR_ID..LAST_RESOURCE_COLOR_ID` range with opaque tonal values.
  */
-private fun buildWidgetColorResources(
-    palette: LauncherPalette,
-    includeSemanticTokens: Boolean
+private fun buildWidgetColorMapping(
+    colorScheme: ColorScheme,
+    isAmoled: Boolean
 ): SparseIntArray {
-    val map = SparseIntArray(if (includeSemanticTokens) 136 else 65)
+    val map = SparseIntArray(65)
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return map
 
-    val accent1Ids = intArrayOf(
-        android.R.color.system_accent1_0,
-        android.R.color.system_accent1_10,
-        android.R.color.system_accent1_50,
-        android.R.color.system_accent1_100,
-        android.R.color.system_accent1_200,
-        android.R.color.system_accent1_300,
-        android.R.color.system_accent1_400,
-        android.R.color.system_accent1_500,
-        android.R.color.system_accent1_600,
-        android.R.color.system_accent1_700,
-        android.R.color.system_accent1_800,
-        android.R.color.system_accent1_900,
-        android.R.color.system_accent1_1000
-    )
-    val accent2Ids = intArrayOf(
-        android.R.color.system_accent2_0,
-        android.R.color.system_accent2_10,
-        android.R.color.system_accent2_50,
-        android.R.color.system_accent2_100,
-        android.R.color.system_accent2_200,
-        android.R.color.system_accent2_300,
-        android.R.color.system_accent2_400,
-        android.R.color.system_accent2_500,
-        android.R.color.system_accent2_600,
-        android.R.color.system_accent2_700,
-        android.R.color.system_accent2_800,
-        android.R.color.system_accent2_900,
-        android.R.color.system_accent2_1000
-    )
-    val accent3Ids = intArrayOf(
-        android.R.color.system_accent3_0,
-        android.R.color.system_accent3_10,
-        android.R.color.system_accent3_50,
-        android.R.color.system_accent3_100,
-        android.R.color.system_accent3_200,
-        android.R.color.system_accent3_300,
-        android.R.color.system_accent3_400,
-        android.R.color.system_accent3_500,
-        android.R.color.system_accent3_600,
-        android.R.color.system_accent3_700,
-        android.R.color.system_accent3_800,
-        android.R.color.system_accent3_900,
-        android.R.color.system_accent3_1000
-    )
-    val neutral1Ids = intArrayOf(
-        android.R.color.system_neutral1_0,
-        android.R.color.system_neutral1_10,
-        android.R.color.system_neutral1_50,
-        android.R.color.system_neutral1_100,
-        android.R.color.system_neutral1_200,
-        android.R.color.system_neutral1_300,
-        android.R.color.system_neutral1_400,
-        android.R.color.system_neutral1_500,
-        android.R.color.system_neutral1_600,
-        android.R.color.system_neutral1_700,
-        android.R.color.system_neutral1_800,
-        android.R.color.system_neutral1_900,
-        android.R.color.system_neutral1_1000
-    )
-    val neutral2Ids = intArrayOf(
-        android.R.color.system_neutral2_0,
-        android.R.color.system_neutral2_10,
-        android.R.color.system_neutral2_50,
-        android.R.color.system_neutral2_100,
-        android.R.color.system_neutral2_200,
-        android.R.color.system_neutral2_300,
-        android.R.color.system_neutral2_400,
-        android.R.color.system_neutral2_500,
-        android.R.color.system_neutral2_600,
-        android.R.color.system_neutral2_700,
-        android.R.color.system_neutral2_800,
-        android.R.color.system_neutral2_900,
-        android.R.color.system_neutral2_1000
-    )
+    val p = WidgetTonalPalette.fromColor(colorScheme.primary, maxChroma = 48.0)
+    val s = WidgetTonalPalette.fromColor(colorScheme.secondary, maxChroma = 32.0, fallbackHueSource = colorScheme.primary)
+    val t = WidgetTonalPalette.fromColor(colorScheme.tertiary, maxChroma = 48.0, fallbackHueSource = colorScheme.primary)
+    val n = WidgetTonalPalette.fromColor(colorScheme.surface, maxChroma = 6.0, fallbackHueSource = colorScheme.primary)
+    val nv = WidgetTonalPalette.fromColor(colorScheme.surfaceVariant, maxChroma = 10.0, fallbackHueSource = colorScheme.primary)
 
-    putTonalPalette(map, accent1Ids, palette.primary, satScale = 1.0f)
-    putTonalPalette(map, accent2Ids, palette.secondary, satScale = 0.65f)
-    putTonalPalette(map, accent3Ids, palette.tertiary, satScale = 0.85f)
-    putTonalPalette(map, neutral1Ids, palette.primary, satScale = 0.14f, amoledDarkNeutrals = palette.isAmoled)
-    putTonalPalette(map, neutral2Ids, palette.primary, satScale = 0.24f, amoledDarkNeutrals = palette.isAmoled)
+    map.put(android.R.color.system_accent1_0, p.tone(100))
+    map.put(android.R.color.system_accent1_10, p.tone(99))
+    map.put(android.R.color.system_accent1_50, p.tone(95))
+    map.put(android.R.color.system_accent1_100, p.tone(90))
+    map.put(android.R.color.system_accent1_200, p.tone(80))
+    map.put(android.R.color.system_accent1_300, p.tone(70))
+    map.put(android.R.color.system_accent1_400, p.tone(60))
+    map.put(android.R.color.system_accent1_500, p.tone(50))
+    map.put(android.R.color.system_accent1_600, p.tone(40))
+    map.put(android.R.color.system_accent1_700, p.tone(30))
+    map.put(android.R.color.system_accent1_800, p.tone(20))
+    map.put(android.R.color.system_accent1_900, p.tone(10))
+    map.put(android.R.color.system_accent1_1000, p.tone(0))
 
-    // Pin key Material 3 tonal stops directly to the Notification Widget's exact cardSurface,
-    // cardSurfaceElevated, primary, primaryContainer, and text tokens (preserving surface opacity on
-    // background stops while keeping text and accent stops 100% opaque).
-    val cardBgArgb = palette.cardSurface.toArgb()
-    val cardElevArgb = palette.cardSurfaceElevated.toArgb()
-    val cardSubtleArgb = palette.cardSurfaceSubtle.toArgb()
-    val textPrimaryArgb = palette.textPrimary.copy(alpha = 1f).toArgb()
-    val textSecondaryArgb = palette.textSecondary.copy(alpha = 1f).toArgb()
-    val primaryOpaque = palette.primary.copy(alpha = 1f).toArgb()
-    val onPrimaryOpaque = palette.onPrimary.copy(alpha = 1f).toArgb()
-    val primaryContOpaque = palette.primaryContainer.copy(alpha = 1f).toArgb()
-    val onPrimaryContOpaque = palette.onPrimaryContainer.copy(alpha = 1f).toArgb()
-    val secondaryOpaque = palette.secondary.copy(alpha = 1f).toArgb()
-    val tertiaryOpaque = palette.tertiary.copy(alpha = 1f).toArgb()
+    map.put(android.R.color.system_accent2_0, s.tone(100))
+    map.put(android.R.color.system_accent2_10, s.tone(99))
+    map.put(android.R.color.system_accent2_50, s.tone(95))
+    map.put(android.R.color.system_accent2_100, s.tone(90))
+    map.put(android.R.color.system_accent2_200, s.tone(80))
+    map.put(android.R.color.system_accent2_300, s.tone(70))
+    map.put(android.R.color.system_accent2_400, s.tone(60))
+    map.put(android.R.color.system_accent2_500, s.tone(50))
+    map.put(android.R.color.system_accent2_600, s.tone(40))
+    map.put(android.R.color.system_accent2_700, s.tone(30))
+    map.put(android.R.color.system_accent2_800, s.tone(20))
+    map.put(android.R.color.system_accent2_900, s.tone(10))
+    map.put(android.R.color.system_accent2_1000, s.tone(0))
 
-    if (palette.isDark) {
-        map.put(android.R.color.system_neutral1_900, cardBgArgb)
-        map.put(android.R.color.system_neutral1_1000, cardBgArgb)
-        map.put(android.R.color.system_neutral2_900, cardBgArgb)
-        map.put(android.R.color.system_neutral2_1000, cardBgArgb)
-        map.put(android.R.color.system_neutral1_800, cardElevArgb)
-        map.put(android.R.color.system_neutral2_800, cardElevArgb)
-        map.put(android.R.color.system_neutral1_700, cardSubtleArgb)
-        map.put(android.R.color.system_neutral2_700, cardSubtleArgb)
-        map.put(android.R.color.system_neutral1_0, textPrimaryArgb)
-        map.put(android.R.color.system_neutral1_10, textPrimaryArgb)
-        map.put(android.R.color.system_neutral1_50, textPrimaryArgb)
-        map.put(android.R.color.system_neutral2_200, textSecondaryArgb)
-        map.put(android.R.color.system_accent1_200, primaryOpaque)
-        map.put(android.R.color.system_accent1_800, onPrimaryOpaque)
-        map.put(android.R.color.system_accent1_700, primaryContOpaque)
-        map.put(android.R.color.system_accent1_100, onPrimaryContOpaque)
-        map.put(android.R.color.system_accent2_200, secondaryOpaque)
-        map.put(android.R.color.system_accent3_200, tertiaryOpaque)
-    } else {
-        map.put(android.R.color.system_neutral1_0, cardBgArgb)
-        map.put(android.R.color.system_neutral1_10, cardBgArgb)
-        map.put(android.R.color.system_neutral1_50, cardBgArgb)
-        map.put(android.R.color.system_neutral2_0, cardBgArgb)
-        map.put(android.R.color.system_neutral2_10, cardBgArgb)
-        map.put(android.R.color.system_neutral2_50, cardBgArgb)
-        map.put(android.R.color.system_neutral1_100, cardElevArgb)
-        map.put(android.R.color.system_neutral2_100, cardElevArgb)
-        map.put(android.R.color.system_neutral1_200, cardSubtleArgb)
-        map.put(android.R.color.system_neutral2_200, cardSubtleArgb)
-        map.put(android.R.color.system_neutral1_900, textPrimaryArgb)
-        map.put(android.R.color.system_neutral1_1000, textPrimaryArgb)
-        map.put(android.R.color.system_neutral2_700, textSecondaryArgb)
-        map.put(android.R.color.system_accent1_600, primaryOpaque)
-        map.put(android.R.color.system_accent1_0, onPrimaryOpaque)
-        map.put(android.R.color.system_accent1_100, primaryContOpaque)
-        map.put(android.R.color.system_accent1_900, onPrimaryContOpaque)
-        map.put(android.R.color.system_accent2_600, secondaryOpaque)
-        map.put(android.R.color.system_accent3_600, tertiaryOpaque)
-    }
+    map.put(android.R.color.system_accent3_0, t.tone(100))
+    map.put(android.R.color.system_accent3_10, t.tone(99))
+    map.put(android.R.color.system_accent3_50, t.tone(95))
+    map.put(android.R.color.system_accent3_100, t.tone(90))
+    map.put(android.R.color.system_accent3_200, t.tone(80))
+    map.put(android.R.color.system_accent3_300, t.tone(70))
+    map.put(android.R.color.system_accent3_400, t.tone(60))
+    map.put(android.R.color.system_accent3_500, t.tone(50))
+    map.put(android.R.color.system_accent3_600, t.tone(40))
+    map.put(android.R.color.system_accent3_700, t.tone(30))
+    map.put(android.R.color.system_accent3_800, t.tone(20))
+    map.put(android.R.color.system_accent3_900, t.tone(10))
+    map.put(android.R.color.system_accent3_1000, t.tone(0))
 
-    if (includeSemanticTokens) {
-        putAndroid14SemanticWidgetColors(map, palette)
-    }
+    map.put(android.R.color.system_neutral1_0, n.tone(100))
+    map.put(android.R.color.system_neutral1_10, n.tone(99))
+    map.put(android.R.color.system_neutral1_50, n.tone(95))
+    map.put(android.R.color.system_neutral1_100, n.tone(90))
+    map.put(android.R.color.system_neutral1_200, n.tone(80))
+    map.put(android.R.color.system_neutral1_300, n.tone(70))
+    map.put(android.R.color.system_neutral1_400, n.tone(60))
+    map.put(android.R.color.system_neutral1_500, n.tone(50))
+    map.put(android.R.color.system_neutral1_600, n.tone(40))
+    map.put(android.R.color.system_neutral1_700, n.tone(30))
+    map.put(android.R.color.system_neutral1_800, if (isAmoled) 0xFF14171F.toInt() else n.tone(20))
+    map.put(android.R.color.system_neutral1_900, if (isAmoled) 0xFF000000.toInt() else n.tone(10))
+    map.put(android.R.color.system_neutral1_1000, n.tone(0))
+
+    map.put(android.R.color.system_neutral2_0, nv.tone(100))
+    map.put(android.R.color.system_neutral2_10, nv.tone(99))
+    map.put(android.R.color.system_neutral2_50, nv.tone(95))
+    map.put(android.R.color.system_neutral2_100, nv.tone(90))
+    map.put(android.R.color.system_neutral2_200, nv.tone(80))
+    map.put(android.R.color.system_neutral2_300, nv.tone(70))
+    map.put(android.R.color.system_neutral2_400, nv.tone(60))
+    map.put(android.R.color.system_neutral2_500, nv.tone(50))
+    map.put(android.R.color.system_neutral2_600, nv.tone(40))
+    map.put(android.R.color.system_neutral2_700, nv.tone(30))
+    map.put(android.R.color.system_neutral2_800, if (isAmoled) 0xFF181C24.toInt() else nv.tone(20))
+    map.put(android.R.color.system_neutral2_900, if (isAmoled) 0xFF0A0C10.toInt() else nv.tone(10))
+    map.put(android.R.color.system_neutral2_1000, nv.tone(0))
+
     return map
 }
 
-private fun applyWidgetColorEffect(
+private fun applyWidgetColorFilterLayer(
     hostView: AppWidgetHostView,
     effect: WidgetColorEffect,
     palette: LauncherPalette
 ) {
-    // 1. Android 12+ dynamic widget color resource injection:
-    //    First attempt Android 14+ semantic tokens + 65 tonal stops; if the OS enforces the legacy
-    //    system_neutral1_0..system_accent3_1000 range, fall back cleanly to the 65 tonal stops.
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (effect.usesNotificationSurface) {
-            val appliedSemantic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                runCatching {
-                    hostView.setColorResources(buildWidgetColorResources(palette, includeSemanticTokens = true))
-                }.isSuccess
-            } else {
-                false
-            }
-            if (!appliedSemantic) {
-                runCatching {
-                    hostView.setColorResources(buildWidgetColorResources(palette, includeSemanticTokens = false))
-                }
-            }
-        } else {
-            runCatching { hostView.resetColorResources() }
-        }
-    }
-
-    // 2. Hardware-layer ColorMatrix filter (only for filter-based effects)
     if (effect == WidgetColorEffect.NONE || effect == WidgetColorEffect.THEME_MATCH || effect == WidgetColorEffect.APP_BORDER) {
         if (hostView.layerType != View.LAYER_TYPE_NONE) {
             hostView.setLayerType(View.LAYER_TYPE_NONE, null)
@@ -2301,8 +2219,6 @@ private fun applyWidgetColorEffect(
         WidgetColorEffect.THEME_MATCH,
         WidgetColorEffect.APP_BORDER -> Unit
         WidgetColorEffect.THEME_TINT -> {
-            // Softly harmonizes legacy non-Material You widgets toward the active theme & accent
-            // while preserving natural colors and crisp text legibility.
             val tintTarget = lerp(palette.primary, Color.White, if (palette.isDark) 0.58f else 0.70f)
             val sat = ColorMatrix().apply { setSaturation(0.76f) }
             val scale = ColorMatrix().apply {
@@ -2341,8 +2257,6 @@ private fun applyWidgetColorEffect(
             matrix.setScale(dim, dim, dim, 1f)
         }
         WidgetColorEffect.DARK_INVERT -> {
-            // Hue-preserving luminance inversion: bright white widgets become dark charcoal
-            // while preserving natural accent hues (blue stays blue, red stays red, green stays green).
             matrix.set(
                 floatArrayOf(
                     0.5051f, -1.2584f, -0.1267f, 0f, 242.4f,
