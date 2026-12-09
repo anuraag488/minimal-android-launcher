@@ -52,6 +52,7 @@ import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.MostUsedKeys
 import com.example.minimallauncher.model.PinDestination
 import com.example.minimallauncher.model.SmartFolders
+import com.example.minimallauncher.model.ThemeModeOption
 import com.example.minimallauncher.model.WidgetDestination
 import com.example.minimallauncher.ui.components.AppLongPressMenuOverlay
 import com.example.minimallauncher.ui.components.ConfirmExternalPinDialog
@@ -325,6 +326,8 @@ internal fun LauncherInWindowOverlays(
                     null
                 },
                 defaultRemoveWidgetPadding = launcherState.settings.removeWidgetPadding,
+                themeThirdPartyWidgets = launcherState.settings.themeThirdPartyWidgets,
+                isAmoled = launcherState.settings.themeMode == ThemeModeOption.AMOLED,
                 onResizeFolderWidget = { fwId, deltaDp -> stateHolder.resizeFolderWidget(folder.id, fwId, deltaDp) },
                 onOpenFolderWidgetSettings = { appWidgetId -> callbacks.onOpenWidgetSettings(appWidgetId) },
                 onToggleFolderWidgetPadding = { fwId -> stateHolder.toggleFolderWidgetPadding(folder.id, fwId) },
@@ -1097,6 +1100,7 @@ internal fun LauncherDialogsHost(
             onWallpaperColorSourceChange = { stateHolder.setWallpaperColorSource(it) },
             onThemeAccentChange = { stateHolder.setThemeAccent(it) },
             onSurfaceOpacityChange = { stateHolder.setSurfaceOpacityPercent(it) },
+            onToggleThemeThirdPartyWidgets = { stateHolder.setThemeThirdPartyWidgets(it) },
             onToggleHideOngoingNotifications = { stateHolder.setHideOngoingNotifications(it) },
             onToggleNotificationDynamicHeight = { stateHolder.setNotificationDynamicHeight(it) },
             onNotificationMaxHeightChange = { stateHolder.setNotificationMaxHeightDp(it) },

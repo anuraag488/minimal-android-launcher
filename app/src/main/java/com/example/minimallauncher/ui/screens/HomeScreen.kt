@@ -68,6 +68,7 @@ import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.PinnedShortcut
+import com.example.minimallauncher.model.ThemeModeOption
 import androidx.compose.ui.res.stringResource
 import com.example.minimallauncher.R
 import com.example.minimallauncher.service.ActiveNotificationItem
@@ -409,6 +410,8 @@ fun HomeScreen(
                                                 appWidgetManager = appWidgetManager,
                                                 isResizing = isWidgetResizing,
                                                 removePadding = item.removePadding ?: state.settings.removeWidgetPadding,
+                                                themeThirdPartyWidgets = state.settings.themeThirdPartyWidgets,
+                                                isAmoled = state.settings.themeMode == ThemeModeOption.AMOLED,
                                                 hasFolders = hasFolders,
                                                 maxSubColumns = state.subColumns,
                                                 maxSubRows = state.subRows,

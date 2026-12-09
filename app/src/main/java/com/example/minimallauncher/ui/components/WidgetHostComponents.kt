@@ -46,10 +46,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.painterResource
@@ -67,6 +69,7 @@ import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 import com.example.minimallauncher.widget.LauncherAppWidgetHostView
+import com.example.minimallauncher.widget.WidgetColorResources
 import kotlin.math.roundToInt
 import android.appwidget.AppWidgetProviderInfo
 
@@ -78,13 +81,56 @@ private fun AppWidgetHostContent(
     widthDp: Float,
     heightDp: Float,
     isDark: Boolean,
+    isAmoled: Boolean,
+    themeThirdPartyWidgets: Boolean,
     removePadding: Boolean,
     onLongPress: () -> Unit
 ) {
+    val context = LocalContext.current
+    val palette = LocalLauncherPalette.current
     val latestOnLongPress by rememberUpdatedState(onLongPress)
     val appliedState = remember(appWidgetId) { WidgetViewAppliedState() }
     val wInt = widthDp.roundToInt()
     val hInt = heightDp.roundToInt()
+
+    val primaryArgb = palette.primary.toArgb()
+    val secondaryArgb = palette.secondary.toArgb()
+    val tertiaryArgb = palette.tertiary.toArgb()
+    val surfaceArgb = palette.cardSurface.toArgb()
+    val errorArgb = palette.danger.toArgb()
+    val systemIsDark = WidgetColorResources.isSystemInDarkMode(context)
+
+    val colorCacheKey = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && themeThirdPartyWidgets) {
+        WidgetColorResources.buildCacheKey(
+            primaryArgb = primaryArgb,
+            secondaryArgb = secondaryArgb,
+            tertiaryArgb = tertiaryArgb,
+            surfaceArgb = surfaceArgb,
+            errorArgb = errorArgb,
+            isDark = isDark,
+            isAmoled = isAmoled,
+            systemIsDark = systemIsDark
+        )
+    } else {
+        null
+    }
+
+    val colorResources = remember(colorCacheKey) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && colorCacheKey != null) {
+            WidgetColorResources.buildColorResources(
+                primaryArgb = primaryArgb,
+                secondaryArgb = secondaryArgb,
+                tertiaryArgb = tertiaryArgb,
+                surfaceArgb = surfaceArgb,
+                errorArgb = errorArgb,
+                isDark = isDark,
+                isAmoled = isAmoled,
+                systemIsDark = systemIsDark
+            )
+        } else {
+            null
+        }
+    }
 
     key(appWidgetId) {
         AndroidView(
@@ -112,6 +158,19 @@ private fun AppWidgetHostContent(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && appliedState.lastIsDark != isDark) {
                     hostView.setOnLightBackground(!isDark)
                     appliedState.lastIsDark = isDark
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (colorResources != null && colorCacheKey != null) {
+                        if (appliedState.lastColorKey != colorCacheKey) {
+                            runCatching { hostView.setColorResources(colorResources) }
+                            appliedState.lastColorKey = colorCacheKey
+                            appliedState.hasCustomColorResources = true
+                        }
+                    } else if (appliedState.hasCustomColorResources) {
+                        runCatching { hostView.resetColorResources() }
+                        appliedState.lastColorKey = null
+                        appliedState.hasCustomColorResources = false
+                    }
                 }
                 if (appliedState.lastWidthInt != wInt || appliedState.lastHeightInt != hInt) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -170,6 +229,8 @@ fun GridWidgetCard(
     appWidgetManager: AppWidgetManager,
     isResizing: Boolean,
     removePadding: Boolean,
+    themeThirdPartyWidgets: Boolean = true,
+    isAmoled: Boolean = false,
     hasFolders: Boolean,
     maxSubColumns: Int,
     maxSubRows: Int,
@@ -422,6 +483,8 @@ fun GridWidgetCard(
                         widthDp = maxWidth.value.coerceAtLeast(64f),
                         heightDp = maxHeight.value.coerceAtLeast(64f),
                         isDark = palette.isDark,
+                        isAmoled = isAmoled,
+                        themeThirdPartyWidgets = themeThirdPartyWidgets,
                         removePadding = removePadding,
                         onLongPress = onLongPressWidget
                     )
@@ -457,6 +520,8 @@ fun FolderWidgetCard(
     appWidgetManager: AppWidgetManager,
     isEditing: Boolean,
     removePadding: Boolean,
+    themeThirdPartyWidgets: Boolean = true,
+    isAmoled: Boolean = false,
     onLongPress: () -> Unit,
     onFinishEdit: () -> Unit,
     onResizeDeltaDp: (Int) -> Unit,
@@ -615,6 +680,8 @@ fun FolderWidgetCard(
                     widthDp = maxWidth.value.coerceAtLeast(100f),
                     heightDp = folderWidget.heightDp.toFloat().coerceAtLeast(64f),
                     isDark = palette.isDark,
+                    isAmoled = isAmoled,
+                    themeThirdPartyWidgets = themeThirdPartyWidgets,
                     removePadding = removePadding,
                     onLongPress = onLongPress
                 )
@@ -1026,6 +1093,8 @@ private class WidgetViewAppliedState {
     var lastHeightInt: Int = -1
     var lastIsDark: Boolean? = null
     var lastRemovePadding: Boolean? = null
+    var lastColorKey: String? = null
+    var hasCustomColorResources: Boolean = false
 
     fun resetFor(view: View?) {
         lastView = view
@@ -1033,5 +1102,7 @@ private class WidgetViewAppliedState {
         lastHeightInt = -1
         lastIsDark = null
         lastRemovePadding = null
+        lastColorKey = null
+        hasCustomColorResources = false
     }
 }

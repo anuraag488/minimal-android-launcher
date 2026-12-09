@@ -705,6 +705,10 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(surfaceOpacityPercent = clamped)) }
     }
 
+    fun setThemeThirdPartyWidgets(enabled: Boolean) {
+        update { it.copy(settings = it.settings.copy(themeThirdPartyWidgets = enabled)) }
+    }
+
 
     fun setShowWeatherInNotificationCard(show: Boolean) {
         update { it.copy(settings = it.settings.copy(showWeatherInNotificationCard = show)) }
