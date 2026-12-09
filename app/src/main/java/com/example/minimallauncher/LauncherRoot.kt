@@ -161,6 +161,7 @@ internal class LauncherUiState {
     var isDrawerOpen by mutableStateOf(false)
     var drawerAutoFocusSearch by mutableStateOf(false)
     var drawerSearchQuery by mutableStateOf("")
+    var drawerAzFilterLetter by mutableStateOf<String?>(null)
     var resizingWidgetId by mutableStateOf<String?>(null)
 
     var activeDrag by mutableStateOf<ActiveDrag?>(null)
@@ -428,6 +429,12 @@ internal fun LauncherRoot(
         }
     }
 
+    LaunchedEffect(ui.isDrawerOpen) {
+        if (!ui.isDrawerOpen) {
+            ui.drawerAzFilterLetter = null
+        }
+    }
+
     val pendingLegacyPinRequest by LegacyPinShortcutHub.pendingRequest.collectAsState()
     val activeNotifications by NotificationHub.notifications.collectAsState()
     val visibleNotifications = remember(
@@ -523,6 +530,7 @@ internal fun LauncherRoot(
             ui.openFolderTarget != null -> ui.openFolderTarget = null
             ui.resizingWidgetId != null -> ui.resizingWidgetId = null
             ui.drawerSearchQuery.isNotEmpty() -> ui.drawerSearchQuery = ""
+            ui.drawerAzFilterLetter != null -> ui.drawerAzFilterLetter = null
             ui.isDrawerOpen -> {
                 ui.drawerAutoFocusSearch = false
                 ui.isDrawerOpen = false
@@ -783,6 +791,7 @@ internal fun LauncherRoot(
                 contactSearchResults = ui.contactSearchResults,
                 hasContactsPermission = hasContactsPermission,
                 searchQuery = ui.drawerSearchQuery,
+                selectedAzLetter = ui.drawerAzFilterLetter,
                 autoFocusSearch = ui.drawerAutoFocusSearch,
                 refreshKey = resumeTick,
                 isDraggingOverHome = isDraggingOverHome,
@@ -795,7 +804,11 @@ internal fun LauncherRoot(
                 onRegisterDrawerBounds = { key, rect -> ui.drawerTileBounds[key] = rect },
                 onUnregisterDrawerBounds = { key -> ui.drawerTileBounds.remove(key) },
                 onRegisterDrawerTopY = { topY -> ui.drawerTopY = topY },
-                onSearchQueryChange = { ui.drawerSearchQuery = it },
+                onSearchQueryChange = { q ->
+                    ui.drawerSearchQuery = q
+                    if (q.isNotBlank()) ui.drawerAzFilterLetter = null
+                },
+                onSelectAzLetter = { ui.drawerAzFilterLetter = it },
                 onClose = {
                     ui.drawerSearchQuery = ""
                     ui.drawerAutoFocusSearch = false

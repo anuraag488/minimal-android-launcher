@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.minimallauncher.R
+import com.example.minimallauncher.model.AppSearchMatcher
 import com.example.minimallauncher.model.ContactInfo
 import com.example.minimallauncher.model.AvailableAppShortcutItem
 import com.example.minimallauncher.model.CreateShortcutActivityItem
@@ -77,7 +78,8 @@ fun WidgetPickerDialog(
         } else {
             widgets.filter {
                 it.label.contains(trimmed, ignoreCase = true) ||
-                    it.appName.contains(trimmed, ignoreCase = true)
+                    it.appName.contains(trimmed, ignoreCase = true) ||
+                    AppSearchMatcher.packageMatchRank(it.providerInfo.provider.packageName, trimmed) >= 0
             }
         }
         filtered
@@ -474,7 +476,8 @@ fun ShortcutPickerDialog(
         } else {
             appShortcuts.filter {
                 it.label.contains(q, ignoreCase = true) ||
-                    it.appName.contains(q, ignoreCase = true)
+                    it.appName.contains(q, ignoreCase = true) ||
+                    AppSearchMatcher.packageMatchRank(it.packageName, q) >= 0
             }
         }
         val matchedCreate = if (q.isEmpty()) {
@@ -482,7 +485,8 @@ fun ShortcutPickerDialog(
         } else {
             createActivities.filter {
                 it.label.contains(q, ignoreCase = true) ||
-                    it.appName.contains(q, ignoreCase = true)
+                    it.appName.contains(q, ignoreCase = true) ||
+                    AppSearchMatcher.packageMatchRank(it.packageName, q) >= 0
             }
         }
 

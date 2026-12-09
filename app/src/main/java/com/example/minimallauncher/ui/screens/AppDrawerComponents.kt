@@ -172,6 +172,7 @@ internal fun DrawerAzScrubBubble(
 internal fun DrawerAzFastScrollRail(
     entries: List<DrawerAzEntry>,
     visibleRailLabelState: State<String?>,
+    selectedAzLetter: String? = null,
     scrubState: DrawerAzScrubState,
     onScrubChange: (entry: DrawerAzEntry, yRatio: Float) -> Unit,
     onScrubEnd: () -> Unit,
@@ -184,7 +185,7 @@ internal fun DrawerAzFastScrollRail(
     val latestOnScrubEnd by rememberUpdatedState(onScrubEnd)
     val scrubLabel = scrubState.activeLabel
     val isScrubbing = scrubLabel != null
-    val activeLabel = scrubLabel ?: visibleRailLabelState.value
+    val activeLabel = scrubLabel ?: selectedAzLetter ?: visibleRailLabelState.value
 
     val railShape = RoundedCornerShape(12.dp)
     val fontSize = when {

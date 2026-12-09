@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.minimallauncher.R
 import com.example.minimallauncher.model.AppInfo
+import com.example.minimallauncher.model.AppSearchMatcher
 import com.example.minimallauncher.model.CachedContact
 import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.FolderLocation
@@ -1022,7 +1023,17 @@ fun CreateOrEditFolderAppsDialog(
 
     val filtered = remember(allApps, search) {
         val q = search.trim()
-        if (q.isEmpty()) allApps else allApps.filter { it.label.contains(q, ignoreCase = true) }
+        if (q.isEmpty()) {
+            allApps
+        } else {
+            allApps
+                .mapNotNull { app ->
+                    val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
+                    if (rank >= 0) rank to app else null
+                }
+                .sortedWith(compareBy<Pair<Int, AppInfo>> { it.first }.thenBy { it.second.label.lowercase() })
+                .map { it.second }
+        }
     }
 
     LauncherBottomSheetDialog(

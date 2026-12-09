@@ -426,6 +426,94 @@ data class GridRect(
     }
 }
 
+/**
+ * Shared matching & ranking utilities for searching apps by display label or Android packageName
+ * (e.g., typing "twitter" finds X via com.twitter.android) and word-boundary matching in the A–Z rail.
+ */
+object AppSearchMatcher {
+    private val COMMON_PACKAGE_ROOTS = setOf(
+        "com", "org", "net", "io", "co", "in", "me", "dev", "app", "edu", "gov",
+        "uk", "de", "jp", "cn", "ru", "fr", "eu", "au", "ca", "br", "tv", "gg",
+        "ai", "xyz", "info", "biz"
+    )
+
+    fun hasWordStartingWith(text: String, query: String): Boolean {
+        val trimmed = text.trimStart()
+        if (query.isEmpty() || trimmed.length <= query.length) return false
+        for (i in 1..(trimmed.length - query.length)) {
+            val prev = trimmed[i - 1]
+            val ch = trimmed[i]
+            val isBoundary = !prev.isLetterOrDigit() || (ch.isUpperCase() && prev.isLowerCase())
+            if (isBoundary && trimmed.regionMatches(i, query, 0, query.length, ignoreCase = true)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    fun hasWordStartingWithChar(text: String, targetUpper: Char): Boolean {
+        val trimmed = text.trimStart()
+        for (i in 1 until trimmed.length) {
+            val ch = trimmed[i]
+            if (ch.uppercaseChar() != targetUpper) continue
+            val prev = trimmed[i - 1]
+            val isBoundary = !prev.isLetterOrDigit() || (ch.isUpperCase() && prev.isLowerCase())
+            if (isBoundary) return true
+        }
+        return false
+    }
+
+    /**
+     * Returns 0 for a prefix match on a meaningful package segment (or dotted package prefix),
+     * 1 for a substring match, or -1 if no match.
+     * Skips generic leading reverse-DNS roots (com/org/net/...) unless the query contains '.'
+     * so typing "com" or a single letter doesn't flood results with unrelated apps.
+     */
+    fun packageMatchRank(packageName: String, query: String): Int {
+        val q = query.trim()
+        if (q.isEmpty() || packageName.isBlank()) return -1
+        if (q.contains('.')) {
+            return when {
+                packageName.startsWith(q, ignoreCase = true) -> 0
+                packageName.contains(q, ignoreCase = true) -> 1
+                else -> -1
+            }
+        }
+        if (q.length < 2) return -1
+        val segments = packageName.split('.')
+        val startIdx = if (segments.size > 1 && segments[0].lowercase() in COMMON_PACKAGE_ROOTS) 1 else 0
+        var hasContains = false
+        for (i in startIdx until segments.size) {
+            val seg = segments[i]
+            if (seg.startsWith(q, ignoreCase = true)) return 0
+            if (seg.contains(q, ignoreCase = true)) hasContains = true
+        }
+        return if (hasContains) 1 else -1
+    }
+
+    /**
+     * Unified search relevance tier (lower is better, -1 means no match):
+     * 0 = label starts with query
+     * 1 = a word in label starts with query
+     * 2 = label contains query
+     * 3 = packageName segment starts with query (e.g. "twitter" -> com.twitter.android)
+     * 4 = packageName segment contains query
+     */
+    fun labelOrPackageMatchRank(label: String, packageName: String, query: String): Int {
+        val q = query.trim()
+        if (q.isEmpty()) return 0
+        val trimmedLabel = label.trimStart()
+        if (trimmedLabel.startsWith(q, ignoreCase = true)) return 0
+        if (hasWordStartingWith(trimmedLabel, q)) return 1
+        if (trimmedLabel.contains(q, ignoreCase = true)) return 2
+        return when (packageMatchRank(packageName, q)) {
+            0 -> 3
+            1 -> 4
+            else -> -1
+        }
+    }
+}
+
 data class AppInfo(
     val label: String,
     val packageName: String,
