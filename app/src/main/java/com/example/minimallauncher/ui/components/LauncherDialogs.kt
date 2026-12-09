@@ -620,7 +620,7 @@ fun LauncherSettingsDialog(
         }
         val barSummary = when {
             settings.transparentStatusBar && settings.transparentNavigationBar -> "Transparent bars"
-            !settings.transparentStatusBar && !settings.transparentNavigationBar -> "Solid bars"
+            !settings.transparentStatusBar && !settings.transparentNavigationBar -> "Solid black bars"
             else -> "Mixed bars"
         }
         append(" • ")
@@ -789,7 +789,7 @@ fun LauncherSettingsDialog(
 
                         SettingToggleRow(
                             title = "Transparent status bar",
-                            subtitle = "Show wallpaper behind the top status bar (turn off for a solid themed bar)",
+                            subtitle = "Show wallpaper behind the top status bar (turn off for a solid black bar)",
                             checked = settings.transparentStatusBar,
                             onCheckedChange = onToggleTransparentStatusBar
                         )
@@ -798,7 +798,7 @@ fun LauncherSettingsDialog(
 
                         SettingToggleRow(
                             title = "Transparent navigation bar",
-                            subtitle = "Show wallpaper behind the bottom navigation bar (turn off for a solid themed bar)",
+                            subtitle = "Show wallpaper behind the bottom navigation bar (turn off for a solid black bar)",
                             checked = settings.transparentNavigationBar,
                             onCheckedChange = onToggleTransparentNavigationBar
                         )

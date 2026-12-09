@@ -1829,7 +1829,7 @@ private fun LauncherRoot(
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .windowInsetsTopHeight(WindowInsets.statusBars)
-                    .background(palette.systemBarColor)
+                    .background(Color.Black)
             )
         }
 
@@ -1839,7 +1839,7 @@ private fun LauncherRoot(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .windowInsetsBottomHeight(WindowInsets.navigationBars)
-                    .background(palette.systemBarColor)
+                    .background(Color.Black)
             )
         }
 
@@ -2074,15 +2074,15 @@ private fun LauncherDataEffects(
         )
     }
 
-    val lightStatusBarIcons = if (!launcherState.settings.transparentStatusBar || ui.isDrawerOpen) {
-        !palette.isDark
-    } else {
-        palette.homeUsesDarkText
+    val lightStatusBarIcons = when {
+        !launcherState.settings.transparentStatusBar -> false
+        ui.isDrawerOpen -> !palette.isDark
+        else -> palette.homeUsesDarkText
     }
-    val lightNavBarIcons = if (!launcherState.settings.transparentNavigationBar || ui.isDrawerOpen) {
-        !palette.isDark
-    } else {
-        palette.homeUsesDarkText
+    val lightNavBarIcons = when {
+        !launcherState.settings.transparentNavigationBar -> false
+        ui.isDrawerOpen -> !palette.isDark
+        else -> palette.homeUsesDarkText
     }
     LaunchedEffect(lightStatusBarIcons, lightNavBarIcons) {
         callbacks.onUpdateSystemBarAppearance(lightStatusBarIcons, lightNavBarIcons)
