@@ -620,7 +620,8 @@ sealed interface HomeItem {
 
 data class HomePage(
     val id: String,
-    val items: List<HomeItem> = emptyList()
+    val items: List<HomeItem> = emptyList(),
+    val verticalScrollEnabled: Boolean = false
 )
 
 data class LauncherSettings(
@@ -655,7 +656,6 @@ data class LauncherSettings(
     val iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     val reshapeLegacyIcons: Boolean = false,
     val removeWidgetPadding: Boolean = false,
-    val verticalScrollHome: Boolean = false,
     val floatingSearchButtonPosition: FloatingSearchButtonPosition = FloatingSearchButtonPosition.OFF,
     val transparentStatusBar: Boolean = true,
     val transparentNavigationBar: Boolean = true,
@@ -674,9 +674,8 @@ data class LauncherSettings(
 ) {
     val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
     val viewportSubRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE
-    val subRows: Int
-        get() = (if (verticalScrollHome) maxOf(homeRows, HomeGridConfig.VERTICAL_MAX_ROWS) else homeRows) *
-            HomeGridConfig.SUBGRID_SCALE
+    val subRows: Int get() = viewportSubRows
+    val verticalMaxSubRows: Int get() = maxOf(homeRows, HomeGridConfig.VERTICAL_MAX_ROWS) * HomeGridConfig.SUBGRID_SCALE
 }
 
 data class LauncherState(
@@ -696,6 +695,12 @@ data class LauncherState(
     val subColumns: Int get() = settings.subColumns
     val subRows: Int get() = settings.subRows
     val safePrimaryPageIndex: Int get() = primaryPageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+
+    fun isPageVerticallyScrollable(pageIndex: Int): Boolean =
+        pages.getOrNull(pageIndex)?.verticalScrollEnabled == true
+
+    fun pageSubRows(pageIndex: Int): Int =
+        if (isPageVerticallyScrollable(pageIndex)) settings.verticalMaxSubRows else settings.subRows
 
     fun topMostUsedEntries(
         limit: Int,

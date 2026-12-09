@@ -155,7 +155,7 @@ fun BuiltInAppDrawerCard(
     onLaunchApp: (AppInfo) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onOpenContact: (CachedContact) -> Unit,
-    onFolderClick: (LauncherFolder) -> Unit,
+    onFolderClick: (LauncherFolder, Rect?) -> Unit,
     onLongPressApp: (AppInfo, Rect?) -> Unit,
     onLongPressFolder: (LauncherFolder, Rect?) -> Unit,
     onLongPressShortcut: (PinnedShortcut, Rect?) -> Unit,
@@ -811,7 +811,7 @@ private fun DrawerWidgetRecentGridTile(
     onLaunchApp: (AppInfo) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onOpenContact: (CachedContact) -> Unit,
-    onFolderClick: (LauncherFolder) -> Unit,
+    onFolderClick: (LauncherFolder, Rect?) -> Unit,
     onLongPressRecent: (RecentSearchItem, Rect?) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -829,7 +829,7 @@ private fun DrawerWidgetRecentGridTile(
                     when (recent) {
                         is DrawerWidgetRecentItem.AppItem -> onLaunchApp(recent.app)
                         is DrawerWidgetRecentItem.ShortcutItem -> onLaunchPinnedShortcut(recent.shortcut)
-                        is DrawerWidgetRecentItem.FolderItem -> onFolderClick(recent.folder)
+                        is DrawerWidgetRecentItem.FolderItem -> onFolderClick(recent.folder, tileRect)
                         is DrawerWidgetRecentItem.ContactItem -> onOpenContact(recent.contact)
                     }
                 },
@@ -892,7 +892,7 @@ private fun DrawerWidgetRecentChipsRow(
     onLaunchApp: (AppInfo) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onOpenContact: (CachedContact) -> Unit,
-    onFolderClick: (LauncherFolder) -> Unit,
+    onFolderClick: (LauncherFolder, Rect?) -> Unit,
     onLongPressRecent: (RecentSearchItem, Rect?) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -919,7 +919,7 @@ private fun DrawerWidgetRecentChipsRow(
                             when (recent) {
                                 is DrawerWidgetRecentItem.AppItem -> onLaunchApp(recent.app)
                                 is DrawerWidgetRecentItem.ShortcutItem -> onLaunchPinnedShortcut(recent.shortcut)
-                                is DrawerWidgetRecentItem.FolderItem -> onFolderClick(recent.folder)
+                                is DrawerWidgetRecentItem.FolderItem -> onFolderClick(recent.folder, chipRect)
                                 is DrawerWidgetRecentItem.ContactItem -> onOpenContact(recent.contact)
                             }
                         },
@@ -995,7 +995,7 @@ private fun DrawerWidgetTileRow(
     onLaunchApp: (AppInfo) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onOpenContact: (CachedContact) -> Unit,
-    onFolderClick: (LauncherFolder) -> Unit,
+    onFolderClick: (LauncherFolder, Rect?) -> Unit,
     onLongPressApp: (AppInfo, Rect?) -> Unit,
     onLongPressFolder: (LauncherFolder, Rect?) -> Unit,
     onLongPressShortcut: (PinnedShortcut, Rect?) -> Unit,
@@ -1048,7 +1048,7 @@ private fun DrawerWidgetSingleTile(
     onLaunchApp: (AppInfo) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onOpenContact: (CachedContact) -> Unit,
-    onFolderClick: (LauncherFolder) -> Unit,
+    onFolderClick: (LauncherFolder, Rect?) -> Unit,
     onLongPressApp: (AppInfo, Rect?) -> Unit,
     onLongPressFolder: (LauncherFolder, Rect?) -> Unit,
     onLongPressShortcut: (PinnedShortcut, Rect?) -> Unit,
@@ -1067,7 +1067,7 @@ private fun DrawerWidgetSingleTile(
             .combinedClickable(
                 onClick = {
                     when (tile) {
-                        is DrawerWidgetTile.FolderTile -> onFolderClick(tile.folder)
+                        is DrawerWidgetTile.FolderTile -> onFolderClick(tile.folder, tileRect)
                         is DrawerWidgetTile.AppTile -> onLaunchApp(tile.app)
                         is DrawerWidgetTile.ShortcutTile -> onLaunchPinnedShortcut(tile.shortcut)
                         is DrawerWidgetTile.ContactTile -> onOpenContact(tile.contact)

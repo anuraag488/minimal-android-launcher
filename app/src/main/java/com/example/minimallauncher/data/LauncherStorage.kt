@@ -160,7 +160,6 @@ class LauncherStorage(context: Context) {
             iconShape = IconShapeOption.fromStorageKey(settingsObj?.optString("iconShape")),
             reshapeLegacyIcons = settingsObj?.optBoolean("reshapeLegacyIcons", false) ?: false,
             removeWidgetPadding = settingsObj?.optBoolean("removeWidgetPadding", false) ?: false,
-            verticalScrollHome = settingsObj?.optBoolean("verticalScrollHome", false) ?: false,
             floatingSearchButtonPosition = FloatingSearchButtonPosition.fromStorageKey(
                 settingsObj?.optString("floatingSearchButtonPosition")
             ),
@@ -320,19 +319,39 @@ class LauncherStorage(context: Context) {
             }
         }
 
+        val legacyVerticalScrollHome = settingsObj?.optBoolean("verticalScrollHome", false) ?: false
         val pagesArray = root.optJSONArray("pages")
         val pages = if (pagesArray != null && pagesArray.length() > 0) {
             buildList {
                 for (p in 0 until pagesArray.length()) {
                     val pageObj = pagesArray.optJSONObject(p) ?: continue
                     val pageId = pageObj.optString("id").ifBlank { UUID.randomUUID().toString() }
+                    val verticalEnabled = if (pageObj.has("verticalScrollEnabled")) {
+                        pageObj.optBoolean("verticalScrollEnabled", false)
+                    } else {
+                        legacyVerticalScrollHome
+                    }
+                    val pageSubRows = if (verticalEnabled) settings.verticalMaxSubRows else settings.subRows
                     val itemsArr = pageObj.optJSONArray("items") ?: JSONArray()
-                    add(HomePage(id = pageId, items = parseHomeItems(itemsArr, foldersMap, shortcutsMap, contactsMap, settings, factor)))
+                    add(
+                        HomePage(
+                            id = pageId,
+                            items = parseHomeItems(itemsArr, foldersMap, shortcutsMap, contactsMap, settings, pageSubRows, factor),
+                            verticalScrollEnabled = verticalEnabled
+                        )
+                    )
                 }
             }
         } else {
             val legacyArr = root.optJSONArray("homeItems") ?: JSONArray()
-            listOf(HomePage(id = "page_default", items = parseHomeItems(legacyArr, foldersMap, shortcutsMap, contactsMap, settings, factor)))
+            val pageSubRows = if (legacyVerticalScrollHome) settings.verticalMaxSubRows else settings.subRows
+            listOf(
+                HomePage(
+                    id = "page_default",
+                    items = parseHomeItems(legacyArr, foldersMap, shortcutsMap, contactsMap, settings, pageSubRows, factor),
+                    verticalScrollEnabled = legacyVerticalScrollHome
+                )
+            )
         }.ifEmpty {
             listOf(HomePage(id = "page_default"))
         }
@@ -457,10 +476,11 @@ class LauncherStorage(context: Context) {
         shortcutsMap: Map<String, PinnedShortcut>,
         contactsMap: Map<String, CachedContact>,
         settings: LauncherSettings,
+        pageSubRows: Int,
         factor: Int
     ): List<HomeItem> {
         val subCols = settings.subColumns
-        val subRows = settings.subRows
+        val subRows = pageSubRows
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
         val placed = mutableListOf<HomeItem>()
         val occupied = mutableListOf<GridRect>()
@@ -690,7 +710,6 @@ class LauncherStorage(context: Context) {
             put("iconShape", state.settings.iconShape.storageKey)
             put("reshapeLegacyIcons", state.settings.reshapeLegacyIcons)
             put("removeWidgetPadding", state.settings.removeWidgetPadding)
-            put("verticalScrollHome", state.settings.verticalScrollHome)
             put("floatingSearchButtonPosition", state.settings.floatingSearchButtonPosition.storageKey)
             put("transparentStatusBar", state.settings.transparentStatusBar)
             put("transparentNavigationBar", state.settings.transparentNavigationBar)
@@ -744,6 +763,7 @@ class LauncherStorage(context: Context) {
         state.pages.forEach { page ->
             val pageObj = JSONObject()
             pageObj.put("id", page.id)
+            pageObj.put("verticalScrollEnabled", page.verticalScrollEnabled)
             val itemsArray = JSONArray()
             page.items.forEach { item ->
                 val obj = JSONObject()

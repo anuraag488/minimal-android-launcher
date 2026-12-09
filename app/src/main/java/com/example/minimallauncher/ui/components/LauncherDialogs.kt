@@ -90,6 +90,7 @@ import com.example.minimallauncher.model.CreateShortcutActivityItem
 import com.example.minimallauncher.model.FolderLocation
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.HomeGridConfig
+import com.example.minimallauncher.model.HomePage
 import com.example.minimallauncher.model.IconAppearanceConfig
 import com.example.minimallauncher.model.IconShapeOption
 import com.example.minimallauncher.model.LayoutSpacingConfig
@@ -461,6 +462,7 @@ fun HomeBackgroundMenuDialog(
     currentPageIndex: Int,
     pageCount: Int,
     isPrimaryPage: Boolean,
+    isVerticalScrollEnabled: Boolean,
     hasMostUsedFolderOnHome: Boolean,
     onDismiss: () -> Unit,
     onAddWidget: () -> Unit,
@@ -473,6 +475,7 @@ fun HomeBackgroundMenuDialog(
     onAddFolder: () -> Unit,
     onAddPageLeft: () -> Unit,
     onAddPageRight: () -> Unit,
+    onToggleVerticalScroll: (Boolean) -> Unit,
     onSetAsPrimaryPage: () -> Unit,
     onRemoveCurrentPage: () -> Unit,
     onChangeWallpaper: () -> Unit,
@@ -541,6 +544,17 @@ fun HomeBackgroundMenuDialog(
                         onAddPageRight()
                     }
                 }
+                HorizontalDivider(
+                    color = LocalLauncherPalette.current.divider,
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
+                SettingToggleRow(
+                    title = "Vertical scroll (Page ${currentPageIndex + 1})",
+                    subtitle = "Scroll vertically on this page to stack taller widgets or extra rows",
+                    checked = isVerticalScrollEnabled,
+                    onCheckedChange = onToggleVerticalScroll
+                )
+                Spacer(modifier = Modifier.height(4.dp))
                 if (!isPrimaryPage && pageCount > 1) {
                     ActionMenuRow(R.drawable.ic_home, "Set as main Home page") {
                         onDismiss()
@@ -586,6 +600,8 @@ private enum class SettingsSectionId {
 @Composable
 fun LauncherSettingsDialog(
     settings: LauncherSettings,
+    pages: List<HomePage>,
+    primaryPageIndex: Int,
     notificationRuleCount: Int = 0,
     hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
@@ -615,7 +631,7 @@ fun LauncherSettingsDialog(
     onIconShapeChange: (IconShapeOption) -> Unit,
     onToggleReshapeLegacyIcons: (Boolean) -> Unit,
     onToggleRemoveWidgetPadding: (Boolean) -> Unit,
-    onToggleVerticalScrollHome: (Boolean) -> Unit,
+    onTogglePageVerticalScroll: (pageIndex: Int, enabled: Boolean) -> Unit,
     onFloatingSearchButtonPositionChange: (FloatingSearchButtonPosition) -> Unit,
     onToggleTransparentStatusBar: (Boolean) -> Unit,
     onToggleTransparentNavigationBar: (Boolean) -> Unit,
@@ -669,9 +685,10 @@ fun LauncherSettingsDialog(
         append(" • ${settings.surfaceOpacityPercent}% opacity")
     }
 
+    val verticalPageCount = pages.count { it.verticalScrollEnabled }
     val gridSummary = buildString {
         append("Home ${settings.homeColumns}×${settings.homeRows} • Drawer ${settings.drawerColumns} cols")
-        if (settings.verticalScrollHome) append(" • Vertical")
+        if (verticalPageCount > 0) append(" • $verticalPageCount vertical")
         if (settings.floatingSearchButtonPosition != FloatingSearchButtonPosition.OFF) append(" • Search FAB")
     }
 
@@ -971,12 +988,49 @@ fun LauncherSettingsDialog(
                         HorizontalDivider(color = palette.divider)
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        SettingToggleRow(
-                            title = "Vertically scrollable Home pages",
-                            subtitle = "Scroll vertically on any Home page to stack taller widgets or extra rows (up to 24 rows). Add an App Drawer widget to any page via long-press Home.",
-                            checked = settings.verticalScrollHome,
-                            onCheckedChange = onToggleVerticalScrollHome
+                        Text(
+                            text = "Vertical scroll per page",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
                         )
+                        Text(
+                            text = "Choose which Home pages scroll vertically (also toggleable via long-press Home on each page)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            pages.forEachIndexed { idx, page ->
+                                val isOn = page.verticalScrollEnabled
+                                val mainTag = if (idx == primaryPageIndex && pages.size > 1) " (Main)" else ""
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isOn) palette.primaryContainer else palette.cardSurfaceElevated)
+                                        .border(
+                                            width = if (isOn) 1.5.dp else 1.dp,
+                                            color = if (isOn) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { onTogglePageVerticalScroll(idx, !isOn) }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Page ${idx + 1}$mainTag: ${if (isOn) "On" else "Off"}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isOn) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isOn) palette.onPrimaryContainer else palette.textPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
 
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(

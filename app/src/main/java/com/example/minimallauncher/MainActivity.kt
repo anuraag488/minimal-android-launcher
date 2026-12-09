@@ -1540,7 +1540,7 @@ private fun LauncherRoot(
                 ui.drawerAutoFocusSearch = false
                 ui.isDrawerOpen = false
             }
-            launcherState.settings.verticalScrollHome &&
+            launcherState.isPageVerticallyScrollable(pagerState.currentPage) &&
                 (launcherState.pages.getOrNull(pagerState.currentPage)?.id?.let { pageScrollStates[it]?.value ?: 0 } ?: 0) > 0 -> {
                 val activeScroll = launcherState.pages.getOrNull(pagerState.currentPage)?.id?.let { pageScrollStates[it] }
                 if (activeScroll != null) {
@@ -1716,6 +1716,9 @@ private fun LauncherRoot(
             onFolderClick = { folder ->
                 val anchor = ui.resolveHomeFolderRect(launcherState, currentPageIndex, folder.id)
                 ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.HOME, anchor)
+            },
+            onInlineFolderClick = { folder, anchorRect ->
+                ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER, anchorRect)
             },
             onStartHomeDrag = { payload, startPos ->
                 if (payload !is DragPayload.HomeWidget && payload !is DragPayload.HomeNotificationCard && payload !is DragPayload.HomeAppDrawerCard) {
@@ -3288,6 +3291,7 @@ private fun LauncherDialogsHost(
             currentPageIndex = currentPageIndex,
             pageCount = launcherState.pages.size,
             isPrimaryPage = currentPageIndex == launcherState.safePrimaryPageIndex,
+            isVerticalScrollEnabled = launcherState.isPageVerticallyScrollable(currentPageIndex),
             hasMostUsedFolderOnHome = launcherState.isFolderOnHome(SmartFolders.MOST_USED_ID),
             onDismiss = { ui.isHomeMenuOpen = false },
             onAddWidget = { ui.widgetPickerDestination = WidgetDestination.HomePageTarget(currentPageIndex) },
@@ -3322,6 +3326,13 @@ private fun LauncherDialogsHost(
                 val newIdx = stateHolder.addHomePage()
                 scope.launch { pagerState.animateScrollToPage(newIdx) }
             },
+            onToggleVerticalScroll = { enabled ->
+                stateHolder.setPageVerticalScroll(currentPageIndex, enabled)
+                callbacks.onShowToast(
+                    if (enabled) "Page ${currentPageIndex + 1}: Vertical scroll enabled"
+                    else "Page ${currentPageIndex + 1}: Vertical scroll disabled"
+                )
+            },
             onSetAsPrimaryPage = {
                 stateHolder.setPrimaryHomePage(currentPageIndex)
                 callbacks.onShowToast("Page ${currentPageIndex + 1} set as main Home page")
@@ -3340,6 +3351,8 @@ private fun LauncherDialogsHost(
     if (ui.isSettingsOpen) {
         LauncherSettingsDialog(
             settings = launcherState.settings,
+            pages = launcherState.pages,
+            primaryPageIndex = launcherState.safePrimaryPageIndex,
             notificationRuleCount = launcherState.notificationRules.count { it.enabled },
             hasNotificationAccess = hasNotificationAccess,
             hasLockAccessibility = hasLockAccessibility,
@@ -3378,7 +3391,7 @@ private fun LauncherDialogsHost(
             onIconShapeChange = { stateHolder.setIconShape(it) },
             onToggleReshapeLegacyIcons = { stateHolder.setReshapeLegacyIcons(it) },
             onToggleRemoveWidgetPadding = { stateHolder.setRemoveWidgetPadding(it) },
-            onToggleVerticalScrollHome = { stateHolder.setVerticalScrollHome(it) },
+            onTogglePageVerticalScroll = { pageIdx, enabled -> stateHolder.setPageVerticalScroll(pageIdx, enabled) },
             onFloatingSearchButtonPositionChange = { stateHolder.setFloatingSearchButtonPosition(it) },
             onToggleTransparentStatusBar = { stateHolder.setTransparentStatusBar(it) },
             onToggleTransparentNavigationBar = { stateHolder.setTransparentNavigationBar(it) },
@@ -4599,7 +4612,7 @@ private fun computeHoverTarget(
     val gridBounds = gridMetrics?.rect
     if (gridMetrics != null && gridBounds != null && gridBounds.width > 0f && gridBounds.height > 0f && gridBounds.contains(pos)) {
         val subCols = state.subColumns
-        val maxSubRows = gridMetrics.renderedSubRows.coerceIn(1, state.subRows)
+        val maxSubRows = gridMetrics.renderedSubRows.coerceIn(1, state.pageSubRows(currentPageIndex))
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
         val (colSpan, rowSpan) = when (val pl = drag.payload) {
             is DragPayload.HomeWidget -> pl.colSpan to pl.rowSpan

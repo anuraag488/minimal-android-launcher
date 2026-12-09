@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -51,7 +53,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -95,6 +99,7 @@ import com.example.minimallauncher.ui.components.GridTileLabel
 import com.example.minimallauncher.ui.components.GridWidgetCard
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
+import kotlin.math.abs
 
 @Composable
 fun HomeScreen(
@@ -130,6 +135,7 @@ fun HomeScreen(
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onOpenContact: (CachedContact) -> Unit,
     onFolderClick: (LauncherFolder) -> Unit,
+    onInlineFolderClick: (LauncherFolder, Rect?) -> Unit = { folder, _ -> onFolderClick(folder) },
     onStartHomeDrag: (DragPayload, Offset) -> Unit,
     onHomeDragDelta: (Offset) -> Unit,
     onEndHomeDrag: (wasShortLongPress: Boolean) -> Unit,
@@ -212,46 +218,21 @@ fun HomeScreen(
                     }
                 )
             }
-            .then(
-                if (!state.settings.verticalScrollHome) {
-                    Modifier.pointerInput(onOpenDrawer, onOpenSearch, isDragActive, resizingWidgetId) {
-                        var accumulatedUp = 0f
-                        var accumulatedDown = 0f
-                        detectVerticalDragGestures(
-                            onDragStart = {
-                                accumulatedUp = 0f
-                                accumulatedDown = 0f
-                            },
-                            onVerticalDrag = { _, dragAmount ->
-                                if (isDragActive || resizingWidgetId != null) return@detectVerticalDragGestures
-                                if (dragAmount < 0f) {
-                                    accumulatedDown = 0f
-                                    accumulatedUp += -dragAmount
-                                    if (accumulatedUp >= 64f) {
-                                        accumulatedUp = 0f
-                                        onOpenDrawer()
-                                    }
-                                } else if (dragAmount > 0f) {
-                                    accumulatedUp = 0f
-                                    accumulatedDown += dragAmount
-                                    if (accumulatedDown >= 64f) {
-                                        accumulatedDown = 0f
-                                        onOpenSearch()
-                                    }
-                                }
-                            }
-                        )
-                    }
-                } else {
-                    Modifier
-                }
-            )
+
             .systemBarsPadding()
     ) {
+        val activePageId = state.pages.getOrNull(pagerState.currentPage)?.id
+        val isActivePageVerticallyScrolling = activePageId != null &&
+            state.isPageVerticallyScrollable(pagerState.currentPage) &&
+            getPageScrollState(activePageId).isScrollInProgress
+
         Column(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
                 state = pagerState,
-                userScrollEnabled = !isDragActive && resizingWidgetId == null,
+                userScrollEnabled = state.pages.size > 1 &&
+                    !isDragActive &&
+                    resizingWidgetId == null &&
+                    !isActivePageVerticallyScrolling,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -264,7 +245,8 @@ fun HomeScreen(
                 val tileLabelGap = (tilePadding * 0.6f + 2.dp).coerceIn(2.dp, 7.dp)
                 val showIndicatorRow = state.settings.showPageIndicator && state.pages.size > 1
 
-                val isVerticalPage = state.settings.verticalScrollHome
+                val isVerticalPage = page.verticalScrollEnabled
+                val pageMaxSubRows = state.pageSubRows(pageIndex)
                 val pageScrollState = remember(page.id) { getPageScrollState(page.id) }
                 val dynamicCardBottomsPx = remember(page.id) { mutableStateMapOf<String, Int>() }
                 val activeDynamicIds = remember(page.items) { page.items.map { it.id }.toSet() }
@@ -272,7 +254,38 @@ fun HomeScreen(
                     .filter { it.key in activeDynamicIds }
                     .maxOfOrNull { it.value } ?: 0
 
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // Directional swipe guard: runs in Main pass AFTER children (verticalScroll,
+                        // swipe-up Drawer, notification swipe-to-dismiss, widgets) and BEFORE HorizontalPager.
+                        // Blocks accidental sideways page flips on diagonal thumb scrolls.
+                        .pointerInput(isDragActive, resizingWidgetId, state.pages.size) {
+                            if (state.pages.size <= 1 || isDragActive || resizingWidgetId != null) return@pointerInput
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                var totalDx = 0f
+                                var totalDy = 0f
+                                var lockState = 0 // 0 = undecided, 1 = vertical/diagonal, 2 = horizontal
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Main)
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) break
+                                    val delta = change.positionChange()
+                                    totalDx += delta.x
+                                    totalDy += delta.y
+                                    val absDx = abs(totalDx)
+                                    val absDy = abs(totalDy)
+                                    if (lockState == 0 && (absDx >= 14f || absDy >= 14f)) {
+                                        lockState = if (absDx > absDy * 1.75f) 2 else 1
+                                    }
+                                    if (lockState == 1 && !change.isConsumed && (delta.x != 0f || delta.y != 0f)) {
+                                        change.consume()
+                                    }
+                                }
+                            }
+                        }
+                ) {
                     val viewportHeightDp = maxHeight
                     val showClockOnThisPage = pageIndex == state.safePrimaryPageIndex && state.settings.showClockAndDate
                     val reservedVerticalDp = (if (showClockOnThisPage) 82.dp else 0.dp) +
@@ -285,17 +298,19 @@ fun HomeScreen(
 
                     val maxUsedSubRow = page.items.maxOfOrNull { it.row + it.rowSpan } ?: 0
                     val renderedSubRows = if (isVerticalPage) {
-                        val target = if (isDragActive || resizingWidgetId != null) {
-                            maxOf(viewportSubRows + 4, maxUsedSubRow + 6)
+                        // Zero extra blank rows at rest; add at most 1 drop row while actively dragging.
+                        val target = if (isDragActive) {
+                            maxOf(viewportSubRows, maxUsedSubRow + HomeGridConfig.SUBGRID_SCALE)
                         } else {
-                            maxOf(viewportSubRows, maxUsedSubRow + 2)
+                            maxOf(viewportSubRows, maxUsedSubRow)
                         }
-                        target.coerceIn(viewportSubRows, state.subRows)
+                        target.coerceIn(viewportSubRows, pageMaxSubRows)
                     } else {
-                        state.subRows
+                        viewportSubRows
                     }
                     val maxDynamicBottomDp = with(density) { maxDynamicBottomPx.toDp() }
                     val verticalGridHeightDp = maxOf(fixedSubCellHeightDp * renderedSubRows, maxDynamicBottomDp)
+                    val pageOverflowsViewport = isVerticalPage && (verticalGridHeightDp > baseGridHeightDp + 2.dp)
 
                     Column(
                         modifier = Modifier
@@ -307,19 +322,45 @@ fun HomeScreen(
                                         enabled = !isDragActive && resizingWidgetId == null
                                     )
                                 } else {
-                                    Modifier
+                                    Modifier.pointerInput(onOpenDrawer, onOpenSearch, isDragActive, resizingWidgetId) {
+                                        var accumulatedUp = 0f
+                                        var accumulatedDown = 0f
+                                        detectVerticalDragGestures(
+                                            onDragStart = {
+                                                accumulatedUp = 0f
+                                                accumulatedDown = 0f
+                                            },
+                                            onVerticalDrag = { _, dragAmount ->
+                                                if (isDragActive || resizingWidgetId != null) return@detectVerticalDragGestures
+                                                if (dragAmount < 0f) {
+                                                    accumulatedDown = 0f
+                                                    accumulatedUp += -dragAmount
+                                                    if (accumulatedUp >= 64f) {
+                                                        accumulatedUp = 0f
+                                                        onOpenDrawer()
+                                                    }
+                                                } else if (dragAmount > 0f) {
+                                                    accumulatedUp = 0f
+                                                    accumulatedDown += dragAmount
+                                                    if (accumulatedDown >= 64f) {
+                                                        accumulatedDown = 0f
+                                                        onOpenSearch()
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    }
                                 }
                             )
                             .padding(
                                 start = homeHorizontalMargin,
                                 end = homeHorizontalMargin,
                                 top = homeVerticalMargin,
-                                bottom = if (isVerticalPage) {
-                                    if (state.settings.floatingSearchButtonPosition != FloatingSearchButtonPosition.OFF) 88.dp else 28.dp
-                                } else if (showIndicatorRow) {
-                                    0.dp
-                                } else {
-                                    homeVerticalMargin
+                                bottom = when {
+                                    pageOverflowsViewport && state.settings.floatingSearchButtonPosition != FloatingSearchButtonPosition.OFF -> 76.dp
+                                    pageOverflowsViewport -> 16.dp
+                                    showIndicatorRow -> 0.dp
+                                    else -> homeVerticalMargin
                                 }
                             )
                     ) {
@@ -347,7 +388,7 @@ fun HomeScreen(
                             val cellHPx = if (isVerticalPage) {
                                 fixedSubCellHeightPx
                             } else {
-                                (coords.size.height.toFloat() / state.subRows.coerceAtLeast(1)).coerceAtLeast(1f)
+                                (coords.size.height.toFloat() / viewportSubRows.coerceAtLeast(1)).coerceAtLeast(1f)
                             }
                             onRegisterGridBounds(pageIndex, coords.boundsInRoot(), renderedSubRows, cellHPx)
                         }
@@ -468,7 +509,7 @@ fun HomeScreen(
                                                 removePadding = item.removePadding ?: state.settings.removeWidgetPadding,
                                                 hasFolders = hasFolders,
                                                 maxSubColumns = state.subColumns,
-                                                maxSubRows = state.subRows,
+                                                maxSubRows = pageMaxSubRows,
                                                 subCellWidthPx = subCellWidthPx,
                                                 subCellHeightPx = subCellHeightPx,
                                                 onLongPressWidget = { onLongPressWidget(item.id) },
@@ -648,7 +689,7 @@ fun HomeScreen(
                                                 hasCalendarPermission = hasCalendarPermission,
                                                 upcomingEvents = upcomingCalendarEvents,
                                                 maxSubColumns = state.subColumns,
-                                                maxSubRows = state.subRows,
+                                                maxSubRows = pageMaxSubRows,
                                                 subCellWidthPx = subCellWidthPx,
                                                 subCellHeightPx = subCellHeightPx,
                                                 onRefreshWeather = onRefreshWeather,
@@ -721,13 +762,13 @@ fun HomeScreen(
                                                 cornerRadiusDp = state.settings.notificationCornerRadiusDp,
                                                 removeOuterPadding = state.settings.removeWidgetPadding,
                                                 maxSubColumns = state.subColumns,
-                                                maxSubRows = state.subRows,
+                                                maxSubRows = pageMaxSubRows,
                                                 subCellWidthPx = subCellWidthPx,
                                                 subCellHeightPx = subCellHeightPx,
                                                 onLaunchApp = onLaunchApp,
                                                 onLaunchPinnedShortcut = onLaunchPinnedShortcut,
                                                 onOpenContact = onOpenContact,
-                                                onFolderClick = onFolderClick,
+                                                onFolderClick = onInlineFolderClick,
                                                 onLongPressApp = onLongPressInlineApp,
                                                 onLongPressFolder = onLongPressInlineFolder,
                                                 onLongPressShortcut = onLongPressInlineShortcut,
