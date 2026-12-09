@@ -802,7 +802,6 @@ data class LauncherSettings(
     val wallpaperColorSource: WallpaperColorSource = WallpaperColorSource.DIRECT,
     val themeAccent: ThemeAccentOption = ThemeAccentOption.AUTO,
     val surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
-    val themeThirdPartyWidgets: Boolean = true,
     val showWeatherInNotificationCard: Boolean = true,
     val weatherApiKey: String = "",
     val weatherUseFahrenheit: Boolean = false,

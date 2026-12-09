@@ -160,8 +160,6 @@ fun FolderOpenOverlay(
     onAddShortcutClick: (() -> Unit)? = null,
     onAddContactClick: (() -> Unit)? = null,
     defaultRemoveWidgetPadding: Boolean = false,
-    themeThirdPartyWidgets: Boolean = true,
-    isAmoled: Boolean = false,
     onResizeFolderWidget: (folderWidgetId: String, deltaDp: Int) -> Unit,
     onOpenFolderWidgetSettings: (appWidgetId: Int) -> Unit,
     onToggleFolderWidgetPadding: (folderWidgetId: String) -> Unit,
@@ -614,8 +612,6 @@ fun FolderOpenOverlay(
                                             appWidgetManager = appWidgetManager,
                                             isEditing = editingWidgetId == fw.id,
                                             removePadding = fw.removePadding ?: defaultRemoveWidgetPadding,
-                                            themeThirdPartyWidgets = themeThirdPartyWidgets,
-                                            isAmoled = isAmoled,
                                             onLongPress = { editingWidgetId = fw.id },
                                             onFinishEdit = { editingWidgetId = null },
                                             onResizeDeltaDp = { delta ->

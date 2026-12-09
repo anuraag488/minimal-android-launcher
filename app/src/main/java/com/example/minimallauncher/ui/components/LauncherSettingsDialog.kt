@@ -137,7 +137,6 @@ fun LauncherSettingsDialog(
     onWallpaperColorSourceChange: (WallpaperColorSource) -> Unit,
     onThemeAccentChange: (ThemeAccentOption) -> Unit,
     onSurfaceOpacityChange: (Int) -> Unit,
-    onToggleThemeThirdPartyWidgets: (Boolean) -> Unit,
     onToggleHideOngoingNotifications: (Boolean) -> Unit,
     onToggleNotificationDynamicHeight: (Boolean) -> Unit,
     onNotificationMaxHeightChange: (Int) -> Unit,
@@ -165,7 +164,6 @@ fun LauncherSettingsDialog(
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
     onExportDebugLogs: () -> Unit,
-    onShareDebugLogs: () -> Unit,
     onClearCrashLog: () -> Unit,
     onOpenDefaultHomeSettings: () -> Unit,
     onRestartLauncher: () -> Unit
@@ -192,9 +190,6 @@ fun LauncherSettingsDialog(
             append(" • ${settings.themeAccent.label}")
         }
         append(" • ${settings.surfaceOpacityPercent}% opacity")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && settings.themeThirdPartyWidgets) {
-            append(" • Themed widgets")
-        }
     }
 
     val gridSummary = buildString {
@@ -424,17 +419,6 @@ fun LauncherSettingsDialog(
                             onValueChange = onSurfaceOpacityChange
                         )
 
-
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            SettingToggleRow(
-                                title = "Theme third-party widgets",
-                                subtitle = "Apply your launcher palette to Material You widgets via setColorResources() (Android 12+)",
-                                checked = settings.themeThirdPartyWidgets,
-                                onCheckedChange = onToggleThemeThirdPartyWidgets
-                            )
-                        }
 
                         Spacer(modifier = Modifier.height(6.dp))
 
@@ -1402,14 +1386,6 @@ fun LauncherSettingsDialog(
                         ) {
                             onDismiss()
                             onExportDebugLogs()
-                        }
-
-                        ActionMenuRow(
-                            iconRes = R.drawable.ic_share,
-                            label = "Share debug logs"
-                        ) {
-                            onDismiss()
-                            onShareDebugLogs()
                         }
 
                         if (hasSavedCrashLog) {

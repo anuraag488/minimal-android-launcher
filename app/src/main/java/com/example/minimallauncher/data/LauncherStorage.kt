@@ -222,7 +222,6 @@ class LauncherStorage(context: Context) {
                     ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
                     ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
                 ),
-            themeThirdPartyWidgets = settingsObj?.optBoolean("themeThirdPartyWidgets", true) ?: true,
             showWeatherInNotificationCard = settingsObj?.optBoolean("showWeatherInNotificationCard", true) ?: true,
             weatherApiKey = settingsObj?.optString("weatherApiKey", "") ?: "",
             weatherUseFahrenheit = settingsObj?.optBoolean("weatherUseFahrenheit", false) ?: false,
@@ -704,7 +703,6 @@ class LauncherStorage(context: Context) {
             put("wallpaperColorSource", state.settings.wallpaperColorSource.storageKey)
             put("themeAccent", state.settings.themeAccent.storageKey)
             put("surfaceOpacityPercent", state.settings.surfaceOpacityPercent)
-            put("themeThirdPartyWidgets", state.settings.themeThirdPartyWidgets)
             put("showWeatherInNotificationCard", state.settings.showWeatherInNotificationCard)
             put("weatherApiKey", state.settings.weatherApiKey)
             put("weatherUseFahrenheit", state.settings.weatherUseFahrenheit)

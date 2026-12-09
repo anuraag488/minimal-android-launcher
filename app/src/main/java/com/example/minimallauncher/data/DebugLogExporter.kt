@@ -1,19 +1,15 @@
 package com.example.minimallauncher.data
 
 import android.appwidget.AppWidgetManager
-import android.content.ClipData
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Process
 import android.util.Log
-import androidx.core.content.FileProvider
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.LauncherState
 import java.io.File
-import java.time.LocalDateTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.ArrayDeque
@@ -24,11 +20,8 @@ object DebugLogExporter {
 
     private const val TAG = "DebugLogExporter"
     private const val CRASH_FILE_NAME = "last_crash.log"
-    private const val SHARE_SUBDIR = "debug_logs"
-    private const val FILE_PROVIDER_AUTHORITY_SUFFIX = ".debuglogprovider"
     private const val MAX_LOGCAT_LINES = 4000
     private const val MAX_LOGCAT_CHARS = 1_200_000
-    private const val MAX_FALLBACK_SHARE_TEXT_CHARS = 160_000
     private const val LOGCAT_TIMEOUT_SECONDS = 4L
 
     private val crashHandlerInstalled = AtomicBoolean(false)
@@ -62,63 +55,6 @@ object DebugLogExporter {
         val file = File(context.applicationContext.filesDir, CRASH_FILE_NAME)
         if (!file.exists()) return false
         return runCatching { file.delete() }.getOrDefault(false)
-    }
-
-    fun writeShareableDebugReportFile(
-        context: Context,
-        state: LauncherState,
-        appWidgetManager: AppWidgetManager?
-    ): Pair<File, String> {
-        val appContext = context.applicationContext
-        val report = buildDebugReport(appContext, state, appWidgetManager)
-        val dir = File(appContext.cacheDir, SHARE_SUBDIR).apply { mkdirs() }
-        dir.listFiles()?.forEach { oldFile ->
-            if (oldFile.isFile) runCatching { oldFile.delete() }
-        }
-        val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(LocalDateTime.now())
-        val outFile = File(dir, "minimal-launcher-logs-$stamp.txt")
-        outFile.writeText(report, Charsets.UTF_8)
-        return outFile to report
-    }
-
-    fun buildShareIntent(
-        context: Context,
-        file: File,
-        reportText: String
-    ): Intent {
-        val authority = "${context.packageName}$FILE_PROVIDER_AUTHORITY_SUFFIX"
-        val fileUri = runCatching {
-            FileProvider.getUriForFile(context, authority, file)
-        }.onFailure { err ->
-            Log.w(TAG, "FileProvider URI lookup failed for $authority; falling back to plain text share", err)
-        }.getOrNull()
-
-        if (fileUri != null) {
-            return Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, file.name)
-                putExtra(Intent.EXTRA_STREAM, fileUri)
-                clipData = ClipData.newUri(context.contentResolver, file.name, fileUri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-        }
-
-        val safeText = if (reportText.length <= MAX_FALLBACK_SHARE_TEXT_CHARS) {
-            reportText
-        } else {
-            val headLen = 16_000
-            val tailLen = (MAX_FALLBACK_SHARE_TEXT_CHARS - headLen - 128).coerceAtLeast(16_000)
-            buildString {
-                append(reportText.substring(0, headLen))
-                append("\n\n... [truncated middle for direct text share] ...\n\n")
-                append(reportText.substring(reportText.length - tailLen))
-            }
-        }
-        return Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, file.name)
-            putExtra(Intent.EXTRA_TEXT, safeText)
-        }
     }
 
     fun buildDebugReport(
@@ -185,7 +121,6 @@ object DebugLogExporter {
 
             appendLine("=== Settings Snapshot (Secrets Redacted) ===")
             appendLine("Theme: mode=${settings.themeMode.storageKey}, accent=${settings.themeAccent.storageKey}, wallpaperVariant=${settings.wallpaperThemeVariant.storageKey}, wallpaperSource=${settings.wallpaperColorSource.storageKey}, opacity=${settings.surfaceOpacityPercent}%")
-            appendLine("Theme third-party widgets: ${settings.themeThirdPartyWidgets}")
             appendLine("Grid: home=${settings.homeColumns}x${settings.homeRows}, subGrid=${settings.subGridPositioning}, drawerCols=${settings.drawerColumns}, drawerHeight=${settings.drawerHeightPercent}%")
             appendLine("Drawer: searchPos=${settings.drawerSearchBarPosition.storageKey}, azRail=${settings.drawerAzRailPosition.storageKey}, sections=${settings.showDrawerSections}, hideHomeApps=${settings.hideHomeAppsInDrawer}")
             appendLine("Folders: sections=${settings.showFolderSections}, mostUsedSections=${settings.showMostUsedFolderSections}, hideMode=${settings.hideFolderAppsMode.storageKey}, hideHighlights=${settings.hideFolderAppsInDrawerHighlights}")
