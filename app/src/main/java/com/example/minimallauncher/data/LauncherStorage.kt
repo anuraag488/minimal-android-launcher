@@ -38,24 +38,55 @@ import com.example.minimallauncher.model.WeatherConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 import kotlin.math.roundToInt
 
 class LauncherStorage(context: Context) {
 
-    private val stateFile = File(context.filesDir, "launcher_state.json")
+    private val appContext = context.applicationContext
+    private val stateFile = File(appContext.filesDir, "launcher_state.json")
+    private val backupFile = File(appContext.filesDir, "launcher_state.json.bak")
+    private val tempFile = File(appContext.filesDir, "launcher_state.json.tmp")
+    private val ioLock = Any()
 
-    fun load(): LauncherState {
-        if (!stateFile.exists()) return LauncherState()
-        return runCatching {
-            parseJson(stateFile.readText(Charsets.UTF_8)).getOrThrow()
-        }.getOrDefault(LauncherState())
+    fun lastModifiedMillis(): Long = synchronized(ioLock) {
+        if (stateFile.exists()) stateFile.lastModified() else 0L
     }
 
-    fun save(state: LauncherState) {
-        runCatching {
-            stateFile.writeText(toJsonObject(state, resolveProvider = null).toString(), Charsets.UTF_8)
+    fun load(): LauncherState = synchronized(ioLock) {
+        if (stateFile.exists()) {
+            val primary = runCatching {
+                parseJson(stateFile.readText(Charsets.UTF_8)).getOrThrow()
+            }.getOrNull()
+            if (primary != null) return@synchronized primary
         }
+        if (backupFile.exists()) {
+            val fallback = runCatching {
+                parseJson(backupFile.readText(Charsets.UTF_8)).getOrThrow()
+            }.getOrNull()
+            if (fallback != null) return@synchronized fallback
+        }
+        LauncherState()
+    }
+
+    fun save(state: LauncherState): Long = synchronized(ioLock) {
+        runCatching {
+            val payload = toJsonObject(state, resolveProvider = null).toString().toByteArray(Charsets.UTF_8)
+            FileOutputStream(tempFile).use { fos ->
+                fos.write(payload)
+                fos.flush()
+                runCatching { fos.fd.sync() }
+            }
+            if (stateFile.exists() && stateFile.length() > 0L) {
+                runCatching { stateFile.copyTo(backupFile, overwrite = true) }
+            }
+            if (!tempFile.renameTo(stateFile)) {
+                tempFile.copyTo(stateFile, overwrite = true)
+                runCatching { tempFile.delete() }
+            }
+            stateFile.lastModified()
+        }.getOrDefault(if (stateFile.exists()) stateFile.lastModified() else 0L)
     }
 
     fun exportBackupJson(

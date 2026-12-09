@@ -22,18 +22,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyRow
@@ -75,7 +72,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -912,15 +908,23 @@ fun AppDrawerOverlay(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(onClose) {
+                        .pointerInput(onClose, closeHandleDragThresholdPx) {
                             var pullDown = 0f
+                            var reversedUp = false
                             detectVerticalDragGestures(
-                                onDragStart = { pullDown = 0f },
+                                onDragStart = {
+                                    pullDown = 0f
+                                    reversedUp = false
+                                },
                                 onVerticalDrag = { _, dragAmount ->
-                                    if (dragAmount > 0f) {
+                                    if (dragAmount < -2f) {
+                                        reversedUp = true
+                                        pullDown = 0f
+                                    } else if (!reversedUp && dragAmount > 0f) {
                                         pullDown += dragAmount
-                                        if (pullDown >= 80f) {
+                                        if (pullDown >= closeHandleDragThresholdPx) {
                                             pullDown = 0f
+                                            reversedUp = true
                                             keyboardController?.hide()
                                             onClose()
                                         }
@@ -2348,6 +2352,7 @@ private fun DraggableDrawerTile(
     content: @Composable () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
     val posHolder = remember(boundsKey) { DrawerTilePositionHolder() }
     val latestPayload by rememberUpdatedState(payload)
     val latestStart by rememberUpdatedState(onStartDrag)
@@ -2398,7 +2403,7 @@ private fun DraggableDrawerTile(
                         latestDelta(dragAmount)
                     },
                     onDragEnd = {
-                        latestEnd(movedDistance < 28f)
+                        latestEnd(movedDistance < dragSlopPx)
                     },
                     onDragCancel = {
                         latestCancel()

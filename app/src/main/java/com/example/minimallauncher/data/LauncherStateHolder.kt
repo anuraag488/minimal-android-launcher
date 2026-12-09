@@ -20,7 +20,6 @@ import com.example.minimallauncher.model.IconAppearanceConfig
 import com.example.minimallauncher.model.IconShapeOption
 import com.example.minimallauncher.model.LayoutSpacingConfig
 import com.example.minimallauncher.model.LauncherFolder
-import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.MostUsedKeys
 import com.example.minimallauncher.model.NotificationRule
@@ -37,6 +36,9 @@ import com.example.minimallauncher.model.WallpaperColorSource
 import com.example.minimallauncher.model.WallpaperThemeVariant
 import com.example.minimallauncher.model.WeatherConfig
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 
 data class RestoreSummary(
@@ -53,14 +55,69 @@ class LauncherStateHolder(
     var state by mutableStateOf(storage.load())
         private set
 
+    private val saveExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "LauncherStateSaveThread").apply { isDaemon = true }
+    }
+    private val pendingSaveState = AtomicReference<LauncherState?>(null)
+    private val saveScheduled = AtomicBoolean(false)
+
+    @Volatile
+    private var lastKnownDiskTimestamp: Long = storage.lastModifiedMillis()
+
+    private fun enqueueSave(nextState: LauncherState) {
+        pendingSaveState.set(nextState)
+        if (saveScheduled.compareAndSet(false, true)) {
+            runCatching {
+                saveExecutor.execute { drainPendingSaves() }
+            }.onFailure {
+                saveScheduled.set(false)
+                val fallback = pendingSaveState.getAndSet(null)
+                if (fallback != null) {
+                    lastKnownDiskTimestamp = storage.save(fallback)
+                }
+            }
+        }
+    }
+
+    private fun drainPendingSaves() {
+        try {
+            while (true) {
+                val snapshot = pendingSaveState.getAndSet(null) ?: break
+                lastKnownDiskTimestamp = storage.save(snapshot)
+            }
+        } finally {
+            saveScheduled.set(false)
+            if (pendingSaveState.get() != null && saveScheduled.compareAndSet(false, true)) {
+                runCatching { saveExecutor.execute { drainPendingSaves() } }
+            }
+        }
+    }
+
+    fun flushPendingSave() {
+        val snapshot = pendingSaveState.getAndSet(null)
+        if (snapshot != null) {
+            lastKnownDiskTimestamp = storage.save(snapshot)
+        }
+    }
+
+    fun shutdown() {
+        flushPendingSave()
+        runCatching { saveExecutor.shutdown() }
+    }
+
     private fun update(transform: (LauncherState) -> LauncherState) {
         val next = pruneOrphanPinnedShortcuts(transform(state))
         state = next
-        storage.save(next)
+        enqueueSave(next)
     }
 
     fun reloadFromStorage() {
+        // Avoid main-thread disk reads when no external modification occurred or a save is queued
+        if (pendingSaveState.get() != null || saveScheduled.get()) return
+        val diskMod = storage.lastModifiedMillis()
+        if (diskMod <= 0L || diskMod == lastKnownDiskTimestamp) return
         state = storage.load()
+        lastKnownDiskTimestamp = storage.lastModifiedMillis()
     }
 
     private fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
@@ -353,7 +410,8 @@ class LauncherStateHolder(
             primaryPageIndex = restoredRaw.primaryPageIndex.coerceIn(0, (cleanedPages.size - 1).coerceAtLeast(0))
         )
         state = cleanedState
-        storage.save(cleanedState)
+        pendingSaveState.set(null)
+        lastKnownDiskTimestamp = storage.save(cleanedState)
 
         return Result.success(
             RestoreSummary(
@@ -660,17 +718,6 @@ class LauncherStateHolder(
         }
     }
 
-    fun setWeatherUpdateIntervalMinutes(minutes: Int) {
-        val clamped = minutes.coerceIn(
-            WeatherConfig.MIN_UPDATE_INTERVAL_MINUTES,
-            WeatherConfig.MAX_UPDATE_INTERVAL_MINUTES
-        )
-        update { it.copy(settings = it.settings.copy(weatherUpdateIntervalMinutes = clamped)) }
-    }
-
-    fun setWeatherUseFahrenheit(useFahrenheit: Boolean) {
-        update { it.copy(settings = it.settings.copy(weatherUseFahrenheit = useFahrenheit)) }
-    }
 
     fun setShowCalendarInNotificationCard(show: Boolean) {
         update { it.copy(settings = it.settings.copy(showCalendarInNotificationCard = show)) }

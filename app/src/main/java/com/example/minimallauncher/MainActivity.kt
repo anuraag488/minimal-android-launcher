@@ -103,7 +103,6 @@ import com.example.minimallauncher.model.AvailableAppShortcutItem
 import com.example.minimallauncher.model.CreateShortcutActivityItem
 import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.FolderLocation
-import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.GridCell
 import com.example.minimallauncher.model.GridRect
 import com.example.minimallauncher.model.HomeGridConfig
@@ -465,13 +464,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         LegacyPinShortcutHub.isActivityActive = false
+        stateHolder.flushPendingSave()
         super.onPause()
     }
 
     override fun onStop() {
         isActivityStarted = false
+        stateHolder.flushPendingSave()
         super.onStop()
         runCatching { appWidgetHost.stopListening() }
+    }
+
+    override fun onDestroy() {
+        stateHolder.shutdown()
+        super.onDestroy()
     }
 
     private fun handleIncomingPinIntent(intent: Intent?) {
@@ -1459,18 +1465,22 @@ private fun LauncherRoot(
         launcherState.notificationRules,
         resumeTick
     ) {
-        val nowMs = System.currentTimeMillis()
-        val decorated = activeNotifications.map { notif ->
-            val eval = NotificationRuleEngine.evaluateDisplay(
-                notification = notif,
-                rules = launcherState.notificationRules,
-                nowMillis = nowMs
-            )
-            notif.copy(
-                isRulePinned = eval.isPinned,
-                ruleHighlightColorArgb = eval.highlightColorArgb,
-                isRuleForceIncluded = eval.forceIncludeInCard
-            )
+        val decorated = if (launcherState.notificationRules.isEmpty()) {
+            activeNotifications
+        } else {
+            val nowMs = System.currentTimeMillis()
+            activeNotifications.map { notif ->
+                val eval = NotificationRuleEngine.evaluateDisplay(
+                    notification = notif,
+                    rules = launcherState.notificationRules,
+                    nowMillis = nowMs
+                )
+                notif.copy(
+                    isRulePinned = eval.isPinned,
+                    ruleHighlightColorArgb = eval.highlightColorArgb,
+                    isRuleForceIncluded = eval.forceIncludeInCard
+                )
+            }
         }
         val filtered = if (launcherState.settings.hideOngoingNotifications) {
             decorated.filter {
@@ -1503,6 +1513,17 @@ private fun LauncherRoot(
     }
 
     val appsByKey = remember(ui.allApps) { ui.allApps.associateBy { it.key } }
+    val appIconByPackage = remember(ui.allApps) { ui.allApps.associate { it.packageName to it.icon } }
+    val tileDragThresholdPx = with(density) { 10.dp.toPx() }
+    val folderDragThresholdPx = with(density) { 7.dp.toPx() }
+    val widgetDragThresholdPx = with(density) { 4.dp.toPx() }
+    val resolveDragThresholdPx: (DragPayload) -> Float = { payload ->
+        when (payload) {
+            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> widgetDragThresholdPx
+            is DragPayload.FolderApp, is DragPayload.FolderShortcut, is DragPayload.FolderContact -> folderDragThresholdPx
+            else -> tileDragThresholdPx
+        }
+    }
 
     LauncherDataEffects(
         ui = ui,
@@ -1699,7 +1720,7 @@ private fun LauncherRoot(
                 if (payload !is DragPayload.HomeWidget && payload !is DragPayload.HomeNotificationCard) {
                     ui.resizingWidgetId = null
                 }
-                ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos)
+                ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))
                 ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, startPos)
             },
             onHomeDragDelta = { delta ->
@@ -1949,7 +1970,7 @@ private fun LauncherRoot(
                     callbacks.onShowToast("Recent searches cleared")
                 },
                 onStartDrag = { payload, startPos ->
-                    ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos)
+                    ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))
                     ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, startPos)
                 },
                 onDragDelta = { delta ->
@@ -1961,7 +1982,7 @@ private fun LauncherRoot(
                                 current.payload is DragPayload.DrawerShortcut ||
                                 current.payload is DragPayload.DrawerContact
                         val shouldPromote = current.promotedToHome ||
-                            (isPromotableDrawerItem && nextDist >= 28f && nextPos.y < getDrawerHomeDropY())
+                            (isPromotableDrawerItem && nextDist >= current.dragThresholdPx && nextPos.y < getDrawerHomeDropY())
                         val next = current.copy(
                             currentPosition = nextPos,
                             totalDistancePx = nextDist,
@@ -2016,6 +2037,8 @@ private fun LauncherRoot(
             appWidgetHost = appWidgetHost,
             appWidgetManager = appWidgetManager,
             appsByKey = appsByKey,
+            appIconByPackage = appIconByPackage,
+            resolveDragThresholdPx = resolveDragThresholdPx,
             currentPageIndex = currentPageIndex,
             getTopZoneHeightPx = getDrawerHomeDropY,
             hasLockAccessibility = hasLockAccessibility,
@@ -2030,6 +2053,7 @@ private fun LauncherRoot(
         stateHolder = stateHolder,
         pagerState = pagerState,
         scope = scope,
+        appIconByPackage = appIconByPackage,
         currentPageIndex = currentPageIndex,
         pendingSystemPinRequest = pendingSystemPinRequest,
         pendingLegacyPinRequest = pendingLegacyPinRequest,
@@ -2441,6 +2465,8 @@ private fun LauncherInWindowOverlays(
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     appsByKey: Map<String, AppInfo>,
+    appIconByPackage: Map<String, ImageBitmap?>,
+    resolveDragThresholdPx: (DragPayload) -> Float,
     currentPageIndex: Int,
     getTopZoneHeightPx: () -> Float,
     hasLockAccessibility: Boolean,
@@ -2499,6 +2525,7 @@ private fun LauncherInWindowOverlays(
                 iconSizePercent = launcherState.settings.iconSizePercent,
                 iconShape = launcherState.settings.iconShape,
                 appsByKey = appsByKey,
+                appIconByPackage = appIconByPackage,
                 pinnedShortcuts = launcherState.pinnedShortcuts,
                 shortcutIcons = ui.shortcutIcons,
                 cachedContacts = launcherState.cachedContacts,
@@ -2526,7 +2553,7 @@ private fun LauncherInWindowOverlays(
                 },
                 onStartFolderDrag = { payload, startPos ->
                     ui.dismissImmediateOverlays()
-                    ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos)
+                    ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))
                 },
                 onFolderDragDelta = { delta ->
                     ui.activeDrag = ui.activeDrag?.let { current ->
@@ -2538,7 +2565,7 @@ private fun LauncherInWindowOverlays(
                                 (p is DragPayload.FolderShortcut && p.fromLocation == FolderLocation.DRAWER) ||
                                 (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER)
                         val shouldPromote = current.promotedToHome ||
-                            (isDrawerFolderItem && nextDist >= 18f && nextPos.y < getTopZoneHeightPx())
+                            (isDrawerFolderItem && nextDist >= current.dragThresholdPx && nextPos.y < getTopZoneHeightPx())
                         current.copy(
                             currentPosition = nextPos,
                             totalDistancePx = nextDist,
@@ -2785,7 +2812,7 @@ private fun LauncherInWindowOverlays(
         if (sc == null) {
             ui.shortcutMenuTarget = null
         } else {
-            val parentIcon = appsByKey.values.firstOrNull { it.packageName == sc.packageName }?.icon
+            val parentIcon = appIconByPackage[sc.packageName]
             PinnedShortcutOptionsOverlay(
                 shortcut = sc,
                 icon = ui.shortcutIcons[sc.id],
@@ -3028,6 +3055,7 @@ private fun LauncherDialogsHost(
     stateHolder: LauncherStateHolder,
     pagerState: PagerState,
     scope: CoroutineScope,
+    appIconByPackage: Map<String, ImageBitmap?>,
     currentPageIndex: Int,
     pendingSystemPinRequest: LauncherApps.PinItemRequest?,
     pendingLegacyPinRequest: LegacyShortcutRequest?,
@@ -3448,13 +3476,10 @@ private fun LauncherDialogsHost(
             is WidgetDestination.RebindHomeWidget -> "Restore Widget"
             is WidgetDestination.RebindFolderWidget -> "Restore Folder Widget"
         }
-        val appIconsByPkg = remember(ui.allApps) {
-            ui.allApps.associate { it.packageName to it.icon }
-        }
         WidgetPickerDialog(
             title = pickerTitle,
             widgets = ui.availableWidgets,
-            appIconsByPackage = appIconsByPkg,
+            appIconsByPackage = appIconByPackage,
             isLoading = ui.isLoadingWidgets,
             onDismiss = { ui.widgetPickerDestination = null },
             onSelectWidget = { item ->
@@ -3470,14 +3495,11 @@ private fun LauncherDialogsHost(
             is PinDestination.FolderTarget -> "Add Shortcut to ${launcherState.folders[dest.folderId]?.name ?: "Folder"}"
             PinDestination.DrawerTarget -> "Add Shortcut to App Drawer"
         }
-        val shortcutAppIconsByPkg = remember(ui.allApps) {
-            ui.allApps.associate { it.packageName to it.icon }
-        }
         ShortcutPickerDialog(
             title = pickerTitle,
             appShortcuts = ui.availableAppShortcuts,
             createActivities = ui.availableCreateShortcuts,
-            appIconsByPackage = shortcutAppIconsByPkg,
+            appIconsByPackage = appIconByPackage,
             hasShortcutPermission = ui.shortcutPickerHasHostPerm,
             isLoading = ui.isLoadingShortcuts,
             onDismiss = { ui.shortcutPickerDestination = null },
@@ -3570,7 +3592,7 @@ private fun handleLauncherDragEnd(
     ui.activeDrag = null
     if (drag == null) return
 
-    if (wasShortLongPress) {
+    if (wasShortLongPress || !drag.hasEnteredDragMode) {
         ui.showImmediateLongPressOverlay(drag.payload, stateHolder, appsByKey, drag.currentPosition)
         return
     }

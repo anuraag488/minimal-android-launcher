@@ -12,11 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -70,6 +66,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -77,8 +74,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.minimallauncher.R
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.CachedContact
@@ -2016,6 +2011,7 @@ fun FolderOpenOverlay(
     iconSizePercent: Int,
     iconShape: IconShapeOption,
     appsByKey: Map<String, AppInfo>,
+    appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
     pinnedShortcuts: Map<String, PinnedShortcut>,
     shortcutIcons: Map<String, ImageBitmap?>,
     cachedContacts: Map<String, CachedContact>,
@@ -2048,6 +2044,9 @@ fun FolderOpenOverlay(
     onResetMostUsedClick: (() -> Unit)? = null
 ) {
     val isSmart = SmartFolders.isSmartFolder(folder.id)
+    val resolvedAppIconByPackage = remember(appIconByPackage, appsByKey) {
+        appIconByPackage.ifEmpty { appsByKey.values.associate { it.packageName to it.icon } }
+    }
     val folderApps = remember(folder.appKeys, appsByKey) {
         folder.appKeys.mapNotNull { appsByKey[it] }
     }
@@ -2427,6 +2426,7 @@ fun FolderOpenOverlay(
                                             folderIconSize = folderIconSize,
                                             iconShape = iconShape,
                                             appsByKey = appsByKey,
+                                            appIconByPackage = resolvedAppIconByPackage,
                                             pinnedShortcuts = pinnedShortcuts,
                                             shortcutIcons = shortcutIcons,
                                             cachedContactPhotos = cachedContactPhotos,
@@ -2451,6 +2451,7 @@ fun FolderOpenOverlay(
                                     folderIconSize = folderIconSize,
                                     iconShape = iconShape,
                                     appsByKey = appsByKey,
+                                    appIconByPackage = resolvedAppIconByPackage,
                                     pinnedShortcuts = pinnedShortcuts,
                                     shortcutIcons = shortcutIcons,
                                     cachedContactPhotos = cachedContactPhotos,
@@ -2562,8 +2563,7 @@ fun FolderOpenOverlay(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             rowShortcuts.forEach { sc ->
-                                                val parentIcon = appsByKey.values
-                                                    .firstOrNull { it.packageName == sc.packageName }?.icon
+                                                val parentIcon = resolvedAppIconByPackage[sc.packageName]
                                                 val tileKey = "folder_sc:${folder.id}:${sc.id}"
                                                 DraggableFolderTile(
                                                     tileKey = tileKey,
@@ -2670,6 +2670,7 @@ private fun SmartFolderEntriesGrid(
     folderIconSize: Dp,
     iconShape: IconShapeOption,
     appsByKey: Map<String, AppInfo>,
+    appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
     pinnedShortcuts: Map<String, PinnedShortcut>,
     shortcutIcons: Map<String, ImageBitmap?>,
     cachedContactPhotos: Map<String, ImageBitmap?>,
@@ -2726,8 +2727,7 @@ private fun SmartFolderEntriesGrid(
                         is MostUsedEntry.Shortcut -> {
                             val sc = pinnedShortcuts[entry.shortcutId]
                             if (sc != null) {
-                                val parentIcon = appsByKey.values
-                                    .firstOrNull { it.packageName == sc.packageName }?.icon
+                                val parentIcon = appIconByPackage[sc.packageName]
                                 val tileKey = "folder_sc:$folderId:${sc.id}"
                                 DraggableFolderTile(
                                     tileKey = tileKey,
@@ -2805,6 +2805,11 @@ private fun SmartFolderEntriesGrid(
     }
 }
 
+private class FolderTilePositionHolder {
+    var rootPosition: Offset = Offset.Zero
+    var tileCoords: LayoutCoordinates? = null
+}
+
 @Composable
 private fun DraggableFolderTile(
     tileKey: String,
@@ -2820,8 +2825,8 @@ private fun DraggableFolderTile(
 ) {
     val haptic = LocalHapticFeedback.current
     val palette = LocalLauncherPalette.current
-    var rootPosition by remember { mutableStateOf(Offset.Zero) }
-    var tileCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val dragSlopPx = with(LocalDensity.current) { 7.dp.toPx() }
+    val posHolder = remember(tileKey) { FolderTilePositionHolder() }
     val latestPayload by rememberUpdatedState(payload)
     val latestStart by rememberUpdatedState(onStartDrag)
     val latestDelta by rememberUpdatedState(onDragDelta)
@@ -2831,8 +2836,8 @@ private fun DraggableFolderTile(
     Column(
         modifier = modifier
             .onGloballyPositioned { coords ->
-                tileCoords = coords
-                rootPosition = coords.positionInRoot()
+                posHolder.tileCoords = coords
+                posHolder.rootPosition = coords.positionInRoot()
             }
             .clip(RoundedCornerShape(14.dp))
             .background(if (isHeld) palette.primaryContainer.copy(alpha = 0.7f) else Color.Transparent)
@@ -2848,10 +2853,10 @@ private fun DraggableFolderTile(
                     onDragStart = { localOffset ->
                         movedDistance = 0f
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        val startRoot = tileCoords
+                        val startRoot = posHolder.tileCoords
                             ?.takeIf { it.isAttached }
                             ?.localToRoot(localOffset)
-                            ?: (rootPosition + localOffset)
+                            ?: (posHolder.rootPosition + localOffset)
                         latestStart(latestPayload, startRoot)
                     },
                     onDrag = { change, dragAmount ->
@@ -2860,7 +2865,7 @@ private fun DraggableFolderTile(
                         latestDelta(dragAmount)
                     },
                     onDragEnd = {
-                        latestEnd(movedDistance < 18f)
+                        latestEnd(movedDistance < dragSlopPx)
                     },
                     onDragCancel = {
                         latestCancel()

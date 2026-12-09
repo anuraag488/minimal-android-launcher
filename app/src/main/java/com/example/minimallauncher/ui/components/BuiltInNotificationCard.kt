@@ -55,7 +55,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -96,8 +95,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.minimallauncher.R
 import com.example.minimallauncher.data.CalendarRepository
 import com.example.minimallauncher.data.UpcomingCalendarEvent
@@ -255,7 +252,7 @@ fun BuiltInNotificationCard(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    var barRootPos by remember { mutableStateOf(Offset.Zero) }
+    val barPosHolder = remember(item.id) { NotificationBarOffsetHolder() }
     val latestItem by rememberUpdatedState(item)
     val latestPage by rememberUpdatedState(pageIndex)
     val latestStartDrag by rememberUpdatedState(onStartDrag)
@@ -316,7 +313,7 @@ fun BuiltInNotificationCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onGloballyPositioned { barRootPos = it.positionInRoot() }
+                        .onGloballyPositioned { barPosHolder.rootPos = it.positionInRoot() }
                         .clip(RoundedCornerShape(headerBarRadius))
                         .background(palette.cardSurfaceElevated)
                         .pointerInput(item.id) {
@@ -330,7 +327,7 @@ fun BuiltInNotificationCard(
                                             rowSpan = cur.rowSpan,
                                             sourcePageIndex = latestPage
                                         ),
-                                        barRootPos + localOffset
+                                        barPosHolder.rootPos + localOffset
                                     )
                                 },
                                 onDrag = { change, dragAmount ->
@@ -1309,6 +1306,13 @@ private fun NotificationRemoteViewsHost(
                     lastAppliedLayoutId = 0
                     latestOnFailed()
                 }
+            },
+            onRelease = { container ->
+                container.setOnClickListener(null)
+                container.setOnLongClickListener(null)
+                container.removeAllViews()
+                lastAppliedRef = null
+                lastAppliedLayoutId = 0
             }
         )
     }
@@ -3246,4 +3250,8 @@ private fun NotificationMenuRow(
             overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+private class NotificationBarOffsetHolder {
+    var rootPos: Offset = Offset.Zero
 }

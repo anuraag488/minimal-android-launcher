@@ -20,6 +20,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.Parcelable
 import android.os.SystemClock
@@ -27,6 +28,7 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.widget.RemoteViews
+import android.util.LruCache
 import android.widget.Toast
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -136,7 +138,7 @@ object NotificationHub {
     fun updateRules(newRules: List<NotificationRule>) {
         rules = newRules
         rulesLoaded = true
-        activeService?.syncActiveNotifications()
+        activeService?.scheduleSync(0L)
     }
 
     fun hasNotificationAccess(context: Context): Boolean {
@@ -159,7 +161,7 @@ object NotificationHub {
     }
 
     fun refresh() {
-        activeService?.syncActiveNotifications()
+        activeService?.scheduleSync(0L)
     }
 
     fun dismiss(key: String) {
@@ -202,24 +204,78 @@ private data class ActiveMediaSessionHandle(
     val callback: MediaController.Callback
 )
 
+private class CachedBox<T>(val value: T)
+
 class LauncherNotificationListenerService : NotificationListenerService() {
 
-    private val iconCache = HashMap<String, ImageBitmap?>()
-    private val iconColorCache = HashMap<String, Int?>()
+    private val cacheLock = Any()
+    private val iconCache = LruCache<String, CachedBox<ImageBitmap?>>(MAX_CACHED_ICONS)
+    private val iconColorCache = LruCache<String, CachedBox<Int?>>(MAX_CACHED_ICONS)
     private val pendingCancelKeys = ConcurrentHashMap<String, Long>()
     private val processedOtpFingerprints = ConcurrentHashMap<String, Long>()
     private val processedAutoTapFingerprints = ConcurrentHashMap<String, Long>()
     private val mediaSessions = ConcurrentHashMap<String, ActiveMediaSessionHandle>()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val mediaSyncRunnable = Runnable { syncActiveNotifications() }
+    private var syncThread: HandlerThread? = null
+    @Volatile
+    private var syncHandler: Handler? = null
+    private val syncRunnable = Runnable { syncActiveNotificationsInternal() }
+
+    private fun ensureSyncHandler(): Handler {
+        syncHandler?.let { return it }
+        synchronized(this) {
+            syncHandler?.let { return it }
+            val thread = HandlerThread("NotificationSyncThread").apply { start() }
+            syncThread = thread
+            return Handler(thread.looper).also { syncHandler = it }
+        }
+    }
+
+    internal fun scheduleSync(delayMs: Long = 35L) {
+        val handler = ensureSyncHandler()
+        handler.removeCallbacks(syncRunnable)
+        if (delayMs <= 0L) {
+            handler.post(syncRunnable)
+        } else {
+            handler.postDelayed(syncRunnable, delayMs)
+        }
+    }
 
     private fun scheduleMediaSync() {
-        mainHandler.removeCallbacks(mediaSyncRunnable)
-        mainHandler.postDelayed(mediaSyncRunnable, 120L)
+        scheduleSync(120L)
+    }
+
+    private fun clearCaches() {
+        synchronized(cacheLock) {
+            iconCache.evictAll()
+            iconColorCache.evictAll()
+        }
+    }
+
+    private fun getCachedAppIcon(packageName: String, loader: () -> ImageBitmap?): ImageBitmap? {
+        synchronized(cacheLock) {
+            iconCache.get(packageName)?.let { return it.value }
+        }
+        val loaded = loader()
+        synchronized(cacheLock) {
+            iconCache.put(packageName, CachedBox(loaded))
+        }
+        return loaded
+    }
+
+    private fun getCachedIconColor(packageName: String, loader: () -> Int?): Int? {
+        synchronized(cacheLock) {
+            iconColorCache.get(packageName)?.let { return it.value }
+        }
+        val loaded = loader()
+        synchronized(cacheLock) {
+            iconColorCache.put(packageName, CachedBox(loaded))
+        }
+        return loaded
     }
 
     private fun clearMediaSessions() {
-        mainHandler.removeCallbacks(mediaSyncRunnable)
+        syncHandler?.removeCallbacks(syncRunnable)
         val keys = mediaSessions.keys.toList()
         keys.forEach { k ->
             mediaSessions.remove(k)?.let { handle ->
@@ -233,26 +289,33 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         runCatching {
             handle.controller.transportControls.seekTo(positionMs.coerceAtLeast(0L))
         }
-        mainHandler.removeCallbacks(mediaSyncRunnable)
-        mainHandler.postDelayed(mediaSyncRunnable, 160L)
+        scheduleSync(160L)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        ensureSyncHandler()
     }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
         pendingCancelKeys.clear()
-        if (!NotificationHub.rulesLoaded) {
-            runCatching {
-                NotificationHub.rules = LauncherStorage(applicationContext).load().notificationRules
-                NotificationHub.rulesLoaded = true
-            }
-        }
         NotificationHub.activeService = this
-        syncActiveNotifications()
+        ensureSyncHandler().post {
+            if (!NotificationHub.rulesLoaded) {
+                runCatching {
+                    NotificationHub.rules = LauncherStorage(applicationContext).load().notificationRules
+                    NotificationHub.rulesLoaded = true
+                }
+            }
+            syncActiveNotificationsInternal()
+        }
     }
 
     override fun onListenerDisconnected() {
         pendingCancelKeys.clear()
         clearMediaSessions()
+        clearCaches()
         if (NotificationHub.activeService === this) {
             NotificationHub.activeService = null
         }
@@ -262,7 +325,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn?.key?.let { pendingCancelKeys.remove(it) }
-        syncActiveNotifications()
+        scheduleSync(35L)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
@@ -272,14 +335,21 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                 runCatching { handle.controller.unregisterCallback(handle.callback) }
             }
         }
-        syncActiveNotifications()
+        scheduleSync(35L)
     }
 
     override fun onDestroy() {
         pendingCancelKeys.clear()
         clearMediaSessions()
+        clearCaches()
+        mainHandler.removeCallbacksAndMessages(null)
+        syncHandler?.removeCallbacksAndMessages(null)
+        syncHandler = null
+        syncThread?.quitSafely()
+        syncThread = null
         if (NotificationHub.activeService === this) {
             NotificationHub.activeService = null
+            NotificationHub.publish(emptyList())
         }
         super.onDestroy()
     }
@@ -331,6 +401,12 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     internal fun dismissWithGroupCleanup(key: String) {
+        pendingCancelKeys[key] = System.currentTimeMillis()
+        NotificationHub.removeKeys(setOf(key))
+        ensureSyncHandler().post { dismissWithGroupCleanupInternal(key) }
+    }
+
+    private fun dismissWithGroupCleanupInternal(key: String) {
         val now = System.currentTimeMillis()
         pruneExpiredPendingCancels(now)
         val rawList = runCatching { activeNotifications?.toList().orEmpty() }.getOrDefault(emptyList())
@@ -373,6 +449,10 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     internal fun clearAllClearableWithGroupCleanup() {
+        ensureSyncHandler().post { clearAllClearableWithGroupCleanupInternal() }
+    }
+
+    private fun clearAllClearableWithGroupCleanupInternal() {
         val now = System.currentTimeMillis()
         pruneExpiredPendingCancels(now)
         val rawList = runCatching { activeNotifications?.toList().orEmpty() }.getOrDefault(emptyList())
@@ -420,7 +500,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         NotificationHub.removeKeys(keysToCancel)
     }
 
-    internal fun syncActiveNotifications() {
+    private fun syncActiveNotificationsInternal() {
         pruneExpiredPendingCancels()
         val rawList = runCatching { activeNotifications?.toList().orEmpty() }
             .getOrDefault(emptyList())
@@ -493,7 +573,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         pm.getApplicationLabel(appInfo).toString()
                     }.getOrDefault(sbn.packageName)
 
-                    val appIcon = iconCache.getOrPut(sbn.packageName) {
+                    val appIcon = getCachedAppIcon(sbn.packageName) {
                         runCatching {
                             pm.getApplicationIcon(sbn.packageName).toImageBitmap(iconPx)
                         }.getOrNull()
@@ -577,11 +657,12 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                                     allowBareDigitsFallback = true
                                 )
                                 if (!code.isNullOrBlank()) {
+                                    val appCtx = applicationContext
                                     mainHandler.post {
                                         runCatching {
-                                            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            val cm = appCtx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                             cm?.setPrimaryClip(ClipData.newPlainText("OTP Code", code))
-                                            Toast.makeText(applicationContext, "Copied code: $code", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(appCtx, "Copied code: $code", Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 }
@@ -647,7 +728,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         } else {
                             null
                         }
-                        mediaArtColor ?: iconColorCache.getOrPut(sbn.packageName) {
+                        mediaArtColor ?: getCachedIconColor(sbn.packageName) {
                             runCatching {
                                 appIcon?.asAndroidBitmap()?.let { extractDominantColorFromBitmap(it) }
                             }.getOrNull()
@@ -719,26 +800,27 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             if (handle != null) {
                 val duration = runCatching {
                     handle.controller.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-                }.getOrDefault(0L)
+                }.getOrDefault(0L).coerceAtLeast(0L)
                 val pbState = runCatching { handle.controller.playbackState }.getOrNull()
-                if (duration > 0L && pbState != null && pbState.position >= 0L) {
+                if (pbState != null) {
                     val isPlaying = pbState.state == PlaybackState.STATE_PLAYING
-                    val speed = if (isPlaying) {
+                    val hasDuration = duration > 0L && pbState.position >= 0L
+                    val speed = if (hasDuration && isPlaying) {
                         pbState.playbackSpeed.takeIf { it > 0f } ?: 1f
                     } else {
                         0f
                     }
                     val updateTime = pbState.lastPositionUpdateTime
                         .takeIf { it > 0L } ?: SystemClock.elapsedRealtime()
-                    val canSeek = (pbState.actions and PlaybackState.ACTION_SEEK_TO) != 0L
+                    val canSeek = hasDuration && (pbState.actions and PlaybackState.ACTION_SEEK_TO) != 0L
                     return MediaProgressInfo(
-                        positionMs = pbState.position.coerceIn(0L, duration),
-                        durationMs = duration,
+                        positionMs = if (hasDuration) pbState.position.coerceIn(0L, duration) else 0L,
+                        durationMs = if (hasDuration) duration else 0L,
                         playbackSpeed = speed,
                         updateTimeElapsedMs = updateTime,
                         isPlaying = isPlaying,
                         canSeek = canSeek,
-                        isTimeBased = true
+                        isTimeBased = hasDuration
                     )
                 }
             }
@@ -777,7 +859,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             runCatching { existing.controller.unregisterCallback(existing.callback) }
         }
         return runCatching {
-            val controller = MediaController(this@LauncherNotificationListenerService, token)
+            val controller = MediaController(applicationContext, token)
             val callback = object : MediaController.Callback() {
                 override fun onPlaybackStateChanged(state: PlaybackState?) {
                     scheduleMediaSync()
@@ -1104,6 +1186,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     companion object {
         private const val MAX_PARSED_MESSAGES = 20
         private const val PENDING_CANCEL_TTL_MS = 3_000L
+        private const val MAX_CACHED_ICONS = 96
     }
 }
 

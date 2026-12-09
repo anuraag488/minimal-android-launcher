@@ -32,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -63,7 +62,6 @@ import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.CachedContact
 import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.GridRect
-import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
@@ -190,27 +188,34 @@ fun HomeScreen(
                 )
             }
 
-            .pointerInput(onOpenDrawer, onOpenSearch, isDragActive, resizingWidgetId) {
+            .pointerInput(onOpenDrawer, onOpenSearch, isDragActive, resizingWidgetId, density) {
+                val swipeThresholdPx = with(density) { 48.dp.toPx() }
                 var accumulatedUp = 0f
                 var accumulatedDown = 0f
+                var triggeredInGesture = false
                 detectVerticalDragGestures(
                     onDragStart = {
                         accumulatedUp = 0f
                         accumulatedDown = 0f
+                        triggeredInGesture = false
                     },
                     onVerticalDrag = { _, dragAmount ->
-                        if (isDragActive || resizingWidgetId != null) return@detectVerticalDragGestures
+                        if (triggeredInGesture || isDragActive || resizingWidgetId != null) {
+                            return@detectVerticalDragGestures
+                        }
                         if (dragAmount < 0f) {
                             accumulatedDown = 0f
                             accumulatedUp += -dragAmount
-                            if (accumulatedUp >= 64f) {
+                            if (accumulatedUp >= swipeThresholdPx) {
+                                triggeredInGesture = true
                                 accumulatedUp = 0f
                                 onOpenDrawer()
                             }
                         } else if (dragAmount > 0f) {
                             accumulatedUp = 0f
                             accumulatedDown += dragAmount
-                            if (accumulatedDown >= 64f) {
+                            if (accumulatedDown >= swipeThresholdPx) {
+                                triggeredInGesture = true
                                 accumulatedDown = 0f
                                 onOpenSearch()
                             }
@@ -785,6 +790,7 @@ private fun DraggableHomeTile(
     content: @Composable () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
     val posHolder = remember(boundsKey) { HomeTilePositionHolder() }
     val latestPayload by rememberUpdatedState(payload)
     val latestStart by rememberUpdatedState(onStartDrag)
@@ -840,7 +846,7 @@ private fun DraggableHomeTile(
                         latestDelta(dragAmount)
                     },
                     onDragEnd = {
-                        latestEnd(movedDistance < 28f)
+                        latestEnd(movedDistance < dragSlopPx)
                     },
                     onDragCancel = {
                         latestCancel()

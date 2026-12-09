@@ -41,7 +41,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -608,7 +607,7 @@ fun GridWidgetCard(
     }
     val hasWidgetSettings = providerInfo?.configure != null
     val spanLabel = "${HomeGridConfig.formatSubSpan(widgetItem.colSpan)}×${HomeGridConfig.formatSubSpan(widgetItem.rowSpan)}"
-    var barRootPos by remember { mutableStateOf(Offset.Zero) }
+    val barPosHolder = remember(widgetItem.id) { WidgetBarOffsetHolder() }
     val latestWidget by rememberUpdatedState(widgetItem)
     val latestPage by rememberUpdatedState(pageIndex)
     val latestStartDrag by rememberUpdatedState(onStartWidgetDrag)
@@ -667,7 +666,7 @@ fun GridWidgetCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .onGloballyPositioned { coords ->
-                            barRootPos = coords.positionInRoot()
+                            barPosHolder.rootPos = coords.positionInRoot()
                         }
                         .clip(RoundedCornerShape(12.dp))
                         .background(palette.cardSurfaceElevated)
@@ -683,7 +682,7 @@ fun GridWidgetCard(
                                             rowSpan = w.rowSpan,
                                             sourcePageIndex = latestPage
                                         ),
-                                        barRootPos + localOffset
+                                        barPosHolder.rootPos + localOffset
                                     )
                                 },
                                 onDrag = { change, dragAmount ->
@@ -826,6 +825,11 @@ fun GridWidgetCard(
                     val widthDp = maxWidth.value.coerceAtLeast(64f)
                     val heightDp = maxHeight.value.coerceAtLeast(64f)
 
+                    val latestOnLongPressWidget by rememberUpdatedState(onLongPressWidget)
+                    val appliedState = remember(widgetItem.appWidgetId) { WidgetViewAppliedState() }
+                    val wInt = widthDp.roundToInt()
+                    val hInt = heightDp.roundToInt()
+
                     key(widgetItem.appWidgetId) {
                         AndroidView(
                             modifier = Modifier.fillMaxSize(),
@@ -837,51 +841,59 @@ fun GridWidgetCard(
                                 ).apply {
                                     enableWidgetNestedScroll(this)
                                     if (this is LauncherAppWidgetHostView) {
-                                        onWidgetLongPress = onLongPressWidget
+                                        onWidgetLongPress = { latestOnLongPressWidget() }
                                     }
                                 }
                             },
                             update = { hostView ->
-                                enableWidgetNestedScroll(hostView)
-                                if (hostView is LauncherAppWidgetHostView) {
-                                    hostView.onWidgetLongPress = onLongPressWidget
+                                if (appliedState.lastView !== hostView) {
+                                    enableWidgetNestedScroll(hostView)
+                                    if (hostView is LauncherAppWidgetHostView) {
+                                        hostView.onWidgetLongPress = { latestOnLongPressWidget() }
+                                    }
+                                    appliedState.resetFor(hostView)
                                 }
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && appliedState.lastIsDark != palette.isDark) {
                                     hostView.setOnLightBackground(!palette.isDark)
+                                    appliedState.lastIsDark = palette.isDark
                                 }
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    hostView.updateAppWidgetSize(
-                                        Bundle(),
-                                        arrayListOf(SizeF(widthDp, heightDp))
-                                    )
-                                } else {
-                                    val wInt = widthDp.roundToInt()
-                                    val hInt = heightDp.roundToInt()
-                                    @Suppress("DEPRECATION")
-                                    hostView.updateAppWidgetSize(
-                                        null,
-                                        wInt,
-                                        hInt,
-                                        wInt,
-                                        hInt
-                                    )
-                                    hostView.updateAppWidgetOptions(Bundle())
+                                if (appliedState.lastWidthInt != wInt || appliedState.lastHeightInt != hInt) {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                        hostView.updateAppWidgetSize(
+                                            Bundle(),
+                                            arrayListOf(SizeF(widthDp, heightDp))
+                                        )
+                                    } else {
+                                        @Suppress("DEPRECATION")
+                                        hostView.updateAppWidgetSize(null, wInt, hInt, wInt, hInt)
+                                    }
+                                    appliedState.lastWidthInt = wInt
+                                    appliedState.lastHeightInt = hInt
                                 }
-                                if (removePadding) {
-                                    hostView.setPadding(0, 0, 0, 0)
-                                } else {
-                                    val defaultPad = AppWidgetHostView.getDefaultPaddingForWidget(
-                                        hostView.context,
-                                        providerInfo.provider,
-                                        null
-                                    )
-                                    hostView.setPadding(
-                                        defaultPad.left,
-                                        defaultPad.top,
-                                        defaultPad.right,
-                                        defaultPad.bottom
-                                    )
+                                if (appliedState.lastRemovePadding != removePadding) {
+                                    if (removePadding) {
+                                        hostView.setPadding(0, 0, 0, 0)
+                                    } else {
+                                        val defaultPad = AppWidgetHostView.getDefaultPaddingForWidget(
+                                            hostView.context,
+                                            providerInfo.provider,
+                                            null
+                                        )
+                                        hostView.setPadding(
+                                            defaultPad.left,
+                                            defaultPad.top,
+                                            defaultPad.right,
+                                            defaultPad.bottom
+                                        )
+                                    }
+                                    appliedState.lastRemovePadding = removePadding
                                 }
+                            },
+                            onRelease = { hostView ->
+                                if (hostView is LauncherAppWidgetHostView) {
+                                    hostView.onWidgetLongPress = null
+                                }
+                                appliedState.resetFor(null)
                             }
                         )
                     }
@@ -1071,6 +1083,11 @@ fun FolderWidgetCard(
                 val widthDp = maxWidth.value.coerceAtLeast(100f)
                 val heightDp = folderWidget.heightDp.toFloat().coerceAtLeast(64f)
 
+                val latestOnLongPress by rememberUpdatedState(onLongPress)
+                val appliedState = remember(folderWidget.appWidgetId) { WidgetViewAppliedState() }
+                val wInt = widthDp.roundToInt()
+                val hInt = heightDp.roundToInt()
+
                 key(folderWidget.appWidgetId) {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
@@ -1082,51 +1099,59 @@ fun FolderWidgetCard(
                             ).apply {
                                 enableWidgetNestedScroll(this)
                                 if (this is LauncherAppWidgetHostView) {
-                                    onWidgetLongPress = onLongPress
+                                    onWidgetLongPress = { latestOnLongPress() }
                                 }
                             }
                         },
                         update = { hostView ->
-                            enableWidgetNestedScroll(hostView)
-                            if (hostView is LauncherAppWidgetHostView) {
-                                hostView.onWidgetLongPress = onLongPress
+                            if (appliedState.lastView !== hostView) {
+                                enableWidgetNestedScroll(hostView)
+                                if (hostView is LauncherAppWidgetHostView) {
+                                    hostView.onWidgetLongPress = { latestOnLongPress() }
+                                }
+                                appliedState.resetFor(hostView)
                             }
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && appliedState.lastIsDark != palette.isDark) {
                                 hostView.setOnLightBackground(!palette.isDark)
+                                appliedState.lastIsDark = palette.isDark
                             }
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                hostView.updateAppWidgetSize(
-                                    Bundle(),
-                                    arrayListOf(SizeF(widthDp, heightDp))
-                                )
-                            } else {
-                                val wInt = widthDp.roundToInt()
-                                val hInt = heightDp.roundToInt()
-                                @Suppress("DEPRECATION")
-                                hostView.updateAppWidgetSize(
-                                    null,
-                                    wInt,
-                                    hInt,
-                                    wInt,
-                                    hInt
-                                )
-                                hostView.updateAppWidgetOptions(Bundle())
+                            if (appliedState.lastWidthInt != wInt || appliedState.lastHeightInt != hInt) {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    hostView.updateAppWidgetSize(
+                                        Bundle(),
+                                        arrayListOf(SizeF(widthDp, heightDp))
+                                    )
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    hostView.updateAppWidgetSize(null, wInt, hInt, wInt, hInt)
+                                }
+                                appliedState.lastWidthInt = wInt
+                                appliedState.lastHeightInt = hInt
                             }
-                            if (removePadding) {
-                                hostView.setPadding(0, 0, 0, 0)
-                            } else {
-                                val defaultPad = AppWidgetHostView.getDefaultPaddingForWidget(
-                                    hostView.context,
-                                    providerInfo.provider,
-                                    null
-                                )
-                                hostView.setPadding(
-                                    defaultPad.left,
-                                    defaultPad.top,
-                                    defaultPad.right,
-                                    defaultPad.bottom
-                                )
+                            if (appliedState.lastRemovePadding != removePadding) {
+                                if (removePadding) {
+                                    hostView.setPadding(0, 0, 0, 0)
+                                } else {
+                                    val defaultPad = AppWidgetHostView.getDefaultPaddingForWidget(
+                                        hostView.context,
+                                        providerInfo.provider,
+                                        null
+                                    )
+                                    hostView.setPadding(
+                                        defaultPad.left,
+                                        defaultPad.top,
+                                        defaultPad.right,
+                                        defaultPad.bottom
+                                    )
+                                }
+                                appliedState.lastRemovePadding = removePadding
                             }
+                        },
+                        onRelease = { hostView ->
+                            if (hostView is LauncherAppWidgetHostView) {
+                                hostView.onWidgetLongPress = null
+                            }
+                            appliedState.resetFor(null)
                         }
                     )
                 }
@@ -1802,5 +1827,25 @@ private fun enableWidgetNestedScroll(view: View) {
     }
     if (view is ListView || view is ScrollView) {
         view.isNestedScrollingEnabled = true
+    }
+}
+
+private class WidgetBarOffsetHolder {
+    var rootPos: Offset = Offset.Zero
+}
+
+private class WidgetViewAppliedState {
+    var lastView: View? = null
+    var lastWidthInt: Int = -1
+    var lastHeightInt: Int = -1
+    var lastIsDark: Boolean? = null
+    var lastRemovePadding: Boolean? = null
+
+    fun resetFor(view: View?) {
+        lastView = view
+        lastWidthInt = -1
+        lastHeightInt = -1
+        lastIsDark = null
+        lastRemovePadding = null
     }
 }

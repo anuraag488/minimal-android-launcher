@@ -923,14 +923,15 @@ data class ActiveDrag(
     val payload: DragPayload,
     val currentPosition: Offset,
     val totalDistancePx: Float = 0f,
-    val promotedToHome: Boolean = false
+    val promotedToHome: Boolean = false,
+    val dragThresholdPx: Float = when (payload) {
+        is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> 10f
+        is DragPayload.FolderApp, is DragPayload.FolderShortcut, is DragPayload.FolderContact -> 18f
+        else -> 28f
+    }
 ) {
     val hasEnteredDragMode: Boolean
-        get() = when (payload) {
-            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> totalDistancePx >= 10f
-            is DragPayload.FolderApp, is DragPayload.FolderShortcut, is DragPayload.FolderContact -> totalDistancePx >= 18f
-            else -> totalDistancePx >= 28f
-        }
+        get() = totalDistancePx >= dragThresholdPx
 
     val isDraggingOutOfFolder: Boolean
         get() = hasEnteredDragMode && (
