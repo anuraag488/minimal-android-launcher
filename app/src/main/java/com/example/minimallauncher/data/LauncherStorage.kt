@@ -144,6 +144,7 @@ class LauncherStorage(context: Context) {
             hideFolderAppsMode = HideFolderAppsMode.fromStorageKey(
                 settingsObj?.optString("hideFolderAppsMode")
             ),
+            hideHomeAppsInDrawer = settingsObj?.optBoolean("hideHomeAppsInDrawer", false) ?: false,
             hideFolderAppsInDrawerHighlights = settingsObj?.optBoolean("hideFolderAppsInDrawerHighlights", true) ?: true,
             showFolderSections = settingsObj?.optBoolean("showFolderSections", false) ?: false,
             homeColumns = (settingsObj?.optInt("homeColumns", HomeGridConfig.DEFAULT_COLUMNS)
@@ -662,6 +663,7 @@ class LauncherStorage(context: Context) {
             put("homeVerticalMarginDp", state.settings.homeVerticalMarginDp)
             put("iconTilePaddingDp", state.settings.iconTilePaddingDp)
             put("hideFolderAppsMode", state.settings.hideFolderAppsMode.storageKey)
+            put("hideHomeAppsInDrawer", state.settings.hideHomeAppsInDrawer)
             put("hideFolderAppsInDrawerHighlights", state.settings.hideFolderAppsInDrawerHighlights)
             put("showFolderSections", state.settings.showFolderSections)
             put("homeColumns", state.settings.homeColumns)

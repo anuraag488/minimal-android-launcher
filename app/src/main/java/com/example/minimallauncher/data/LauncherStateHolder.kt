@@ -477,6 +477,10 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(hideFolderAppsMode = mode)) }
     }
 
+    fun setHideHomeAppsInDrawer(hide: Boolean) {
+        update { it.copy(settings = it.settings.copy(hideHomeAppsInDrawer = hide)) }
+    }
+
     fun setHideFolderAppsInDrawerHighlights(hide: Boolean) {
         update { it.copy(settings = it.settings.copy(hideFolderAppsInDrawerHighlights = hide)) }
     }

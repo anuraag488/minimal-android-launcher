@@ -1062,6 +1062,7 @@ internal fun LauncherDialogsHost(
                 callbacks.onShowToast("Margins & padding reset to defaults")
             },
             onHideFolderAppsModeChange = { stateHolder.setHideFolderAppsMode(it) },
+            onToggleHideHomeAppsInDrawer = { stateHolder.setHideHomeAppsInDrawer(it) },
             onToggleHideFolderAppsInDrawerHighlights = { stateHolder.setHideFolderAppsInDrawerHighlights(it) },
             onToggleShowFolderSections = { stateHolder.setShowFolderSections(it) },
             onToggleSubGridPositioning = { stateHolder.setSubGridPositioning(it) },

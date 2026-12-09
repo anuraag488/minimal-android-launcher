@@ -106,6 +106,7 @@ fun LauncherSettingsDialog(
     onIconTilePaddingChange: (Int) -> Unit,
     onResetLayoutSpacing: () -> Unit,
     onHideFolderAppsModeChange: (HideFolderAppsMode) -> Unit,
+    onToggleHideHomeAppsInDrawer: (Boolean) -> Unit,
     onToggleHideFolderAppsInDrawerHighlights: (Boolean) -> Unit,
     onToggleShowFolderSections: (Boolean) -> Unit,
     onToggleSubGridPositioning: (Boolean) -> Unit,
@@ -199,6 +200,7 @@ fun LauncherSettingsDialog(
         if (settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM) append(" • Bottom search")
         if (settings.drawerAzRailPosition != DrawerAzRailPosition.OFF) append(" • A–Z ${settings.drawerAzRailPosition.label}")
         if (settings.showDrawerSections) append(" • Sections")
+        if (settings.hideHomeAppsInDrawer) append(" • Hide Home apps")
     }
 
     val foldersSummary = buildList {
@@ -609,6 +611,25 @@ fun LauncherSettingsDialog(
                         Spacer(modifier = Modifier.height(10.dp))
                         HorizontalDivider(color = palette.divider)
                         Spacer(modifier = Modifier.height(8.dp))
+
+                        SettingToggleRow(
+                            title = "Hide Home screen apps",
+                            subtitle = "Hide apps placed on Home pages from the App Drawer grid (they remain searchable)",
+                            checked = settings.hideHomeAppsInDrawer,
+                            onCheckedChange = onToggleHideHomeAppsInDrawer
+                        )
+
+                        if (settings.hideHomeAppsInDrawer && settings.hideFolderAppsMode == HideFolderAppsMode.OFF) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            SettingToggleRow(
+                                title = "Also hide in Drawer Most Used & Recent",
+                                subtitle = "Prevent hidden apps from appearing in the App Drawer's Most Used and Recently Searched rows",
+                                checked = settings.hideFolderAppsInDrawerHighlights,
+                                onCheckedChange = onToggleHideFolderAppsInDrawerHighlights
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         SettingToggleRow(
                             title = "Show sections in App Drawer",

@@ -762,6 +762,7 @@ data class LauncherSettings(
     val homeVerticalMarginDp: Int = LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP,
     val iconTilePaddingDp: Int = LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP,
     val hideFolderAppsMode: HideFolderAppsMode = HideFolderAppsMode.DRAWER_FOLDERS,
+    val hideHomeAppsInDrawer: Boolean = false,
     val hideFolderAppsInDrawerHighlights: Boolean = true,
     val showFolderSections: Boolean = false,
     val homeColumns: Int = HomeGridConfig.DEFAULT_COLUMNS,
@@ -942,15 +943,21 @@ data class LauncherState(
     fun isFolderLinked(folderId: String): Boolean =
         isFolderInDrawer(folderId) && isFolderOnHome(folderId)
 
-    fun appsHiddenInDrawer(): Set<String> = when (settings.hideFolderAppsMode) {
-        HideFolderAppsMode.OFF -> emptySet()
-        HideFolderAppsMode.DRAWER_FOLDERS -> drawerFolderIds
-            .mapNotNull { folders[it] }
-            .flatMap { it.appKeys }
-            .toSet()
-        HideFolderAppsMode.ALL_FOLDERS -> folders.values
-            .flatMap { it.appKeys }
-            .toSet()
+    fun appsHiddenInDrawer(): Set<String> = buildSet {
+        when (settings.hideFolderAppsMode) {
+            HideFolderAppsMode.OFF -> Unit
+            HideFolderAppsMode.DRAWER_FOLDERS -> drawerFolderIds
+                .mapNotNull { folders[it] }
+                .forEach { addAll(it.appKeys) }
+            HideFolderAppsMode.ALL_FOLDERS -> folders.values
+                .forEach { addAll(it.appKeys) }
+        }
+        if (settings.hideHomeAppsInDrawer) {
+            pages.forEach { page ->
+                page.items.filterIsInstance<HomeItem.AppShortcut>()
+                    .forEach { add(it.appKey) }
+            }
+        }
     }
 }
 

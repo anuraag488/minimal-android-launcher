@@ -86,7 +86,6 @@ import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.DrawerAzRailPosition
 import com.example.minimallauncher.model.DrawerLayoutConfig
 import com.example.minimallauncher.model.DrawerSearchBarPosition
-import com.example.minimallauncher.model.HideFolderAppsMode
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.IconShapeOption
 import com.example.minimallauncher.model.LauncherFolder
@@ -266,12 +265,17 @@ fun AppDrawerOverlay(
         allApps.associate { it.packageName to it.icon }
     }
 
-    val hiddenInFolders = remember(state.drawerFolderIds, state.folders, state.settings.hideFolderAppsMode) {
+    val hiddenAppsInDrawer = remember(
+        state.drawerFolderIds,
+        state.folders,
+        state.pages,
+        state.settings.hideFolderAppsMode,
+        state.settings.hideHomeAppsInDrawer
+    ) {
         state.appsHiddenInDrawer()
     }
-    val hideFolderAppsInHighlights = state.settings.hideFolderAppsMode != HideFolderAppsMode.OFF &&
-        state.settings.hideFolderAppsInDrawerHighlights &&
-        hiddenInFolders.isNotEmpty()
+    val hideHiddenAppsInHighlights = state.settings.hideFolderAppsInDrawerHighlights &&
+        hiddenAppsInDrawer.isNotEmpty()
 
     val nowMillis = remember(state.appUsageStats, refreshKey, searchQuery) {
         System.currentTimeMillis()
@@ -286,8 +290,8 @@ fun AppDrawerOverlay(
         state.settings.mostUsedIncludeApps,
         state.settings.mostUsedIncludeShortcuts,
         state.settings.mostUsedIncludeContacts,
-        hideFolderAppsInHighlights,
-        hiddenInFolders,
+        hideHiddenAppsInHighlights,
+        hiddenAppsInDrawer,
         appsByKey,
         drawerCols,
         searchQuery,
@@ -297,8 +301,8 @@ fun AppDrawerOverlay(
             emptyList()
         } else {
             val maxItems = drawerCols * MostUsedConfig.DRAWER_MAX_ROWS
-            val eligibleAppKeys = if (hideFolderAppsInHighlights) {
-                appsByKey.keys - hiddenInFolders
+            val eligibleAppKeys = if (hideHiddenAppsInHighlights) {
+                appsByKey.keys - hiddenAppsInDrawer
             } else {
                 appsByKey.keys
             }
@@ -355,7 +359,7 @@ fun AppDrawerOverlay(
     val unifiedTiles = remember(
         allApps,
         appsByKey,
-        hiddenInFolders,
+        hiddenAppsInDrawer,
         state.drawerShortcutIds,
         state.pinnedShortcuts,
         state.drawerContactLookupKeys,
@@ -371,7 +375,7 @@ fun AppDrawerOverlay(
                 .mapNotNull { state.cachedContacts[it] }
                 .map { DrawerUnifiedTile.ContactTile(it) }
             val apps = allApps
-                .filterNot { it.key in hiddenInFolders }
+                .filterNot { it.key in hiddenAppsInDrawer }
                 .map { DrawerUnifiedTile.AppTile(it) }
             (shortcuts + contacts + apps).sortedBy { it.sortLabel.lowercase() }
         } else {
@@ -440,8 +444,8 @@ fun AppDrawerOverlay(
         state.cachedContacts,
         drawerFolders,
         mostUsedTiles,
-        hideFolderAppsInHighlights,
-        hiddenInFolders,
+        hideHiddenAppsInHighlights,
+        hiddenAppsInDrawer,
         appsByKey,
         isSearching,
         nowMillis
@@ -460,7 +464,7 @@ fun AppDrawerOverlay(
             state.recentSearchItems.mapNotNull { item ->
                 when (item) {
                     is RecentSearchItem.App -> {
-                        if (item.appKey in muApps || (hideFolderAppsInHighlights && item.appKey in hiddenInFolders)) null
+                        if (item.appKey in muApps || (hideHiddenAppsInHighlights && item.appKey in hiddenAppsInDrawer)) null
                         else appsByKey[item.appKey]?.let { ResolvedRecentSearch.AppItem(item, it) }
                     }
                     is RecentSearchItem.Shortcut -> {
@@ -665,7 +669,7 @@ fun AppDrawerOverlay(
             } else {
                 1 // recent_searches_chips
             }
-            if (showSections && (resolvedRecentSearches.isNotEmpty() || restUnifiedTiles.isNotEmpty())) {
+            if (showSections && restUnifiedTiles.isNotEmpty()) {
                 idx += 1 // divider_recent_searches
             }
         }
