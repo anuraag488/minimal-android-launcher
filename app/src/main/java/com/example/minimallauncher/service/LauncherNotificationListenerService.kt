@@ -1,9 +1,12 @@
 package com.example.minimallauncher.service
 
+import android.app.ActivityOptions
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Person
 import android.app.RemoteInput
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
@@ -23,10 +26,13 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.widget.Toast
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.example.minimallauncher.data.LauncherStorage
 import com.example.minimallauncher.data.toImageBitmap
+import com.example.minimallauncher.model.NotificationRule
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -92,7 +98,10 @@ data class ActiveNotificationItem(
     val conversationAvatar: ImageBitmap? = null,
     val messages: List<NotificationMessageItem> = emptyList(),
     val mediaProgress: MediaProgressInfo? = null,
-    val accentColorArgb: Int? = null
+    val accentColorArgb: Int? = null,
+    val isRulePinned: Boolean = false,
+    val ruleHighlightColorArgb: Int? = null,
+    val isRuleForceIncluded: Boolean = false
 )
 
 object NotificationHub {
@@ -101,6 +110,18 @@ object NotificationHub {
 
     @Volatile
     internal var activeService: LauncherNotificationListenerService? = null
+
+    @Volatile
+    internal var rules: List<NotificationRule> = emptyList()
+
+    @Volatile
+    internal var rulesLoaded: Boolean = false
+
+    fun updateRules(newRules: List<NotificationRule>) {
+        rules = newRules
+        rulesLoaded = true
+        activeService?.syncActiveNotifications()
+    }
 
     fun hasNotificationAccess(context: Context): Boolean {
         if (activeService != null) return true
@@ -170,6 +191,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     private val iconCache = HashMap<String, ImageBitmap?>()
     private val iconColorCache = HashMap<String, Int?>()
     private val pendingCancelKeys = ConcurrentHashMap<String, Long>()
+    private val processedOtpFingerprints = ConcurrentHashMap<String, Long>()
+    private val processedAutoTapFingerprints = ConcurrentHashMap<String, Long>()
     private val mediaSessions = ConcurrentHashMap<String, ActiveMediaSessionHandle>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val mediaSyncRunnable = Runnable { syncActiveNotifications() }
@@ -201,6 +224,12 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         pendingCancelKeys.clear()
+        if (!NotificationHub.rulesLoaded) {
+            runCatching {
+                NotificationHub.rules = LauncherStorage(applicationContext).load().notificationRules
+                NotificationHub.rulesLoaded = true
+            }
+        }
         NotificationHub.activeService = this
         syncActiveNotifications()
     }
@@ -497,6 +526,86 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         null
                     }
 
+                    val activeRules = NotificationHub.rules
+                    val matchedRules = if (activeRules.isNotEmpty()) {
+                        NotificationRuleEngine.matchingRules(
+                            rules = activeRules,
+                            packageName = sbn.packageName,
+                            title = resolvedTitle.ifEmpty { appName },
+                            text = text,
+                            isOngoing = isOngoing,
+                            isMedia = isMedia
+                        )
+                    } else {
+                        emptyList()
+                    }
+
+                    if (matchedRules.isNotEmpty()) {
+                        val nowRuleMs = System.currentTimeMillis()
+                        val fingerprint = "${sbn.key}|${sbn.postTime}|${resolvedTitle.hashCode()}|${text.hashCode()}"
+
+                        // 1. Auto-copy OTP (runs before snooze/dismiss so code is copied first!)
+                        if (matchedRules.any { it.actionAutoCopyOtp }) {
+                            if (processedOtpFingerprints.putIfAbsent(fingerprint, nowRuleMs) == null) {
+                                pruneFingerprintMap(processedOtpFingerprints)
+                                val code = NotificationRuleEngine.extractOtpCode(
+                                    title = resolvedTitle,
+                                    body = text,
+                                    allowBareDigitsFallback = true
+                                )
+                                if (!code.isNullOrBlank()) {
+                                    mainHandler.post {
+                                        runCatching {
+                                            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            cm?.setPrimaryClip(ClipData.newPlainText("OTP Code", code))
+                                            Toast.makeText(applicationContext, "Copied code: $code", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 2. Auto-tap matching action button (once per notification content fingerprint)
+                        val autoTapRule = matchedRules.firstOrNull {
+                            it.actionAutoTap && it.autoTapActionQuery.isNotBlank()
+                        }
+                        if (autoTapRule != null && actions.isNotEmpty()) {
+                            val query = autoTapRule.autoTapActionQuery.trim()
+                            val targetAction = actions.firstOrNull { act ->
+                                !act.hasRemoteInput && act.title.contains(query, ignoreCase = true)
+                            }
+                            if (targetAction != null) {
+                                val tapKey = "$fingerprint|${autoTapRule.id}"
+                                if (processedAutoTapFingerprints.putIfAbsent(tapKey, nowRuleMs) == null) {
+                                    pruneFingerprintMap(processedAutoTapFingerprints)
+                                    triggerActionPendingIntent(targetAction.actionIntent)
+                                }
+                            }
+                        }
+
+                        // 3. Snooze (Android 8+)
+                        val snoozeRule = matchedRules.firstOrNull { it.actionSnooze }
+                        if (snoozeRule != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            val durationMs = snoozeRule.snoozeDurationMinutes.coerceIn(5, 240) * 60_000L
+                            pendingCancelKeys[sbn.key] = nowRuleMs
+                            runCatching { snoozeNotification(sbn.key, durationMs) }
+                            return@mapNotNull null
+                        }
+
+                        // 4. Auto-dismiss
+                        if (matchedRules.any { it.actionAutoDismiss }) {
+                            pendingCancelKeys[sbn.key] = nowRuleMs
+                            if (sbn.isClearable) {
+                                runCatching { cancelNotification(sbn.key) }
+                            }
+                            return@mapNotNull null
+                        }
+                    }
+
+                    val ruleForceIncluded = matchedRules.any { it.actionIncludeInCard }
+                    val rulePinned = matchedRules.any { it.actionPinToTop }
+                    val ruleHighlightColor = matchedRules.firstOrNull { it.actionHighlight }?.highlightColorArgb
+
                     val rawNotifColor = notification.color
                     val accentColorArgb: Int? = if (
                         rawNotifColor != Notification.COLOR_DEFAULT &&
@@ -539,12 +648,16 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         conversationAvatar = conversationAvatar,
                         messages = messages,
                         mediaProgress = mediaProgress,
-                        accentColorArgb = accentColorArgb
+                        accentColorArgb = accentColorArgb,
+                        isRulePinned = rulePinned,
+                        ruleHighlightColorArgb = ruleHighlightColor,
+                        isRuleForceIncluded = ruleForceIncluded
                     )
                 }.getOrNull()
             }
             .sortedWith(
-                compareByDescending<ActiveNotificationItem> { it.isMedia }
+                compareByDescending<ActiveNotificationItem> { it.isRulePinned }
+                    .thenByDescending { it.isMedia }
                     .thenByDescending { it.postTime }
             )
             .toList()
@@ -934,6 +1047,33 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
             bitmap.asImageBitmap()
         }.getOrNull()
+    }
+
+    private fun pruneFingerprintMap(map: ConcurrentHashMap<String, Long>) {
+        if (map.size <= 200) return
+        val cutoff = System.currentTimeMillis() - 6 * 60 * 60 * 1000L
+        val it = map.entries.iterator()
+        while (it.hasNext()) {
+            if (it.next().value < cutoff) it.remove()
+        }
+    }
+
+    private fun triggerActionPendingIntent(pendingIntent: PendingIntent) {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val options = ActivityOptions.makeBasic()
+                val mode = if (Build.VERSION.SDK_INT >= 36) {
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
+                } else {
+                    @Suppress("DEPRECATION")
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                }
+                options.setPendingIntentBackgroundActivityStartMode(mode)
+                pendingIntent.send(options.toBundle())
+            } else {
+                pendingIntent.send()
+            }
+        }
     }
 
     companion object {

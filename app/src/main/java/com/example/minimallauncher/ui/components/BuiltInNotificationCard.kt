@@ -101,6 +101,7 @@ import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.GridRect
 import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
+import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.service.ActiveNotificationItem
 import com.example.minimallauncher.service.MediaProgressInfo
 import com.example.minimallauncher.service.NotificationHub
@@ -134,6 +135,7 @@ fun BuiltInNotificationCard(
     maxHeightDp: Dp,
     swipeToCancelEnabled: Boolean,
     closeButtonOnLeft: Boolean,
+    cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     removeOuterPadding: Boolean = false,
     showWeather: Boolean = true,
     weatherState: WeatherUiState = WeatherUiState.MissingApiKey,
@@ -156,6 +158,7 @@ fun BuiltInNotificationCard(
     onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
     onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
     onDismissNotification: (String) -> Unit,
+    onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit = {},
     onClearAllClearable: () -> Unit,
     onLongPressCard: () -> Unit,
     onFinishResize: () -> Unit,
@@ -190,16 +193,23 @@ fun BuiltInNotificationCard(
         modifier.fillMaxSize()
     }
 
+    val outerRadius = cornerRadiusDp.coerceIn(
+        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+    ).dp
+    val innerRadius = ((cornerRadiusDp * 0.7f).roundToInt().coerceIn(0, cornerRadiusDp.coerceAtLeast(0))).dp
+    val outerShape = RoundedCornerShape(outerRadius)
+
     Box(modifier = outerSizeModifier) {
         Column(
             modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
                 .padding(if (isResizing) 9.dp else if (removeOuterPadding) 0.dp else 4.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(outerShape)
                 .background(if (isResizing) palette.dialogSurface else palette.cardSurface)
                 .border(
                     width = if (isResizing) 2.dp else 1.dp,
                     color = if (isResizing) palette.primary else palette.borderSubtle,
-                    shape = RoundedCornerShape(20.dp)
+                    shape = outerShape
                 )
                 .padding(
                     start = if (isResizing) 10.dp else 8.dp,
@@ -312,6 +322,7 @@ fun BuiltInNotificationCard(
                             onRequestCalendarPermission = onRequestCalendarPermission,
                             onOpenCalendarEvent = onOpenCalendarEvent,
                             onOpenCalendarApp = onOpenCalendarApp,
+                            cardCornerRadius = innerRadius,
                             onLongPress = onLongPressCard
                         )
                     }
@@ -331,6 +342,7 @@ fun BuiltInNotificationCard(
                             !hasNotificationAccess -> {
                                 NotificationAccessPromptRow(
                                     compact = hasTopSections,
+                                    cardCornerRadius = innerRadius,
                                     onRequestAccess = onRequestNotificationAccess,
                                     onLongPress = onLongPressCard
                                 )
@@ -348,6 +360,7 @@ fun BuiltInNotificationCard(
                                             notification = notif,
                                             swipeToCancelEnabled = swipeToCancelEnabled,
                                             closeButtonOnLeft = closeButtonOnLeft,
+                                            cardCornerRadius = innerRadius,
                                             onOpen = { onOpenNotification(notif) },
                                             onTriggerAction = { action -> onTriggerAction(notif, action) },
                                             onSendDirectReply = { action, replyText, fromChoice ->
@@ -387,6 +400,7 @@ fun BuiltInNotificationCard(
                                 onRequestCalendarPermission = onRequestCalendarPermission,
                                 onOpenCalendarEvent = onOpenCalendarEvent,
                                 onOpenCalendarApp = onOpenCalendarApp,
+                                cardCornerRadius = innerRadius,
                                 onLongPress = onLongPressCard
                             )
                         }
@@ -410,6 +424,7 @@ fun BuiltInNotificationCard(
                                 item(key = "notif_permission_prompt") {
                                     NotificationAccessPromptRow(
                                         compact = hasTopSections,
+                                        cardCornerRadius = innerRadius,
                                         onRequestAccess = onRequestNotificationAccess,
                                         onLongPress = onLongPressCard
                                     )
@@ -432,6 +447,7 @@ fun BuiltInNotificationCard(
                                         notification = notif,
                                         swipeToCancelEnabled = swipeToCancelEnabled,
                                         closeButtonOnLeft = closeButtonOnLeft,
+                                        cardCornerRadius = innerRadius,
                                         onOpen = { onOpenNotification(notif) },
                                         onTriggerAction = { action -> onTriggerAction(notif, action) },
                                         onSendDirectReply = { action, replyText, fromChoice ->
@@ -459,6 +475,10 @@ fun BuiltInNotificationCard(
                     onDismissNotification = {
                         menuNotification = null
                         onDismissNotification(liveSelected.key)
+                    },
+                    onCreateRule = {
+                        menuNotification = null
+                        onCreateRuleFromNotification(liveSelected)
                     },
                     onResizeWidget = {
                         menuNotification = null
@@ -491,6 +511,7 @@ private fun SwipeableNotificationRow(
     notification: ActiveNotificationItem,
     swipeToCancelEnabled: Boolean,
     closeButtonOnLeft: Boolean,
+    cardCornerRadius: Dp = 14.dp,
     onOpen: () -> Unit,
     onTriggerAction: (NotificationActionItem) -> Unit,
     onSendDirectReply: (NotificationActionItem, String, Boolean) -> Unit,
@@ -518,23 +539,41 @@ private fun SwipeableNotificationRow(
         0f
     }
 
-    val rowBackground = if (notification.isMedia) palette.mediaRowSurface else palette.cardSurfaceElevated
-    val hasAccentColor = notification.accentColorArgb != null
-    val rowBorder = remember(notification.accentColorArgb, notification.isMedia, palette.isDark, palette.primary, palette.borderSubtle) {
-        resolveNotificationBorderColor(
-            accentColorArgb = notification.accentColorArgb,
-            isDarkTheme = palette.isDark,
-            isMedia = notification.isMedia,
-            fallbackColor = if (notification.isMedia) palette.primary.copy(alpha = 0.55f) else palette.borderSubtle
-        )
+    val cardShape = RoundedCornerShape(cardCornerRadius)
+    val highlightArgb = notification.ruleHighlightColorArgb
+    val effectiveAccentArgb = highlightArgb ?: notification.accentColorArgb
+    val baseRowBackground = if (notification.isMedia) palette.mediaRowSurface else palette.cardSurfaceElevated
+    val hasAccentColor = effectiveAccentArgb != null
+    val rowBorder = remember(
+        effectiveAccentArgb,
+        highlightArgb,
+        notification.isMedia,
+        palette.isDark,
+        palette.primary,
+        palette.borderSubtle
+    ) {
+        if (highlightArgb != null) {
+            Color(highlightArgb).copy(alpha = 0.92f)
+        } else {
+            resolveNotificationBorderColor(
+                accentColorArgb = effectiveAccentArgb,
+                isDarkTheme = palette.isDark,
+                isMedia = notification.isMedia,
+                fallbackColor = if (notification.isMedia) palette.primary.copy(alpha = 0.55f) else palette.borderSubtle
+            )
+        }
     }
-    val rowBorderWidth = if (hasAccentColor || notification.isMedia) 1.25.dp else 0.75.dp
+    val rowBorderWidth = when {
+        highlightArgb != null -> 1.6.dp
+        hasAccentColor || notification.isMedia -> 1.25.dp
+        else -> 0.75.dp
+    }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .onSizeChanged { rowWidthPx = it.width.toFloat().coerceAtLeast(1f) }
-            .clip(RoundedCornerShape(14.dp))
+            .clip(cardShape)
             .background(
                 if (allowSwipe && abs(offsetX.value) > 4f) {
                     Color(0xCCDC2626).copy(alpha = 0.25f + 0.65f * swipeProgress)
@@ -565,9 +604,16 @@ private fun SwipeableNotificationRow(
                 .fillMaxWidth()
                 .offset { IntOffset(if (allowSwipe) offsetX.value.roundToInt() else 0, 0) }
                 .alpha(1f - 0.35f * swipeProgress)
-                .clip(RoundedCornerShape(14.dp))
-                .background(rowBackground)
-                .border(rowBorderWidth, rowBorder, RoundedCornerShape(14.dp))
+                .clip(cardShape)
+                .background(baseRowBackground)
+                .then(
+                    if (highlightArgb != null) {
+                        Modifier.background(Color(highlightArgb).copy(alpha = if (palette.isDark) 0.16f else 0.12f))
+                    } else {
+                        Modifier
+                    }
+                )
+                .border(rowBorderWidth, rowBorder, cardShape)
                 .then(
                     if (allowSwipe) {
                         Modifier.pointerInput(notification.key, allowSwipe) {
@@ -680,6 +726,30 @@ private fun SwipeableNotificationRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+
+                if (notification.isRulePinned) {
+                    Row(
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.warningContainer)
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_pin),
+                            contentDescription = "Pinned",
+                            tint = palette.tertiary,
+                            modifier = Modifier.size(10.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = "Pinned",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.warning
+                        )
+                    }
+                }
 
                 if (notification.isMedia) {
                     Box(
@@ -1323,16 +1393,18 @@ private fun WeatherCalendarCombinedCard(
     onRequestCalendarPermission: () -> Unit,
     onOpenCalendarEvent: (UpcomingCalendarEvent) -> Unit,
     onOpenCalendarApp: () -> Unit,
+    cardCornerRadius: Dp = 14.dp,
     onLongPress: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val combinedShape = RoundedCornerShape(cardCornerRadius)
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(combinedShape)
             .background(palette.cardSurfaceElevated)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+            .border(0.75.dp, palette.borderSubtle, combinedShape)
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         val sideBySide = showWeather && showCalendar && maxWidth >= 220.dp
@@ -2415,17 +2487,19 @@ private fun NotificationsSectionHeader(
 @Composable
 private fun NotificationAccessPromptRow(
     compact: Boolean,
+    cardCornerRadius: Dp = 12.dp,
     onRequestAccess: () -> Unit,
     onLongPress: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val promptShape = RoundedCornerShape(cardCornerRadius)
     if (compact) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(promptShape)
                 .background(palette.cardSurfaceElevated)
-                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                .border(0.75.dp, palette.borderSubtle, promptShape)
                 .combinedClickable(onClick = onRequestAccess, onLongClick = onLongPress)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -2650,6 +2724,7 @@ private fun NotificationItemOptionsDialog(
     onDismiss: () -> Unit,
     onOpenNotification: () -> Unit,
     onDismissNotification: () -> Unit,
+    onCreateRule: () -> Unit,
     onResizeWidget: () -> Unit
 ) {
     val context = LocalContext.current
@@ -2849,6 +2924,14 @@ private fun NotificationItemOptionsDialog(
                     color = palette.divider,
                     modifier = Modifier.padding(vertical = 6.dp)
                 )
+
+                NotificationMenuRow(
+                    iconRes = R.drawable.ic_rule,
+                    label = "Create rule from this notification",
+                    tint = palette.primary
+                ) {
+                    onCreateRule()
+                }
 
                 NotificationMenuRow(
                     iconRes = R.drawable.ic_notifications,

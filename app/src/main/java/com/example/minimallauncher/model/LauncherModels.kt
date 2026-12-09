@@ -184,6 +184,95 @@ object NotificationWidgetConfig {
     const val MIN_MAX_HEIGHT_DP = 160
     const val MAX_MAX_HEIGHT_DP = 640
     const val HEIGHT_STEP_DP = 40
+
+    const val DEFAULT_CORNER_RADIUS_DP = 20
+    const val MIN_CORNER_RADIUS_DP = 0
+    const val MAX_CORNER_RADIUS_DP = 32
+    const val CORNER_RADIUS_STEP_DP = 2
+}
+
+enum class NotificationTextMatchMode(
+    val storageKey: String,
+    val label: String
+) {
+    IGNORE("ignore", "Any"),
+    CONTAINS("contains", "Contains"),
+    STARTS_WITH("starts_with", "Starts with"),
+    REGEX("regex", "Regex");
+
+    companion object {
+        fun fromStorageKey(key: String?): NotificationTextMatchMode {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: IGNORE
+        }
+    }
+}
+
+enum class NotificationFlagFilter(
+    val storageKey: String,
+    val label: String
+) {
+    ANY("any", "Any"),
+    ONGOING_ONLY("ongoing", "Ongoing"),
+    NON_ONGOING_ONLY("non_ongoing", "Non-ongoing"),
+    MEDIA_ONLY("media", "Media"),
+    NON_MEDIA_ONLY("non_media", "Non-media");
+
+    companion object {
+        fun fromStorageKey(key: String?): NotificationFlagFilter {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: ANY
+        }
+    }
+}
+
+object NotificationRuleDefaults {
+    const val DEFAULT_HIGHLIGHT_COLOR_ARGB: Int = 0xFFF59E0B.toInt()
+    const val DEFAULT_SNOOZE_MINUTES: Int = 15
+    const val MIN_SNOOZE_MINUTES: Int = 5
+    const val MAX_SNOOZE_MINUTES: Int = 240
+}
+
+data class NotificationRule(
+    val id: String,
+    val name: String,
+    val enabled: Boolean = true,
+    // Match conditions
+    val packageName: String? = null,
+    val appLabel: String? = null,
+    val titleMatchMode: NotificationTextMatchMode = NotificationTextMatchMode.IGNORE,
+    val titlePattern: String = "",
+    val textMatchMode: NotificationTextMatchMode = NotificationTextMatchMode.IGNORE,
+    val textPattern: String = "",
+    val flagFilter: NotificationFlagFilter = NotificationFlagFilter.ANY,
+    val timeWindowEnabled: Boolean = false,
+    val startMinuteOfDay: Int = 9 * 60,
+    val endMinuteOfDay: Int = 18 * 60,
+    // Combinable actions
+    val actionIncludeInCard: Boolean = false,
+    val actionPinToTop: Boolean = false,
+    val actionHighlight: Boolean = false,
+    val highlightColorArgb: Int = NotificationRuleDefaults.DEFAULT_HIGHLIGHT_COLOR_ARGB,
+    val actionAutoCopyOtp: Boolean = false,
+    val actionAutoTap: Boolean = false,
+    val autoTapActionQuery: String = "",
+    val actionSnooze: Boolean = false,
+    val snoozeDurationMinutes: Int = NotificationRuleDefaults.DEFAULT_SNOOZE_MINUTES,
+    val actionAutoDismiss: Boolean = false
+) {
+    val hasAnyCondition: Boolean
+        get() = !packageName.isNullOrBlank() ||
+            (titleMatchMode != NotificationTextMatchMode.IGNORE && titlePattern.isNotBlank()) ||
+            (textMatchMode != NotificationTextMatchMode.IGNORE && textPattern.isNotBlank()) ||
+            flagFilter != NotificationFlagFilter.ANY ||
+            timeWindowEnabled
+
+    val hasAnyAction: Boolean
+        get() = actionIncludeInCard ||
+            actionPinToTop ||
+            actionHighlight ||
+            actionAutoCopyOtp ||
+            (actionAutoTap && autoTapActionQuery.isNotBlank()) ||
+            actionSnooze ||
+            actionAutoDismiss
 }
 
 object CalendarWidgetConfig {
@@ -443,6 +532,7 @@ data class LauncherSettings(
     val notificationMaxHeightDp: Int = NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP,
     val notificationSwipeToCancel: Boolean = true,
     val notificationCloseButtonOnLeft: Boolean = false,
+    val notificationCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     val showMostUsedAppsInDrawer: Boolean = true,
     val showMostUsedFolderInDrawer: Boolean = true,
     val mostUsedIncludeApps: Boolean = true,
@@ -479,7 +569,8 @@ data class LauncherState(
     val appUsageStats: Map<String, AppUsageStats> = emptyMap(),
     val pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap(),
     val cachedContacts: Map<String, CachedContact> = emptyMap(),
-    val recentSearchItems: List<RecentSearchItem> = emptyList()
+    val recentSearchItems: List<RecentSearchItem> = emptyList(),
+    val notificationRules: List<NotificationRule> = emptyList()
 ) {
     val subColumns: Int get() = settings.subColumns
     val subRows: Int get() = settings.subRows

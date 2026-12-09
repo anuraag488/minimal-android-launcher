@@ -136,7 +136,11 @@ import com.example.minimallauncher.service.LegacyShortcutRequest
 import com.example.minimallauncher.service.LockScreenResult
 import com.example.minimallauncher.service.NotificationActionItem
 import com.example.minimallauncher.service.NotificationHub
+import com.example.minimallauncher.service.NotificationRuleEngine
 import com.example.minimallauncher.ui.components.LauncherSettingsDialog
+import com.example.minimallauncher.ui.components.NotificationRuleEditorDialog
+import com.example.minimallauncher.ui.components.NotificationRuleEditorSeed
+import com.example.minimallauncher.ui.components.NotificationRulesDialog
 import com.example.minimallauncher.ui.components.LockShortcutOptionsOverlay
 import com.example.minimallauncher.ui.components.PinnedShortcutOptionsOverlay
 import com.example.minimallauncher.ui.components.PickFolderForWidgetDialog
@@ -1180,6 +1184,8 @@ private class LauncherUiState {
     var isHomeMenuOpen by mutableStateOf(false)
     var isSettingsOpen by mutableStateOf(false)
     var isWeatherConfigOpen by mutableStateOf(false)
+    var isNotificationRulesOpen by mutableStateOf(false)
+    var notificationRuleEditorSeed by mutableStateOf<NotificationRuleEditorSeed?>(null)
     var isClockHideConfirmOpen by mutableStateOf(false)
     var openFolderTarget by mutableStateOf<FolderContextTarget?>(null)
     var folderOptionsTarget by mutableStateOf<FolderContextTarget?>(null)
@@ -1378,15 +1384,33 @@ private fun LauncherRoot(
     val activeNotifications by NotificationHub.notifications.collectAsState()
     val visibleNotifications = remember(
         activeNotifications,
-        launcherState.settings.hideOngoingNotifications
+        launcherState.settings.hideOngoingNotifications,
+        launcherState.notificationRules,
+        resumeTick
     ) {
+        val nowMs = System.currentTimeMillis()
+        val decorated = activeNotifications.map { notif ->
+            val eval = NotificationRuleEngine.evaluateDisplay(
+                notification = notif,
+                rules = launcherState.notificationRules,
+                nowMillis = nowMs
+            )
+            notif.copy(
+                isRulePinned = eval.isPinned,
+                ruleHighlightColorArgb = eval.highlightColorArgb,
+                isRuleForceIncluded = eval.forceIncludeInCard
+            )
+        }
         val filtered = if (launcherState.settings.hideOngoingNotifications) {
-            activeNotifications.filter { it.isMedia || (it.isClearable && !it.isOngoing) }
+            decorated.filter {
+                it.isMedia || (it.isClearable && !it.isOngoing) || it.isRuleForceIncluded
+            }
         } else {
-            activeNotifications
+            decorated
         }
         filtered.sortedWith(
-            compareByDescending<ActiveNotificationItem> { it.isMedia }
+            compareByDescending<ActiveNotificationItem> { it.isRulePinned }
+                .thenByDescending { it.isMedia }
                 .thenByDescending { it.postTime }
         )
     }
@@ -1648,6 +1672,9 @@ private fun LauncherRoot(
             onTriggerNotificationAction = callbacks.onTriggerNotificationAction,
             onSendDirectReply = callbacks.onSendDirectReply,
             onDismissNotification = { key -> NotificationHub.dismiss(key) },
+            onCreateRuleFromNotification = { notif ->
+                ui.notificationRuleEditorSeed = NotificationRuleEditorSeed(fromNotification = notif)
+            },
             onClearAllClearableNotifications = { NotificationHub.clearAllClearable() },
             onLockScreenClick = callbacks.onLockScreen
         )
@@ -1897,6 +1924,10 @@ private fun LauncherDataEffects(
 ) {
     val context = LocalContext.current
     val palette = LocalLauncherPalette.current
+
+    LaunchedEffect(launcherState.notificationRules) {
+        NotificationHub.updateRules(launcherState.notificationRules)
+    }
 
     val hasNotificationCardOnHome = remember(launcherState.pages) {
         launcherState.pages.any { page -> page.items.any { it is HomeItem.NotificationCard } }
@@ -3088,6 +3119,7 @@ private fun LauncherDialogsHost(
     if (ui.isSettingsOpen) {
         LauncherSettingsDialog(
             settings = launcherState.settings,
+            notificationRuleCount = launcherState.notificationRules.count { it.enabled },
             hasNotificationAccess = hasNotificationAccess,
             hasLockAccessibility = hasLockAccessibility,
             hasContactsPermission = hasContactsPermission,
@@ -3131,6 +3163,8 @@ private fun LauncherDialogsHost(
             onNotificationMaxHeightChange = { stateHolder.setNotificationMaxHeightDp(it) },
             onToggleNotificationSwipeToCancel = { stateHolder.setNotificationSwipeToCancel(it) },
             onToggleNotificationCloseButtonOnLeft = { stateHolder.setNotificationCloseButtonOnLeft(it) },
+            onNotificationCornerRadiusChange = { stateHolder.setNotificationCornerRadiusDp(it) },
+            onOpenNotificationRules = { ui.isNotificationRulesOpen = true },
             onToggleShowWeatherInNotificationCard = { stateHolder.setShowWeatherInNotificationCard(it) },
             onConfigureWeatherClick = { ui.isWeatherConfigOpen = true },
             onToggleShowCalendarInNotificationCard = { stateHolder.setShowCalendarInNotificationCard(it) },
@@ -3144,6 +3178,39 @@ private fun LauncherDialogsHost(
             onRestoreLayout = callbacks.onRestoreLayout,
             onOpenDefaultHomeSettings = callbacks.onOpenDefaultHomeSettings,
             onRestartLauncher = callbacks.onRestartLauncher
+        )
+    }
+
+    if (ui.isNotificationRulesOpen) {
+        NotificationRulesDialog(
+            rules = launcherState.notificationRules,
+            onDismiss = { ui.isNotificationRulesOpen = false },
+            onCreateRule = {
+                ui.notificationRuleEditorSeed = NotificationRuleEditorSeed()
+            },
+            onEditRule = { rule ->
+                ui.notificationRuleEditorSeed = NotificationRuleEditorSeed(existingRule = rule)
+            },
+            onToggleRule = { ruleId, enabled ->
+                stateHolder.toggleNotificationRuleEnabled(ruleId, enabled)
+            },
+            onDeleteRule = { ruleId ->
+                stateHolder.deleteNotificationRule(ruleId)
+                callbacks.onShowToast("Rule deleted")
+            }
+        )
+    }
+
+    ui.notificationRuleEditorSeed?.let { seed ->
+        NotificationRuleEditorDialog(
+            seed = seed,
+            allApps = ui.allApps,
+            onDismiss = { ui.notificationRuleEditorSeed = null },
+            onSave = { savedRule ->
+                stateHolder.addOrUpdateNotificationRule(savedRule)
+                ui.notificationRuleEditorSeed = null
+                callbacks.onShowToast("Saved rule '${savedRule.name}'")
+            }
         )
     }
 

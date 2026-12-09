@@ -20,6 +20,7 @@ import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.MostUsedKeys
+import com.example.minimallauncher.model.NotificationRule
 import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.RecentSearchConfig
@@ -433,6 +434,44 @@ class LauncherStateHolder(
 
     fun setNotificationCloseButtonOnLeft(onLeft: Boolean) {
         update { it.copy(settings = it.settings.copy(notificationCloseButtonOnLeft = onLeft)) }
+    }
+
+    fun setNotificationCornerRadiusDp(radiusDp: Int) {
+        val clamped = radiusDp.coerceIn(
+            NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+            NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+        )
+        update { it.copy(settings = it.settings.copy(notificationCornerRadiusDp = clamped)) }
+    }
+
+    fun addOrUpdateNotificationRule(rule: NotificationRule) {
+        update { current ->
+            val exists = current.notificationRules.any { it.id == rule.id }
+            val next = if (exists) {
+                current.notificationRules.map { if (it.id == rule.id) rule else it }
+            } else {
+                current.notificationRules + rule
+            }
+            current.copy(notificationRules = next)
+        }
+    }
+
+    fun toggleNotificationRuleEnabled(ruleId: String, enabled: Boolean) {
+        update { current ->
+            current.copy(
+                notificationRules = current.notificationRules.map {
+                    if (it.id == ruleId) it.copy(enabled = enabled) else it
+                }
+            )
+        }
+    }
+
+    fun deleteNotificationRule(ruleId: String) {
+        update { current ->
+            current.copy(
+                notificationRules = current.notificationRules.filterNot { it.id == ruleId }
+            )
+        }
     }
 
     fun setShowMostUsedAppsInDrawer(show: Boolean) {

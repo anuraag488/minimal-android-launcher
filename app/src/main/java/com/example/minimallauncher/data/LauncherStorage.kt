@@ -16,6 +16,10 @@ import com.example.minimallauncher.model.LayoutSpacingConfig
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.LauncherState
+import com.example.minimallauncher.model.NotificationFlagFilter
+import com.example.minimallauncher.model.NotificationRule
+import com.example.minimallauncher.model.NotificationRuleDefaults
+import com.example.minimallauncher.model.NotificationTextMatchMode
 import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.RecentSearchConfig
@@ -119,6 +123,10 @@ class LauncherStorage(context: Context) {
                 ).coerceIn(NotificationWidgetConfig.MIN_MAX_HEIGHT_DP, NotificationWidgetConfig.MAX_MAX_HEIGHT_DP),
             notificationSwipeToCancel = settingsObj?.optBoolean("notificationSwipeToCancel", true) ?: true,
             notificationCloseButtonOnLeft = settingsObj?.optBoolean("notificationCloseButtonOnLeft", false) ?: false,
+            notificationCornerRadiusDp = (
+                settingsObj?.optInt("notificationCornerRadiusDp", NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP)
+                    ?: NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP
+                ).coerceIn(NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CORNER_RADIUS_DP),
             showMostUsedAppsInDrawer = settingsObj?.optBoolean("showMostUsedAppsInDrawer", true) ?: true,
             showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
             mostUsedIncludeApps = settingsObj?.optBoolean("mostUsedIncludeApps", true) ?: true,
@@ -355,6 +363,45 @@ class LauncherStorage(context: Context) {
             }
         }
 
+        val notificationRules = buildList {
+            val rulesArr = root.optJSONArray("notificationRules") ?: JSONArray()
+            for (i in 0 until rulesArr.length()) {
+                val obj = rulesArr.optJSONObject(i) ?: continue
+                val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
+                val name = obj.optString("name").ifBlank { "Rule" }
+                add(
+                    NotificationRule(
+                        id = id,
+                        name = name,
+                        enabled = obj.optBoolean("enabled", true),
+                        packageName = obj.optString("packageName").takeIf { it.isNotBlank() },
+                        appLabel = obj.optString("appLabel").takeIf { it.isNotBlank() },
+                        titleMatchMode = NotificationTextMatchMode.fromStorageKey(obj.optString("titleMatchMode")),
+                        titlePattern = obj.optString("titlePattern", ""),
+                        textMatchMode = NotificationTextMatchMode.fromStorageKey(obj.optString("textMatchMode")),
+                        textPattern = obj.optString("textPattern", ""),
+                        flagFilter = NotificationFlagFilter.fromStorageKey(obj.optString("flagFilter")),
+                        timeWindowEnabled = obj.optBoolean("timeWindowEnabled", false),
+                        startMinuteOfDay = obj.optInt("startMinuteOfDay", 9 * 60).coerceIn(0, 1439),
+                        endMinuteOfDay = obj.optInt("endMinuteOfDay", 18 * 60).coerceIn(0, 1439),
+                        actionIncludeInCard = obj.optBoolean("actionIncludeInCard", false),
+                        actionPinToTop = obj.optBoolean("actionPinToTop", false),
+                        actionHighlight = obj.optBoolean("actionHighlight", false),
+                        highlightColorArgb = obj.optInt("highlightColorArgb", NotificationRuleDefaults.DEFAULT_HIGHLIGHT_COLOR_ARGB),
+                        actionAutoCopyOtp = obj.optBoolean("actionAutoCopyOtp", false),
+                        actionAutoTap = obj.optBoolean("actionAutoTap", false),
+                        autoTapActionQuery = obj.optString("autoTapActionQuery", ""),
+                        actionSnooze = obj.optBoolean("actionSnooze", false),
+                        snoozeDurationMinutes = obj.optInt(
+                            "snoozeDurationMinutes",
+                            NotificationRuleDefaults.DEFAULT_SNOOZE_MINUTES
+                        ).coerceIn(NotificationRuleDefaults.MIN_SNOOZE_MINUTES, NotificationRuleDefaults.MAX_SNOOZE_MINUTES),
+                        actionAutoDismiss = obj.optBoolean("actionAutoDismiss", false)
+                    )
+                )
+            }
+        }
+
         LauncherState(
             folders = foldersMap,
             drawerFolderIds = drawerFolderIds,
@@ -365,7 +412,8 @@ class LauncherStorage(context: Context) {
             appUsageStats = usageStats,
             pinnedShortcuts = shortcutsMap,
             cachedContacts = contactsMap,
-            recentSearchItems = recentSearchItems
+            recentSearchItems = recentSearchItems,
+            notificationRules = notificationRules
         )
     }
 
@@ -568,6 +616,7 @@ class LauncherStorage(context: Context) {
             put("notificationMaxHeightDp", state.settings.notificationMaxHeightDp)
             put("notificationSwipeToCancel", state.settings.notificationSwipeToCancel)
             put("notificationCloseButtonOnLeft", state.settings.notificationCloseButtonOnLeft)
+            put("notificationCornerRadiusDp", state.settings.notificationCornerRadiusDp)
             put("showMostUsedAppsInDrawer", state.settings.showMostUsedAppsInDrawer)
             put("showMostUsedFolderInDrawer", state.settings.showMostUsedFolderInDrawer)
             put("mostUsedIncludeApps", state.settings.mostUsedIncludeApps)
@@ -742,6 +791,37 @@ class LauncherStorage(context: Context) {
             recentArr.put(rObj)
         }
         root.put("recentSearchItems", recentArr)
+
+        val rulesArr = JSONArray()
+        state.notificationRules.forEach { rule ->
+            val rObj = JSONObject().apply {
+                put("id", rule.id)
+                put("name", rule.name)
+                put("enabled", rule.enabled)
+                if (!rule.packageName.isNullOrBlank()) put("packageName", rule.packageName)
+                if (!rule.appLabel.isNullOrBlank()) put("appLabel", rule.appLabel)
+                put("titleMatchMode", rule.titleMatchMode.storageKey)
+                put("titlePattern", rule.titlePattern)
+                put("textMatchMode", rule.textMatchMode.storageKey)
+                put("textPattern", rule.textPattern)
+                put("flagFilter", rule.flagFilter.storageKey)
+                put("timeWindowEnabled", rule.timeWindowEnabled)
+                put("startMinuteOfDay", rule.startMinuteOfDay)
+                put("endMinuteOfDay", rule.endMinuteOfDay)
+                put("actionIncludeInCard", rule.actionIncludeInCard)
+                put("actionPinToTop", rule.actionPinToTop)
+                put("actionHighlight", rule.actionHighlight)
+                put("highlightColorArgb", rule.highlightColorArgb)
+                put("actionAutoCopyOtp", rule.actionAutoCopyOtp)
+                put("actionAutoTap", rule.actionAutoTap)
+                put("autoTapActionQuery", rule.autoTapActionQuery)
+                put("actionSnooze", rule.actionSnooze)
+                put("snoozeDurationMinutes", rule.snoozeDurationMinutes)
+                put("actionAutoDismiss", rule.actionAutoDismiss)
+            }
+            rulesArr.put(rObj)
+        }
+        root.put("notificationRules", rulesArr)
 
         return root
     }

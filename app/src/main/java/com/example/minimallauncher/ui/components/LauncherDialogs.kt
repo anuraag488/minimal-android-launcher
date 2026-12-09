@@ -553,6 +553,7 @@ private enum class SettingsSectionId {
 @Composable
 fun LauncherSettingsDialog(
     settings: LauncherSettings,
+    notificationRuleCount: Int = 0,
     hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
     hasContactsPermission: Boolean,
@@ -587,6 +588,8 @@ fun LauncherSettingsDialog(
     onNotificationMaxHeightChange: (Int) -> Unit,
     onToggleNotificationSwipeToCancel: (Boolean) -> Unit,
     onToggleNotificationCloseButtonOnLeft: (Boolean) -> Unit,
+    onNotificationCornerRadiusChange: (Int) -> Unit,
+    onOpenNotificationRules: () -> Unit,
     onToggleShowWeatherInNotificationCard: (Boolean) -> Unit,
     onConfigureWeatherClick: () -> Unit,
     onToggleShowCalendarInNotificationCard: (Boolean) -> Unit,
@@ -646,16 +649,16 @@ fun LauncherSettingsDialog(
     }
 
     val notifSummary = buildList {
+        if (notificationRuleCount > 0) {
+            add("$notificationRuleCount rule${if (notificationRuleCount == 1) "" else "s"}")
+        }
         if (settings.showWeatherInNotificationCard) {
             add(if (settings.weatherUseFahrenheit) "Weather (°F)" else "Weather (°C)")
         }
         if (settings.showCalendarInNotificationCard) {
             add("Calendar (${settings.calendarEventCount})")
         }
-        if (settings.notificationDynamicHeight) {
-            add("Auto height")
-        }
-        if (isEmpty()) add("Notifications only")
+        add("${settings.notificationCornerRadiusDp}dp radius")
     }.joinToString(" • ")
 
     val enabledPermissionsCount = listOf(
@@ -1142,6 +1145,32 @@ fun LauncherSettingsDialog(
                             checked = settings.notificationCloseButtonOnLeft,
                             onCheckedChange = onToggleNotificationCloseButtonOnLeft
                         )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingSliderRow(
+                            title = "Widget & card corner radius",
+                            subtitle = "Adjust roundness of the Notification Widget and its inner cards",
+                            value = settings.notificationCornerRadiusDp,
+                            min = NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+                            max = NotificationWidgetConfig.MAX_CORNER_RADIUS_DP,
+                            step = NotificationWidgetConfig.CORNER_RADIUS_STEP_DP,
+                            valueSuffix = "dp",
+                            onValueChange = onNotificationCornerRadiusChange
+                        )
+
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_rule,
+                            label = if (notificationRuleCount > 0) {
+                                "Notification rules ($notificationRuleCount active)"
+                            } else {
+                                "Notification rules"
+                            },
+                            tint = palette.primary
+                        ) {
+                            onDismiss()
+                            onOpenNotificationRules()
+                        }
 
                         Spacer(modifier = Modifier.height(8.dp))
                         HorizontalDivider(color = palette.divider)

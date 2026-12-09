@@ -140,6 +140,7 @@ fun HomeScreen(
     onTriggerNotificationAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
     onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
     onDismissNotification: (String) -> Unit,
+    onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit = {},
     onClearAllClearableNotifications: () -> Unit,
     onLockScreenClick: () -> Unit
 ) {
@@ -527,6 +528,7 @@ fun HomeScreen(
                                                 maxHeightDp = effectiveMaxHeightDp,
                                                 swipeToCancelEnabled = state.settings.notificationSwipeToCancel,
                                                 closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
+                                                cornerRadiusDp = state.settings.notificationCornerRadiusDp,
                                                 removeOuterPadding = state.settings.removeWidgetPadding,
                                                 showWeather = state.settings.showWeatherInNotificationCard,
                                                 weatherState = weatherState,
@@ -549,6 +551,7 @@ fun HomeScreen(
                                                 onTriggerAction = onTriggerNotificationAction,
                                                 onSendDirectReply = onSendDirectReply,
                                                 onDismissNotification = onDismissNotification,
+                                                onCreateRuleFromNotification = onCreateRuleFromNotification,
                                                 onClearAllClearable = onClearAllClearableNotifications,
                                                 onLongPressCard = { onLongPressWidget(item.id) },
                                                 onFinishResize = onFinishResizeWidget,
