@@ -62,6 +62,7 @@ import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.CachedContact
 import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.GridRect
+import com.example.minimallauncher.model.HomeGestureAction
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherFolder
@@ -106,10 +107,11 @@ fun HomeScreen(
     onRegisterGridBounds: (pageIndex: Int, rect: Rect) -> Unit,
     onRegisterTileBounds: (pageIndex: Int, itemId: String, rect: Rect) -> Unit,
     onUnregisterTileBounds: (pageIndex: Int, itemId: String) -> Unit,
+    onDoubleTapEmptySpace: () -> Unit,
     onLongPressEmptySpace: () -> Unit,
     onLongPressClock: () -> Unit,
-    onOpenDrawer: () -> Unit,
-    onOpenSearch: () -> Unit,
+    onSwipeUpHome: () -> Unit,
+    onSwipeDownHome: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onOpenContact: (CachedContact) -> Unit,
@@ -146,6 +148,14 @@ fun HomeScreen(
     val density = LocalDensity.current
     val palette = LocalLauncherPalette.current
     val hasFolders = state.folders.isNotEmpty()
+    val isDoubleTapEnabled = state.settings.doubleTapHomeAction != HomeGestureAction.NONE
+    val isSwipeUpEnabled = state.settings.swipeUpHomeAction != HomeGestureAction.NONE
+    val isSwipeDownEnabled = state.settings.swipeDownHomeAction != HomeGestureAction.NONE
+    val latestOnDoubleTap by rememberUpdatedState(onDoubleTapEmptySpace)
+    val latestOnLongPressEmpty by rememberUpdatedState(onLongPressEmptySpace)
+    val latestOnFinishResize by rememberUpdatedState(onFinishResizeWidget)
+    val latestOnSwipeUp by rememberUpdatedState(onSwipeUpHome)
+    val latestOnSwipeDown by rememberUpdatedState(onSwipeDownHome)
 
     Box(
         modifier = Modifier
@@ -171,24 +181,29 @@ fun HomeScreen(
                     Modifier
                 }
             )
-            .pointerInput(resizingWidgetId) {
+            .pointerInput(resizingWidgetId, isDragActive, isDoubleTapEnabled) {
                 detectTapGestures(
+                    onDoubleTap = if (isDoubleTapEnabled && resizingWidgetId == null && !isDragActive) {
+                        { latestOnDoubleTap() }
+                    } else {
+                        null
+                    },
                     onTap = {
                         if (resizingWidgetId != null) {
-                            onFinishResizeWidget()
+                            latestOnFinishResize()
                         }
                     },
                     onLongPress = {
                         if (resizingWidgetId != null) {
-                            onFinishResizeWidget()
-                        } else {
-                            onLongPressEmptySpace()
+                            latestOnFinishResize()
+                        } else if (!isDragActive) {
+                            latestOnLongPressEmpty()
                         }
                     }
                 )
             }
-
-            .pointerInput(onOpenDrawer, onOpenSearch, isDragActive, resizingWidgetId, density) {
+            .pointerInput(isDragActive, resizingWidgetId, isSwipeUpEnabled, isSwipeDownEnabled, density) {
+                if (!isSwipeUpEnabled && !isSwipeDownEnabled) return@pointerInput
                 val swipeThresholdPx = with(density) { 48.dp.toPx() }
                 var accumulatedUp = 0f
                 var accumulatedDown = 0f
@@ -203,21 +218,21 @@ fun HomeScreen(
                         if (triggeredInGesture || isDragActive || resizingWidgetId != null) {
                             return@detectVerticalDragGestures
                         }
-                        if (dragAmount < 0f) {
+                        if (dragAmount < 0f && isSwipeUpEnabled) {
                             accumulatedDown = 0f
                             accumulatedUp += -dragAmount
                             if (accumulatedUp >= swipeThresholdPx) {
                                 triggeredInGesture = true
                                 accumulatedUp = 0f
-                                onOpenDrawer()
+                                latestOnSwipeUp()
                             }
-                        } else if (dragAmount > 0f) {
+                        } else if (dragAmount > 0f && isSwipeDownEnabled) {
                             accumulatedUp = 0f
                             accumulatedDown += dragAmount
                             if (accumulatedDown >= swipeThresholdPx) {
                                 triggeredInGesture = true
                                 accumulatedDown = 0f
-                                onOpenSearch()
+                                latestOnSwipeDown()
                             }
                         }
                     }
@@ -350,7 +365,18 @@ fun HomeScreen(
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = "Swipe up for App Drawer • Swipe down to search • Long-press icons for options",
+                                        text = buildList {
+                                            if (state.settings.swipeUpHomeAction != HomeGestureAction.NONE) {
+                                                add("Swipe up: ${state.settings.swipeUpHomeAction.label}")
+                                            }
+                                            if (state.settings.swipeDownHomeAction != HomeGestureAction.NONE) {
+                                                add("Swipe down: ${state.settings.swipeDownHomeAction.label}")
+                                            }
+                                            if (state.settings.doubleTapHomeAction != HomeGestureAction.NONE) {
+                                                add("Double-tap: ${state.settings.doubleTapHomeAction.label}")
+                                            }
+                                            if (isEmpty()) add("Long-press icons for options")
+                                        }.joinToString(" • "),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = palette.homeTextMuted,
                                         textAlign = TextAlign.Center,

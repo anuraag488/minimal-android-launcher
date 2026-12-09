@@ -60,6 +60,7 @@ import com.example.minimallauncher.model.AvailableAppShortcutItem
 import com.example.minimallauncher.model.CreateShortcutActivityItem
 import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.FolderLocation
+import com.example.minimallauncher.model.HomeGestureAction
 import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HoverTarget
@@ -702,18 +703,70 @@ internal fun LauncherRoot(
             onRegisterGridBounds = { pageIdx, rect -> ui.pageGridBounds[pageIdx] = rect },
             onRegisterTileBounds = { pageIdx, itemId, rect -> ui.homeTileBounds["$pageIdx:$itemId"] = rect },
             onUnregisterTileBounds = { pageIdx, itemId -> ui.homeTileBounds.remove("$pageIdx:$itemId") },
+            onDoubleTapEmptySpace = {
+                when (launcherState.settings.doubleTapHomeAction) {
+                    HomeGestureAction.NONE -> Unit
+                    HomeGestureAction.LOCK_SCREEN -> callbacks.onLockScreen()
+                    HomeGestureAction.OPEN_DRAWER -> {
+                        ui.resizingWidgetId = null
+                        ui.drawerAutoFocusSearch = false
+                        ui.isDrawerOpen = true
+                    }
+                    HomeGestureAction.OPEN_SEARCH -> {
+                        ui.resizingWidgetId = null
+                        ui.drawerSearchQuery = ""
+                        ui.drawerAutoFocusSearch = true
+                        ui.isDrawerOpen = true
+                    }
+                    HomeGestureAction.OPEN_SETTINGS -> {
+                        ui.resizingWidgetId = null
+                        ui.isSettingsOpen = true
+                    }
+                }
+            },
             onLongPressEmptySpace = { ui.isHomeMenuOpen = true },
             onLongPressClock = { ui.isClockHideConfirmOpen = true },
-            onOpenDrawer = {
-                ui.resizingWidgetId = null
-                ui.drawerAutoFocusSearch = false
-                ui.isDrawerOpen = true
+            onSwipeUpHome = {
+                when (launcherState.settings.swipeUpHomeAction) {
+                    HomeGestureAction.NONE -> Unit
+                    HomeGestureAction.LOCK_SCREEN -> callbacks.onLockScreen()
+                    HomeGestureAction.OPEN_DRAWER -> {
+                        ui.resizingWidgetId = null
+                        ui.drawerAutoFocusSearch = false
+                        ui.isDrawerOpen = true
+                    }
+                    HomeGestureAction.OPEN_SEARCH -> {
+                        ui.resizingWidgetId = null
+                        ui.drawerSearchQuery = ""
+                        ui.drawerAutoFocusSearch = true
+                        ui.isDrawerOpen = true
+                    }
+                    HomeGestureAction.OPEN_SETTINGS -> {
+                        ui.resizingWidgetId = null
+                        ui.isSettingsOpen = true
+                    }
+                }
             },
-            onOpenSearch = {
-                ui.resizingWidgetId = null
-                ui.drawerSearchQuery = ""
-                ui.drawerAutoFocusSearch = true
-                ui.isDrawerOpen = true
+            onSwipeDownHome = {
+                when (launcherState.settings.swipeDownHomeAction) {
+                    HomeGestureAction.NONE -> Unit
+                    HomeGestureAction.LOCK_SCREEN -> callbacks.onLockScreen()
+                    HomeGestureAction.OPEN_DRAWER -> {
+                        ui.resizingWidgetId = null
+                        ui.drawerAutoFocusSearch = false
+                        ui.isDrawerOpen = true
+                    }
+                    HomeGestureAction.OPEN_SEARCH -> {
+                        ui.resizingWidgetId = null
+                        ui.drawerSearchQuery = ""
+                        ui.drawerAutoFocusSearch = true
+                        ui.isDrawerOpen = true
+                    }
+                    HomeGestureAction.OPEN_SETTINGS -> {
+                        ui.resizingWidgetId = null
+                        ui.isSettingsOpen = true
+                    }
+                }
             },
             onLaunchApp = { app ->
                 stateHolder.recordAppLaunch(app.key)

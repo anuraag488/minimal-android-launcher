@@ -58,6 +58,7 @@ import com.example.minimallauncher.model.CalendarWidgetConfig
 import com.example.minimallauncher.model.DrawerAzRailPosition
 import com.example.minimallauncher.model.DrawerLayoutConfig
 import com.example.minimallauncher.model.DrawerSearchBarPosition
+import com.example.minimallauncher.model.HomeGestureAction
 import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.IconAppearanceConfig
 import com.example.minimallauncher.model.IconShapeOption
@@ -79,6 +80,7 @@ import kotlin.math.roundToInt
 private enum class SettingsSectionId {
     THEME,
     GRID,
+    GESTURES,
     SPACING,
     ICONS,
     MOST_USED,
@@ -143,6 +145,11 @@ fun LauncherSettingsDialog(
     onDrawerHeightPercentChange: (Int) -> Unit,
     onDrawerSearchBarPositionChange: (DrawerSearchBarPosition) -> Unit,
     onDrawerAzRailPositionChange: (DrawerAzRailPosition) -> Unit,
+    onDoubleTapHomeActionChange: (HomeGestureAction) -> Unit,
+    onSwipeUpHomeActionChange: (HomeGestureAction) -> Unit,
+    onSwipeDownHomeActionChange: (HomeGestureAction) -> Unit,
+    onToggleDrawerSwipeDownToClose: (Boolean) -> Unit,
+    onResetGestures: () -> Unit,
     onOpenNotificationAccessSettings: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onRequestContactsPermission: () -> Unit,
@@ -181,6 +188,8 @@ fun LauncherSettingsDialog(
         if (settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM) append(" • Bottom search")
         if (settings.drawerAzRailPosition != DrawerAzRailPosition.OFF) append(" • A–Z ${settings.drawerAzRailPosition.label}")
     }
+
+    val gesturesSummary = "Double-tap: ${settings.doubleTapHomeAction.label} • Up: ${settings.swipeUpHomeAction.label} • Down: ${settings.swipeDownHomeAction.label}"
 
     val spacingSummary = "Side ${settings.homeHorizontalMarginDp}dp • Vert ${settings.homeVerticalMarginDp}dp • Pad ${settings.iconTilePaddingDp}dp"
 
@@ -579,6 +588,131 @@ fun LauncherSettingsDialog(
                                         color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
                                         maxLines = 1
                                     )
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. Gestures
+                    val usesLockGesture = settings.doubleTapHomeAction == HomeGestureAction.LOCK_SCREEN ||
+                        settings.swipeUpHomeAction == HomeGestureAction.LOCK_SCREEN ||
+                        settings.swipeDownHomeAction == HomeGestureAction.LOCK_SCREEN
+                    val isCustomGestures = settings.doubleTapHomeAction != HomeGestureAction.LOCK_SCREEN ||
+                        settings.swipeUpHomeAction != HomeGestureAction.OPEN_DRAWER ||
+                        settings.swipeDownHomeAction != HomeGestureAction.OPEN_SEARCH ||
+                        !settings.drawerSwipeDownToClose
+
+                    CollapsibleSettingsSection(
+                        iconRes = R.drawable.ic_drag_handle,
+                        title = "Gestures",
+                        summary = gesturesSummary,
+                        expanded = SettingsSectionId.GESTURES in expandedSections,
+                        onToggle = { toggleSection(SettingsSectionId.GESTURES) }
+                    ) {
+                        GestureActionPickerSection(
+                            title = "Double-tap empty area",
+                            subtitle = "Action when double-tapping empty wallpaper on any Home page",
+                            selectedAction = settings.doubleTapHomeAction,
+                            options = listOf(
+                                HomeGestureAction.LOCK_SCREEN,
+                                HomeGestureAction.OPEN_DRAWER,
+                                HomeGestureAction.OPEN_SEARCH,
+                                HomeGestureAction.OPEN_SETTINGS,
+                                HomeGestureAction.NONE
+                            ),
+                            onSelectAction = onDoubleTapHomeActionChange
+                        )
+
+                        if (usesLockGesture) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (hasLockAccessibility) palette.cardSurfaceElevated else palette.warningContainer)
+                                    .border(
+                                        width = 0.75.dp,
+                                        color = if (hasLockAccessibility) palette.borderSubtle else palette.warning.copy(alpha = 0.55f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable {
+                                        onDismiss()
+                                        onOpenAccessibilitySettings()
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    painter = painterResource(if (hasLockAccessibility) R.drawable.ic_check else R.drawable.ic_lock),
+                                    contentDescription = null,
+                                    tint = if (hasLockAccessibility) palette.secondary else palette.warning,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (hasLockAccessibility) {
+                                        "Lock screen Accessibility service is enabled"
+                                    } else {
+                                        "Tap to enable Lock Screen Accessibility service"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (hasLockAccessibility) palette.textSecondary else palette.warning,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        GestureActionPickerSection(
+                            title = "Swipe up on Home",
+                            subtitle = "Action when swiping upward on the Home Screen",
+                            selectedAction = settings.swipeUpHomeAction,
+                            options = listOf(
+                                HomeGestureAction.OPEN_DRAWER,
+                                HomeGestureAction.OPEN_SEARCH,
+                                HomeGestureAction.LOCK_SCREEN,
+                                HomeGestureAction.OPEN_SETTINGS,
+                                HomeGestureAction.NONE
+                            ),
+                            onSelectAction = onSwipeUpHomeActionChange
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        GestureActionPickerSection(
+                            title = "Swipe down on Home",
+                            subtitle = "Action when swiping downward on the Home Screen",
+                            selectedAction = settings.swipeDownHomeAction,
+                            options = listOf(
+                                HomeGestureAction.OPEN_SEARCH,
+                                HomeGestureAction.OPEN_DRAWER,
+                                HomeGestureAction.LOCK_SCREEN,
+                                HomeGestureAction.OPEN_SETTINGS,
+                                HomeGestureAction.NONE
+                            ),
+                            onSelectAction = onSwipeDownHomeActionChange
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = palette.divider)
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        SettingToggleRow(
+                            title = "Swipe down to close App Drawer",
+                            subtitle = "Pull down from the top handle or top of the app grid to close the App Drawer",
+                            checked = settings.drawerSwipeDownToClose,
+                            onCheckedChange = onToggleDrawerSwipeDownToClose
+                        )
+
+                        if (isCustomGestures) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(onClick = onResetGestures) {
+                                    Text("Reset gestures to defaults", color = palette.primary)
                                 }
                             }
                         }
@@ -1906,5 +2040,60 @@ fun WeatherConfigDialog(
                     }
                 }
             }
+    }
+}
+
+@Composable
+private fun GestureActionPickerSection(
+    title: String,
+    subtitle: String,
+    selectedAction: HomeGestureAction,
+    options: List<HomeGestureAction>,
+    onSelectAction: (HomeGestureAction) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.textPrimary
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            options.forEach { action ->
+                val isSelected = action == selectedAction
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                        .border(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable { onSelectAction(action) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = action.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
     }
 }

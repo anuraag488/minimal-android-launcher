@@ -132,6 +132,23 @@ enum class DrawerSearchBarPosition(
     }
 }
 
+enum class HomeGestureAction(
+    val storageKey: String,
+    val label: String
+) {
+    NONE("none", "Off"),
+    LOCK_SCREEN("lock_screen", "Lock screen"),
+    OPEN_DRAWER("open_drawer", "App Drawer"),
+    OPEN_SEARCH("open_search", "Search"),
+    OPEN_SETTINGS("open_settings", "Settings");
+
+    companion object {
+        fun fromStorageKey(key: String?, default: HomeGestureAction): HomeGestureAction {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: default
+        }
+    }
+}
+
 enum class DrawerAzRailPosition(
     val storageKey: String,
     val label: String
@@ -773,7 +790,11 @@ data class LauncherSettings(
     val weatherManualLocation: String = "",
     val weatherUpdateIntervalMinutes: Int = WeatherConfig.DEFAULT_UPDATE_INTERVAL_MINUTES,
     val showCalendarInNotificationCard: Boolean = true,
-    val calendarEventCount: Int = CalendarWidgetConfig.DEFAULT_EVENT_COUNT
+    val calendarEventCount: Int = CalendarWidgetConfig.DEFAULT_EVENT_COUNT,
+    val doubleTapHomeAction: HomeGestureAction = HomeGestureAction.LOCK_SCREEN,
+    val swipeUpHomeAction: HomeGestureAction = HomeGestureAction.OPEN_DRAWER,
+    val swipeDownHomeAction: HomeGestureAction = HomeGestureAction.OPEN_SEARCH,
+    val drawerSwipeDownToClose: Boolean = true
 ) {
     val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
     val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE

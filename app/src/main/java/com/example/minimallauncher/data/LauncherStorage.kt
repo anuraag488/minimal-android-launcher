@@ -10,6 +10,7 @@ import com.example.minimallauncher.model.DrawerLayoutConfig
 import com.example.minimallauncher.model.DrawerSearchBarPosition
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.GridRect
+import com.example.minimallauncher.model.HomeGestureAction
 import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HomePage
@@ -233,7 +234,20 @@ class LauncherStorage(context: Context) {
             calendarEventCount = (
                 settingsObj?.optInt("calendarEventCount", CalendarWidgetConfig.DEFAULT_EVENT_COUNT)
                     ?: CalendarWidgetConfig.DEFAULT_EVENT_COUNT
-                ).coerceIn(CalendarWidgetConfig.MIN_EVENT_COUNT, CalendarWidgetConfig.MAX_EVENT_COUNT)
+                ).coerceIn(CalendarWidgetConfig.MIN_EVENT_COUNT, CalendarWidgetConfig.MAX_EVENT_COUNT),
+            doubleTapHomeAction = HomeGestureAction.fromStorageKey(
+                settingsObj?.optString("doubleTapHomeAction"),
+                HomeGestureAction.LOCK_SCREEN
+            ),
+            swipeUpHomeAction = HomeGestureAction.fromStorageKey(
+                settingsObj?.optString("swipeUpHomeAction"),
+                HomeGestureAction.OPEN_DRAWER
+            ),
+            swipeDownHomeAction = HomeGestureAction.fromStorageKey(
+                settingsObj?.optString("swipeDownHomeAction"),
+                HomeGestureAction.OPEN_SEARCH
+            ),
+            drawerSwipeDownToClose = settingsObj?.optBoolean("drawerSwipeDownToClose", true) ?: true
         )
 
         val shortcutsMap = linkedMapOf<String, PinnedShortcut>()
@@ -729,6 +743,10 @@ class LauncherStorage(context: Context) {
             put("weatherUpdateIntervalMinutes", state.settings.weatherUpdateIntervalMinutes)
             put("showCalendarInNotificationCard", state.settings.showCalendarInNotificationCard)
             put("calendarEventCount", state.settings.calendarEventCount)
+            put("doubleTapHomeAction", state.settings.doubleTapHomeAction.storageKey)
+            put("swipeUpHomeAction", state.settings.swipeUpHomeAction.storageKey)
+            put("swipeDownHomeAction", state.settings.swipeDownHomeAction.storageKey)
+            put("drawerSwipeDownToClose", state.settings.drawerSwipeDownToClose)
         }
         root.put("settings", settingsObj)
 

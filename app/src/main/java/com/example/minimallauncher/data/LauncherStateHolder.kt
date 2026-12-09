@@ -13,6 +13,7 @@ import com.example.minimallauncher.model.DrawerSearchBarPosition
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.GridCell
 import com.example.minimallauncher.model.GridRect
+import com.example.minimallauncher.model.HomeGestureAction
 import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HomePage
@@ -878,6 +879,35 @@ class LauncherStateHolder(
 
     fun setDrawerAzRailPosition(position: DrawerAzRailPosition) {
         update { it.copy(settings = it.settings.copy(drawerAzRailPosition = position)) }
+    }
+
+    fun setDoubleTapHomeAction(action: HomeGestureAction) {
+        update { it.copy(settings = it.settings.copy(doubleTapHomeAction = action)) }
+    }
+
+    fun setSwipeUpHomeAction(action: HomeGestureAction) {
+        update { it.copy(settings = it.settings.copy(swipeUpHomeAction = action)) }
+    }
+
+    fun setSwipeDownHomeAction(action: HomeGestureAction) {
+        update { it.copy(settings = it.settings.copy(swipeDownHomeAction = action)) }
+    }
+
+    fun setDrawerSwipeDownToClose(enabled: Boolean) {
+        update { it.copy(settings = it.settings.copy(drawerSwipeDownToClose = enabled)) }
+    }
+
+    fun resetGesturesToDefaults() {
+        update {
+            it.copy(
+                settings = it.settings.copy(
+                    doubleTapHomeAction = HomeGestureAction.LOCK_SCREEN,
+                    swipeUpHomeAction = HomeGestureAction.OPEN_DRAWER,
+                    swipeDownHomeAction = HomeGestureAction.OPEN_SEARCH,
+                    drawerSwipeDownToClose = true
+                )
+            )
+        }
     }
 
     /**

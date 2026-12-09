@@ -1082,6 +1082,14 @@ internal fun LauncherDialogsHost(
             onDrawerHeightPercentChange = { pct -> stateHolder.setDrawerHeightPercent(pct) },
             onDrawerSearchBarPositionChange = { pos -> stateHolder.setDrawerSearchBarPosition(pos) },
             onDrawerAzRailPositionChange = { pos -> stateHolder.setDrawerAzRailPosition(pos) },
+            onDoubleTapHomeActionChange = { action -> stateHolder.setDoubleTapHomeAction(action) },
+            onSwipeUpHomeActionChange = { action -> stateHolder.setSwipeUpHomeAction(action) },
+            onSwipeDownHomeActionChange = { action -> stateHolder.setSwipeDownHomeAction(action) },
+            onToggleDrawerSwipeDownToClose = { enabled -> stateHolder.setDrawerSwipeDownToClose(enabled) },
+            onResetGestures = {
+                stateHolder.resetGesturesToDefaults()
+                callbacks.onShowToast("Gestures reset to defaults")
+            },
             onOpenNotificationAccessSettings = callbacks.onOpenNotificationAccessSettings,
             onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
             onRequestContactsPermission = callbacks.onRequestContactsPermission,

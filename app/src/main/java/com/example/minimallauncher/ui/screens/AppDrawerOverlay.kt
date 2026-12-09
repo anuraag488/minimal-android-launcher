@@ -526,20 +526,22 @@ fun AppDrawerOverlay(
     val closeGridFlingThresholdPx = with(density) { 420.dp.toPx() }
     val closeHandleDragThresholdPx = with(density) { 56.dp.toPx() }
 
+    val swipeDownToCloseEnabled = state.settings.drawerSwipeDownToClose
     val swipeCloseTracker = remember { DrawerSwipeCloseTracker() }
 
-    // Swipe down at the top of the app grid to close the drawer — only when the gesture
+    // Swipe down at the top of the app grid to close the drawer — only when enabled and the gesture
     // started cleanly at rest at row 0, never scrolled the grid, and never reversed upward.
     val swipeDownToCloseConnection = remember(
         onClose,
         isAnyDragActive,
+        swipeDownToCloseEnabled,
         gridState,
         closeGridDragThresholdPx,
         closeGridFlingThresholdPx
     ) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (isAnyDragActive) {
+                if (!swipeDownToCloseEnabled || isAnyDragActive) {
                     swipeCloseTracker.invalidate()
                     return Offset.Zero
                 }
@@ -555,7 +557,7 @@ fun AppDrawerOverlay(
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                if (isAnyDragActive) {
+                if (!swipeDownToCloseEnabled || isAnyDragActive) {
                     swipeCloseTracker.invalidate()
                     return Offset.Zero
                 }
@@ -592,7 +594,8 @@ fun AppDrawerOverlay(
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                val shouldClose = !isAnyDragActive &&
+                val shouldClose = swipeDownToCloseEnabled &&
+                    !isAnyDragActive &&
                     swipeCloseTracker.canTrigger() &&
                     consumed.y == 0f &&
                     gridState.firstVisibleItemIndex == 0 &&
@@ -766,7 +769,7 @@ fun AppDrawerOverlay(
     val hintText = when {
         isSearching && topResultLabel != null -> "Tap Search on keyboard to open $topResultLabel"
         azFilterResult != null -> "Letter \"${azFilterResult.letter}\" • Tap ★ or Show all for full drawer"
-        else -> "Swipe down to close • Drag apps together for folders • Drag folders to Home to link"
+        else -> if (swipeDownToCloseEnabled) "Swipe down to close • Drag apps together for folders • Drag folders to Home to link" else "Drag apps together for folders • Drag folders to Home to link"
     }
 
     val onSearchSubmit: () -> Unit = {
@@ -872,7 +875,8 @@ fun AppDrawerOverlay(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(onClose, isAnyDragActive, closeHandleDragThresholdPx) {
+                    .pointerInput(onClose, isAnyDragActive, swipeDownToCloseEnabled, closeHandleDragThresholdPx) {
+                        if (!swipeDownToCloseEnabled) return@pointerInput
                         var pullDown = 0f
                         var reversedUp = false
                         detectVerticalDragGestures(
@@ -998,7 +1002,8 @@ fun AppDrawerOverlay(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(onClose, closeHandleDragThresholdPx) {
+                        .pointerInput(onClose, swipeDownToCloseEnabled, closeHandleDragThresholdPx) {
+                            if (!swipeDownToCloseEnabled) return@pointerInput
                             var pullDown = 0f
                             var reversedUp = false
                             detectVerticalDragGestures(
