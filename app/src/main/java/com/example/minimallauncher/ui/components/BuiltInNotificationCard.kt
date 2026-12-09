@@ -2802,24 +2802,17 @@ private fun NotificationItemOptionsDialog(
         )
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.78f,
+        borderColor = borderAccent,
+        borderWidth = 1.25.dp
     ) {
-        Surface(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.88f)
-                .heightIn(max = 600.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = palette.dialogSurface,
-            shadowElevation = 16.dp
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .border(1.25.dp, borderAccent, RoundedCornerShape(24.dp))
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp)
-            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -3013,7 +3006,6 @@ private fun NotificationItemOptionsDialog(
                     }
                 }
             }
-        }
     }
 }
 

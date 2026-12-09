@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -121,6 +122,7 @@ fun AppLongPressMenuOverlay(
     isOnHomeContext: Boolean,
     inUserFolderName: String?,
     isPointerStillDown: Boolean,
+    anchorRect: Rect? = null,
     folders: List<LauncherFolder>,
     onDismiss: () -> Unit,
     onLaunchShortcut: (AppShortcutItem) -> Unit,
@@ -136,36 +138,33 @@ fun AppLongPressMenuOverlay(
     var pickingFolder by remember(app.key) { mutableStateOf(false) }
     var pickingFolderForShortcut by remember(app.key) { mutableStateOf<AppShortcutItem?>(null) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(if (isPointerStillDown) LocalLauncherPalette.current.scrimOverlayLight else LocalLauncherPalette.current.scrimOverlay)
-            .clickable(
-                enabled = !isPointerStillDown,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss
-            ),
-        contentAlignment = Alignment.Center
-    ) {
+    val palette = LocalLauncherPalette.current
+    val popupShape = RoundedCornerShape(22.dp)
+    AnchoredOverlayBox(
+        anchorRect = anchorRect,
+        isPointerStillDown = isPointerStillDown,
+        maxPopupWidth = 304.dp,
+        maxPopupHeightFraction = 0.66f,
+        onDismiss = onDismiss
+    ) { popupModifier ->
         Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.86f)
-                .heightIn(max = 580.dp)
-                .clickable(
-                    enabled = !isPointerStillDown,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                ),
-            shape = RoundedCornerShape(24.dp),
-            color = LocalLauncherPalette.current.dialogSurface,
+            modifier = popupModifier
+                .fillMaxWidth()
+                .heightIn(max = 520.dp),
+            shape = popupShape,
+            color = Color.Transparent,
             shadowElevation = 16.dp
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
-                    .padding(16.dp)
+                    .frostedGlassSurface(
+                        palette = palette,
+                        baseColor = palette.dialogSurface,
+                        shape = popupShape,
+                        borderWidth = 1.dp
+                    )
+                    .verticalScroll(rememberScrollState())
+                    .padding(14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -466,23 +465,16 @@ fun HomeBackgroundMenuDialog(
     onChangeWallpaper: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.78f
     ) {
-        Surface(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.86f)
-                .heightIn(max = 620.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = LocalLauncherPalette.current.dialogSurface
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp)
-            ) {
                 val mainSuffix = if (isPrimaryPage && pageCount > 1) " • Main" else ""
                 Text(
                     text = "Home Screen (Page ${currentPageIndex + 1} of $pageCount$mainSuffix)",
@@ -561,7 +553,6 @@ fun HomeBackgroundMenuDialog(
                     onOpenSettings()
                 }
             }
-        }
     }
 }
 
@@ -704,26 +695,10 @@ fun LauncherSettingsDialog(
     ).count { it }
     val systemSummary = "$enabledPermissionsCount/3 permissions • Backup & Restore"
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.88f
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.93f)
-                .heightIn(max = 700.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = Color.Transparent
-        ) {
-            Column(
-                modifier = Modifier
-                    .frostedGlassSurface(
-                        palette = palette,
-                        baseColor = palette.dialogSurface,
-                        shape = RoundedCornerShape(24.dp),
-                        borderWidth = 1.dp
-                    )
-            ) {
                 // Sticky top header
                 Row(
                     modifier = Modifier
@@ -1518,8 +1493,6 @@ fun LauncherSettingsDialog(
                         Text(stringResource(R.string.done))
                     }
                 }
-            }
-        }
     }
 }
 
@@ -1827,10 +1800,18 @@ fun PickFolderForWidgetDialog(
     onDismiss: () -> Unit,
     onSelectFolder: (LauncherFolder) -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.move_to_folder)) },
-        text = {
+    val palette = LocalLauncherPalette.current
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.56f
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+            Text(
+                text = stringResource(R.string.move_to_folder),
+                style = MaterialTheme.typography.titleLarge,
+                color = palette.textPrimary
+            )
+            Spacer(modifier = Modifier.height(10.dp))
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1846,13 +1827,16 @@ fun PickFolderForWidgetDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.cancel))
+                }
             }
         }
-    )
+    }
 }
 
 /**
@@ -1867,6 +1851,7 @@ fun FolderOpenOverlay(
     location: FolderLocation,
     isDraggingOutOfFolder: Boolean,
     heldFolderTileKey: String? = null,
+    anchorRect: Rect? = null,
     smartMostUsedEntries: List<MostUsedEntry> = emptyList(),
     iconSizePercent: Int,
     iconShape: IconShapeOption,
@@ -1923,43 +1908,34 @@ fun FolderOpenOverlay(
     }
 
     // Keep modifier node structure constant across drag states so active pointerInput is never cancelled
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .alpha(if (isDraggingOutOfFolder) 0f else 1f)
-            .background(LocalLauncherPalette.current.scrimOverlay)
-            .clickable(
-                enabled = !isDraggingOutOfFolder && heldFolderTileKey == null,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss
-            ),
-        contentAlignment = Alignment.Center
-    ) {
+    val overlayPalette = LocalLauncherPalette.current
+    val folderPopupShape = RoundedCornerShape(24.dp)
+    AnchoredOverlayBox(
+        anchorRect = anchorRect,
+        isPointerStillDown = heldFolderTileKey != null,
+        preferFolderZonePlacement = true,
+        isHiddenForDrag = isDraggingOutOfFolder,
+        maxPopupWidth = 396.dp,
+        maxPopupHeightFraction = 0.74f,
+        onDismiss = onDismiss
+    ) { popupModifier ->
         Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .heightIn(max = 640.dp)
-                .clickable(
-                    enabled = !isDraggingOutOfFolder && heldFolderTileKey == null,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                ),
-            shape = RoundedCornerShape(24.dp),
+            modifier = popupModifier
+                .fillMaxWidth()
+                .heightIn(max = 600.dp),
+            shape = folderPopupShape,
             color = Color.Transparent,
-            shadowElevation = 14.dp
+            shadowElevation = 16.dp
         ) {
-            val overlayPalette = LocalLauncherPalette.current
             Column(
                 modifier = Modifier
                     .frostedGlassSurface(
                         palette = overlayPalette,
                         baseColor = overlayPalette.dialogSurface,
-                        shape = RoundedCornerShape(24.dp),
+                        shape = folderPopupShape,
                         borderWidth = 1.dp
                     )
-                    .padding(18.dp)
+                    .padding(16.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2665,22 +2641,11 @@ fun CreateOrEditFolderAppsDialog(
         if (q.isEmpty()) allApps else allApps.filter { it.label.contains(q, ignoreCase = true) }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.84f
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .heightIn(max = 620.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = LocalLauncherPalette.current.dialogSurface
-        ) {
-            Column(
-                modifier = Modifier
-                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
-                    .padding(18.dp)
-            ) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
@@ -2776,7 +2741,6 @@ fun CreateOrEditFolderAppsDialog(
                     }
                 }
             }
-        }
     }
 }
 
@@ -2787,34 +2751,44 @@ fun RenameFolderDialog(
     onConfirm: (String) -> Unit
 ) {
     var name by remember { mutableStateOf(currentName) }
+    val palette = LocalLauncherPalette.current
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Rename folder") },
-        text = {
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.44f
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+            Text(
+                text = "Rename folder",
+                style = MaterialTheme.typography.titleLarge,
+                color = palette.textPrimary
+            )
+            Spacer(modifier = Modifier.height(12.dp))
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val trimmed = name.trim()
-                    if (trimmed.isNotEmpty()) onConfirm(trimmed)
-                }
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
             ) {
-                Text(stringResource(R.string.save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.cancel))
+                }
+                TextButton(
+                    onClick = {
+                        val trimmed = name.trim()
+                        if (trimmed.isNotEmpty()) onConfirm(trimmed)
+                    }
+                ) {
+                    Text(stringResource(R.string.save))
+                }
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -2823,6 +2797,7 @@ fun FolderOptionsOverlay(
     location: FolderLocation,
     isLinked: Boolean,
     isPointerStillDown: Boolean,
+    anchorRect: Rect? = null,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onAddWidget: () -> Unit,
@@ -2835,35 +2810,31 @@ fun FolderOptionsOverlay(
 ) {
     val isSmart = SmartFolders.isSmartFolder(folder.id)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(if (isPointerStillDown) LocalLauncherPalette.current.scrimOverlayLight else LocalLauncherPalette.current.scrimOverlay)
-            .clickable(
-                enabled = !isPointerStillDown,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss
-            ),
-        contentAlignment = Alignment.Center
-    ) {
+    val palette = LocalLauncherPalette.current
+    val popupShape = RoundedCornerShape(22.dp)
+    AnchoredOverlayBox(
+        anchorRect = anchorRect,
+        isPointerStillDown = isPointerStillDown,
+        maxPopupWidth = 280.dp,
+        maxPopupHeightFraction = 0.64f,
+        onDismiss = onDismiss
+    ) { popupModifier ->
         Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.84f)
-                .clickable(
-                    enabled = !isPointerStillDown,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                ),
-            shape = RoundedCornerShape(24.dp),
-            color = LocalLauncherPalette.current.dialogSurface,
+            modifier = popupModifier.fillMaxWidth(),
+            shape = popupShape,
+            color = Color.Transparent,
             shadowElevation = 16.dp
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
-                    .padding(18.dp)
+                    .frostedGlassSurface(
+                        palette = palette,
+                        baseColor = palette.dialogSurface,
+                        shape = popupShape,
+                        borderWidth = 1.dp
+                    )
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp)
             ) {
                 Text(
                     text = folder.name,
@@ -2952,22 +2923,11 @@ fun WidgetPickerDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.84f
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .heightIn(max = 640.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = LocalLauncherPalette.current.dialogSurface
-        ) {
-            Column(
-                modifier = Modifier
-                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
-                    .padding(18.dp)
-            ) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -3098,7 +3058,6 @@ fun WidgetPickerDialog(
                     }
                 }
             }
-        }
     }
 }
 
@@ -3154,40 +3113,36 @@ private fun OptionRow(
 fun LockShortcutOptionsOverlay(
     hasAccessibilityEnabled: Boolean,
     isPointerStillDown: Boolean,
+    anchorRect: Rect? = null,
     onDismiss: () -> Unit,
     onLockNow: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onRemoveFromHome: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(if (isPointerStillDown) LocalLauncherPalette.current.scrimOverlayLight else LocalLauncherPalette.current.scrimOverlay)
-            .clickable(
-                enabled = !isPointerStillDown,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss
-            ),
-        contentAlignment = Alignment.Center
-    ) {
+    val palette = LocalLauncherPalette.current
+    val popupShape = RoundedCornerShape(22.dp)
+    AnchoredOverlayBox(
+        anchorRect = anchorRect,
+        isPointerStillDown = isPointerStillDown,
+        maxPopupWidth = 272.dp,
+        maxPopupHeightFraction = 0.56f,
+        onDismiss = onDismiss
+    ) { popupModifier ->
         Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.84f)
-                .clickable(
-                    enabled = !isPointerStillDown,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                ),
-            shape = RoundedCornerShape(24.dp),
-            color = LocalLauncherPalette.current.dialogSurface,
+            modifier = popupModifier.fillMaxWidth(),
+            shape = popupShape,
+            color = Color.Transparent,
             shadowElevation = 16.dp
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
-                    .padding(18.dp)
+                    .frostedGlassSurface(
+                        palette = palette,
+                        baseColor = palette.dialogSurface,
+                        shape = popupShape,
+                        borderWidth = 1.dp
+                    )
+                    .padding(16.dp)
             ) {
                 Text(
                     text = "Lock Screen Shortcut",
@@ -3292,6 +3247,7 @@ fun PinnedShortcutOptionsOverlay(
     isAlreadyInDrawer: Boolean = false,
     isMostUsedOnly: Boolean = false,
     isPointerStillDown: Boolean,
+    anchorRect: Rect? = null,
     folders: List<LauncherFolder>,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
@@ -3302,35 +3258,31 @@ fun PinnedShortcutOptionsOverlay(
 ) {
     var pickingFolder by remember(shortcut.id) { mutableStateOf(false) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(if (isPointerStillDown) LocalLauncherPalette.current.scrimOverlayLight else LocalLauncherPalette.current.scrimOverlay)
-            .clickable(
-                enabled = !isPointerStillDown,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss
-            ),
-        contentAlignment = Alignment.Center
-    ) {
+    val palette = LocalLauncherPalette.current
+    val popupShape = RoundedCornerShape(22.dp)
+    AnchoredOverlayBox(
+        anchorRect = anchorRect,
+        isPointerStillDown = isPointerStillDown,
+        maxPopupWidth = 290.dp,
+        maxPopupHeightFraction = 0.64f,
+        onDismiss = onDismiss
+    ) { popupModifier ->
         Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.84f)
-                .clickable(
-                    enabled = !isPointerStillDown,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                ),
-            shape = RoundedCornerShape(24.dp),
-            color = LocalLauncherPalette.current.dialogSurface,
+            modifier = popupModifier.fillMaxWidth(),
+            shape = popupShape,
+            color = Color.Transparent,
             shadowElevation = 16.dp
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
-                    .padding(18.dp)
+                    .frostedGlassSurface(
+                        palette = palette,
+                        baseColor = palette.dialogSurface,
+                        shape = popupShape,
+                        borderWidth = 1.dp
+                    )
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -3455,22 +3407,11 @@ fun ConfirmExternalPinDialog(
 ) {
     var pickingFolder by remember(title, isWidget) { mutableStateOf(false) }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.72f
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.88f)
-                .heightIn(max = 560.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = LocalLauncherPalette.current.dialogSurface
-        ) {
-            Column(
-                modifier = Modifier
-                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
-                    .padding(20.dp)
-            ) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
                 Text(
                     text = if (isWidget) "Add Widget?" else "Add Shortcut?",
                     style = MaterialTheme.typography.titleLarge,
@@ -3602,7 +3543,6 @@ fun ConfirmExternalPinDialog(
                     }
                 }
             }
-        }
     }
 }
 @Composable
@@ -3837,23 +3777,15 @@ fun WeatherConfigDialog(
     var updateIntervalMinutes by remember(currentUpdateIntervalMinutes) { mutableStateOf(currentUpdateIntervalMinutes) }
     val palette = LocalLauncherPalette.current
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.84f
     ) {
-        Surface(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .heightIn(max = 620.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = palette.dialogSurface
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .border(1.dp, palette.borderSubtle, RoundedCornerShape(24.dp))
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp)
-            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         painter = painterResource(R.drawable.ic_weather),
@@ -3987,7 +3919,6 @@ fun WeatherConfigDialog(
                     }
                 }
             }
-        }
     }
 }
 
@@ -4029,22 +3960,11 @@ fun ShortcutPickerDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.84f
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .heightIn(max = 640.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = palette.dialogSurface
-        ) {
-            Column(
-                modifier = Modifier
-                    .border(1.dp, palette.borderSubtle, RoundedCornerShape(24.dp))
-                    .padding(18.dp)
-            ) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -4271,7 +4191,6 @@ fun ShortcutPickerDialog(
                     }
                 }
             }
-        }
     }
 }
 
@@ -4286,6 +4205,7 @@ fun ContactOptionsOverlay(
     isAlreadyInDrawer: Boolean = false,
     isInMostUsed: Boolean = false,
     isPointerStillDown: Boolean = false,
+    anchorRect: Rect? = null,
     folders: List<LauncherFolder> = emptyList(),
     onDismiss: () -> Unit,
     onOpenContact: () -> Unit,
@@ -4299,35 +4219,30 @@ fun ContactOptionsOverlay(
     val palette = LocalLauncherPalette.current
     var pickingFolder by remember(contact.lookupKey) { mutableStateOf(false) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(if (isPointerStillDown) palette.scrimOverlayLight else palette.scrimOverlay)
-            .clickable(
-                enabled = !isPointerStillDown,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss
-            ),
-        contentAlignment = Alignment.Center
-    ) {
+    val popupShape = RoundedCornerShape(22.dp)
+    AnchoredOverlayBox(
+        anchorRect = anchorRect,
+        isPointerStillDown = isPointerStillDown,
+        maxPopupWidth = 296.dp,
+        maxPopupHeightFraction = 0.66f,
+        onDismiss = onDismiss
+    ) { popupModifier ->
         Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.84f)
-                .clickable(
-                    enabled = !isPointerStillDown,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                ),
-            shape = RoundedCornerShape(24.dp),
-            color = palette.dialogSurface,
+            modifier = popupModifier.fillMaxWidth(),
+            shape = popupShape,
+            color = Color.Transparent,
             shadowElevation = 16.dp
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.dp, palette.borderSubtle, RoundedCornerShape(24.dp))
-                    .padding(18.dp)
+                    .frostedGlassSurface(
+                        palette = palette,
+                        baseColor = palette.dialogSurface,
+                        shape = popupShape,
+                        borderWidth = 1.dp
+                    )
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -4521,22 +4436,11 @@ fun ContactPickerDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.84f
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .heightIn(max = 640.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = palette.dialogSurface
-        ) {
-            Column(
-                modifier = Modifier
-                    .border(1.dp, palette.borderSubtle, RoundedCornerShape(24.dp))
-                    .padding(18.dp)
-            ) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -4706,6 +4610,5 @@ fun ContactPickerDialog(
                     }
                 }
             }
-        }
     }
 }

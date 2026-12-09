@@ -88,21 +88,10 @@ fun NotificationRulesDialog(
 ) {
     val palette = LocalLauncherPalette.current
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.86f
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.93f)
-                .heightIn(max = 680.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = palette.dialogSurface
-        ) {
-            Column(
-                modifier = Modifier
-                    .border(1.dp, palette.borderSubtle, RoundedCornerShape(24.dp))
-            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -326,8 +315,6 @@ fun NotificationRulesDialog(
                         Text(stringResource(R.string.done))
                     }
                 }
-            }
-        }
     }
 }
 
@@ -442,21 +429,10 @@ fun NotificationRuleEditorDialog(
     val isDestructiveWithoutCondition = (actionAutoDismiss || actionSnooze) && !previewRule.hasAnyCondition
     val canSave = previewRule.hasAnyAction && !isDestructiveWithoutCondition
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.90f
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .heightIn(max = 710.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = palette.dialogSurface
-        ) {
-            Column(
-                modifier = Modifier
-                    .border(1.dp, palette.borderSubtle, RoundedCornerShape(24.dp))
-            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -953,8 +929,6 @@ fun NotificationRuleEditorDialog(
                         }
                     }
                 }
-            }
-        }
     }
 }
 

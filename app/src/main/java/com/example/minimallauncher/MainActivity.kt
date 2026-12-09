@@ -1166,13 +1166,15 @@ class MainActivity : ComponentActivity() {
 
 private data class FolderContextTarget(
     val folderId: String,
-    val location: FolderLocation
+    val location: FolderLocation,
+    val anchorRect: Rect? = null
 )
 
 private data class AppMenuTarget(
     val app: AppInfo,
     val homeItemId: String?,
-    val folderId: String? = null
+    val folderId: String? = null,
+    val anchorRect: Rect? = null
 )
 
 private data class PinnedShortcutMenuTarget(
@@ -1180,7 +1182,8 @@ private data class PinnedShortcutMenuTarget(
     val homeItemId: String?,
     val folderId: String? = null,
     val isInDrawer: Boolean = false,
-    val isMostUsedOnly: Boolean = false
+    val isMostUsedOnly: Boolean = false,
+    val anchorRect: Rect? = null
 )
 
 private data class ContactMenuTarget(
@@ -1188,7 +1191,8 @@ private data class ContactMenuTarget(
     val homeItemId: String? = null,
     val folderId: String? = null,
     val isInDrawer: Boolean = false,
-    val isMostUsedOnly: Boolean = false
+    val isMostUsedOnly: Boolean = false,
+    val anchorRect: Rect? = null
 )
 
 private class LauncherActivityCallbacks(
@@ -1259,6 +1263,7 @@ private class LauncherUiState {
     var creatingFolderLocation by mutableStateOf<FolderLocation?>(null)
     var movingWidgetToFolderId by mutableStateOf<String?>(null)
     var lockOptionsItemId by mutableStateOf<String?>(null)
+    var lockOptionsAnchorRect by mutableStateOf<Rect?>(null)
     var shortcutMenuTarget by mutableStateOf<PinnedShortcutMenuTarget?>(null)
     var contactMenuTarget by mutableStateOf<ContactMenuTarget?>(null)
     var shortcutIcons by mutableStateOf<Map<String, ImageBitmap?>>(emptyMap())
@@ -1296,25 +1301,74 @@ private class LauncherUiState {
         appMenuTarget = null
         folderOptionsTarget = null
         lockOptionsItemId = null
+        lockOptionsAnchorRect = null
         shortcutMenuTarget = null
         contactMenuTarget = null
+    }
+
+    private fun closestDrawerRect(candidates: List<Rect?>, touchPos: Offset?): Rect? {
+        val valid = candidates.filterNotNull()
+        if (valid.isEmpty()) return touchPos?.let { Rect(it.x - 42f, it.y - 42f, it.x + 42f, it.y + 42f) }
+        if (touchPos == null || valid.size == 1) return valid.first()
+        return valid.minByOrNull { r ->
+            val dx = r.center.x - touchPos.x
+            val dy = r.center.y - touchPos.y
+            dx * dx + dy * dy
+        }
+    }
+
+    fun resolveAnchorRect(payload: DragPayload, touchPos: Offset? = null): Rect? {
+        val touchFallback = touchPos?.let { Rect(it.x - 42f, it.y - 42f, it.x + 42f, it.y + 42f) }
+        return when (payload) {
+            is DragPayload.HomeApp -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
+            is DragPayload.HomeFolder -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
+            is DragPayload.HomeLockShortcut -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
+            is DragPayload.HomePinnedShortcut -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
+            is DragPayload.HomeContact -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
+            is DragPayload.DrawerFolder -> drawerTileBounds["folder:${payload.folderId}"] ?: touchFallback
+            is DragPayload.DrawerApp -> closestDrawerRect(
+                listOf(drawerTileBounds["most_used_app:${payload.appKey}"], drawerTileBounds["app:${payload.appKey}"]),
+                touchPos
+            )
+            is DragPayload.DrawerShortcut -> closestDrawerRect(
+                listOf(drawerTileBounds["most_used_sc:${payload.shortcutId}"], drawerTileBounds["shortcut:${payload.shortcutId}"]),
+                touchPos
+            )
+            is DragPayload.DrawerContact -> closestDrawerRect(
+                listOf(drawerTileBounds["most_used_contact:${payload.lookupKey}"], drawerTileBounds["contact:${payload.lookupKey}"]),
+                touchPos
+            )
+            is DragPayload.FolderApp,
+            is DragPayload.FolderShortcut,
+            is DragPayload.FolderContact -> touchFallback
+            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> touchFallback
+        }
+    }
+
+    fun resolveHomeFolderRect(state: LauncherState, pageIndex: Int, folderId: String): Rect? {
+        val ref = state.pages.getOrNull(pageIndex)?.items
+            ?.firstOrNull { it is HomeItem.FolderRef && it.folderId == folderId }
+            ?: return null
+        return homeTileBounds["$pageIndex:${ref.id}"]
     }
 
     fun showImmediateLongPressOverlay(
         payload: DragPayload,
         stateHolder: LauncherStateHolder,
-        appsByKey: Map<String, AppInfo>
+        appsByKey: Map<String, AppInfo>,
+        touchPos: Offset? = null
     ) {
+        val anchor = resolveAnchorRect(payload, touchPos)
         when (payload) {
             is DragPayload.DrawerFolder -> {
-                folderOptionsTarget = FolderContextTarget(payload.folderId, FolderLocation.DRAWER)
+                folderOptionsTarget = FolderContextTarget(payload.folderId, FolderLocation.DRAWER, anchor)
             }
             is DragPayload.HomeFolder -> {
-                folderOptionsTarget = FolderContextTarget(payload.folderId, FolderLocation.HOME)
+                folderOptionsTarget = FolderContextTarget(payload.folderId, FolderLocation.HOME, anchor)
             }
             is DragPayload.DrawerApp -> {
                 appsByKey[payload.appKey]?.let { app ->
-                    appMenuTarget = AppMenuTarget(app = app, homeItemId = null)
+                    appMenuTarget = AppMenuTarget(app = app, homeItemId = null, anchorRect = anchor)
                 }
             }
             is DragPayload.DrawerShortcut -> {
@@ -1324,22 +1378,25 @@ private class LauncherUiState {
                     homeItemId = null,
                     folderId = null,
                     isInDrawer = inDrawer,
-                    isMostUsedOnly = !inDrawer
+                    isMostUsedOnly = !inDrawer,
+                    anchorRect = anchor
                 )
             }
             is DragPayload.HomeApp -> {
                 appsByKey[payload.appKey]?.let { app ->
-                    appMenuTarget = AppMenuTarget(app = app, homeItemId = payload.itemId)
+                    appMenuTarget = AppMenuTarget(app = app, homeItemId = payload.itemId, anchorRect = anchor)
                 }
             }
             is DragPayload.HomeLockShortcut -> {
                 lockOptionsItemId = payload.itemId
+                lockOptionsAnchorRect = anchor
             }
             is DragPayload.HomePinnedShortcut -> {
                 shortcutMenuTarget = PinnedShortcutMenuTarget(
                     shortcutId = payload.shortcutId,
                     homeItemId = payload.itemId,
-                    folderId = null
+                    folderId = null,
+                    anchorRect = anchor
                 )
             }
             is DragPayload.DrawerContact -> {
@@ -1351,7 +1408,8 @@ private class LauncherUiState {
                         homeItemId = null,
                         folderId = null,
                         isInDrawer = inDrawer,
-                        isMostUsedOnly = !inDrawer
+                        isMostUsedOnly = !inDrawer,
+                        anchorRect = anchor
                     )
                 }
             }
@@ -1362,7 +1420,8 @@ private class LauncherUiState {
                         homeItemId = payload.itemId,
                         folderId = null,
                         isInDrawer = false,
-                        isMostUsedOnly = false
+                        isMostUsedOnly = false,
+                        anchorRect = anchor
                     )
                 }
             }
@@ -1371,7 +1430,8 @@ private class LauncherUiState {
                     appMenuTarget = AppMenuTarget(
                         app = app,
                         homeItemId = null,
-                        folderId = if (payload.isSmartFolder) null else payload.folderId
+                        folderId = if (payload.isSmartFolder) null else payload.folderId,
+                        anchorRect = anchor
                     )
                 }
             }
@@ -1381,7 +1441,8 @@ private class LauncherUiState {
                     homeItemId = null,
                     folderId = if (payload.isSmartFolder) null else payload.folderId,
                     isInDrawer = false,
-                    isMostUsedOnly = payload.isSmartFolder
+                    isMostUsedOnly = payload.isSmartFolder,
+                    anchorRect = anchor
                 )
             }
             is DragPayload.FolderContact -> {
@@ -1391,7 +1452,8 @@ private class LauncherUiState {
                         homeItemId = null,
                         folderId = if (payload.isSmartFolder) null else payload.folderId,
                         isInDrawer = false,
-                        isMostUsedOnly = payload.isSmartFolder
+                        isMostUsedOnly = payload.isSmartFolder,
+                        anchorRect = anchor
                     )
                 }
             }
@@ -1743,14 +1805,15 @@ private fun LauncherRoot(
                 callbacks.onOpenContact(contact)
             },
             onFolderClick = { folder ->
-                ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.HOME)
+                val anchor = ui.resolveHomeFolderRect(launcherState, currentPageIndex, folder.id)
+                ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.HOME, anchor)
             },
             onStartHomeDrag = { payload, startPos ->
                 if (payload !is DragPayload.HomeWidget && payload !is DragPayload.HomeNotificationCard) {
                     ui.resizingWidgetId = null
                 }
                 ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos)
-                ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey)
+                ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, startPos)
             },
             onHomeDragDelta = { delta ->
                 ui.activeDrag = ui.activeDrag?.let { current ->
@@ -1944,7 +2007,8 @@ private fun LauncherRoot(
                     if (ui.drawerSearchQuery.isNotBlank()) {
                         stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
                     }
-                    ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER)
+                    val anchor = ui.drawerTileBounds["folder:${folder.id}"]
+                    ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER, anchor)
                 },
                 onRemoveRecentSearchItem = { itemId ->
                     stateHolder.removeRecentSearchItem(itemId)
@@ -1956,7 +2020,7 @@ private fun LauncherRoot(
                 },
                 onStartDrag = { payload, startPos ->
                     ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos)
-                    ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey)
+                    ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, startPos)
                 },
                 onDragDelta = { delta ->
                     ui.activeDrag = ui.activeDrag?.let { current ->
@@ -2499,6 +2563,7 @@ private fun LauncherInWindowOverlays(
                 location = target.location,
                 isDraggingOutOfFolder = ui.activeDrag?.isDraggingOutOfFolder == true,
                 heldFolderTileKey = heldFolderTileKey,
+                anchorRect = target.anchorRect,
                 smartMostUsedEntries = smartEntries,
                 iconSizePercent = launcherState.settings.iconSizePercent,
                 iconShape = launcherState.settings.iconShape,
@@ -2642,6 +2707,7 @@ private fun LauncherInWindowOverlays(
             isOnHomeContext = target.homeItemId != null,
             inUserFolderName = currentFolder?.name,
             isPointerStillDown = isLongPressHeld,
+            anchorRect = target.anchorRect,
             folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
             onDismiss = { ui.appMenuTarget = null },
             onLaunchShortcut = { shortcut ->
@@ -2712,6 +2778,7 @@ private fun LauncherInWindowOverlays(
                 location = target.location,
                 isLinked = launcherState.isFolderLinked(folder.id),
                 isPointerStillDown = isLongPressHeld,
+                anchorRect = target.anchorRect,
                 onDismiss = { ui.folderOptionsTarget = null },
                 onOpen = { ui.openFolderTarget = target },
                 onAddWidget = { ui.widgetPickerDestination = WidgetDestination.FolderTarget(folder.id) },
@@ -2758,7 +2825,11 @@ private fun LauncherInWindowOverlays(
         LockShortcutOptionsOverlay(
             hasAccessibilityEnabled = hasLockAccessibility,
             isPointerStillDown = isLongPressHeld,
-            onDismiss = { ui.lockOptionsItemId = null },
+            anchorRect = ui.lockOptionsAnchorRect,
+            onDismiss = {
+                ui.lockOptionsItemId = null
+                ui.lockOptionsAnchorRect = null
+            },
             onLockNow = callbacks.onLockScreen,
             onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
             onRemoveFromHome = { stateHolder.removeHomeItem(lockId) }
@@ -2782,6 +2853,7 @@ private fun LauncherInWindowOverlays(
                 isAlreadyInDrawer = launcherState.isShortcutInDrawer(sc.id),
                 isMostUsedOnly = target.isMostUsedOnly,
                 isPointerStillDown = isLongPressHeld,
+                anchorRect = target.anchorRect,
                 folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
                 onDismiss = { ui.shortcutMenuTarget = null },
                 onOpen = {
@@ -2886,6 +2958,7 @@ private fun LauncherInWindowOverlays(
             isAlreadyInDrawer = launcherState.isContactInDrawer(contact.lookupKey),
             isInMostUsed = isInMostUsed,
             isPointerStillDown = isLongPressHeld,
+            anchorRect = target.anchorRect,
             folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
             onDismiss = { ui.contactMenuTarget = null },
             onOpenContact = {
@@ -3530,7 +3603,7 @@ private fun handleLauncherDragEnd(
     if (drag == null) return
 
     if (wasShortLongPress) {
-        ui.showImmediateLongPressOverlay(drag.payload, stateHolder, appsByKey)
+        ui.showImmediateLongPressOverlay(drag.payload, stateHolder, appsByKey, drag.currentPosition)
         return
     }
 
