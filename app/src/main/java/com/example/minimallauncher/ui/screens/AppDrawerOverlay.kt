@@ -86,6 +86,7 @@ import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.DrawerAzRailPosition
 import com.example.minimallauncher.model.DrawerLayoutConfig
 import com.example.minimallauncher.model.DrawerSearchBarPosition
+import com.example.minimallauncher.model.HideFolderAppsMode
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.IconShapeOption
 import com.example.minimallauncher.model.LauncherFolder
@@ -265,9 +266,12 @@ fun AppDrawerOverlay(
         allApps.associate { it.packageName to it.icon }
     }
 
-    val hiddenInFolders = remember(state.drawerFolderIds, state.folders, state.settings.hideAppsInDrawerFolders) {
+    val hiddenInFolders = remember(state.drawerFolderIds, state.folders, state.settings.hideFolderAppsMode) {
         state.appsHiddenInDrawer()
     }
+    val hideFolderAppsInHighlights = state.settings.hideFolderAppsMode != HideFolderAppsMode.OFF &&
+        state.settings.hideFolderAppsInDrawerHighlights &&
+        hiddenInFolders.isNotEmpty()
 
     val nowMillis = remember(state.appUsageStats, refreshKey, searchQuery) {
         System.currentTimeMillis()
@@ -282,6 +286,8 @@ fun AppDrawerOverlay(
         state.settings.mostUsedIncludeApps,
         state.settings.mostUsedIncludeShortcuts,
         state.settings.mostUsedIncludeContacts,
+        hideFolderAppsInHighlights,
+        hiddenInFolders,
         appsByKey,
         drawerCols,
         searchQuery,
@@ -291,9 +297,14 @@ fun AppDrawerOverlay(
             emptyList()
         } else {
             val maxItems = drawerCols * MostUsedConfig.DRAWER_MAX_ROWS
+            val eligibleAppKeys = if (hideFolderAppsInHighlights) {
+                appsByKey.keys - hiddenInFolders
+            } else {
+                appsByKey.keys
+            }
             state.topMostUsedEntries(
                 limit = maxItems,
-                availableAppKeys = appsByKey.keys,
+                availableAppKeys = eligibleAppKeys,
                 nowMillis = nowMillis
             ).mapNotNull { entry ->
                 when (entry) {
@@ -307,11 +318,12 @@ fun AppDrawerOverlay(
         }
     }
 
-    // Folders always come first in the drawer grid (no separate "Folders" header)
+    // Folders always come first in the drawer grid (Most Used pinned first, then user folders sorted A–Z by default)
     val drawerFolders = remember(
         state.drawerFolderIds,
         state.folders,
         state.settings.showMostUsedFolderInDrawer,
+        state.settings.sortDrawerFoldersAlphabetically,
         state.settings.mostUsedIncludeApps,
         state.settings.mostUsedIncludeShortcuts,
         state.settings.mostUsedIncludeContacts,
@@ -332,10 +344,15 @@ fun AppDrawerOverlay(
                     }
                 }
             }
-            state.drawerFolderIds
+            val userFolders = state.drawerFolderIds
                 .mapNotNull { state.folders[it] }
                 .filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
-                .forEach { add(it) }
+            val orderedUserFolders = if (state.settings.sortDrawerFoldersAlphabetically) {
+                userFolders.sortedBy { it.name.lowercase() }
+            } else {
+                userFolders
+            }
+            orderedUserFolders.forEach { add(it) }
         }
     }
 
@@ -428,6 +445,8 @@ fun AppDrawerOverlay(
         state.cachedContacts,
         drawerFolders,
         mostUsedTiles,
+        hideFolderAppsInHighlights,
+        hiddenInFolders,
         appsByKey,
         isSearching,
         nowMillis
@@ -446,7 +465,7 @@ fun AppDrawerOverlay(
             state.recentSearchItems.mapNotNull { item ->
                 when (item) {
                     is RecentSearchItem.App -> {
-                        if (item.appKey in muApps) null
+                        if (item.appKey in muApps || (hideFolderAppsInHighlights && item.appKey in hiddenInFolders)) null
                         else appsByKey[item.appKey]?.let { ResolvedRecentSearch.AppItem(item, it) }
                     }
                     is RecentSearchItem.Shortcut -> {

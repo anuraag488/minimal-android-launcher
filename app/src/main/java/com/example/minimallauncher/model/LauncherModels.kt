@@ -149,6 +149,22 @@ enum class HomeGestureAction(
     }
 }
 
+enum class HideFolderAppsMode(
+    val storageKey: String,
+    val label: String
+) {
+    OFF("off", "Show all"),
+    DRAWER_FOLDERS("drawer_folders", "Drawer folders"),
+    ALL_FOLDERS("all_folders", "All folders");
+
+    companion object {
+        fun fromStorageKey(key: String?, legacyHideDrawerFolderApps: Boolean): HideFolderAppsMode {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
+                ?: if (legacyHideDrawerFolderApps) DRAWER_FOLDERS else OFF
+        }
+    }
+}
+
 enum class DrawerAzRailPosition(
     val storageKey: String,
     val label: String
@@ -747,6 +763,10 @@ data class LauncherSettings(
     val homeVerticalMarginDp: Int = LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP,
     val iconTilePaddingDp: Int = LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP,
     val hideAppsInDrawerFolders: Boolean = true,
+    val hideFolderAppsMode: HideFolderAppsMode = HideFolderAppsMode.DRAWER_FOLDERS,
+    val hideFolderAppsInDrawerHighlights: Boolean = true,
+    val sortDrawerFoldersAlphabetically: Boolean = true,
+    val showFolderSections: Boolean = false,
     val homeColumns: Int = HomeGridConfig.DEFAULT_COLUMNS,
     val homeRows: Int = HomeGridConfig.DEFAULT_ROWS,
     val drawerColumns: Int = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
@@ -925,10 +945,13 @@ data class LauncherState(
     fun isFolderLinked(folderId: String): Boolean =
         isFolderInDrawer(folderId) && isFolderOnHome(folderId)
 
-    fun appsHiddenInDrawer(): Set<String> {
-        if (!settings.hideAppsInDrawerFolders) return emptySet()
-        return drawerFolderIds
+    fun appsHiddenInDrawer(): Set<String> = when (settings.hideFolderAppsMode) {
+        HideFolderAppsMode.OFF -> emptySet()
+        HideFolderAppsMode.DRAWER_FOLDERS -> drawerFolderIds
             .mapNotNull { folders[it] }
+            .flatMap { it.appKeys }
+            .toSet()
+        HideFolderAppsMode.ALL_FOLDERS -> folders.values
             .flatMap { it.appKeys }
             .toSet()
     }

@@ -13,6 +13,7 @@ import com.example.minimallauncher.model.DrawerSearchBarPosition
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.GridCell
 import com.example.minimallauncher.model.GridRect
+import com.example.minimallauncher.model.HideFolderAppsMode
 import com.example.minimallauncher.model.HomeGestureAction
 import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
@@ -472,8 +473,27 @@ class LauncherStateHolder(
         }
     }
 
-    fun setHideAppsInDrawerFolders(hide: Boolean) {
-        update { it.copy(settings = it.settings.copy(hideAppsInDrawerFolders = hide)) }
+    fun setHideFolderAppsMode(mode: HideFolderAppsMode) {
+        update {
+            it.copy(
+                settings = it.settings.copy(
+                    hideFolderAppsMode = mode,
+                    hideAppsInDrawerFolders = mode != HideFolderAppsMode.OFF
+                )
+            )
+        }
+    }
+
+    fun setHideFolderAppsInDrawerHighlights(hide: Boolean) {
+        update { it.copy(settings = it.settings.copy(hideFolderAppsInDrawerHighlights = hide)) }
+    }
+
+    fun setSortDrawerFoldersAlphabetically(sorted: Boolean) {
+        update { it.copy(settings = it.settings.copy(sortDrawerFoldersAlphabetically = sorted)) }
+    }
+
+    fun setShowFolderSections(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showFolderSections = show)) }
     }
 
     fun setSubGridPositioning(enabled: Boolean) {

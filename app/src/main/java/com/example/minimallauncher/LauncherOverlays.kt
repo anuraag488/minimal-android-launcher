@@ -256,6 +256,7 @@ internal fun LauncherInWindowOverlays(
                 heldFolderTileKey = heldFolderTileKey,
                 anchorRect = target.anchorRect,
                 smartMostUsedEntries = smartEntries,
+                showFolderSections = launcherState.settings.showFolderSections,
                 showSmartFolderSections = launcherState.settings.showMostUsedFolderSections,
                 iconSizePercent = launcherState.settings.iconSizePercent,
                 iconShape = launcherState.settings.iconShape,
@@ -1060,7 +1061,10 @@ internal fun LauncherDialogsHost(
                 stateHolder.resetLayoutSpacing()
                 callbacks.onShowToast("Margins & padding reset to defaults")
             },
-            onToggleHideDrawerFolderApps = { stateHolder.setHideAppsInDrawerFolders(it) },
+            onHideFolderAppsModeChange = { stateHolder.setHideFolderAppsMode(it) },
+            onToggleHideFolderAppsInDrawerHighlights = { stateHolder.setHideFolderAppsInDrawerHighlights(it) },
+            onToggleSortDrawerFoldersAlphabetically = { stateHolder.setSortDrawerFoldersAlphabetically(it) },
+            onToggleShowFolderSections = { stateHolder.setShowFolderSections(it) },
             onToggleSubGridPositioning = { stateHolder.setSubGridPositioning(it) },
             onToggleShowMostUsedAppsInDrawer = { stateHolder.setShowMostUsedAppsInDrawer(it) },
             onToggleShowMostUsedFolderInDrawer = { stateHolder.setShowMostUsedFolderInDrawer(it) },

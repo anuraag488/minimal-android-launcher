@@ -58,6 +58,7 @@ import com.example.minimallauncher.model.CalendarWidgetConfig
 import com.example.minimallauncher.model.DrawerAzRailPosition
 import com.example.minimallauncher.model.DrawerLayoutConfig
 import com.example.minimallauncher.model.DrawerSearchBarPosition
+import com.example.minimallauncher.model.HideFolderAppsMode
 import com.example.minimallauncher.model.HomeGestureAction
 import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.IconAppearanceConfig
@@ -80,6 +81,7 @@ import kotlin.math.roundToInt
 private enum class SettingsSectionId {
     THEME,
     GRID,
+    FOLDERS,
     GESTURES,
     SPACING,
     ICONS,
@@ -102,7 +104,10 @@ fun LauncherSettingsDialog(
     onHomeVerticalMarginChange: (Int) -> Unit,
     onIconTilePaddingChange: (Int) -> Unit,
     onResetLayoutSpacing: () -> Unit,
-    onToggleHideDrawerFolderApps: (Boolean) -> Unit,
+    onHideFolderAppsModeChange: (HideFolderAppsMode) -> Unit,
+    onToggleHideFolderAppsInDrawerHighlights: (Boolean) -> Unit,
+    onToggleSortDrawerFoldersAlphabetically: (Boolean) -> Unit,
+    onToggleShowFolderSections: (Boolean) -> Unit,
     onToggleSubGridPositioning: (Boolean) -> Unit,
     onToggleShowMostUsedAppsInDrawer: (Boolean) -> Unit,
     onToggleShowMostUsedFolderInDrawer: (Boolean) -> Unit,
@@ -188,6 +193,18 @@ fun LauncherSettingsDialog(
         if (settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM) append(" • Bottom search")
         if (settings.drawerAzRailPosition != DrawerAzRailPosition.OFF) append(" • A–Z ${settings.drawerAzRailPosition.label}")
     }
+
+    val foldersSummary = buildList {
+        add(if (settings.showFolderSections) "Sections on" else "Unified grid")
+        add(if (settings.sortDrawerFoldersAlphabetically) "A–Z sort" else "Custom order")
+        add(
+            when (settings.hideFolderAppsMode) {
+                HideFolderAppsMode.OFF -> "Show all apps"
+                HideFolderAppsMode.DRAWER_FOLDERS -> "Hide drawer folder apps"
+                HideFolderAppsMode.ALL_FOLDERS -> "Hide all folder apps"
+            }
+        )
+    }.joinToString(" • ")
 
     val gesturesSummary = "Double-tap: ${settings.doubleTapHomeAction.label} • Up: ${settings.swipeUpHomeAction.label} • Down: ${settings.swipeDownHomeAction.label}"
 
@@ -465,14 +482,6 @@ fun LauncherSettingsDialog(
                             onCheckedChange = onTogglePageIndicator
                         )
 
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        SettingToggleRow(
-                            title = "Hide apps in drawer folders",
-                            subtitle = "Keep drawer apps hidden from the main list once placed in a drawer folder (still searchable)",
-                            checked = settings.hideAppsInDrawerFolders,
-                            onCheckedChange = onToggleHideDrawerFolderApps
-                        )
 
                         Spacer(modifier = Modifier.height(6.dp))
 
@@ -593,7 +602,98 @@ fun LauncherSettingsDialog(
                         }
                     }
 
-                    // 3. Gestures
+                    // 3. Folders
+                    CollapsibleSettingsSection(
+                        iconRes = R.drawable.ic_folder,
+                        title = "Folders",
+                        summary = foldersSummary,
+                        expanded = SettingsSectionId.FOLDERS in expandedSections,
+                        onToggle = { toggleSection(SettingsSectionId.FOLDERS) }
+                    ) {
+                        SettingToggleRow(
+                            title = "Show sections in folders",
+                            subtitle = "Separate Widgets, Apps, Shortcuts, and Contacts with headers and dividers inside folders",
+                            checked = settings.showFolderSections,
+                            onCheckedChange = onToggleShowFolderSections
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Show sections in Most Used folder",
+                            subtitle = "Group Most Used folder items into Apps, Shortcuts, and Contacts sections",
+                            checked = settings.showMostUsedFolderSections,
+                            onCheckedChange = onToggleShowMostUsedFolderSections
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Sort drawer folders A–Z",
+                            subtitle = "List App Drawer folders in alphabetical order (Most Used stays first)",
+                            checked = settings.sortDrawerFoldersAlphabetically,
+                            onCheckedChange = onToggleSortDrawerFoldersAlphabetically
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = palette.divider)
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = "Hide folder apps in App Drawer",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Hide apps placed inside folders from the App Drawer grid (they always remain searchable)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            HideFolderAppsMode.entries.forEach { mode ->
+                                val isSelected = mode == settings.hideFolderAppsMode
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                        .border(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { onHideFolderAppsModeChange(mode) }
+                                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        if (settings.hideFolderAppsMode != HideFolderAppsMode.OFF) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SettingToggleRow(
+                                title = "Also hide in Drawer Most Used & Recent",
+                                subtitle = "Prevent hidden folder apps from appearing in the App Drawer's Most Used and Recently Searched rows",
+                                checked = settings.hideFolderAppsInDrawerHighlights,
+                                onCheckedChange = onToggleHideFolderAppsInDrawerHighlights
+                            )
+                        }
+                    }
+
+                    // 4. Gestures
                     val usesLockGesture = settings.doubleTapHomeAction == HomeGestureAction.LOCK_SCREEN ||
                         settings.swipeUpHomeAction == HomeGestureAction.LOCK_SCREEN ||
                         settings.swipeDownHomeAction == HomeGestureAction.LOCK_SCREEN
@@ -852,14 +952,6 @@ fun LauncherSettingsDialog(
                             onCheckedChange = onToggleShowDrawerSections
                         )
 
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        SettingToggleRow(
-                            title = "Show sections in Most Used folder",
-                            subtitle = "Group Most Used folder items into Apps, Shortcuts, and Contacts sections",
-                            checked = settings.showMostUsedFolderSections,
-                            onCheckedChange = onToggleShowMostUsedFolderSections
-                        )
 
                         Spacer(modifier = Modifier.height(10.dp))
 

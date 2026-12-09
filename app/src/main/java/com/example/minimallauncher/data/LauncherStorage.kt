@@ -10,6 +10,7 @@ import com.example.minimallauncher.model.DrawerLayoutConfig
 import com.example.minimallauncher.model.DrawerSearchBarPosition
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.GridRect
+import com.example.minimallauncher.model.HideFolderAppsMode
 import com.example.minimallauncher.model.HomeGestureAction
 import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
@@ -146,7 +147,17 @@ class LauncherStorage(context: Context) {
                     LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP,
                     LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP
                 ),
-            hideAppsInDrawerFolders = settingsObj?.optBoolean("hideAppsInDrawerFolders", true) ?: true,
+            hideAppsInDrawerFolders = HideFolderAppsMode.fromStorageKey(
+                settingsObj?.optString("hideFolderAppsMode"),
+                settingsObj?.optBoolean("hideAppsInDrawerFolders", true) ?: true
+            ) != HideFolderAppsMode.OFF,
+            hideFolderAppsMode = HideFolderAppsMode.fromStorageKey(
+                settingsObj?.optString("hideFolderAppsMode"),
+                settingsObj?.optBoolean("hideAppsInDrawerFolders", true) ?: true
+            ),
+            hideFolderAppsInDrawerHighlights = settingsObj?.optBoolean("hideFolderAppsInDrawerHighlights", true) ?: true,
+            sortDrawerFoldersAlphabetically = settingsObj?.optBoolean("sortDrawerFoldersAlphabetically", true) ?: true,
+            showFolderSections = settingsObj?.optBoolean("showFolderSections", false) ?: false,
             homeColumns = (settingsObj?.optInt("homeColumns", HomeGridConfig.DEFAULT_COLUMNS)
                 ?: HomeGridConfig.DEFAULT_COLUMNS).coerceIn(HomeGridConfig.MIN_COLUMNS, HomeGridConfig.MAX_COLUMNS),
             homeRows = (settingsObj?.optInt("homeRows", HomeGridConfig.DEFAULT_ROWS)
@@ -698,7 +709,11 @@ class LauncherStorage(context: Context) {
             put("homeHorizontalMarginDp", state.settings.homeHorizontalMarginDp)
             put("homeVerticalMarginDp", state.settings.homeVerticalMarginDp)
             put("iconTilePaddingDp", state.settings.iconTilePaddingDp)
-            put("hideAppsInDrawerFolders", state.settings.hideAppsInDrawerFolders)
+            put("hideAppsInDrawerFolders", state.settings.hideFolderAppsMode != HideFolderAppsMode.OFF)
+            put("hideFolderAppsMode", state.settings.hideFolderAppsMode.storageKey)
+            put("hideFolderAppsInDrawerHighlights", state.settings.hideFolderAppsInDrawerHighlights)
+            put("sortDrawerFoldersAlphabetically", state.settings.sortDrawerFoldersAlphabetically)
+            put("showFolderSections", state.settings.showFolderSections)
             put("homeColumns", state.settings.homeColumns)
             put("homeRows", state.settings.homeRows)
             put("drawerColumns", state.settings.drawerColumns)
