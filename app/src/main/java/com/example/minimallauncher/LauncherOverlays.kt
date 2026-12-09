@@ -388,6 +388,8 @@ internal fun LauncherInWindowOverlays(
         AppLongPressMenuOverlay(
             app = target.app,
             shortcuts = ui.appMenuShortcuts,
+            createShortcuts = ui.appMenuCreateShortcuts,
+            appWidgets = ui.appMenuWidgets,
             hasShortcutPermission = ui.hasShortcutPermission,
             isOnHomeContext = target.homeItemId != null,
             inUserFolderName = currentFolder?.name,
@@ -446,6 +448,24 @@ internal fun LauncherInWindowOverlays(
                 val folderName = launcherState.folders[folderId]?.name ?: "folder"
                 callbacks.onShowToast("Added to $folderName")
             },
+            onCreateShortcut = { item, destination ->
+                if (destination is PinDestination.HomePageTarget) {
+                    ui.openFolderTarget = null
+                    ui.isDrawerOpen = false
+                    ui.drawerSearchQuery = ""
+                }
+                callbacks.onRequestCreateShortcutActivity(item, destination)
+            },
+            onAddWidgetToHome = { widgetItem ->
+                ui.openFolderTarget = null
+                ui.isDrawerOpen = false
+                ui.drawerSearchQuery = ""
+                callbacks.onRequestAddWidget(widgetItem, WidgetDestination.HomePageTarget(currentPageIndex))
+            },
+            onAddWidgetToFolder = { widgetItem, folderId ->
+                callbacks.onRequestAddWidget(widgetItem, WidgetDestination.FolderTarget(folderId))
+            },
+            currentPageIndex = currentPageIndex,
             onAppInfo = { callbacks.onOpenAppInfo(target.app) },
             onUninstall = { callbacks.onUninstallApp(target.app) },
             onRemoveFromRecentSearches = target.recentSearchItemId?.let { recentId ->
@@ -473,6 +493,8 @@ internal fun LauncherInWindowOverlays(
                 onDismiss = { ui.folderOptionsTarget = null },
                 onOpen = { ui.openFolderTarget = target },
                 onAddWidget = { ui.widgetPickerDestination = WidgetDestination.FolderTarget(folder.id) },
+                onAddShortcut = { ui.shortcutPickerDestination = PinDestination.FolderTarget(folder.id) },
+                onAddContact = { ui.contactPickerDestination = PinDestination.FolderTarget(folder.id) },
                 onRename = { ui.renameFolderId = folder.id },
                 onManageApps = { ui.manageAppsFolderId = folder.id },
                 onLinkToOther = {
@@ -539,11 +561,21 @@ internal fun LauncherInWindowOverlays(
         if (sc == null) {
             ui.shortcutMenuTarget = null
         } else {
+            val parentApp = appsByKey.values.firstOrNull { it.packageName == sc.packageName }
             val parentIcon = appIconByPackage[sc.packageName]
             PinnedShortcutOptionsOverlay(
                 shortcut = sc,
                 icon = ui.shortcutIcons[sc.id],
                 parentAppIcon = parentIcon,
+                parentAppLabel = parentApp?.label,
+                onOpenParentApp = parentApp?.let { app ->
+                    {
+                        ui.openFolderTarget = null
+                        ui.isDrawerOpen = false
+                        stateHolder.recordAppLaunch(app.key)
+                        callbacks.onLaunchApp(app)
+                    }
+                },
                 iconShape = launcherState.settings.iconShape,
                 isOnHomeContext = target.homeItemId != null,
                 isInDrawerContext = target.isInDrawer,

@@ -1196,6 +1196,8 @@ fun FolderOptionsOverlay(
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onAddWidget: () -> Unit,
+    onAddShortcut: (() -> Unit)? = null,
+    onAddContact: (() -> Unit)? = null,
     onRename: () -> Unit,
     onManageApps: () -> Unit,
     onLinkToOther: () -> Unit,
@@ -1211,8 +1213,8 @@ fun FolderOptionsOverlay(
     AnchoredOverlayBox(
         anchorRect = anchorRect,
         isPointerStillDown = isPointerStillDown,
-        maxPopupWidth = 280.dp,
-        maxPopupHeightFraction = 0.64f,
+        maxPopupWidth = 304.dp,
+        maxPopupHeightFraction = 0.66f,
         onDismiss = onDismiss
     ) { popupModifier ->
         Surface(
@@ -1227,13 +1229,15 @@ fun FolderOptionsOverlay(
                     .background(palette.dialogSurface)
                     .border(1.dp, palette.borderSubtle, popupShape)
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp)
+                    .padding(14.dp)
             ) {
                 Text(
                     text = folder.name,
                     style = MaterialTheme.typography.titleLarge,
-                    color = LocalLauncherPalette.current.textPrimary,
-                    fontWeight = FontWeight.SemiBold
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 val subtitleText = when {
                     isPointerStillDown -> "Lift to select • Drag to move"
@@ -1246,16 +1250,66 @@ fun FolderOptionsOverlay(
                     Text(
                         text = subtitleText,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (isSmart && !isPointerStillDown) LocalLauncherPalette.current.warning else LocalLauncherPalette.current.primary
+                        color = if (isSmart && !isPointerStillDown) palette.warning else palette.primary
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-                OptionRow("Open folder") { onDismiss(); onOpen() }
                 if (!isSmart) {
-                    OptionRow("Add widget to folder") { onDismiss(); onAddWidget() }
-                    OptionRow("Rename folder") { onDismiss(); onRename() }
-                    OptionRow("Add / remove apps") { onDismiss(); onManageApps() }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(palette.cardSurfaceSubtle)
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        QuickIconAction(
+                            iconRes = R.drawable.ic_apps,
+                            label = "Apps",
+                            tint = palette.primary,
+                            onClick = {
+                                onDismiss()
+                                onManageApps()
+                            }
+                        )
+                        if (onAddShortcut != null) {
+                            QuickIconAction(
+                                iconRes = R.drawable.ic_shortcut,
+                                label = "Shortcuts",
+                                tint = palette.tertiary,
+                                onClick = {
+                                    onDismiss()
+                                    onAddShortcut()
+                                }
+                            )
+                        }
+                        QuickIconAction(
+                            iconRes = R.drawable.ic_widgets,
+                            label = "Widgets",
+                            tint = palette.secondary,
+                            onClick = {
+                                onDismiss()
+                                onAddWidget()
+                            }
+                        )
+                        if (onAddContact != null) {
+                            QuickIconAction(
+                                iconRes = R.drawable.ic_person,
+                                label = "Contact",
+                                onClick = {
+                                    onDismiss()
+                                    onAddContact()
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                ActionMenuRow(R.drawable.ic_folder, "Open folder") { onDismiss(); onOpen() }
+                if (!isSmart) {
+                    ActionMenuRow(R.drawable.ic_edit, "Rename folder") { onDismiss(); onRename() }
                 }
                 if (!isLinked) {
                     val linkLabel = if (location == FolderLocation.DRAWER) {
@@ -1263,27 +1317,34 @@ fun FolderOptionsOverlay(
                     } else {
                         if (isSmart) "Show in App Drawer" else "Link to App Drawer"
                     }
-                    OptionRow(linkLabel) { onDismiss(); onLinkToOther() }
+                    val linkIcon = when {
+                        !isSmart -> R.drawable.ic_link
+                        location == FolderLocation.DRAWER -> R.drawable.ic_home
+                        else -> R.drawable.ic_apps
+                    }
+                    ActionMenuRow(linkIcon, linkLabel) { onDismiss(); onLinkToOther() }
                 } else {
                     val unlinkLabel = if (location == FolderLocation.HOME) {
                         if (isSmart) "Remove from Home" else "Unlink from Home (keep in Drawer)"
                     } else {
                         if (isSmart) "Hide in App Drawer" else "Unlink from Drawer (keep on Home)"
                     }
-                    OptionRow(unlinkLabel) { onDismiss(); onUnlinkCurrent() }
+                    ActionMenuRow(R.drawable.ic_close, unlinkLabel) { onDismiss(); onUnlinkCurrent() }
                 }
                 if (isSmart && onResetMostUsed != null) {
-                    OptionRow(
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_delete,
                         label = "Reset most-used history",
-                        tint = LocalLauncherPalette.current.danger
+                        tint = palette.danger
                     ) {
                         onDismiss()
                         onResetMostUsed()
                     }
                 } else if (!isSmart) {
-                    OptionRow(
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_delete,
                         label = if (isLinked) "Delete folder everywhere" else "Delete folder",
-                        tint = LocalLauncherPalette.current.danger
+                        tint = palette.danger
                     ) {
                         onDismiss()
                         onDeleteEverywhere()
@@ -1294,7 +1355,8 @@ fun FolderOptionsOverlay(
                         color = palette.divider,
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
-                    OptionRow(
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_close,
                         label = "Remove from recently searched",
                         tint = palette.warning
                     ) {

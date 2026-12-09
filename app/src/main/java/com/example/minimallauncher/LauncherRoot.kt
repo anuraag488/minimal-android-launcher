@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.LauncherApps
+import android.os.Build
+import android.util.DisplayMetrics
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -48,6 +50,7 @@ import com.example.minimallauncher.data.UpcomingCalendarEvent
 import com.example.minimallauncher.data.WeatherRepository
 import com.example.minimallauncher.data.WeatherUiState
 import com.example.minimallauncher.data.LauncherStateHolder
+import com.example.minimallauncher.data.toImageBitmap
 import com.example.minimallauncher.model.ActiveDrag
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.AppShortcutItem
@@ -57,6 +60,7 @@ import com.example.minimallauncher.model.AvailableAppShortcutItem
 import com.example.minimallauncher.model.CreateShortcutActivityItem
 import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.FolderLocation
+import com.example.minimallauncher.model.HomeGridConfig
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.LauncherState
@@ -79,7 +83,10 @@ import com.example.minimallauncher.ui.screens.HomeScreen
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 import com.example.minimallauncher.widget.WidgetRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlin.math.ceil
 import kotlinx.coroutines.launch
 
 internal data class FolderContextTarget(
@@ -204,6 +211,8 @@ internal class LauncherUiState {
 
     var appMenuTarget by mutableStateOf<AppMenuTarget?>(null)
     var appMenuShortcuts by mutableStateOf<List<AppShortcutItem>>(emptyList())
+    var appMenuCreateShortcuts by mutableStateOf<List<CreateShortcutActivityItem>>(emptyList())
+    var appMenuWidgets by mutableStateOf<List<WidgetProviderItem>>(emptyList())
     var hasShortcutPermission by mutableStateOf(false)
 
     var widgetPickerDestination by mutableStateOf<WidgetDestination?>(null)
@@ -248,17 +257,32 @@ internal class LauncherUiState {
             is DragPayload.HomeLockShortcut -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
             is DragPayload.HomePinnedShortcut -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
             is DragPayload.HomeContact -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
-            is DragPayload.DrawerFolder -> drawerTileBounds["folder:${payload.folderId}"] ?: touchFallback
+            is DragPayload.DrawerFolder -> closestDrawerRect(
+                listOf(drawerTileBounds["folder:${payload.folderId}"], drawerTileBounds["recent_folder:${payload.folderId}"]),
+                touchPos
+            )
             is DragPayload.DrawerApp -> closestDrawerRect(
-                listOf(drawerTileBounds["most_used_app:${payload.appKey}"], drawerTileBounds["app:${payload.appKey}"]),
+                listOf(
+                    drawerTileBounds["most_used_app:${payload.appKey}"],
+                    drawerTileBounds["recent_app:${payload.appKey}"],
+                    drawerTileBounds["app:${payload.appKey}"]
+                ),
                 touchPos
             )
             is DragPayload.DrawerShortcut -> closestDrawerRect(
-                listOf(drawerTileBounds["most_used_sc:${payload.shortcutId}"], drawerTileBounds["shortcut:${payload.shortcutId}"]),
+                listOf(
+                    drawerTileBounds["most_used_sc:${payload.shortcutId}"],
+                    drawerTileBounds["recent_sc:${payload.shortcutId}"],
+                    drawerTileBounds["shortcut:${payload.shortcutId}"]
+                ),
                 touchPos
             )
             is DragPayload.DrawerContact -> closestDrawerRect(
-                listOf(drawerTileBounds["most_used_contact:${payload.lookupKey}"], drawerTileBounds["contact:${payload.lookupKey}"]),
+                listOf(
+                    drawerTileBounds["most_used_contact:${payload.lookupKey}"],
+                    drawerTileBounds["recent_contact:${payload.lookupKey}"],
+                    drawerTileBounds["contact:${payload.lookupKey}"]
+                ),
                 touchPos
             )
             is DragPayload.FolderApp,
@@ -282,27 +306,37 @@ internal class LauncherUiState {
         touchPos: Offset? = null
     ) {
         val anchor = resolveAnchorRect(payload, touchPos)
+        val recentIds = stateHolder.state.recentSearchItems
         when (payload) {
             is DragPayload.DrawerFolder -> {
-                folderOptionsTarget = FolderContextTarget(payload.folderId, FolderLocation.DRAWER, anchor)
+                val recentId = recentIds.firstOrNull { it is RecentSearchItem.Folder && it.folderId == payload.folderId }?.id
+                folderOptionsTarget = FolderContextTarget(payload.folderId, FolderLocation.DRAWER, anchor, recentId)
             }
             is DragPayload.HomeFolder -> {
                 folderOptionsTarget = FolderContextTarget(payload.folderId, FolderLocation.HOME, anchor)
             }
             is DragPayload.DrawerApp -> {
+                val recentId = recentIds.firstOrNull { it is RecentSearchItem.App && it.appKey == payload.appKey }?.id
                 appsByKey[payload.appKey]?.let { app ->
-                    appMenuTarget = AppMenuTarget(app = app, homeItemId = null, anchorRect = anchor)
+                    appMenuTarget = AppMenuTarget(
+                        app = app,
+                        homeItemId = null,
+                        anchorRect = anchor,
+                        recentSearchItemId = recentId
+                    )
                 }
             }
             is DragPayload.DrawerShortcut -> {
                 val inDrawer = stateHolder.state.isShortcutInDrawer(payload.shortcutId)
+                val recentId = recentIds.firstOrNull { it is RecentSearchItem.Shortcut && it.shortcutId == payload.shortcutId }?.id
                 shortcutMenuTarget = PinnedShortcutMenuTarget(
                     shortcutId = payload.shortcutId,
                     homeItemId = null,
                     folderId = null,
                     isInDrawer = inDrawer,
                     isMostUsedOnly = !inDrawer,
-                    anchorRect = anchor
+                    anchorRect = anchor,
+                    recentSearchItemId = recentId
                 )
             }
             is DragPayload.HomeApp -> {
@@ -324,6 +358,7 @@ internal class LauncherUiState {
             }
             is DragPayload.DrawerContact -> {
                 val live = stateHolder.state
+                val recentId = recentIds.firstOrNull { it is RecentSearchItem.Contact && it.lookupKey == payload.lookupKey }?.id
                 live.cachedContacts[payload.lookupKey]?.let { c ->
                     val inDrawer = live.isContactInDrawer(payload.lookupKey)
                     contactMenuTarget = ContactMenuTarget(
@@ -332,7 +367,8 @@ internal class LauncherUiState {
                         folderId = null,
                         isInDrawer = inDrawer,
                         isMostUsedOnly = !inDrawer,
-                        anchorRect = anchor
+                        anchorRect = anchor,
+                        recentSearchItemId = recentId
                     )
                 }
             }
@@ -1293,9 +1329,21 @@ private fun LauncherDataEffects(
         val target = ui.appMenuTarget
         if (target == null) {
             ui.appMenuShortcuts = emptyList()
+            ui.appMenuCreateShortcuts = emptyList()
+            ui.appMenuWidgets = emptyList()
         } else {
             ui.hasShortcutPermission = AppRepository.hasShortcutPermission(context)
-            ui.appMenuShortcuts = AppRepository.loadAppShortcuts(context, target.app)
+            val (shortcuts, createShortcuts, widgets) = withContext(Dispatchers.IO) {
+                val sc = AppRepository.loadAppShortcuts(context, target.app)
+                val createSc = loadCreateShortcutsForPackage(context, target.app.packageName)
+                val w = loadWidgetsForPackage(context, appWidgetManager, target.app.packageName)
+                Triple(sc, createSc, w)
+            }
+            if (ui.appMenuTarget?.app?.key == target.app.key) {
+                ui.appMenuShortcuts = shortcuts
+                ui.appMenuCreateShortcuts = createShortcuts
+                ui.appMenuWidgets = widgets
+            }
         }
     }
 
@@ -1335,4 +1383,82 @@ private fun LauncherDataEffects(
             ui.availableContacts = emptyList()
         }
     }
+}
+
+private fun loadWidgetsForPackage(
+    context: Context,
+    appWidgetManager: AppWidgetManager,
+    packageName: String
+): List<WidgetProviderItem> {
+    if (packageName.isBlank()) return emptyList()
+    val pm = context.packageManager
+    val density = context.resources.displayMetrics.density
+    val providers = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        runCatching { appWidgetManager.getInstalledProvidersForPackage(packageName, null) }
+            .getOrElse { appWidgetManager.installedProviders.filter { it.provider.packageName == packageName } }
+    } else {
+        appWidgetManager.installedProviders.filter { it.provider.packageName == packageName }
+    }
+    if (providers.isEmpty()) return emptyList()
+    val appName = runCatching {
+        pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+    }.getOrDefault(packageName)
+
+    return providers.map { info ->
+        val label = runCatching { info.loadLabel(pm).trim() }.getOrDefault("").ifEmpty { appName }
+        val minWidthDp = (info.minWidth / density).coerceAtLeast(60f)
+        val minHeightDp = (info.minHeight / density).coerceAtLeast(60f)
+        val defaultHeightDp = (minHeightDp.toInt() + 24).coerceIn(110, 320)
+        val colSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellWidth > 0) {
+            info.targetCellWidth.coerceIn(1, HomeGridConfig.MAX_COLUMNS)
+        } else {
+            ceil(minWidthDp / 85.0).toInt().coerceIn(2, HomeGridConfig.DEFAULT_COLUMNS)
+        }
+        val rowSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellHeight > 0) {
+            info.targetCellHeight.coerceIn(1, HomeGridConfig.MAX_ROWS)
+        } else {
+            ceil(minHeightDp / 95.0).toInt().coerceIn(1, 4)
+        }
+        val preview = runCatching {
+            val d = info.loadPreviewImage(context, DisplayMetrics.DENSITY_MEDIUM)
+                ?: info.loadIcon(context, DisplayMetrics.DENSITY_MEDIUM)
+            d?.toImageBitmap(128)
+        }.getOrNull()
+        WidgetProviderItem(
+            providerInfo = info,
+            label = label,
+            appName = appName,
+            defaultHeightDp = defaultHeightDp,
+            defaultColSpan = colSpan,
+            defaultRowSpan = rowSpan,
+            preview = preview
+        )
+    }.sortedBy { it.label.lowercase() }
+}
+
+private fun loadCreateShortcutsForPackage(
+    context: Context,
+    packageName: String
+): List<CreateShortcutActivityItem> {
+    if (packageName.isBlank()) return emptyList()
+    val pm = context.packageManager
+    val queryIntent = Intent(Intent.ACTION_CREATE_SHORTCUT).setPackage(packageName)
+    val resolved = runCatching { pm.queryIntentActivities(queryIntent, 0) }.getOrDefault(emptyList())
+    if (resolved.isEmpty()) return emptyList()
+    val appName = runCatching {
+        pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+    }.getOrDefault(packageName)
+    return resolved.mapNotNull { ri ->
+        val actInfo = ri.activityInfo ?: return@mapNotNull null
+        if (!actInfo.exported) return@mapNotNull null
+        val label = runCatching { ri.loadLabel(pm).toString().trim() }.getOrDefault("").ifEmpty { appName }
+        val icon = runCatching { ri.loadIcon(pm).toImageBitmap(96) }.getOrNull()
+        CreateShortcutActivityItem(
+            label = label,
+            appName = appName,
+            packageName = actInfo.packageName,
+            activityName = actInfo.name,
+            icon = icon
+        )
+    }.sortedBy { it.label.lowercase() }
 }

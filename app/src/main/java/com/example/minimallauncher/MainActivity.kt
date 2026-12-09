@@ -9,6 +9,7 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.net.Uri
 import android.os.Build
@@ -724,11 +725,26 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun uninstallApp(app: AppInfo) {
-        val intent = Intent(Intent.ACTION_DELETE).apply {
-            data = Uri.parse("package:${app.packageName}")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val pkgUri = Uri.fromParts("package", app.packageName, null)
+        val appFlags = runCatching { packageManager.getApplicationInfo(app.packageName, 0).flags }.getOrDefault(0)
+        val isNonUpdatedSystemApp = (appFlags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
+            (appFlags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+        if (isNonUpdatedSystemApp) {
+            showToast("System app cannot be uninstalled — opening App Info")
+            openAppInfo(app)
+            return
         }
-        runCatching { startActivity(intent) }
+
+        val deleteIntent = Intent(Intent.ACTION_DELETE, pkgUri)
+        val launched = runCatching { startActivity(deleteIntent) }.isSuccess ||
+            runCatching {
+                @Suppress("DEPRECATION")
+                startActivity(Intent(Intent.ACTION_UNINSTALL_PACKAGE, pkgUri))
+            }.isSuccess
+        if (!launched) {
+            showToast("Opening App Info to uninstall")
+            openAppInfo(app)
+        }
     }
 
     private fun openWallpaperPicker() {

@@ -713,7 +713,7 @@ fun LauncherSettingsDialog(
 
                         SettingToggleRow(
                             title = "Show sections in App Drawer",
-                            subtitle = "Separate Folders, Most Used, and remaining apps with section headers and dividers",
+                            subtitle = "Separate Folders, Most Used, Recently Searched, and remaining apps with section headers and dividers",
                             checked = settings.showDrawerSections,
                             onCheckedChange = onToggleShowDrawerSections
                         )
@@ -784,7 +784,7 @@ fun LauncherSettingsDialog(
 
                         SettingToggleRow(
                             title = "Show recently searched in Drawer",
-                            subtitle = "Show recently searched apps, folders, shortcuts & contacts at the top of the App Drawer",
+                            subtitle = "Merge recently searched apps, folders, shortcuts & contacts right after Most Used in the App Drawer",
                             checked = settings.showRecentSearchesInDrawer,
                             onCheckedChange = onToggleShowRecentSearchesInDrawer
                         )
