@@ -1433,7 +1433,7 @@ private fun WeatherCalendarCombinedCard(
             .clip(combinedShape)
             .background(palette.cardSurfaceElevated)
             .border(0.75.dp, palette.borderSubtle, combinedShape)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
         val sideBySide = showWeather && showCalendar && maxWidth >= 220.dp
 
@@ -1459,6 +1459,7 @@ private fun WeatherCalendarCombinedCard(
                     WeatherSidePane(
                         weatherState = weatherState,
                         compact = true,
+                        cardCornerRadius = cardCornerRadius,
                         onRefresh = onRefreshWeather,
                         onConfigure = onConfigureWeather,
                         onRequestLocation = onRequestLocationPermission,
@@ -1466,7 +1467,7 @@ private fun WeatherCalendarCombinedCard(
                         onLongPress = onLongPress,
                         modifier = Modifier
                             .weight(1f)
-                            .padding(end = 8.dp)
+                            .padding(end = 6.dp)
                     )
 
                     // Right side (50%): Upcoming Calendar Events
@@ -1495,6 +1496,7 @@ private fun WeatherCalendarCombinedCard(
                     WeatherSidePane(
                         weatherState = weatherState,
                         compact = false,
+                        cardCornerRadius = cardCornerRadius,
                         onRefresh = onRefreshWeather,
                         onConfigure = onConfigureWeather,
                         onRequestLocation = onRequestLocationPermission,
@@ -1521,6 +1523,7 @@ private fun WeatherCalendarCombinedCard(
                 WeatherSidePane(
                     weatherState = weatherState,
                     compact = false,
+                    cardCornerRadius = cardCornerRadius,
                     onRefresh = onRefreshWeather,
                     onConfigure = onConfigureWeather,
                     onRequestLocation = onRequestLocationPermission,
@@ -1538,6 +1541,7 @@ private fun WeatherCalendarCombinedCard(
                     onRequestPermission = onRequestCalendarPermission,
                     onOpenEvent = onOpenCalendarEvent,
                     onOpenCalendarApp = onOpenCalendarApp,
+                    cardCornerRadius = cardCornerRadius,
                     onLongPress = onLongPress,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1551,6 +1555,7 @@ private fun WeatherCalendarCombinedCard(
 private fun WeatherSidePane(
     weatherState: WeatherUiState,
     compact: Boolean,
+    cardCornerRadius: Dp = 14.dp,
     onRefresh: () -> Unit,
     onConfigure: () -> Unit,
     onRequestLocation: () -> Unit,
@@ -1559,10 +1564,11 @@ private fun WeatherSidePane(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
+    val rippleShape = RoundedCornerShape((cardCornerRadius * 0.45f).coerceIn(0.dp, 6.dp))
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(rippleShape)
             .combinedClickable(
                 onClick = {
                     when (weatherState) {
@@ -1575,6 +1581,7 @@ private fun WeatherSidePane(
                 },
                 onLongClick = onLongPress
             )
+            .padding(horizontal = 4.dp, vertical = 2.dp)
     ) {
         when (weatherState) {
             is WeatherUiState.MissingApiKey -> {
@@ -2140,19 +2147,22 @@ private fun CalendarSidePane(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
+    val rippleShape = RoundedCornerShape((cardCornerRadius * 0.45f).coerceIn(0.dp, 6.dp))
 
-    Column(modifier = modifier) {
+    Column(
+        modifier = modifier.padding(vertical = 2.dp)
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(rippleShape)
                 .combinedClickable(
                     onClick = {
                         if (hasCalendarPermission) onOpenCalendarApp() else onRequestPermission()
                     },
                     onLongClick = onLongPress
                 )
-                .padding(vertical = 1.dp),
+                .padding(horizontal = 2.dp, vertical = 1.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -2183,9 +2193,9 @@ private fun CalendarSidePane(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(rippleShape)
                         .clickable(onClick = onRequestPermission)
-                        .padding(vertical = 2.dp)
+                        .padding(horizontal = 2.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = "Grant Calendar access for upcoming events",
@@ -2218,9 +2228,9 @@ private fun CalendarSidePane(
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textMuted,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(rippleShape)
                         .clickable(onClick = onOpenCalendarApp)
-                        .padding(vertical = 3.dp)
+                        .padding(horizontal = 3.dp, vertical = 3.dp)
                 )
             }
 
