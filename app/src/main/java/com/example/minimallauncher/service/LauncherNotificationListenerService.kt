@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color as AndroidColor
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
@@ -23,12 +24,14 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.example.minimallauncher.data.toImageBitmap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 
 data class NotificationActionItem(
     val title: String,
@@ -88,7 +91,8 @@ data class ActiveNotificationItem(
     val isGroupConversation: Boolean = false,
     val conversationAvatar: ImageBitmap? = null,
     val messages: List<NotificationMessageItem> = emptyList(),
-    val mediaProgress: MediaProgressInfo? = null
+    val mediaProgress: MediaProgressInfo? = null,
+    val accentColorArgb: Int? = null
 )
 
 object NotificationHub {
@@ -164,6 +168,7 @@ private data class ActiveMediaSessionHandle(
 class LauncherNotificationListenerService : NotificationListenerService() {
 
     private val iconCache = HashMap<String, ImageBitmap?>()
+    private val iconColorCache = HashMap<String, Int?>()
     private val pendingCancelKeys = ConcurrentHashMap<String, Long>()
     private val mediaSessions = ConcurrentHashMap<String, ActiveMediaSessionHandle>()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -492,6 +497,31 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         null
                     }
 
+                    val rawNotifColor = notification.color
+                    val accentColorArgb: Int? = if (
+                        rawNotifColor != Notification.COLOR_DEFAULT &&
+                        AndroidColor.alpha(rawNotifColor) > 0
+                    ) {
+                        (0xFF000000.toInt() or (rawNotifColor and 0x00FFFFFF))
+                    } else {
+                        val mediaArtColor = if (isMedia) {
+                            runCatching {
+                                notification.getLargeIcon()
+                                    ?.loadDrawable(this@LauncherNotificationListenerService)
+                                    ?.toImageBitmap(iconPx)
+                                    ?.asAndroidBitmap()
+                                    ?.let { extractDominantColorFromBitmap(it) }
+                            }.getOrNull()
+                        } else {
+                            null
+                        }
+                        mediaArtColor ?: iconColorCache.getOrPut(sbn.packageName) {
+                            runCatching {
+                                appIcon?.asAndroidBitmap()?.let { extractDominantColorFromBitmap(it) }
+                            }.getOrNull()
+                        }
+                    }
+
                     ActiveNotificationItem(
                         key = sbn.key,
                         packageName = sbn.packageName,
@@ -508,7 +538,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         isGroupConversation = parsedConversation.isGroupConversation,
                         conversationAvatar = conversationAvatar,
                         messages = messages,
-                        mediaProgress = mediaProgress
+                        mediaProgress = mediaProgress,
+                        accentColorArgb = accentColorArgb
                     )
                 }.getOrNull()
             }
@@ -909,4 +940,85 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         private const val MAX_PARSED_MESSAGES = 20
         private const val PENDING_CANCEL_TTL_MS = 3_000L
     }
+}
+
+/**
+ * Extracts a vibrant representative color from a small notification/app icon bitmap
+ * using 24 HSV hue buckets (zero external dependencies, fast on small icon bitmaps).
+ */
+private fun extractDominantColorFromBitmap(bitmap: Bitmap): Int? {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 0 || h <= 0) return null
+
+    val pixels = IntArray(w * h)
+    runCatching { bitmap.getPixels(pixels, 0, w, 0, 0, w, h) }.onFailure { return null }
+
+    val bucketCount = 24
+    val bucketWeight = FloatArray(bucketCount)
+    val bucketR = FloatArray(bucketCount)
+    val bucketG = FloatArray(bucketCount)
+    val bucketB = FloatArray(bucketCount)
+
+    var fallbackCount = 0
+    var fallbackR = 0L
+    var fallbackG = 0L
+    var fallbackB = 0L
+
+    val hsv = FloatArray(3)
+    val step = if (pixels.size > 4096) 2 else 1
+
+    var i = 0
+    while (i < pixels.size) {
+        val px = pixels[i]
+        i += step
+        if (AndroidColor.alpha(px) < 128) continue
+
+        val r = AndroidColor.red(px)
+        val g = AndroidColor.green(px)
+        val b = AndroidColor.blue(px)
+
+        AndroidColor.RGBToHSV(r, g, b, hsv)
+        val sat = hsv[1]
+        val value = hsv[2]
+
+        if (sat >= 0.22f && value in 0.14f..0.96f) {
+            val bucket = ((hsv[0] / 360f) * bucketCount).toInt().coerceIn(0, bucketCount - 1)
+            val weight = (sat * sat) * (1f - abs(value - 0.58f) * 0.7f)
+            bucketWeight[bucket] += weight
+            bucketR[bucket] += r * weight
+            bucketG[bucket] += g * weight
+            bucketB[bucket] += b * weight
+        } else if (value in 0.12f..0.90f) {
+            fallbackCount++
+            fallbackR += r
+            fallbackG += g
+            fallbackB += b
+        }
+    }
+
+    var bestBucket = -1
+    var bestWeight = 0f
+    for (bIdx in 0 until bucketCount) {
+        if (bucketWeight[bIdx] > bestWeight) {
+            bestWeight = bucketWeight[bIdx]
+            bestBucket = bIdx
+        }
+    }
+
+    if (bestBucket >= 0 && bestWeight > 0.05f) {
+        val r = (bucketR[bestBucket] / bestWeight).toInt().coerceIn(0, 255)
+        val g = (bucketG[bestBucket] / bestWeight).toInt().coerceIn(0, 255)
+        val b = (bucketB[bestBucket] / bestWeight).toInt().coerceIn(0, 255)
+        return AndroidColor.rgb(r, g, b)
+    }
+
+    if (fallbackCount > 0) {
+        val r = (fallbackR / fallbackCount).toInt().coerceIn(0, 255)
+        val g = (fallbackG / fallbackCount).toInt().coerceIn(0, 255)
+        val b = (fallbackB / fallbackCount).toInt().coerceIn(0, 255)
+        return AndroidColor.rgb(r, g, b)
+    }
+
+    return null
 }
