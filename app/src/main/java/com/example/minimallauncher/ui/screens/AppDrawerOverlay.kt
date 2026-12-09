@@ -736,7 +736,7 @@ fun AppDrawerOverlay(
     }
     val hintText = when {
         isSearching && topResultLabel != null -> "Tap Search on keyboard to open $topResultLabel"
-        azFilterResult != null -> "Letter "${azFilterResult.letter}" • Tap ★ or Show all for full drawer"
+        azFilterResult != null -> "Letter \"${azFilterResult.letter}\" • Tap ★ or Show all for full drawer"
         else -> "Swipe down to close • Drag apps together for folders • Drag folders to Home to link"
     }
 
