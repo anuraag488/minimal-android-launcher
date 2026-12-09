@@ -9,9 +9,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
+import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
@@ -211,6 +213,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     private val cacheLock = Any()
     private val iconCache = LruCache<String, CachedBox<ImageBitmap?>>(MAX_CACHED_ICONS)
     private val iconColorCache = LruCache<String, CachedBox<Int?>>(MAX_CACHED_ICONS)
+    private val packageResourcesCache = LruCache<String, CachedBox<Resources?>>(MAX_CACHED_PACKAGE_RESOURCES)
     private val pendingCancelKeys = ConcurrentHashMap<String, Long>()
     private val processedOtpFingerprints = ConcurrentHashMap<String, Long>()
     private val processedAutoTapFingerprints = ConcurrentHashMap<String, Long>()
@@ -249,6 +252,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         synchronized(cacheLock) {
             iconCache.evictAll()
             iconColorCache.evictAll()
+            packageResourcesCache.evictAll()
         }
     }
 
@@ -272,6 +276,51 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             iconColorCache.put(packageName, CachedBox(loaded))
         }
         return loaded
+    }
+
+    private fun getCachedPackageResources(packageName: String): Resources? {
+        if (packageName.isBlank()) return null
+        if (packageName == "android") return Resources.getSystem()
+        synchronized(cacheLock) {
+            packageResourcesCache.get(packageName)?.let { return it.value }
+        }
+        val loaded = runCatching {
+            packageManager.getResourcesForApplication(packageName)
+        }.getOrNull()
+        synchronized(cacheLock) {
+            packageResourcesCache.put(packageName, CachedBox(loaded))
+        }
+        return loaded
+    }
+
+    /**
+     * Resolves notification [Icon]s against the posting app's package resources when
+     * `Icon.TYPE_RESOURCE` has an empty `resPackage` (which Android's `Notification.Action.getIcon()`
+     * creates for legacy integer drawable IDs), avoiding `Resources.NotFoundException` log spam
+     * and restoring missing action/avatar icons.
+     */
+    private fun loadNotificationIconBitmap(
+        icon: Icon?,
+        sourcePackageName: String,
+        sizePx: Int
+    ): ImageBitmap? {
+        if (icon == null) return null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && icon.type == Icon.TYPE_RESOURCE) {
+            val resId = runCatching { icon.resId }.getOrDefault(0)
+            if (resId == 0) return null
+            val resPkg = runCatching { icon.resPackage }.getOrNull().orEmpty().ifBlank { sourcePackageName }
+            if (resPkg.isBlank()) return null
+            val cacheKey = "res:$resPkg:$resId:$sizePx"
+            return getCachedAppIcon(cacheKey) {
+                val res = getCachedPackageResources(resPkg) ?: return@getCachedAppIcon null
+                runCatching {
+                    res.getDrawable(resId, null)?.toImageBitmap(sizePx)
+                }.getOrNull()
+            }
+        }
+        return runCatching {
+            icon.loadDrawable(this@LauncherNotificationListenerService)?.toImageBitmap(sizePx)
+        }.getOrNull()
     }
 
     private fun clearMediaSessions() {
@@ -537,6 +586,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
                     val parsedConversation = extractMessagingConversation(
                         sbnKey = sbn.key,
+                        sourcePackageName = sbn.packageName,
                         extras = extras,
                         senderAvatarPx = senderAvatarPx,
                         attachmentPreviewMaxPx = attachmentPreviewMaxPx
@@ -580,11 +630,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                     }
 
                     val conversationAvatar = if (messages.isNotEmpty()) {
-                        runCatching {
-                            notification.getLargeIcon()
-                                ?.loadDrawable(this@LauncherNotificationListenerService)
-                                ?.toImageBitmap(avatarPx)
-                        }.getOrNull()
+                        loadNotificationIconBitmap(notification.getLargeIcon(), sbn.packageName, avatarPx)
                             ?: messages.lastOrNull { !it.isFromSelf && it.senderAvatar != null }?.senderAvatar
                     } else {
                         null
@@ -594,10 +640,11 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         ?.mapNotNull { action ->
                             val pending = action.actionIntent ?: return@mapNotNull null
                             val actionTitle = action.title?.toString()?.trim().orEmpty()
-                            val actionIcon = runCatching {
-                                action.getIcon()?.loadDrawable(this@LauncherNotificationListenerService)
-                                    ?.toImageBitmap(actionIconPx)
-                            }.getOrNull()
+                            val actionIcon = loadNotificationIconBitmap(
+                                icon = action.getIcon(),
+                                sourcePackageName = sbn.packageName,
+                                sizePx = actionIconPx
+                            )
 
                             if (actionTitle.isEmpty() && actionIcon == null) {
                                 return@mapNotNull null
@@ -719,9 +766,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                     } else {
                         val mediaArtColor = if (isMedia) {
                             runCatching {
-                                notification.getLargeIcon()
-                                    ?.loadDrawable(this@LauncherNotificationListenerService)
-                                    ?.toImageBitmap(iconPx)
+                                loadNotificationIconBitmap(notification.getLargeIcon(), sbn.packageName, iconPx)
                                     ?.asAndroidBitmap()
                                     ?.let { extractDominantColorFromBitmap(it) }
                             }.getOrNull()
@@ -961,6 +1006,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     private fun extractMessagingConversation(
         sbnKey: String,
+        sourcePackageName: String,
         extras: Bundle?,
         senderAvatarPx: Int,
         attachmentPreviewMaxPx: Int
@@ -1028,16 +1074,10 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         val cacheKey = msgPerson.key ?: msgPerson.uri ?: rawSenderName
                         if (cacheKey.isNotEmpty()) {
                             senderAvatarCache.getOrPut(cacheKey) {
-                                runCatching {
-                                    icon.loadDrawable(this@LauncherNotificationListenerService)
-                                        ?.toImageBitmap(senderAvatarPx)
-                                }.getOrNull()
+                                loadNotificationIconBitmap(icon, sourcePackageName, senderAvatarPx)
                             }
                         } else {
-                            runCatching {
-                                icon.loadDrawable(this@LauncherNotificationListenerService)
-                                    ?.toImageBitmap(senderAvatarPx)
-                            }.getOrNull()
+                            loadNotificationIconBitmap(icon, sourcePackageName, senderAvatarPx)
                         }
                     } else {
                         null
@@ -1186,7 +1226,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     companion object {
         private const val MAX_PARSED_MESSAGES = 20
         private const val PENDING_CANCEL_TTL_MS = 3_000L
-        private const val MAX_CACHED_ICONS = 96
+        private const val MAX_CACHED_ICONS = 160
+        private const val MAX_CACHED_PACKAGE_RESOURCES = 48
     }
 }
 
