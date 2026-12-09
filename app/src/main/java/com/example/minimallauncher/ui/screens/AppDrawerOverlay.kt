@@ -57,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -272,6 +273,9 @@ fun AppDrawerOverlay(
     }
 
     val drawerCols = state.settings.drawerColumns
+    val appIconByPackage = remember(allApps) {
+        allApps.associate { it.packageName to it.icon }
+    }
 
     val hiddenInFolders = remember(state.drawerFolderIds, state.folders, state.settings.hideAppsInDrawerFolders) {
         state.appsHiddenInDrawer()
@@ -648,7 +652,9 @@ fun AppDrawerOverlay(
         !isAnyDragActive &&
         azRailEntries.size >= 2
 
-    val currentVisibleRailLabel by remember(azRailEntries, restUnifiedTiles, restStartIndex) {
+    // Kept as a State<String?> (NOT delegated with `by` here) so reading firstVisibleItemIndex
+    // only recomposes DrawerAzFastScrollRail and NEVER recomposes AppDrawerOverlay or LazyVerticalGrid.
+    val currentVisibleRailLabelState = remember(azRailEntries, restUnifiedTiles, restStartIndex) {
         derivedStateOf {
             if (azRailEntries.isEmpty()) return@derivedStateOf null
             val firstVis = gridState.firstVisibleItemIndex
@@ -935,27 +941,25 @@ fun AppDrawerOverlay(
                 val drawerLabelGap = (drawerTilePadding * 0.6f + 3.dp).coerceIn(2.dp, 8.dp)
                 val drawerHorizontalSpacing = (drawerTilePadding + 4.dp).coerceIn(2.dp, 18.dp)
                 val iconShape = state.settings.iconShape
-                var activeScrubLabel by remember { mutableStateOf<String?>(null) }
-                var activeScrubYRatio by remember { mutableFloatStateOf(0f) }
-                var gridContainerHeightPx by remember { mutableIntStateOf(0) }
+                val scrubState = remember { DrawerAzScrubState() }
 
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .onSizeChanged { gridContainerHeightPx = it.height }
+                        .onSizeChanged { scrubState.containerHeightPx = it.height }
                 ) {
                     Row(modifier = Modifier.fillMaxSize()) {
                         if (showAzRail && azRailPosition == DrawerAzRailPosition.LEFT) {
                             DrawerAzFastScrollRail(
                                 entries = azRailEntries,
-                                activeLabel = activeScrubLabel ?: currentVisibleRailLabel,
-                                isScrubbing = activeScrubLabel != null,
+                                visibleRailLabelState = currentVisibleRailLabelState,
+                                scrubState = scrubState,
                                 onScrubChange = { entry, yRatio ->
-                                    activeScrubLabel = entry.label
-                                    activeScrubYRatio = yRatio
+                                    scrubState.activeLabel = entry.label
+                                    scrubState.yRatio = yRatio
                                     scope.launch { gridState.scrollToItem(entry.gridIndex) }
                                 },
-                                onScrubEnd = { activeScrubLabel = null },
+                                onScrubEnd = { scrubState.activeLabel = null },
                                 modifier = Modifier
                                     .fillMaxHeight()
                                     .padding(end = 4.dp, top = 4.dp, bottom = 8.dp)
@@ -1006,7 +1010,7 @@ fun AppDrawerOverlay(
                             val recentChipShape = RoundedCornerShape(recentRadiusDp)
                             val recentGridItems = resolvedRecentSearches
 
-                            item(span = { GridItemSpan(drawerCols) }, key = "header_recent_searches") {
+                            item(span = { GridItemSpan(drawerCols) }, key = "header_recent_searches", contentType = "recent_header") {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1034,13 +1038,14 @@ fun AppDrawerOverlay(
                             if (state.settings.recentSearchStyle == RecentSearchStyleOption.ICON_GRID) {
                                 items(
                                     items = recentGridItems,
-                                    key = { "recent_grid_${it.itemId}" }
+                                    key = { "recent_grid_${it.itemId}" },
+                                    contentType = { "recent_grid" }
                                 ) { recent ->
-                                    var tileRect by remember(recent.itemId) { mutableStateOf<Rect?>(null) }
+                                    val rectHolder = remember(recent.itemId) { DrawerRectHolder() }
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .onGloballyPositioned { tileRect = it.boundsInRoot() }
+                                            .onGloballyPositioned { rectHolder.rect = it.boundsInRoot() }
                                             .clip(recentChipShape)
                                             .combinedClickable(
                                                 onClick = {
@@ -1055,7 +1060,7 @@ fun AppDrawerOverlay(
                                                 onLongClick = {
                                                     keyboardController?.hide()
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    onLongPressRecentSearchItem(recent.rawItem, tileRect)
+                                                    onLongPressRecentSearchItem(recent.rawItem, rectHolder.rect)
                                                 }
                                             )
                                             .padding(horizontal = 2.dp, vertical = drawerTilePadding),
@@ -1070,8 +1075,7 @@ fun AppDrawerOverlay(
                                                 )
                                             }
                                             is ResolvedRecentSearch.ShortcutItem -> {
-                                                val parentIcon = appsByKey.values
-                                                    .firstOrNull { it.packageName == recent.shortcut.packageName }?.icon
+                                                val parentIcon = appIconByPackage[recent.shortcut.packageName]
                                                 PinnedShortcutIcon(
                                                     shortcut = recent.shortcut,
                                                     icon = shortcutIcons[recent.shortcut.id],
@@ -1107,7 +1111,7 @@ fun AppDrawerOverlay(
                                     }
                                 }
                             } else {
-                                item(span = { GridItemSpan(drawerCols) }, key = "recent_searches_chips") {
+                                item(span = { GridItemSpan(drawerCols) }, key = "recent_searches_chips", contentType = "recent_chips") {
                                     LazyRow(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         contentPadding = PaddingValues(horizontal = 2.dp)
@@ -1116,10 +1120,10 @@ fun AppDrawerOverlay(
                                             items = resolvedRecentSearches,
                                             key = { "recent_${it.itemId}" }
                                         ) { recent ->
-                                            var chipRect by remember(recent.itemId) { mutableStateOf<Rect?>(null) }
+                                            val rectHolder = remember(recent.itemId) { DrawerRectHolder() }
                                             Row(
                                                 modifier = Modifier
-                                                    .onGloballyPositioned { chipRect = it.boundsInRoot() }
+                                                    .onGloballyPositioned { rectHolder.rect = it.boundsInRoot() }
                                                     .clip(recentChipShape)
                                                     .background(palette.cardSurfaceSubtle)
                                                     .border(0.75.dp, palette.borderSubtle, recentChipShape)
@@ -1136,7 +1140,7 @@ fun AppDrawerOverlay(
                                                         onLongClick = {
                                                             keyboardController?.hide()
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            onLongPressRecentSearchItem(recent.rawItem, chipRect)
+                                                            onLongPressRecentSearchItem(recent.rawItem, rectHolder.rect)
                                                         }
                                                     )
                                                     .padding(start = 7.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
@@ -1151,8 +1155,7 @@ fun AppDrawerOverlay(
                                                         )
                                                     }
                                                     is ResolvedRecentSearch.ShortcutItem -> {
-                                                        val parentIcon = appsByKey.values
-                                                            .firstOrNull { it.packageName == recent.shortcut.packageName }?.icon
+                                                        val parentIcon = appIconByPackage[recent.shortcut.packageName]
                                                         PinnedShortcutIcon(
                                                             shortcut = recent.shortcut,
                                                             icon = shortcutIcons[recent.shortcut.id],
@@ -1198,7 +1201,7 @@ fun AppDrawerOverlay(
                                 }
                             }
 
-                            item(span = { GridItemSpan(drawerCols) }, key = "divider_recent_searches") {
+                            item(span = { GridItemSpan(drawerCols) }, key = "divider_recent_searches", contentType = "divider") {
                                 HorizontalDivider(
                                     color = palette.divider,
                                     modifier = Modifier.padding(vertical = 2.dp)
@@ -1209,7 +1212,7 @@ fun AppDrawerOverlay(
                         // 1. Folders first
                         if (drawerFolders.isNotEmpty()) {
                             if (showSections) {
-                                item(span = { GridItemSpan(drawerCols) }, key = "header_folders") {
+                                item(span = { GridItemSpan(drawerCols) }, key = "header_folders", contentType = "section_header") {
                                     Text(
                                         text = "Folders",
                                         style = MaterialTheme.typography.labelMedium,
@@ -1221,7 +1224,8 @@ fun AppDrawerOverlay(
 
                             items(
                                 items = drawerFolders,
-                                key = { "folder_${it.id}" }
+                                key = { "folder_${it.id}" },
+                                contentType = { "folder" }
                             ) { folder ->
                                 val isHighlighted =
                                     hoverTarget is HoverTarget.DrawerFolder && hoverTarget.folderId == folder.id
@@ -1263,7 +1267,7 @@ fun AppDrawerOverlay(
                             }
 
                             if (showSections && (mostUsedTiles.isNotEmpty() || restUnifiedTiles.isNotEmpty())) {
-                                item(span = { GridItemSpan(drawerCols) }, key = "divider_folders") {
+                                item(span = { GridItemSpan(drawerCols) }, key = "divider_folders", contentType = "divider") {
                                     HorizontalDivider(
                                         color = palette.divider,
                                         modifier = Modifier.padding(vertical = 2.dp)
@@ -1275,7 +1279,7 @@ fun AppDrawerOverlay(
                         // 2. Most Used (merged right after Folders)
                         if (mostUsedTiles.isNotEmpty()) {
                             if (showSections) {
-                                item(span = { GridItemSpan(drawerCols) }, key = "header_most_used") {
+                                item(span = { GridItemSpan(drawerCols) }, key = "header_most_used", contentType = "section_header") {
                                     Text(
                                         text = "Most Used",
                                         style = MaterialTheme.typography.labelMedium,
@@ -1287,7 +1291,14 @@ fun AppDrawerOverlay(
 
                             items(
                                 items = mostUsedTiles,
-                                key = { it.stableKey }
+                                key = { it.stableKey },
+                                contentType = { tile ->
+                                    when (tile) {
+                                        is ResolvedMostUsedTile.AppTile -> "app"
+                                        is ResolvedMostUsedTile.ShortcutTile -> "shortcut"
+                                        is ResolvedMostUsedTile.ContactTile -> "contact"
+                                    }
+                                }
                             ) { tile ->
                                 when (tile) {
                                     is ResolvedMostUsedTile.AppTile -> {
@@ -1323,8 +1334,7 @@ fun AppDrawerOverlay(
 
                                     is ResolvedMostUsedTile.ShortcutTile -> {
                                         val sc = tile.shortcut
-                                        val parentIcon = appsByKey.values
-                                            .firstOrNull { it.packageName == sc.packageName }?.icon
+                                        val parentIcon = appIconByPackage[sc.packageName]
                                         DraggableDrawerTile(
                                             payload = DragPayload.DrawerShortcut(sc.id),
                                             isBeingDragged = draggedShortcutId == sc.id,
@@ -1395,7 +1405,7 @@ fun AppDrawerOverlay(
                             }
 
                             if (showSections && restUnifiedTiles.isNotEmpty()) {
-                                item(span = { GridItemSpan(drawerCols) }, key = "divider_most_used") {
+                                item(span = { GridItemSpan(drawerCols) }, key = "divider_most_used", contentType = "divider") {
                                     HorizontalDivider(
                                         color = palette.divider,
                                         modifier = Modifier.padding(vertical = 2.dp)
@@ -1407,7 +1417,7 @@ fun AppDrawerOverlay(
                         // 3. Rest of Apps, Shortcuts & Contacts
                         if (restUnifiedTiles.isNotEmpty()) {
                             if (showSections) {
-                                item(span = { GridItemSpan(drawerCols) }, key = "header_all_apps") {
+                                item(span = { GridItemSpan(drawerCols) }, key = "header_all_apps", contentType = "section_header") {
                                     Text(
                                         text = if (mostUsedTiles.isNotEmpty()) "Other Apps" else "All Apps",
                                         style = MaterialTheme.typography.labelMedium,
@@ -1419,13 +1429,19 @@ fun AppDrawerOverlay(
 
                             items(
                                 items = restUnifiedTiles,
-                                key = { it.stableKey }
+                                key = { it.stableKey },
+                                contentType = { tile ->
+                                    when (tile) {
+                                        is DrawerUnifiedTile.AppTile -> "app"
+                                        is DrawerUnifiedTile.ShortcutTile -> "shortcut"
+                                        is DrawerUnifiedTile.ContactTile -> "contact"
+                                    }
+                                }
                             ) { tile ->
                                 when (tile) {
                                     is DrawerUnifiedTile.ShortcutTile -> {
                                         val sc = tile.shortcut
-                                        val parentIcon = appsByKey.values
-                                            .firstOrNull { it.packageName == sc.packageName }?.icon
+                                        val parentIcon = appIconByPackage[sc.packageName]
                                         DraggableDrawerTile(
                                             payload = DragPayload.DrawerShortcut(sc.id),
                                             isBeingDragged = draggedShortcutId == sc.id,
@@ -1552,8 +1568,7 @@ fun AppDrawerOverlay(
                                 key = { "app_shortcut_result_${it.packageName}_${it.shortcutInfo.id}" },
                                 span = { GridItemSpan(drawerCols) }
                             ) { shortcutItem ->
-                                val parentAppIcon = appsByKey.values
-                                    .firstOrNull { it.packageName == shortcutItem.packageName }?.icon
+                                val parentAppIcon = appIconByPackage[shortcutItem.packageName]
                                 AppShortcutSearchResultRow(
                                     shortcut = shortcutItem,
                                     parentAppIcon = parentAppIcon,
@@ -1670,14 +1685,14 @@ fun AppDrawerOverlay(
                         if (showAzRail && azRailPosition == DrawerAzRailPosition.RIGHT) {
                             DrawerAzFastScrollRail(
                                 entries = azRailEntries,
-                                activeLabel = activeScrubLabel ?: currentVisibleRailLabel,
-                                isScrubbing = activeScrubLabel != null,
+                                visibleRailLabelState = currentVisibleRailLabelState,
+                                scrubState = scrubState,
                                 onScrubChange = { entry, yRatio ->
-                                    activeScrubLabel = entry.label
-                                    activeScrubYRatio = yRatio
+                                    scrubState.activeLabel = entry.label
+                                    scrubState.yRatio = yRatio
                                     scope.launch { gridState.scrollToItem(entry.gridIndex) }
                                 },
-                                onScrubEnd = { activeScrubLabel = null },
+                                onScrubEnd = { scrubState.activeLabel = null },
                                 modifier = Modifier
                                     .fillMaxHeight()
                                     .padding(start = 4.dp, top = 4.dp, bottom = 8.dp)
@@ -1685,39 +1700,14 @@ fun AppDrawerOverlay(
                         }
                     }
 
-                    // Floating letter preview bubble beside the A-Z rail while scrubbing
-                    val bubbleLetter = activeScrubLabel
-                    if (showAzRail && bubbleLetter != null && gridContainerHeightPx > 0) {
-                        val bubbleSizePx = with(density) { 54.dp.roundToPx() }
-                        val maxOffsetY = (gridContainerHeightPx - bubbleSizePx).coerceAtLeast(0)
-                        val bubbleY = ((activeScrubYRatio * gridContainerHeightPx) - bubbleSizePx / 2f)
-                            .roundToInt()
-                            .coerceIn(0, maxOffsetY)
-                        val isLeftRail = azRailPosition == DrawerAzRailPosition.LEFT
-                        val bubbleOffsetX = with(density) { (if (isLeftRail) 36.dp else (-36).dp).roundToPx() }
-                        Surface(
-                            modifier = Modifier
-                                .align(if (isLeftRail) Alignment.TopStart else Alignment.TopEnd)
-                                .offset { IntOffset(x = bubbleOffsetX, y = bubbleY) }
-                                .size(54.dp),
-                            shape = CircleShape,
-                            color = palette.primaryContainer,
-                            shadowElevation = 8.dp
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .border(1.5.dp, palette.primary, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = bubbleLetter,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.onPrimaryContainer
-                                )
-                            }
-                        }
+                    if (showAzRail) {
+                        DrawerAzScrubBubble(
+                            scrubState = scrubState,
+                            isLeftRail = azRailPosition == DrawerAzRailPosition.LEFT,
+                            modifier = Modifier.align(
+                                if (azRailPosition == DrawerAzRailPosition.LEFT) Alignment.TopStart else Alignment.TopEnd
+                            )
+                        )
                     }
                 }
             }
@@ -1782,11 +1772,69 @@ private data class DrawerAzEntry(
     val gridIndex: Int
 )
 
+private class DrawerRectHolder {
+    var rect: Rect? = null
+}
+
+private class DrawerTilePositionHolder {
+    var rootPosition: Offset = Offset.Zero
+    var lastBounds: Rect? = null
+}
+
+private class DrawerAzScrubState {
+    var activeLabel by mutableStateOf<String?>(null)
+    var yRatio by mutableFloatStateOf(0f)
+    var containerHeightPx by mutableIntStateOf(0)
+}
+
+@Composable
+private fun DrawerAzScrubBubble(
+    scrubState: DrawerAzScrubState,
+    isLeftRail: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val bubbleLetter = scrubState.activeLabel ?: return
+    val containerHeightPx = scrubState.containerHeightPx
+    if (containerHeightPx <= 0) return
+
+    val palette = LocalLauncherPalette.current
+    val density = LocalDensity.current
+    val bubbleSizePx = with(density) { 54.dp.roundToPx() }
+    val maxOffsetY = (containerHeightPx - bubbleSizePx).coerceAtLeast(0)
+    val bubbleY = ((scrubState.yRatio * containerHeightPx) - bubbleSizePx / 2f)
+        .roundToInt()
+        .coerceIn(0, maxOffsetY)
+    val bubbleOffsetX = with(density) { (if (isLeftRail) 36.dp else (-36).dp).roundToPx() }
+
+    Surface(
+        modifier = modifier
+            .offset { IntOffset(x = bubbleOffsetX, y = bubbleY) }
+            .size(54.dp),
+        shape = CircleShape,
+        color = palette.primaryContainer,
+        shadowElevation = 8.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(1.5.dp, palette.primary, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = bubbleLetter,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = palette.onPrimaryContainer
+            )
+        }
+    }
+}
+
 @Composable
 private fun DrawerAzFastScrollRail(
     entries: List<DrawerAzEntry>,
-    activeLabel: String?,
-    isScrubbing: Boolean,
+    visibleRailLabelState: State<String?>,
+    scrubState: DrawerAzScrubState,
     onScrubChange: (entry: DrawerAzEntry, yRatio: Float) -> Unit,
     onScrubEnd: () -> Unit,
     modifier: Modifier = Modifier
@@ -1796,6 +1844,9 @@ private fun DrawerAzFastScrollRail(
     val latestEntries by rememberUpdatedState(entries)
     val latestOnScrubChange by rememberUpdatedState(onScrubChange)
     val latestOnScrubEnd by rememberUpdatedState(onScrubEnd)
+    val scrubLabel = scrubState.activeLabel
+    val isScrubbing = scrubLabel != null
+    val activeLabel = scrubLabel ?: visibleRailLabelState.value
 
     val railShape = RoundedCornerShape(12.dp)
     val fontSize = when {
@@ -2297,13 +2348,14 @@ private fun DraggableDrawerTile(
     content: @Composable () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
-    var rootPosition by remember { mutableStateOf(Offset.Zero) }
+    val posHolder = remember(boundsKey) { DrawerTilePositionHolder() }
     val latestPayload by rememberUpdatedState(payload)
     val latestStart by rememberUpdatedState(onStartDrag)
     val latestDelta by rememberUpdatedState(onDragDelta)
     val latestEnd by rememberUpdatedState(onEndDrag)
     val latestCancel by rememberUpdatedState(onCancelDrag)
     val latestDispose by rememberUpdatedState(onDisposeBounds)
+    val latestBoundsChanged by rememberUpdatedState(onBoundsChanged)
 
     DisposableEffect(boundsKey) {
         onDispose { latestDispose() }
@@ -2314,8 +2366,12 @@ private fun DraggableDrawerTile(
             .fillMaxWidth()
             .alpha(if (isBeingDragged) 0.28f else 1f)
             .onGloballyPositioned { coords ->
-                rootPosition = coords.positionInRoot()
-                onBoundsChanged(coords.boundsInRoot())
+                posHolder.rootPosition = coords.positionInRoot()
+                val bounds = coords.boundsInRoot()
+                if (bounds != posHolder.lastBounds) {
+                    posHolder.lastBounds = bounds
+                    latestBoundsChanged(bounds)
+                }
             }
             .clip(RoundedCornerShape(16.dp))
             .then(
@@ -2328,13 +2384,13 @@ private fun DraggableDrawerTile(
                 }
             )
             .clickable(onClick = onClick)
-            .pointerInput(payload) {
+            .pointerInput(boundsKey) {
                 var movedDistance = 0f
                 detectDragGesturesAfterLongPress(
                     onDragStart = { localOffset ->
                         movedDistance = 0f
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        latestStart(latestPayload, rootPosition + localOffset)
+                        latestStart(latestPayload, posHolder.rootPosition + localOffset)
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()

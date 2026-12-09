@@ -62,9 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
@@ -137,6 +135,7 @@ import com.example.minimallauncher.service.NotificationActionItem
 import com.example.minimallauncher.service.NotificationHub
 import com.example.minimallauncher.service.NotificationRuleEngine
 import com.example.minimallauncher.ui.components.LauncherSettingsDialog
+import com.example.minimallauncher.ui.components.NotificationUiRuntimeStore
 import com.example.minimallauncher.ui.components.NotificationRuleEditorDialog
 import com.example.minimallauncher.ui.components.NotificationRuleEditorSeed
 import com.example.minimallauncher.ui.components.NotificationRulesDialog
@@ -1189,10 +1188,12 @@ private class LauncherUiState {
 
     var activeDrag by mutableStateOf<ActiveDrag?>(null)
     var rootSize by mutableStateOf(IntSize.Zero)
-    val pageGridBounds = mutableStateMapOf<Int, Rect>()
-    val homeTileBounds = mutableStateMapOf<String, Rect>()
-    val drawerTileBounds = mutableStateMapOf<String, Rect>()
-    var drawerTopY by mutableFloatStateOf(0f)
+    // Plain maps/floats (not Compose snapshot state) so scroll-time onGloballyPositioned
+    // updates NEVER trigger LauncherRoot/HomeScreen/AppDrawerOverlay recompositions.
+    val pageGridBounds = HashMap<Int, Rect>()
+    val homeTileBounds = HashMap<String, Rect>()
+    val drawerTileBounds = HashMap<String, Rect>()
+    var drawerTopY: Float = 0f
 
     var isHomeMenuOpen by mutableStateOf(false)
     var isSettingsOpen by mutableStateOf(false)
@@ -1588,29 +1589,22 @@ private fun LauncherRoot(
     }
 
     val topZoneHeightPx = with(density) { 112.dp.toPx() }
-    val drawerHomeDropY = maxOf(topZoneHeightPx, ui.drawerTopY + with(density) { 88.dp.toPx() })
+    val drawerDropExtraPx = with(density) { 88.dp.toPx() }
+    val getDrawerHomeDropY: () -> Float = { maxOf(topZoneHeightPx, ui.drawerTopY + drawerDropExtraPx) }
     val currentPageIndex = pagerState.currentPage.coerceIn(0, (launcherState.pages.size - 1).coerceAtLeast(0))
 
-    val hoverTarget = remember(
-        ui.activeDrag,
-        ui.rootSize,
-        currentPageIndex,
-        launcherState.pages,
-        launcherState.settings,
-        ui.pageGridBounds.toMap(),
-        ui.homeTileBounds.toMap(),
-        ui.drawerTileBounds.toMap(),
-        topZoneHeightPx,
-        drawerHomeDropY
-    ) {
+    val activeDrag = ui.activeDrag
+    val hoverTarget = if (activeDrag == null || !activeDrag.hasEnteredDragMode) {
+        null
+    } else {
         computeHoverTarget(
-            drag = ui.activeDrag,
+            drag = activeDrag,
             state = launcherState,
             stateHolder = stateHolder,
             currentPageIndex = currentPageIndex,
             rootSize = ui.rootSize,
             topZoneHeightPx = topZoneHeightPx,
-            drawerHomeDropY = drawerHomeDropY,
+            drawerHomeDropY = getDrawerHomeDropY(),
             gridBounds = ui.pageGridBounds[currentPageIndex],
             homeTileBounds = ui.homeTileBounds,
             drawerTileBounds = ui.drawerTileBounds
@@ -1640,7 +1634,7 @@ private fun LauncherRoot(
             pagerState = pagerState,
             appsByKey = appsByKey,
             topZoneHeightPx = topZoneHeightPx,
-            drawerHomeDropY = drawerHomeDropY,
+            drawerHomeDropY = getDrawerHomeDropY(),
             callbacks = callbacks
         )
     }
@@ -1748,6 +1742,7 @@ private fun LauncherRoot(
             },
             onRemoveHomeItem = { id ->
                 if (ui.resizingWidgetId == id) ui.resizingWidgetId = null
+                NotificationUiRuntimeStore.clearCard(context, id)
                 stateHolder.removeHomeItem(id)
             },
             onRefreshWeather = { ui.weatherRefreshTick++ },
@@ -1966,7 +1961,7 @@ private fun LauncherRoot(
                                 current.payload is DragPayload.DrawerShortcut ||
                                 current.payload is DragPayload.DrawerContact
                         val shouldPromote = current.promotedToHome ||
-                            (isPromotableDrawerItem && nextDist >= 28f && nextPos.y < drawerHomeDropY)
+                            (isPromotableDrawerItem && nextDist >= 28f && nextPos.y < getDrawerHomeDropY())
                         val next = current.copy(
                             currentPosition = nextPos,
                             totalDistancePx = nextDist,
@@ -2022,7 +2017,7 @@ private fun LauncherRoot(
             appWidgetManager = appWidgetManager,
             appsByKey = appsByKey,
             currentPageIndex = currentPageIndex,
-            topZoneHeightPx = drawerHomeDropY,
+            getTopZoneHeightPx = getDrawerHomeDropY,
             hasLockAccessibility = hasLockAccessibility,
             resumeTick = resumeTick,
             callbacks = callbacks,
@@ -2447,7 +2442,7 @@ private fun LauncherInWindowOverlays(
     appWidgetManager: AppWidgetManager,
     appsByKey: Map<String, AppInfo>,
     currentPageIndex: Int,
-    topZoneHeightPx: Float,
+    getTopZoneHeightPx: () -> Float,
     hasLockAccessibility: Boolean,
     resumeTick: Int,
     callbacks: LauncherActivityCallbacks,
@@ -2543,7 +2538,7 @@ private fun LauncherInWindowOverlays(
                                 (p is DragPayload.FolderShortcut && p.fromLocation == FolderLocation.DRAWER) ||
                                 (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER)
                         val shouldPromote = current.promotedToHome ||
-                            (isDrawerFolderItem && nextDist >= 18f && nextPos.y < topZoneHeightPx)
+                            (isDrawerFolderItem && nextDist >= 18f && nextPos.y < getTopZoneHeightPx())
                         current.copy(
                             currentPosition = nextPos,
                             totalDistancePx = nextDist,
@@ -3836,6 +3831,7 @@ private fun handleLauncherDragEnd(
             when (finalHover) {
                 HoverTarget.TopRemoveZone -> {
                     if (ui.resizingWidgetId == payload.itemId) ui.resizingWidgetId = null
+                    NotificationUiRuntimeStore.clearCard(context, payload.itemId)
                     stateHolder.removeHomeItem(payload.itemId)
                     callbacks.onShowToast("Notification widget removed")
                 }

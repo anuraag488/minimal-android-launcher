@@ -65,6 +65,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -120,6 +121,82 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/**
+ * Local runtime store for Notification card expand/collapse state and expanded messaging threads.
+ * Persists across Home page swipes, app switching, theme/config changes, and background restarts,
+ * while remaining strictly excluded from LauncherState and Backup/Restore JSON.
+ */
+object NotificationUiRuntimeStore {
+    private const val PREFS_NAME = "notification_runtime_ui_state"
+    private const val KEY_CARD_PREFIX = "card_expanded_"
+
+    private var loadedFromPrefs = false
+    private val cardExpandedMap = mutableStateMapOf<String, Boolean>()
+    private val conversationExpandedMap = mutableStateMapOf<String, Boolean>()
+
+    private fun ensureLoaded(context: Context) {
+        if (loadedFromPrefs) return
+        loadedFromPrefs = true
+        runCatching {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.all.forEach { (k, v) ->
+                if (k.startsWith(KEY_CARD_PREFIX) && v is Boolean) {
+                    val cardId = k.removePrefix(KEY_CARD_PREFIX)
+                    if (cardId.isNotBlank()) {
+                        cardExpandedMap[cardId] = v
+                    }
+                }
+            }
+        }
+    }
+
+    fun isCardExpanded(context: Context, cardId: String): Boolean {
+        ensureLoaded(context)
+        return cardExpandedMap[cardId] ?: true
+    }
+
+    fun setCardExpanded(context: Context, cardId: String, expanded: Boolean) {
+        ensureLoaded(context)
+        cardExpandedMap[cardId] = expanded
+        runCatching {
+            context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("$KEY_CARD_PREFIX$cardId", expanded)
+                .apply()
+        }
+    }
+
+    fun clearCard(context: Context, cardId: String) {
+        ensureLoaded(context)
+        cardExpandedMap.remove(cardId)
+        runCatching {
+            context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .remove("$KEY_CARD_PREFIX$cardId")
+                .apply()
+        }
+    }
+
+    fun isConversationExpanded(notificationKey: String): Boolean =
+        conversationExpandedMap[notificationKey] ?: false
+
+    fun setConversationExpanded(notificationKey: String, expanded: Boolean) {
+        if (expanded) {
+            conversationExpandedMap[notificationKey] = true
+        } else {
+            conversationExpandedMap.remove(notificationKey)
+        }
+    }
+
+    fun pruneInactiveConversations(activeKeys: Set<String>) {
+        if (conversationExpandedMap.isEmpty()) return
+        val stale = conversationExpandedMap.keys.filter { it !in activeKeys }
+        stale.forEach { conversationExpandedMap.remove(it) }
+    }
+}
 
 /**
  * Built-in Home Screen Notification Widget component.
@@ -226,7 +303,11 @@ fun BuiltInNotificationCard(
                     bottom = if (isResizing) 10.dp else 8.dp
                 )
         ) {
-            var notificationsExpanded by remember(item.id) { mutableStateOf(true) }
+            val cardContext = LocalContext.current
+            val notificationsExpanded = NotificationUiRuntimeStore.isCardExpanded(cardContext, item.id)
+            LaunchedEffect(notifications) {
+                NotificationUiRuntimeStore.pruneInactiveConversations(notifications.mapTo(HashSet()) { it.key })
+            }
             var menuNotification by remember(item.id) { mutableStateOf<ActiveNotificationItem?>(null) }
             val hasTopSections = showWeather || showCalendar
 
@@ -340,7 +421,7 @@ fun BuiltInNotificationCard(
                         clearableCount = clearableCount,
                         hasAccess = hasNotificationAccess,
                         expanded = notificationsExpanded,
-                        onToggleExpanded = { notificationsExpanded = !notificationsExpanded },
+                        onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
                         badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
                         onClearAll = onClearAllClearable,
                         onLongPress = onLongPressCard
@@ -422,7 +503,7 @@ fun BuiltInNotificationCard(
                             clearableCount = clearableCount,
                             hasAccess = hasNotificationAccess,
                             expanded = notificationsExpanded,
-                            onToggleExpanded = { notificationsExpanded = !notificationsExpanded },
+                            onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
                             badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
                             onClearAll = onClearAllClearable,
                             onLongPress = onLongPressCard
@@ -1275,7 +1356,7 @@ private fun MessagingConversationSection(
     val contBubbleRadius = (mainBubbleRadius * 0.5f).coerceAtLeast(0.dp)
     val tailBubbleRadius = (mainBubbleRadius * 0.33f).coerceAtLeast(0.dp)
     val toggleShape = RoundedCornerShape(mainBubbleRadius)
-    var expanded by remember(notificationKey) { mutableStateOf(false) }
+    val expanded = NotificationUiRuntimeStore.isConversationExpanded(notificationKey)
     val hiddenCount = (messages.size - COLLAPSED_MESSAGE_LIMIT).coerceAtLeast(0)
     val visibleMessages = if (expanded || hiddenCount == 0) {
         messages
@@ -1295,7 +1376,7 @@ private fun MessagingConversationSection(
                     .clip(toggleShape)
                     .background(palette.cardSurfaceSubtle)
                     .border(0.75.dp, palette.primary.copy(alpha = 0.45f), toggleShape)
-                    .clickable { expanded = !expanded }
+                    .clickable { NotificationUiRuntimeStore.setConversationExpanded(notificationKey, !expanded) }
                     .padding(horizontal = 10.dp, vertical = 3.dp)
             ) {
                 Text(

@@ -762,6 +762,12 @@ fun HomeScreen(
 }
 
 
+private class HomeTilePositionHolder {
+    var rootPosition: Offset = Offset.Zero
+    var tileCoords: LayoutCoordinates? = null
+    var lastBounds: Rect? = null
+}
+
 @Composable
 private fun DraggableHomeTile(
     payload: DragPayload,
@@ -779,14 +785,14 @@ private fun DraggableHomeTile(
     content: @Composable () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
-    var rootPosition by remember { mutableStateOf(Offset.Zero) }
-    var tileCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val posHolder = remember(boundsKey) { HomeTilePositionHolder() }
     val latestPayload by rememberUpdatedState(payload)
     val latestStart by rememberUpdatedState(onStartDrag)
     val latestDelta by rememberUpdatedState(onDragDelta)
     val latestEnd by rememberUpdatedState(onEndDrag)
     val latestCancel by rememberUpdatedState(onCancelDrag)
     val latestDispose by rememberUpdatedState(onDisposeBounds)
+    val latestBoundsChanged by rememberUpdatedState(onBoundsChanged)
 
     DisposableEffect(boundsKey) {
         onDispose { latestDispose() }
@@ -797,9 +803,13 @@ private fun DraggableHomeTile(
             .fillMaxWidth()
             .alpha(if (isBeingDragged) 0.28f else 1f)
             .onGloballyPositioned { coords ->
-                tileCoords = coords
-                rootPosition = coords.positionInRoot()
-                onBoundsChanged(coords.boundsInRoot())
+                posHolder.tileCoords = coords
+                posHolder.rootPosition = coords.positionInRoot()
+                val bounds = coords.boundsInRoot()
+                if (bounds != posHolder.lastBounds) {
+                    posHolder.lastBounds = bounds
+                    latestBoundsChanged(bounds)
+                }
             }
             .clip(RoundedCornerShape(16.dp))
             .then(
@@ -812,16 +822,16 @@ private fun DraggableHomeTile(
                 }
             )
             .clickable(onClick = onClick)
-            .pointerInput(payload) {
+            .pointerInput(boundsKey) {
                 var movedDistance = 0f
                 detectDragGesturesAfterLongPress(
                     onDragStart = { localOffset ->
                         movedDistance = 0f
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        val startRoot = tileCoords
+                        val startRoot = posHolder.tileCoords
                             ?.takeIf { it.isAttached }
                             ?.localToRoot(localOffset)
-                            ?: (rootPosition + localOffset)
+                            ?: (posHolder.rootPosition + localOffset)
                         latestStart(latestPayload, startRoot)
                     },
                     onDrag = { change, dragAmount ->
