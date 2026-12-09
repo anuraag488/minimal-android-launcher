@@ -6,7 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,17 +18,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items as lazyRowItems
 import androidx.compose.foundation.lazy.grid.items
@@ -39,15 +49,20 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,7 +84,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -79,13 +96,18 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.minimallauncher.R
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.AvailableAppShortcutItem
 import com.example.minimallauncher.model.CachedContact
 import com.example.minimallauncher.model.ContactInfo
 import com.example.minimallauncher.model.DragPayload
+import com.example.minimallauncher.model.DrawerAzRailPosition
+import com.example.minimallauncher.model.DrawerLayoutConfig
+import com.example.minimallauncher.model.DrawerSearchBarPosition
 import com.example.minimallauncher.model.HoverTarget
 import com.example.minimallauncher.model.IconShapeOption
 import com.example.minimallauncher.model.LauncherFolder
@@ -105,6 +127,8 @@ import com.example.minimallauncher.ui.components.PinnedShortcutIcon
 import com.example.minimallauncher.ui.components.iconComposeShape
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private sealed interface DrawerUnifiedTile {
     val stableKey: String
@@ -203,6 +227,7 @@ fun AppDrawerOverlay(
     onSearchAutoFocusConsumed: () -> Unit,
     onRegisterDrawerBounds: (key: String, rect: Rect) -> Unit,
     onUnregisterDrawerBounds: (key: String) -> Unit,
+    onRegisterDrawerTopY: (Float) -> Unit = {},
     onSearchQueryChange: (String) -> Unit,
     onClose: () -> Unit,
     onCreateDrawerFolder: () -> Unit,
@@ -498,19 +523,212 @@ fun AppDrawerOverlay(
         }
     }
 
-    Box(
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+
+    val drawerHeightPercent = state.settings.drawerHeightPercent.coerceIn(
+        DrawerLayoutConfig.MIN_HEIGHT_PERCENT,
+        DrawerLayoutConfig.MAX_HEIGHT_PERCENT
+    )
+    val isCompactDrawer = drawerHeightPercent < 100
+    val isBottomSearch = state.settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM
+    val azRailPosition = state.settings.drawerAzRailPosition
+    val showSections = !isSearching && state.settings.showDrawerSections
+
+    // Compute exact flat LazyVerticalGrid index where restUnifiedTiles starts
+    val restStartIndex = remember(
+        resolvedRecentSearches.size,
+        state.settings.recentSearchStyle,
+        drawerFolders.size,
+        mostUsedTiles.size,
+        restUnifiedTiles.size,
+        showSections
+    ) {
+        var idx = 0
+        if (resolvedRecentSearches.isNotEmpty()) {
+            idx += 1 // header_recent_searches
+            idx += if (state.settings.recentSearchStyle == RecentSearchStyleOption.ICON_GRID) {
+                resolvedRecentSearches.size
+            } else {
+                1 // recent_searches_chips
+            }
+            idx += 1 // divider_recent_searches
+        }
+        if (drawerFolders.isNotEmpty()) {
+            if (showSections) idx += 1 // header_folders
+            idx += drawerFolders.size
+            if (showSections && (mostUsedTiles.isNotEmpty() || restUnifiedTiles.isNotEmpty())) idx += 1 // divider_folders
+        }
+        if (mostUsedTiles.isNotEmpty()) {
+            if (showSections) idx += 1 // header_most_used
+            idx += mostUsedTiles.size
+            if (showSections && restUnifiedTiles.isNotEmpty()) idx += 1 // divider_most_used
+        }
+        if (restUnifiedTiles.isNotEmpty() && showSections) {
+            idx += 1 // header_all_apps
+        }
+        idx
+    }
+
+    val azRailEntries = remember(restUnifiedTiles, restStartIndex, isSearching, azRailPosition) {
+        if (azRailPosition == DrawerAzRailPosition.OFF || isSearching || restUnifiedTiles.isEmpty()) {
+            emptyList()
+        } else {
+            val firstIndexByBucket = linkedMapOf<String, Int>()
+            restUnifiedTiles.forEachIndexed { i, tile ->
+                val ch = tile.sortLabel.trimStart().firstOrNull()?.uppercaseChar()
+                val bucket = if (ch != null && ch in 'A'..'Z') ch.toString() else "#"
+                if (bucket !in firstIndexByBucket) {
+                    firstIndexByBucket[bucket] = restStartIndex + i
+                }
+            }
+            buildList {
+                if (restStartIndex > 0) {
+                    add(DrawerAzEntry("★", 0))
+                }
+                firstIndexByBucket["#"]?.let { add(DrawerAzEntry("#", it)) }
+                for (c in 'A'..'Z') {
+                    val key = c.toString()
+                    firstIndexByBucket[key]?.let { add(DrawerAzEntry(key, it)) }
+                }
+            }
+        }
+    }
+
+    val showAzRail = azRailPosition != DrawerAzRailPosition.OFF &&
+        !isSearching &&
+        !isAnyDragActive &&
+        azRailEntries.size >= 2
+
+    val currentVisibleRailLabel by remember(azRailEntries, restUnifiedTiles, restStartIndex) {
+        derivedStateOf {
+            if (azRailEntries.isEmpty()) return@derivedStateOf null
+            val firstVis = gridState.firstVisibleItemIndex
+            if (firstVis < restStartIndex && restStartIndex > 0) {
+                "★"
+            } else if (restUnifiedTiles.isNotEmpty()) {
+                val rel = (firstVis - restStartIndex).coerceIn(0, restUnifiedTiles.lastIndex)
+                val ch = restUnifiedTiles[rel].sortLabel.trimStart().firstOrNull()?.uppercaseChar()
+                if (ch != null && ch in 'A'..'Z') ch.toString() else "#"
+            } else {
+                azRailEntries.first().label
+            }
+        }
+    }
+
+    val topResultLabel = when {
+        unifiedTiles.isNotEmpty() -> unifiedTiles.first().sortLabel
+        drawerFolders.isNotEmpty() -> drawerFolders.first().name
+        visibleAppShortcuts.isNotEmpty() -> visibleAppShortcuts.first().label
+        visibleContacts.isNotEmpty() -> visibleContacts.first().displayName
+        else -> null
+    }
+    val hintText = if (isSearching && topResultLabel != null) {
+        "Tap Search on keyboard to open $topResultLabel"
+    } else {
+        "Swipe down to close • Drag apps together for folders • Drag folders to Home to link"
+    }
+
+    val onSearchSubmit: () -> Unit = {
+        val firstTile = unifiedTiles.firstOrNull()
+        val firstFolder = drawerFolders.firstOrNull()
+        val firstAppShortcut = visibleAppShortcuts.firstOrNull()
+        val firstContact = visibleContacts.firstOrNull()
+        when {
+            firstTile is DrawerUnifiedTile.AppTile -> {
+                keyboardController?.hide()
+                onLaunchApp(firstTile.app)
+            }
+            firstTile is DrawerUnifiedTile.ShortcutTile -> {
+                keyboardController?.hide()
+                onLaunchPinnedShortcut(firstTile.shortcut)
+            }
+            firstTile is DrawerUnifiedTile.ContactTile -> {
+                keyboardController?.hide()
+                onOpenContact(firstTile.contact)
+            }
+            firstFolder != null -> {
+                keyboardController?.hide()
+                onFolderClick(firstFolder)
+            }
+            firstAppShortcut != null -> {
+                keyboardController?.hide()
+                onLaunchAvailableShortcut(firstAppShortcut)
+            }
+            firstContact != null -> {
+                keyboardController?.hide()
+                onOpenContact(firstContact.toCachedContact())
+            }
+        }
+    }
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .alpha(if (isDraggingOverHome) 0f else 1f)
-            .background(palette.drawerBackground)
-            .systemBarsPadding()
-            .imePadding()
     ) {
-        Column(
+        val fullViewportHeight = maxHeight
+        val targetSheetHeight = fullViewportHeight * (drawerHeightPercent / 100f)
+
+        // Dimmed tap-outside backdrop when drawer is compact (< 100%)
+        if (isCompactDrawer) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(palette.scrimOverlayLight)
+                    .clickable(
+                        enabled = !isAnyDragActive,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        keyboardController?.hide()
+                        onClose()
+                    }
+            )
+        }
+
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp)
+                .statusBarsPadding()
+                .imePadding()
         ) {
+            val sheetShape = if (isCompactDrawer) {
+                RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+            } else {
+                RoundedCornerShape(0.dp)
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .then(
+                        if (isCompactDrawer) {
+                            Modifier
+                                .height(targetSheetHeight)
+                                .clip(sheetShape)
+                                .background(palette.drawerBackground)
+                                .border(1.dp, palette.borderSubtle, sheetShape)
+                        } else {
+                            Modifier
+                                .fillMaxSize()
+                                .background(palette.drawerBackground)
+                        }
+                    )
+                    .onGloballyPositioned { coords ->
+                        onRegisterDrawerTopY(coords.positionInRoot().y)
+                    }
+                    .navigationBarsPadding()
+                    .padding(horizontal = if (showAzRail) 10.dp else 16.dp)
+                    .clickable(
+                        enabled = isCompactDrawer,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+            ) {
             // Top handle & header (swiping down here also closes the drawer)
             Column(
                 modifier = Modifier
@@ -538,7 +756,7 @@ fun AppDrawerOverlay(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = 8.dp),
+                        .padding(top = 8.dp, bottom = if (isBottomSearch && !isDraggingDrawerAppInDrawer) 4.dp else 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
@@ -579,266 +797,52 @@ fun AppDrawerOverlay(
                             color = if (isHoveringHomeStrip) palette.onPrimary else palette.textPrimary
                         )
                     }
-                } else {
-                    // Sleek pill-shaped glass Search Bar + circular 3-dot overflow button
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(if (isSearchFocused) palette.cardSurfaceElevated else palette.cardSurfaceSubtle)
-                                .border(
-                                    width = if (isSearchFocused) 1.5.dp else 1.dp,
-                                    color = if (isSearchFocused) palette.primary else palette.borderSubtle,
-                                    shape = RoundedCornerShape(24.dp)
-                                )
-                                .padding(start = 14.dp, end = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_search),
-                                contentDescription = null,
-                                tint = if (isSearchFocused) palette.primary else palette.textMuted,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Box(
-                                modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (searchQuery.isEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.search_apps_placeholder),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = palette.textHint,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                BasicTextField(
-                                    value = searchQuery,
-                                    onValueChange = onSearchQueryChange,
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),
-                                    cursorBrush = SolidColor(palette.primary),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                    keyboardActions = KeyboardActions(
-                                        onSearch = {
-                                            val firstTile = unifiedTiles.firstOrNull()
-                                            val firstFolder = drawerFolders.firstOrNull()
-                                            val firstAppShortcut = visibleAppShortcuts.firstOrNull()
-                                            val firstContact = visibleContacts.firstOrNull()
-                                            when {
-                                                firstTile is DrawerUnifiedTile.AppTile -> {
-                                                    keyboardController?.hide()
-                                                    onLaunchApp(firstTile.app)
-                                                }
-                                                firstTile is DrawerUnifiedTile.ShortcutTile -> {
-                                                    keyboardController?.hide()
-                                                    onLaunchPinnedShortcut(firstTile.shortcut)
-                                                }
-                                                firstTile is DrawerUnifiedTile.ContactTile -> {
-                                                    keyboardController?.hide()
-                                                    onOpenContact(firstTile.contact)
-                                                }
-                                                firstFolder != null -> {
-                                                    keyboardController?.hide()
-                                                    onFolderClick(firstFolder)
-                                                }
-                                                firstAppShortcut != null -> {
-                                                    keyboardController?.hide()
-                                                    onLaunchAvailableShortcut(firstAppShortcut)
-                                                }
-                                                firstContact != null -> {
-                                                    keyboardController?.hide()
-                                                    onOpenContact(firstContact.toCachedContact())
-                                                }
-                                            }
-                                        }
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .focusRequester(searchFocusRequester)
-                                        .onFocusChanged { isSearchFocused = it.isFocused }
-                                )
-                            }
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(
-                                    onClick = { onSearchQueryChange("") },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(22.dp)
-                                            .clip(CircleShape)
-                                            .background(palette.borderSubtle),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_close),
-                                            contentDescription = stringResource(R.string.cancel),
-                                            tint = palette.textPrimary,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                    Spacer(modifier = Modifier.height(6.dp))
+                } else if (!isBottomSearch) {
+                    DrawerSearchAndOverflowRow(
+                        searchQuery = searchQuery,
+                        isSearchFocused = isSearchFocused,
+                        searchFocusRequester = searchFocusRequester,
+                        overflowMenuExpanded = overflowMenuExpanded,
+                        onSearchQueryChange = onSearchQueryChange,
+                        onSearchFocusChanged = { isSearchFocused = it },
+                        onSearchSubmit = onSearchSubmit,
+                        onOverflowExpandedChange = { overflowMenuExpanded = it },
+                        onCreateDrawerFolder = onCreateDrawerFolder,
+                        onAddDrawerShortcut = onAddDrawerShortcut,
+                        onAddDrawerContact = onAddDrawerContact,
+                        onCreateContact = onCreateContact,
+                        onOpenSettings = onOpenSettings,
+                        onBackupLayout = onBackupLayout,
+                        onRestoreLayout = onRestoreLayout
+                    )
 
-                        Box {
-                            IconButton(
-                                onClick = { overflowMenuExpanded = true },
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(CircleShape)
-                                    .background(palette.cardSurfaceSubtle)
-                                    .border(1.dp, palette.borderSubtle, CircleShape)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_more_vert),
-                                    contentDescription = stringResource(R.string.more_options),
-                                    tint = palette.textPrimary
-                                )
-                            }
+                    Spacer(modifier = Modifier.height(6.dp))
 
-                            DropdownMenu(
-                                expanded = overflowMenuExpanded,
-                                onDismissRequest = { overflowMenuExpanded = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.new_folder)) },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_folder_add),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        overflowMenuExpanded = false
-                                        onCreateDrawerFolder()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.add_shortcut)) },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_shortcut),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        overflowMenuExpanded = false
-                                        onAddDrawerShortcut()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.add_contact)) },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_person),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        overflowMenuExpanded = false
-                                        onAddDrawerContact()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.create_contact)) },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_add),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        overflowMenuExpanded = false
-                                        onCreateContact()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.settings)) },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_settings),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        overflowMenuExpanded = false
-                                        onOpenSettings()
-                                    }
-                                )
-                                HorizontalDivider(color = palette.divider)
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.backup_layout)) },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_backup),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        overflowMenuExpanded = false
-                                        onBackupLayout()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.restore_layout)) },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_restore),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        overflowMenuExpanded = false
-                                        onRestoreLayout()
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        text = hintText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isSearching && topResultLabel != null) palette.primary else palette.textHint,
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                } else if (isSearching && topResultLabel != null) {
+                    Text(
+                        text = hintText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.primary,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                val topResultLabel = when {
-                    unifiedTiles.isNotEmpty() -> unifiedTiles.first().sortLabel
-                    drawerFolders.isNotEmpty() -> drawerFolders.first().name
-                    visibleAppShortcuts.isNotEmpty() -> visibleAppShortcuts.first().label
-                    visibleContacts.isNotEmpty() -> visibleContacts.first().displayName
-                    else -> null
-                }
-                val hintText = if (isSearching && topResultLabel != null) {
-                    "Tap Search on keyboard to open $topResultLabel"
-                } else {
-                    "Swipe down to close • Drag apps together for folders • Drag folders to Home to link"
-                }
-                Text(
-                    text = hintText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isSearching && topResultLabel != null) palette.primary else palette.textHint,
-                    modifier = Modifier.padding(horizontal = 6.dp)
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
             }
 
             val showContactsPermissionBanner = isSearching && !hasContactsPermission
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
             if (
                 drawerFolders.isEmpty() &&
                 unifiedTiles.isEmpty() &&
@@ -878,7 +882,38 @@ fun AppDrawerOverlay(
                 val drawerLabelGap = (drawerTilePadding * 0.6f + 3.dp).coerceIn(2.dp, 8.dp)
                 val drawerHorizontalSpacing = (drawerTilePadding + 4.dp).coerceIn(2.dp, 18.dp)
                 val iconShape = state.settings.iconShape
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                var activeScrubLabel by remember { mutableStateOf<String?>(null) }
+                var activeScrubYRatio by remember { mutableFloatStateOf(0f) }
+                var gridContainerHeightPx by remember { mutableIntStateOf(0) }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onSizeChanged { gridContainerHeightPx = it.height }
+                ) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        if (showAzRail && azRailPosition == DrawerAzRailPosition.LEFT) {
+                            DrawerAzFastScrollRail(
+                                entries = azRailEntries,
+                                activeLabel = activeScrubLabel ?: currentVisibleRailLabel,
+                                isScrubbing = activeScrubLabel != null,
+                                onScrubChange = { entry, yRatio ->
+                                    activeScrubLabel = entry.label
+                                    activeScrubYRatio = yRatio
+                                    scope.launch { gridState.scrollToItem(entry.gridIndex) }
+                                },
+                                onScrubEnd = { activeScrubLabel = null },
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .padding(end = 4.dp, top = 4.dp, bottom = 8.dp)
+                            )
+                        }
+
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                ) {
                     val drawerColWidth = ((maxWidth - drawerHorizontalSpacing * (drawerCols - 1)) / drawerCols)
                         .coerceAtLeast(36.dp)
                     val maxSafeDrawerIconSize = (drawerColWidth - (drawerTilePadding * 2)).coerceAtLeast(28.dp)
@@ -887,11 +922,12 @@ fun AppDrawerOverlay(
                         .coerceIn(28.dp, minOf(92.dp, maxSafeDrawerIconSize))
 
                     LazyVerticalGrid(
+                        state = gridState,
                         columns = GridCells.Fixed(drawerCols),
                         modifier = Modifier
                             .fillMaxSize()
                             .nestedScroll(swipeDownToCloseConnection),
-                        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = if (isBottomSearch) 12.dp else 24.dp),
                         verticalArrangement = Arrangement.spacedBy((drawerTilePadding * 1.5f + 6.dp).coerceIn(4.dp, 26.dp)),
                         horizontalArrangement = Arrangement.spacedBy(drawerHorizontalSpacing)
                     ) {
@@ -1103,8 +1139,6 @@ fun AppDrawerOverlay(
                                 )
                             }
                         }
-
-                        val showSections = !isSearching && state.settings.showDrawerSections
 
                         // 1. Folders first
                         if (drawerFolders.isNotEmpty()) {
@@ -1566,6 +1600,404 @@ fun AppDrawerOverlay(
                         }
                     }
                 }
+
+                        if (showAzRail && azRailPosition == DrawerAzRailPosition.RIGHT) {
+                            DrawerAzFastScrollRail(
+                                entries = azRailEntries,
+                                activeLabel = activeScrubLabel ?: currentVisibleRailLabel,
+                                isScrubbing = activeScrubLabel != null,
+                                onScrubChange = { entry, yRatio ->
+                                    activeScrubLabel = entry.label
+                                    activeScrubYRatio = yRatio
+                                    scope.launch { gridState.scrollToItem(entry.gridIndex) }
+                                },
+                                onScrubEnd = { activeScrubLabel = null },
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .padding(start = 4.dp, top = 4.dp, bottom = 8.dp)
+                            )
+                        }
+                    }
+
+                    // Floating letter preview bubble beside the A-Z rail while scrubbing
+                    val bubbleLetter = activeScrubLabel
+                    if (showAzRail && bubbleLetter != null && gridContainerHeightPx > 0) {
+                        val bubbleSizePx = with(density) { 54.dp.roundToPx() }
+                        val maxOffsetY = (gridContainerHeightPx - bubbleSizePx).coerceAtLeast(0)
+                        val bubbleY = ((activeScrubYRatio * gridContainerHeightPx) - bubbleSizePx / 2f)
+                            .roundToInt()
+                            .coerceIn(0, maxOffsetY)
+                        val isLeftRail = azRailPosition == DrawerAzRailPosition.LEFT
+                        val bubbleOffsetX = with(density) { (if (isLeftRail) 36.dp else (-36).dp).roundToPx() }
+                        Surface(
+                            modifier = Modifier
+                                .align(if (isLeftRail) Alignment.TopStart else Alignment.TopEnd)
+                                .offset { IntOffset(x = bubbleOffsetX, y = bubbleY) }
+                                .size(54.dp),
+                            shape = CircleShape,
+                            color = palette.primaryContainer,
+                            shadowElevation = 8.dp
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .border(1.5.dp, palette.primary, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = bubbleLetter,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            }
+
+            // Bottom-docked Search Bar + Overflow Menu for one-handed reach
+            if (isBottomSearch && !isDraggingDrawerAppInDrawer) {
+                HorizontalDivider(
+                    color = palette.divider,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+                )
+                DrawerSearchAndOverflowRow(
+                    searchQuery = searchQuery,
+                    isSearchFocused = isSearchFocused,
+                    searchFocusRequester = searchFocusRequester,
+                    overflowMenuExpanded = overflowMenuExpanded,
+                    onSearchQueryChange = onSearchQueryChange,
+                    onSearchFocusChanged = { isSearchFocused = it },
+                    onSearchSubmit = onSearchSubmit,
+                    onOverflowExpandedChange = { overflowMenuExpanded = it },
+                    onCreateDrawerFolder = onCreateDrawerFolder,
+                    onAddDrawerShortcut = onAddDrawerShortcut,
+                    onAddDrawerContact = onAddDrawerContact,
+                    onCreateContact = onCreateContact,
+                    onOpenSettings = onOpenSettings,
+                    onBackupLayout = onBackupLayout,
+                    onRestoreLayout = onRestoreLayout,
+                    modifier = Modifier.padding(bottom = 10.dp)
+                )
+            }
+            }
+        }
+    }
+}
+
+private data class DrawerAzEntry(
+    val label: String,
+    val gridIndex: Int
+)
+
+@Composable
+private fun DrawerAzFastScrollRail(
+    entries: List<DrawerAzEntry>,
+    activeLabel: String?,
+    isScrubbing: Boolean,
+    onScrubChange: (entry: DrawerAzEntry, yRatio: Float) -> Unit,
+    onScrubEnd: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val haptic = LocalHapticFeedback.current
+    val latestEntries by rememberUpdatedState(entries)
+    val latestOnScrubChange by rememberUpdatedState(onScrubChange)
+    val latestOnScrubEnd by rememberUpdatedState(onScrubEnd)
+
+    val railShape = RoundedCornerShape(12.dp)
+    val fontSize = when {
+        entries.size > 24 -> 9.sp
+        entries.size > 18 -> 10.sp
+        else -> 11.sp
+    }
+
+    Column(
+        modifier = modifier
+            .width(24.dp)
+            .clip(railShape)
+            .background(
+                if (isScrubbing) palette.cardSurfaceElevated else palette.cardSurfaceSubtle.copy(alpha = 0.72f)
+            )
+            .border(
+                width = if (isScrubbing) 1.dp else 0.5.dp,
+                color = if (isScrubbing) palette.primary.copy(alpha = 0.7f) else palette.borderSubtle,
+                shape = railShape
+            )
+            .pointerInput(entries) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val list = latestEntries
+                    if (list.isEmpty() || size.height <= 0) return@awaitEachGesture
+
+                    var lastIdx = -1
+                    fun dispatchAt(yPx: Float) {
+                        val clampedRatio = (yPx / size.height.toFloat()).coerceIn(0f, 0.9999f)
+                        val idx = (clampedRatio * list.size).toInt().coerceIn(0, list.lastIndex)
+                        if (idx != lastIdx) {
+                            lastIdx = idx
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            latestOnScrubChange(list[idx], clampedRatio)
+                        }
+                    }
+
+                    down.consume()
+                    dispatchAt(down.position.y)
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
+                        change.consume()
+                        dispatchAt(change.position.y)
+                    }
+                    latestOnScrubEnd()
+                }
+            }
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        entries.forEach { entry ->
+            val isActive = entry.label == activeLabel
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = entry.label,
+                    fontSize = fontSize,
+                    lineHeight = fontSize,
+                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isActive) palette.primary else palette.textMuted,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerSearchAndOverflowRow(
+    searchQuery: String,
+    isSearchFocused: Boolean,
+    searchFocusRequester: FocusRequester,
+    overflowMenuExpanded: Boolean,
+    onSearchQueryChange: (String) -> Unit,
+    onSearchFocusChanged: (Boolean) -> Unit,
+    onSearchSubmit: () -> Unit,
+    onOverflowExpandedChange: (Boolean) -> Unit,
+    onCreateDrawerFolder: () -> Unit,
+    onAddDrawerShortcut: () -> Unit,
+    onAddDrawerContact: () -> Unit,
+    onCreateContact: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onBackupLayout: () -> Unit,
+    onRestoreLayout: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(if (isSearchFocused) palette.cardSurfaceElevated else palette.cardSurfaceSubtle)
+                .border(
+                    width = if (isSearchFocused) 1.5.dp else 1.dp,
+                    color = if (isSearchFocused) palette.primary else palette.borderSubtle,
+                    shape = RoundedCornerShape(24.dp)
+                )
+                .padding(start = 14.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_search),
+                contentDescription = null,
+                tint = if (isSearchFocused) palette.primary else palette.textMuted,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (searchQuery.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.search_apps_placeholder),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textHint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),
+                    cursorBrush = SolidColor(palette.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearchSubmit() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(searchFocusRequester)
+                        .onFocusChanged { onSearchFocusChanged(it.isFocused) }
+                )
+            }
+            if (searchQuery.isNotEmpty()) {
+                IconButton(
+                    onClick = { onSearchQueryChange("") },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(palette.borderSubtle),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.cancel),
+                            tint = palette.textPrimary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        Box {
+            IconButton(
+                onClick = { onOverflowExpandedChange(true) },
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(palette.cardSurfaceSubtle)
+                    .border(1.dp, palette.borderSubtle, CircleShape)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_more_vert),
+                    contentDescription = stringResource(R.string.more_options),
+                    tint = palette.textPrimary
+                )
+            }
+
+            DropdownMenu(
+                expanded = overflowMenuExpanded,
+                onDismissRequest = { onOverflowExpandedChange(false) }
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.new_folder)) },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_folder_add),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    onClick = {
+                        onOverflowExpandedChange(false)
+                        onCreateDrawerFolder()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.add_shortcut)) },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_shortcut),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    onClick = {
+                        onOverflowExpandedChange(false)
+                        onAddDrawerShortcut()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.add_contact)) },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_person),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    onClick = {
+                        onOverflowExpandedChange(false)
+                        onAddDrawerContact()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.create_contact)) },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_add),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    onClick = {
+                        onOverflowExpandedChange(false)
+                        onCreateContact()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.settings)) },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_settings),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    onClick = {
+                        onOverflowExpandedChange(false)
+                        onOpenSettings()
+                    }
+                )
+                HorizontalDivider(color = palette.divider)
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.backup_layout)) },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_backup),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    onClick = {
+                        onOverflowExpandedChange(false)
+                        onBackupLayout()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.restore_layout)) },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_restore),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    onClick = {
+                        onOverflowExpandedChange(false)
+                        onRestoreLayout()
+                    }
+                )
             }
         }
     }

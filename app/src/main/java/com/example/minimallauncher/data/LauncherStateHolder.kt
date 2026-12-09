@@ -7,6 +7,9 @@ import androidx.compose.runtime.setValue
 import com.example.minimallauncher.model.AppUsageStats
 import com.example.minimallauncher.model.CachedContact
 import com.example.minimallauncher.model.CalendarWidgetConfig
+import com.example.minimallauncher.model.DrawerAzRailPosition
+import com.example.minimallauncher.model.DrawerLayoutConfig
+import com.example.minimallauncher.model.DrawerSearchBarPosition
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.GridCell
 import com.example.minimallauncher.model.GridRect
@@ -812,6 +815,22 @@ class LauncherStateHolder(
     fun setDrawerColumns(columns: Int) {
         val clamped = columns.coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS)
         update { it.copy(settings = it.settings.copy(drawerColumns = clamped)) }
+    }
+
+    fun setDrawerHeightPercent(percent: Int) {
+        val clamped = percent.coerceIn(
+            DrawerLayoutConfig.MIN_HEIGHT_PERCENT,
+            DrawerLayoutConfig.MAX_HEIGHT_PERCENT
+        )
+        update { it.copy(settings = it.settings.copy(drawerHeightPercent = clamped)) }
+    }
+
+    fun setDrawerSearchBarPosition(position: DrawerSearchBarPosition) {
+        update { it.copy(settings = it.settings.copy(drawerSearchBarPosition = position)) }
+    }
+
+    fun setDrawerAzRailPosition(position: DrawerAzRailPosition) {
+        update { it.copy(settings = it.settings.copy(drawerAzRailPosition = position)) }
     }
 
     /**

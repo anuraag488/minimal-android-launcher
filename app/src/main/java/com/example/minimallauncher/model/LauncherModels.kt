@@ -111,6 +111,42 @@ enum class RecentSearchStyleOption(
     }
 }
 
+object DrawerLayoutConfig {
+    const val DEFAULT_HEIGHT_PERCENT = 100
+    const val MIN_HEIGHT_PERCENT = 55
+    const val MAX_HEIGHT_PERCENT = 100
+    const val HEIGHT_STEP_PERCENT = 5
+}
+
+enum class DrawerSearchBarPosition(
+    val storageKey: String,
+    val label: String
+) {
+    TOP("top", "Top"),
+    BOTTOM("bottom", "Bottom");
+
+    companion object {
+        fun fromStorageKey(key: String?): DrawerSearchBarPosition {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: TOP
+        }
+    }
+}
+
+enum class DrawerAzRailPosition(
+    val storageKey: String,
+    val label: String
+) {
+    OFF("off", "Off"),
+    LEFT("left", "Left"),
+    RIGHT("right", "Right");
+
+    companion object {
+        fun fromStorageKey(key: String?): DrawerAzRailPosition {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: OFF
+        }
+    }
+}
+
 sealed interface RecentSearchItem {
     val id: String
 
@@ -609,6 +645,9 @@ data class LauncherSettings(
     val homeColumns: Int = HomeGridConfig.DEFAULT_COLUMNS,
     val homeRows: Int = HomeGridConfig.DEFAULT_ROWS,
     val drawerColumns: Int = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
+    val drawerHeightPercent: Int = DrawerLayoutConfig.DEFAULT_HEIGHT_PERCENT,
+    val drawerSearchBarPosition: DrawerSearchBarPosition = DrawerSearchBarPosition.TOP,
+    val drawerAzRailPosition: DrawerAzRailPosition = DrawerAzRailPosition.OFF,
     val subGridPositioning: Boolean = true,
     val hideOngoingNotifications: Boolean = false,
     val notificationDynamicHeight: Boolean = false,

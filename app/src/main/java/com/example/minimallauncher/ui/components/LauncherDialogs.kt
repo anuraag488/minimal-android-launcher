@@ -85,6 +85,9 @@ import com.example.minimallauncher.model.CachedContact
 import com.example.minimallauncher.model.ContactInfo
 import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.CalendarWidgetConfig
+import com.example.minimallauncher.model.DrawerAzRailPosition
+import com.example.minimallauncher.model.DrawerLayoutConfig
+import com.example.minimallauncher.model.DrawerSearchBarPosition
 import com.example.minimallauncher.model.AppShortcutItem
 import com.example.minimallauncher.model.AvailableAppShortcutItem
 import com.example.minimallauncher.model.CreateShortcutActivityItem
@@ -632,6 +635,9 @@ fun LauncherSettingsDialog(
     onCalendarEventCountChange: (Int) -> Unit,
     onHomeGridSizeChange: (columns: Int, rows: Int) -> Unit,
     onDrawerColumnsChange: (Int) -> Unit,
+    onDrawerHeightPercentChange: (Int) -> Unit,
+    onDrawerSearchBarPositionChange: (DrawerSearchBarPosition) -> Unit,
+    onDrawerAzRailPositionChange: (DrawerAzRailPosition) -> Unit,
     onOpenNotificationAccessSettings: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onRequestContactsPermission: () -> Unit,
@@ -664,8 +670,12 @@ fun LauncherSettingsDialog(
         append(" • ${settings.surfaceOpacityPercent}% opacity")
     }
 
-    val gridSummary = "Home ${settings.homeColumns}×${settings.homeRows} • Drawer ${settings.drawerColumns} cols" +
-        if (settings.subGridPositioning) " • 0.5-cell" else ""
+    val gridSummary = buildString {
+        append("Home ${settings.homeColumns}×${settings.homeRows} • Drawer ${settings.drawerColumns} cols")
+        if (settings.drawerHeightPercent < 100) append(" • ${settings.drawerHeightPercent}% height")
+        if (settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM) append(" • Bottom search")
+        if (settings.drawerAzRailPosition != DrawerAzRailPosition.OFF) append(" • A–Z ${settings.drawerAzRailPosition.label}")
+    }
 
     val spacingSummary = "Side ${settings.homeHorizontalMarginDp}dp • Vert ${settings.homeVerticalMarginDp}dp • Pad ${settings.iconTilePaddingDp}dp"
 
@@ -959,6 +969,114 @@ fun LauncherSettingsDialog(
                             onCheckedChange = onToggleRemoveWidgetPadding
                         )
 
+                        Spacer(modifier = Modifier.height(8.dp))
+                        HorizontalDivider(color = palette.divider)
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = "One-Handed App Drawer",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = palette.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingSliderRow(
+                            title = "App Drawer height",
+                            subtitle = "Dock the drawer at the bottom at reduced height for easier thumb reach (100% = full screen)",
+                            value = settings.drawerHeightPercent,
+                            min = DrawerLayoutConfig.MIN_HEIGHT_PERCENT,
+                            max = DrawerLayoutConfig.MAX_HEIGHT_PERCENT,
+                            step = DrawerLayoutConfig.HEIGHT_STEP_PERCENT,
+                            valueSuffix = "%",
+                            onValueChange = onDrawerHeightPercentChange
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Drawer search bar position",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Place the search bar & menu at the bottom of the App Drawer for one-handed reach",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            DrawerSearchBarPosition.entries.forEach { pos ->
+                                val isSelected = pos == settings.drawerSearchBarPosition
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                        .border(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { onDrawerSearchBarPositionChange(pos) }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = pos.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "A–Z fast-scroll rail",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Scrub along the left or right edge of the App Drawer to jump straight to any letter",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            DrawerAzRailPosition.entries.forEach { pos ->
+                                val isSelected = pos == settings.drawerAzRailPosition
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                        .border(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { onDrawerAzRailPositionChange(pos) }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = pos.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     // 3. Page Margins & Icon Padding

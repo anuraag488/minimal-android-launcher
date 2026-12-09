@@ -62,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -1191,6 +1192,7 @@ private class LauncherUiState {
     val pageGridBounds = mutableStateMapOf<Int, Rect>()
     val homeTileBounds = mutableStateMapOf<String, Rect>()
     val drawerTileBounds = mutableStateMapOf<String, Rect>()
+    var drawerTopY by mutableFloatStateOf(0f)
 
     var isHomeMenuOpen by mutableStateOf(false)
     var isSettingsOpen by mutableStateOf(false)
@@ -1586,6 +1588,7 @@ private fun LauncherRoot(
     }
 
     val topZoneHeightPx = with(density) { 112.dp.toPx() }
+    val drawerHomeDropY = maxOf(topZoneHeightPx, ui.drawerTopY + with(density) { 88.dp.toPx() })
     val currentPageIndex = pagerState.currentPage.coerceIn(0, (launcherState.pages.size - 1).coerceAtLeast(0))
 
     val hoverTarget = remember(
@@ -1597,7 +1600,8 @@ private fun LauncherRoot(
         ui.pageGridBounds.toMap(),
         ui.homeTileBounds.toMap(),
         ui.drawerTileBounds.toMap(),
-        topZoneHeightPx
+        topZoneHeightPx,
+        drawerHomeDropY
     ) {
         computeHoverTarget(
             drag = ui.activeDrag,
@@ -1606,6 +1610,7 @@ private fun LauncherRoot(
             currentPageIndex = currentPageIndex,
             rootSize = ui.rootSize,
             topZoneHeightPx = topZoneHeightPx,
+            drawerHomeDropY = drawerHomeDropY,
             gridBounds = ui.pageGridBounds[currentPageIndex],
             homeTileBounds = ui.homeTileBounds,
             drawerTileBounds = ui.drawerTileBounds
@@ -1635,6 +1640,7 @@ private fun LauncherRoot(
             pagerState = pagerState,
             appsByKey = appsByKey,
             topZoneHeightPx = topZoneHeightPx,
+            drawerHomeDropY = drawerHomeDropY,
             callbacks = callbacks
         )
     }
@@ -1801,6 +1807,7 @@ private fun LauncherRoot(
                 onSearchAutoFocusConsumed = { ui.drawerAutoFocusSearch = false },
                 onRegisterDrawerBounds = { key, rect -> ui.drawerTileBounds[key] = rect },
                 onUnregisterDrawerBounds = { key -> ui.drawerTileBounds.remove(key) },
+                onRegisterDrawerTopY = { topY -> ui.drawerTopY = topY },
                 onSearchQueryChange = { ui.drawerSearchQuery = it },
                 onClose = {
                     ui.drawerSearchQuery = ""
@@ -1959,7 +1966,7 @@ private fun LauncherRoot(
                                 current.payload is DragPayload.DrawerShortcut ||
                                 current.payload is DragPayload.DrawerContact
                         val shouldPromote = current.promotedToHome ||
-                            (isPromotableDrawerItem && nextDist >= 28f && nextPos.y < topZoneHeightPx)
+                            (isPromotableDrawerItem && nextDist >= 28f && nextPos.y < drawerHomeDropY)
                         val next = current.copy(
                             currentPosition = nextPos,
                             totalDistancePx = nextDist,
@@ -2015,7 +2022,7 @@ private fun LauncherRoot(
             appWidgetManager = appWidgetManager,
             appsByKey = appsByKey,
             currentPageIndex = currentPageIndex,
-            topZoneHeightPx = topZoneHeightPx,
+            topZoneHeightPx = drawerHomeDropY,
             hasLockAccessibility = hasLockAccessibility,
             resumeTick = resumeTick,
             callbacks = callbacks,
@@ -2170,7 +2177,7 @@ private fun LauncherDataEffects(
 
     val lightStatusBarIcons = when {
         !launcherState.settings.transparentStatusBar -> false
-        ui.isDrawerOpen -> !palette.isDark
+        ui.isDrawerOpen && launcherState.settings.drawerHeightPercent >= 100 -> !palette.isDark
         else -> palette.homeUsesDarkText
     }
     val lightNavBarIcons = when {
@@ -3290,6 +3297,9 @@ private fun LauncherDialogsHost(
             onCalendarEventCountChange = { stateHolder.setCalendarEventCount(it) },
             onHomeGridSizeChange = { cols, rows -> stateHolder.setHomeGridSize(cols, rows) },
             onDrawerColumnsChange = { cols -> stateHolder.setDrawerColumns(cols) },
+            onDrawerHeightPercentChange = { pct -> stateHolder.setDrawerHeightPercent(pct) },
+            onDrawerSearchBarPositionChange = { pos -> stateHolder.setDrawerSearchBarPosition(pos) },
+            onDrawerAzRailPositionChange = { pos -> stateHolder.setDrawerAzRailPosition(pos) },
             onOpenNotificationAccessSettings = callbacks.onOpenNotificationAccessSettings,
             onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
             onRequestContactsPermission = callbacks.onRequestContactsPermission,
@@ -3558,6 +3568,7 @@ private fun handleLauncherDragEnd(
     pagerState: PagerState,
     appsByKey: Map<String, AppInfo>,
     topZoneHeightPx: Float,
+    drawerHomeDropY: Float,
     callbacks: LauncherActivityCallbacks
 ) {
     val drag = ui.activeDrag
@@ -3581,6 +3592,7 @@ private fun handleLauncherDragEnd(
         currentPageIndex = livePageIndex,
         rootSize = ui.rootSize,
         topZoneHeightPx = topZoneHeightPx,
+        drawerHomeDropY = drawerHomeDropY,
         gridBounds = ui.pageGridBounds[livePageIndex],
         homeTileBounds = ui.homeTileBounds,
         drawerTileBounds = ui.drawerTileBounds
@@ -4321,6 +4333,7 @@ private fun computeHoverTarget(
     currentPageIndex: Int,
     rootSize: IntSize,
     topZoneHeightPx: Float,
+    drawerHomeDropY: Float,
     gridBounds: Rect?,
     homeTileBounds: Map<String, Rect>,
     drawerTileBounds: Map<String, Rect>
@@ -4346,7 +4359,7 @@ private fun computeHoverTarget(
 
     // 1. Drawer app/shortcut/contact (or item dragged from a Drawer folder) staying inside Drawer
     if (isDrawerSideDrag) {
-        if (pos.y < topZoneHeightPx) {
+        if (pos.y < drawerHomeDropY) {
             return HoverTarget.TopHomeDropZone
         }
         for (folderId in state.drawerFolderIds) {

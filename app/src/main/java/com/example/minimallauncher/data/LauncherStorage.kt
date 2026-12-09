@@ -5,6 +5,9 @@ import android.content.Context
 import com.example.minimallauncher.model.AppUsageStats
 import com.example.minimallauncher.model.CachedContact
 import com.example.minimallauncher.model.CalendarWidgetConfig
+import com.example.minimallauncher.model.DrawerAzRailPosition
+import com.example.minimallauncher.model.DrawerLayoutConfig
+import com.example.minimallauncher.model.DrawerSearchBarPosition
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.GridRect
 import com.example.minimallauncher.model.HomeGridConfig
@@ -119,6 +122,19 @@ class LauncherStorage(context: Context) {
             drawerColumns = (settingsObj?.optInt("drawerColumns", HomeGridConfig.DEFAULT_DRAWER_COLUMNS)
                 ?: HomeGridConfig.DEFAULT_DRAWER_COLUMNS)
                 .coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS),
+            drawerHeightPercent = (
+                settingsObj?.optInt("drawerHeightPercent", DrawerLayoutConfig.DEFAULT_HEIGHT_PERCENT)
+                    ?: DrawerLayoutConfig.DEFAULT_HEIGHT_PERCENT
+                ).coerceIn(
+                    DrawerLayoutConfig.MIN_HEIGHT_PERCENT,
+                    DrawerLayoutConfig.MAX_HEIGHT_PERCENT
+                ),
+            drawerSearchBarPosition = DrawerSearchBarPosition.fromStorageKey(
+                settingsObj?.optString("drawerSearchBarPosition")
+            ),
+            drawerAzRailPosition = DrawerAzRailPosition.fromStorageKey(
+                settingsObj?.optString("drawerAzRailPosition")
+            ),
             subGridPositioning = settingsObj?.optBoolean("subGridPositioning", true) ?: true,
             hideOngoingNotifications = settingsObj?.optBoolean("hideOngoingNotifications", false) ?: false,
             notificationDynamicHeight = settingsObj?.optBoolean("notificationDynamicHeight", false) ?: false,
@@ -641,6 +657,9 @@ class LauncherStorage(context: Context) {
             put("homeColumns", state.settings.homeColumns)
             put("homeRows", state.settings.homeRows)
             put("drawerColumns", state.settings.drawerColumns)
+            put("drawerHeightPercent", state.settings.drawerHeightPercent)
+            put("drawerSearchBarPosition", state.settings.drawerSearchBarPosition.storageKey)
+            put("drawerAzRailPosition", state.settings.drawerAzRailPosition.storageKey)
             put("subGridPositioning", state.settings.subGridPositioning)
             put("hideOngoingNotifications", state.settings.hideOngoingNotifications)
             put("notificationDynamicHeight", state.settings.notificationDynamicHeight)
