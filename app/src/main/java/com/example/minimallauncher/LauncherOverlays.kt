@@ -1132,6 +1132,7 @@ internal fun LauncherDialogsHost(
             onRequestContactsPermission = callbacks.onRequestContactsPermission,
             onBackupLayout = callbacks.onBackupLayout,
             onRestoreLayout = callbacks.onRestoreLayout,
+            onExportDebugLogs = callbacks.onExportDebugLogs,
             onOpenDefaultHomeSettings = callbacks.onOpenDefaultHomeSettings,
             onRestartLauncher = callbacks.onRestartLauncher
         )

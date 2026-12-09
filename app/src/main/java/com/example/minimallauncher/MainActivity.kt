@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import com.example.minimallauncher.data.AppRepository
 import com.example.minimallauncher.data.ContactsRepository
+import com.example.minimallauncher.data.DebugLogExporter
 import com.example.minimallauncher.data.UpcomingCalendarEvent
 import com.example.minimallauncher.data.LauncherStateHolder
 import com.example.minimallauncher.data.LauncherStorage
@@ -219,7 +220,36 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val exportLogsDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val stateSnapshot = stateHolder.state
+        showToast("Exporting debug logs…")
+        Thread({
+            val result = runCatching {
+                val report = DebugLogExporter.buildDebugReport(
+                    context = this,
+                    state = stateSnapshot,
+                    appWidgetManager = appWidgetManager
+                )
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(report.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                } ?: error("Could not open destination file")
+            }
+            runOnUiThread {
+                result.onSuccess {
+                    showToast("Debug logs saved")
+                }.onFailure { err ->
+                    showToast("Log export failed: ${err.localizedMessage ?: "unknown error"}")
+                }
+            }
+        }, "DebugLogExport").start()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        DebugLogExporter.installCrashHandler(this)
         val cleanRestart = clearSavedStateOnNextCreate
         clearSavedStateOnNextCreate = false
         super.onCreate(if (cleanRestart) null else savedInstanceState)
@@ -299,6 +329,7 @@ class MainActivity : ComponentActivity() {
                         onRestartLauncher = ::restartLauncher,
                         onBackupLayout = ::startBackupExport,
                         onRestoreLayout = ::startBackupImport,
+                        onExportDebugLogs = ::startDebugLogExport,
                         onRequestLocationPermission = {
                             locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                         },
@@ -788,6 +819,15 @@ class MainActivity : ComponentActivity() {
     private fun startBackupImport() {
         runCatching {
             restoreDocumentLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        }.onFailure {
+            showToast("Unable to open file picker")
+        }
+    }
+
+    private fun startDebugLogExport() {
+        val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(LocalDateTime.now())
+        runCatching {
+            exportLogsDocumentLauncher.launch("minimal-launcher-logs-$stamp.txt")
         }.onFailure {
             showToast("Unable to open file picker")
         }

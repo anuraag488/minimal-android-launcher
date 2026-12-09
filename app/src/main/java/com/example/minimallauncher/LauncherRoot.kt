@@ -143,6 +143,7 @@ internal class LauncherActivityCallbacks(
     val onRestartLauncher: () -> Unit,
     val onBackupLayout: () -> Unit,
     val onRestoreLayout: () -> Unit,
+    val onExportDebugLogs: () -> Unit,
     val onRequestLocationPermission: () -> Unit,
     val onRequestCalendarPermission: () -> Unit,
     val onRequestContactsPermission: () -> Unit,

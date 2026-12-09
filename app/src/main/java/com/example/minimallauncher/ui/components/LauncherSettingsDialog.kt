@@ -48,12 +48,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.minimallauncher.R
+import com.example.minimallauncher.data.DebugLogExporter
 import com.example.minimallauncher.model.CalendarWidgetConfig
 import com.example.minimallauncher.model.DrawerAzRailPosition
 import com.example.minimallauncher.model.DrawerLayoutConfig
@@ -162,6 +164,7 @@ fun LauncherSettingsDialog(
     onRequestContactsPermission: () -> Unit,
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
+    onExportDebugLogs: () -> Unit,
     onOpenDefaultHomeSettings: () -> Unit,
     onRestartLauncher: () -> Unit
 ) {
@@ -253,7 +256,9 @@ fun LauncherSettingsDialog(
         hasLockAccessibility,
         hasContactsPermission
     ).count { it }
-    val systemSummary = "$enabledPermissionsCount/3 permissions • Backup & Restore"
+    val context = LocalContext.current
+    val hasSavedCrashLog = remember { DebugLogExporter.hasSavedCrashLog(context) }
+    val systemSummary = "$enabledPermissionsCount/3 permissions • Backup & Debug Logs"
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
@@ -1382,6 +1387,19 @@ fun LauncherSettingsDialog(
                         ) {
                             onDismiss()
                             onRestoreLayout()
+                        }
+
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_info,
+                            label = if (hasSavedCrashLog) {
+                                "Export debug logs (crash log captured)"
+                            } else {
+                                "Export debug logs"
+                            },
+                            tint = if (hasSavedCrashLog) palette.warning else palette.textPrimary
+                        ) {
+                            onDismiss()
+                            onExportDebugLogs()
                         }
 
                         HorizontalDivider(
