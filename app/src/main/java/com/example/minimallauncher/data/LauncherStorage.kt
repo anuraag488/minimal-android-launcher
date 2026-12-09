@@ -135,6 +135,8 @@ class LauncherStorage(context: Context) {
                 ).coerceIn(NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CORNER_RADIUS_DP),
             showMostUsedAppsInDrawer = settingsObj?.optBoolean("showMostUsedAppsInDrawer", true) ?: true,
             showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
+            showDrawerSections = settingsObj?.optBoolean("showDrawerSections", false) ?: false,
+            showMostUsedFolderSections = settingsObj?.optBoolean("showMostUsedFolderSections", false) ?: false,
             mostUsedIncludeApps = settingsObj?.optBoolean("mostUsedIncludeApps", true) ?: true,
             mostUsedIncludeShortcuts = settingsObj?.optBoolean("mostUsedIncludeShortcuts", true) ?: true,
             mostUsedIncludeContacts = settingsObj?.optBoolean("mostUsedIncludeContacts", true) ?: true,
@@ -649,6 +651,8 @@ class LauncherStorage(context: Context) {
             put("notificationCornerRadiusDp", state.settings.notificationCornerRadiusDp)
             put("showMostUsedAppsInDrawer", state.settings.showMostUsedAppsInDrawer)
             put("showMostUsedFolderInDrawer", state.settings.showMostUsedFolderInDrawer)
+            put("showDrawerSections", state.settings.showDrawerSections)
+            put("showMostUsedFolderSections", state.settings.showMostUsedFolderSections)
             put("mostUsedIncludeApps", state.settings.mostUsedIncludeApps)
             put("mostUsedIncludeShortcuts", state.settings.mostUsedIncludeShortcuts)
             put("mostUsedIncludeContacts", state.settings.mostUsedIncludeContacts)

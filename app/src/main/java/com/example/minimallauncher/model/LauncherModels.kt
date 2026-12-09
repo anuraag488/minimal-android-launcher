@@ -619,6 +619,8 @@ data class LauncherSettings(
     val notificationCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     val showMostUsedAppsInDrawer: Boolean = true,
     val showMostUsedFolderInDrawer: Boolean = true,
+    val showDrawerSections: Boolean = false,
+    val showMostUsedFolderSections: Boolean = false,
     val mostUsedIncludeApps: Boolean = true,
     val mostUsedIncludeShortcuts: Boolean = true,
     val mostUsedIncludeContacts: Boolean = true,

@@ -75,6 +75,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -595,6 +596,8 @@ fun LauncherSettingsDialog(
     onToggleSubGridPositioning: (Boolean) -> Unit,
     onToggleShowMostUsedAppsInDrawer: (Boolean) -> Unit,
     onToggleShowMostUsedFolderInDrawer: (Boolean) -> Unit,
+    onToggleShowDrawerSections: (Boolean) -> Unit,
+    onToggleShowMostUsedFolderSections: (Boolean) -> Unit,
     onToggleMostUsedIncludeApps: (Boolean) -> Unit,
     onToggleMostUsedIncludeShortcuts: (Boolean) -> Unit,
     onToggleMostUsedIncludeContacts: (Boolean) -> Unit,
@@ -1069,7 +1072,7 @@ fun LauncherSettingsDialog(
                     ) {
                         SettingToggleRow(
                             title = "Show Most Used in Drawer",
-                            subtitle = "Pin up to 2 rows of your most-used items at the top of the App Drawer (7-day half-life)",
+                            subtitle = "Show up to 2 rows of your most-used items right after Folders in the App Drawer (7-day half-life)",
                             checked = settings.showMostUsedAppsInDrawer,
                             onCheckedChange = onToggleShowMostUsedAppsInDrawer
                         )
@@ -1081,6 +1084,24 @@ fun LauncherSettingsDialog(
                             subtitle = "Display an auto-updated Most Used smart folder (can also be pinned to Home)",
                             checked = settings.showMostUsedFolderInDrawer,
                             onCheckedChange = onToggleShowMostUsedFolderInDrawer
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Show sections in App Drawer",
+                            subtitle = "Separate Folders, Most Used, and remaining apps with section headers and dividers",
+                            checked = settings.showDrawerSections,
+                            onCheckedChange = onToggleShowDrawerSections
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Show sections in Most Used folder",
+                            subtitle = "Group Most Used folder items into Apps, Shortcuts, and Contacts sections",
+                            checked = settings.showMostUsedFolderSections,
+                            onCheckedChange = onToggleShowMostUsedFolderSections
                         )
 
                         Spacer(modifier = Modifier.height(10.dp))
@@ -1873,6 +1894,7 @@ fun FolderOpenOverlay(
     heldFolderTileKey: String? = null,
     anchorRect: Rect? = null,
     smartMostUsedEntries: List<MostUsedEntry> = emptyList(),
+    showSmartFolderSections: Boolean = false,
     iconSizePercent: Int,
     iconShape: IconShapeOption,
     appsByKey: Map<String, AppInfo>,
@@ -2222,156 +2244,76 @@ fun FolderOpenOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         if (isSmart) {
-                            Text(
-                                text = "Launch apps, shortcuts, or contacts and your most-used ones will appear here automatically.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = LocalLauncherPalette.current.textMuted
-                            )
-                        } else {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                TextButton(onClick = onManageAppsClick) {
-                                    Text("Add apps to folder")
+                            if (showSmartFolderSections) {
+                                val smartApps = remember(smartMostUsedEntries) {
+                                    smartMostUsedEntries.filterIsInstance<MostUsedEntry.App>()
                                 }
-                                if (onAddContactClick != null) {
-                                    TextButton(onClick = onAddContactClick) {
-                                        Text("Add contact to folder")
+                                val smartShortcuts = remember(smartMostUsedEntries) {
+                                    smartMostUsedEntries.filterIsInstance<MostUsedEntry.Shortcut>()
+                                }
+                                val smartContacts = remember(smartMostUsedEntries) {
+                                    smartMostUsedEntries.filterIsInstance<MostUsedEntry.Contact>()
+                                }
+                                val sections = buildList<Triple<String, Color, List<MostUsedEntry>>> {
+                                    if (smartApps.isNotEmpty()) add(Triple("Apps", overlayPalette.primary, smartApps))
+                                    if (smartShortcuts.isNotEmpty()) add(Triple("Shortcuts", overlayPalette.tertiary, smartShortcuts))
+                                    if (smartContacts.isNotEmpty()) add(Triple("Contacts", overlayPalette.secondary, smartContacts))
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    sections.forEachIndexed { idx, (sectionTitle, accentColor, sectionEntries) ->
+                                        if (idx > 0) {
+                                            HorizontalDivider(color = overlayPalette.divider)
+                                        }
+                                        Text(
+                                            text = sectionTitle,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = accentColor,
+                                            modifier = Modifier.padding(start = 2.dp)
+                                        )
+                                        SmartFolderEntriesGrid(
+                                            entries = sectionEntries,
+                                            folderId = folder.id,
+                                            location = location,
+                                            heldFolderTileKey = heldFolderTileKey,
+                                            folderIconSize = folderIconSize,
+                                            iconShape = iconShape,
+                                            appsByKey = appsByKey,
+                                            pinnedShortcuts = pinnedShortcuts,
+                                            shortcutIcons = shortcutIcons,
+                                            cachedContactPhotos = cachedContactPhotos,
+                                            onDismiss = onDismiss,
+                                            onLaunchApp = onLaunchApp,
+                                            onLaunchPinnedShortcut = onLaunchPinnedShortcut,
+                                            onOpenContact = onOpenContact,
+                                            onStartFolderDrag = onStartFolderDrag,
+                                            onFolderDragDelta = onFolderDragDelta,
+                                            onEndFolderDrag = onEndFolderDrag,
+                                            onCancelFolderDrag = onCancelFolderDrag
+                                        )
                                     }
                                 }
-                                TextButton(onClick = onAddWidgetClick) {
-                                    Text("Add widget to folder")
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .heightIn(max = 500.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (isSmart) {
-                            // Unified section-less ranked grid for Most Used (apps, shortcuts & contacts together)
-                            val rankedRows = remember(smartMostUsedEntries) { smartMostUsedEntries.chunked(4) }
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                rankedRows.forEach { rowEntries ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        rowEntries.forEach { entry ->
-                                            when (entry) {
-                                                is MostUsedEntry.App -> {
-                                                    val app = appsByKey[entry.appKey]
-                                                    if (app != null) {
-                                                        val tileKey = "folder_app:${folder.id}:${app.key}"
-                                                        DraggableFolderTile(
-                                                            tileKey = tileKey,
-                                                            payload = DragPayload.FolderApp(
-                                                                folderId = folder.id,
-                                                                appKey = app.key,
-                                                                fromLocation = location,
-                                                                isSmartFolder = true
-                                                            ),
-                                                            isHeld = heldFolderTileKey == tileKey,
-                                                            onClick = {
-                                                                onDismiss()
-                                                                onLaunchApp(app)
-                                                            },
-                                                            onStartDrag = onStartFolderDrag,
-                                                            onDragDelta = onFolderDragDelta,
-                                                            onEndDrag = onEndFolderDrag,
-                                                            onCancelDrag = onCancelFolderDrag,
-                                                            modifier = Modifier.weight(1f)
-                                                        ) {
-                                                            AppIconImage(app = app, size = folderIconSize, iconShape = iconShape)
-                                                            Spacer(modifier = Modifier.height(5.dp))
-                                                            GridTileLabel(app.label)
-                                                        }
-                                                    } else {
-                                                        Spacer(modifier = Modifier.weight(1f))
-                                                    }
-                                                }
-                                                is MostUsedEntry.Shortcut -> {
-                                                    val sc = pinnedShortcuts[entry.shortcutId]
-                                                    if (sc != null) {
-                                                        val parentIcon = appsByKey.values
-                                                            .firstOrNull { it.packageName == sc.packageName }?.icon
-                                                        val tileKey = "folder_sc:${folder.id}:${sc.id}"
-                                                        DraggableFolderTile(
-                                                            tileKey = tileKey,
-                                                            payload = DragPayload.FolderShortcut(
-                                                                folderId = folder.id,
-                                                                shortcutId = sc.id,
-                                                                fromLocation = location,
-                                                                isSmartFolder = true
-                                                            ),
-                                                            isHeld = heldFolderTileKey == tileKey,
-                                                            onClick = {
-                                                                onDismiss()
-                                                                onLaunchPinnedShortcut(sc)
-                                                            },
-                                                            onStartDrag = onStartFolderDrag,
-                                                            onDragDelta = onFolderDragDelta,
-                                                            onEndDrag = onEndFolderDrag,
-                                                            onCancelDrag = onCancelFolderDrag,
-                                                            modifier = Modifier.weight(1f)
-                                                        ) {
-                                                            PinnedShortcutIcon(
-                                                                shortcut = sc,
-                                                                icon = shortcutIcons[sc.id],
-                                                                parentAppIcon = parentIcon,
-                                                                size = folderIconSize,
-                                                                iconShape = iconShape
-                                                            )
-                                                            Spacer(modifier = Modifier.height(5.dp))
-                                                            GridTileLabel(sc.label)
-                                                        }
-                                                    } else {
-                                                        Spacer(modifier = Modifier.weight(1f))
-                                                    }
-                                                }
-                                                is MostUsedEntry.Contact -> {
-                                                    val contact = entry.contact
-                                                    val tileKey = "folder_contact:${folder.id}:${contact.lookupKey}"
-                                                    DraggableFolderTile(
-                                                        tileKey = tileKey,
-                                                        payload = DragPayload.FolderContact(
-                                                            folderId = folder.id,
-                                                            lookupKey = contact.lookupKey,
-                                                            fromLocation = location,
-                                                            isSmartFolder = true
-                                                        ),
-                                                        isHeld = heldFolderTileKey == tileKey,
-                                                        onClick = {
-                                                            onDismiss()
-                                                            onOpenContact(contact)
-                                                        },
-                                                        onStartDrag = onStartFolderDrag,
-                                                        onDragDelta = onFolderDragDelta,
-                                                        onEndDrag = onEndFolderDrag,
-                                                        onCancelDrag = onCancelFolderDrag,
-                                                        modifier = Modifier.weight(1f)
-                                                    ) {
-                                                        ContactAvatarIcon(
-                                                            displayName = contact.displayName,
-                                                            photo = cachedContactPhotos[contact.lookupKey],
-                                                            size = folderIconSize,
-                                                            iconShape = iconShape
-                                                        )
-                                                        Spacer(modifier = Modifier.height(5.dp))
-                                                        GridTileLabel(contact.displayName)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        repeat(4 - rowEntries.size) {
-                                            Spacer(modifier = Modifier.weight(1f))
-                                        }
-                                    }
-                                }
+                            } else {
+                                // Unified section-less ranked grid for Most Used (apps, shortcuts & contacts together)
+                                SmartFolderEntriesGrid(
+                                    entries = smartMostUsedEntries,
+                                    folderId = folder.id,
+                                    location = location,
+                                    heldFolderTileKey = heldFolderTileKey,
+                                    folderIconSize = folderIconSize,
+                                    iconShape = iconShape,
+                                    appsByKey = appsByKey,
+                                    pinnedShortcuts = pinnedShortcuts,
+                                    shortcutIcons = shortcutIcons,
+                                    cachedContactPhotos = cachedContactPhotos,
+                                    onDismiss = onDismiss,
+                                    onLaunchApp = onLaunchApp,
+                                    onLaunchPinnedShortcut = onLaunchPinnedShortcut,
+                                    onOpenContact = onOpenContact,
+                                    onStartFolderDrag = onStartFolderDrag,
+                                    onFolderDragDelta = onFolderDragDelta,
+                                    onEndFolderDrag = onEndFolderDrag,
+                                    onCancelFolderDrag = onCancelFolderDrag
+                                )
                             }
                         } else {
                             // Live widgets inside this folder
@@ -2564,6 +2506,150 @@ fun FolderOpenOverlay(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmartFolderEntriesGrid(
+    entries: List<MostUsedEntry>,
+    folderId: String,
+    location: FolderLocation,
+    heldFolderTileKey: String?,
+    folderIconSize: Dp,
+    iconShape: IconShapeOption,
+    appsByKey: Map<String, AppInfo>,
+    pinnedShortcuts: Map<String, PinnedShortcut>,
+    shortcutIcons: Map<String, ImageBitmap?>,
+    cachedContactPhotos: Map<String, ImageBitmap?>,
+    onDismiss: () -> Unit,
+    onLaunchApp: (AppInfo) -> Unit,
+    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
+    onOpenContact: (CachedContact) -> Unit,
+    onStartFolderDrag: (DragPayload, Offset) -> Unit,
+    onFolderDragDelta: (Offset) -> Unit,
+    onEndFolderDrag: (wasShortLongPress: Boolean) -> Unit,
+    onCancelFolderDrag: () -> Unit
+) {
+    val rankedRows = remember(entries) { entries.chunked(4) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        rankedRows.forEach { rowEntries ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowEntries.forEach { entry ->
+                    when (entry) {
+                        is MostUsedEntry.App -> {
+                            val app = appsByKey[entry.appKey]
+                            if (app != null) {
+                                val tileKey = "folder_app:$folderId:${app.key}"
+                                DraggableFolderTile(
+                                    tileKey = tileKey,
+                                    payload = DragPayload.FolderApp(
+                                        folderId = folderId,
+                                        appKey = app.key,
+                                        fromLocation = location,
+                                        isSmartFolder = true
+                                    ),
+                                    isHeld = heldFolderTileKey == tileKey,
+                                    onClick = {
+                                        onDismiss()
+                                        onLaunchApp(app)
+                                    },
+                                    onStartDrag = onStartFolderDrag,
+                                    onDragDelta = onFolderDragDelta,
+                                    onEndDrag = onEndFolderDrag,
+                                    onCancelDrag = onCancelFolderDrag,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    AppIconImage(app = app, size = folderIconSize, iconShape = iconShape)
+                                    Spacer(modifier = Modifier.height(5.dp))
+                                    GridTileLabel(app.label)
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+
+                        is MostUsedEntry.Shortcut -> {
+                            val sc = pinnedShortcuts[entry.shortcutId]
+                            if (sc != null) {
+                                val parentIcon = appsByKey.values
+                                    .firstOrNull { it.packageName == sc.packageName }?.icon
+                                val tileKey = "folder_sc:$folderId:${sc.id}"
+                                DraggableFolderTile(
+                                    tileKey = tileKey,
+                                    payload = DragPayload.FolderShortcut(
+                                        folderId = folderId,
+                                        shortcutId = sc.id,
+                                        fromLocation = location,
+                                        isSmartFolder = true
+                                    ),
+                                    isHeld = heldFolderTileKey == tileKey,
+                                    onClick = {
+                                        onDismiss()
+                                        onLaunchPinnedShortcut(sc)
+                                    },
+                                    onStartDrag = onStartFolderDrag,
+                                    onDragDelta = onFolderDragDelta,
+                                    onEndDrag = onEndFolderDrag,
+                                    onCancelDrag = onCancelFolderDrag,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    PinnedShortcutIcon(
+                                        shortcut = sc,
+                                        icon = shortcutIcons[sc.id],
+                                        parentAppIcon = parentIcon,
+                                        size = folderIconSize,
+                                        iconShape = iconShape
+                                    )
+                                    Spacer(modifier = Modifier.height(5.dp))
+                                    GridTileLabel(sc.label)
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+
+                        is MostUsedEntry.Contact -> {
+                            val contact = entry.contact
+                            val tileKey = "folder_contact:$folderId:${contact.lookupKey}"
+                            DraggableFolderTile(
+                                tileKey = tileKey,
+                                payload = DragPayload.FolderContact(
+                                    folderId = folderId,
+                                    lookupKey = contact.lookupKey,
+                                    fromLocation = location,
+                                    isSmartFolder = true
+                                ),
+                                isHeld = heldFolderTileKey == tileKey,
+                                onClick = {
+                                    onDismiss()
+                                    onOpenContact(contact)
+                                },
+                                onStartDrag = onStartFolderDrag,
+                                onDragDelta = onFolderDragDelta,
+                                onEndDrag = onEndFolderDrag,
+                                onCancelDrag = onCancelFolderDrag,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                ContactAvatarIcon(
+                                    displayName = contact.displayName,
+                                    photo = cachedContactPhotos[contact.lookupKey],
+                                    size = folderIconSize,
+                                    iconShape = iconShape
+                                )
+                                Spacer(modifier = Modifier.height(5.dp))
+                                GridTileLabel(contact.displayName)
+                            }
+                        }
+                    }
+                }
+                repeat(4 - rowEntries.size) {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }

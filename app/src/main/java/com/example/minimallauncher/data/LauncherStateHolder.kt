@@ -495,6 +495,14 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(showMostUsedFolderInDrawer = show)) }
     }
 
+    fun setShowDrawerSections(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showDrawerSections = show)) }
+    }
+
+    fun setShowMostUsedFolderSections(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showMostUsedFolderSections = show)) }
+    }
+
     fun setMostUsedIncludeApps(include: Boolean) {
         update { it.copy(settings = it.settings.copy(mostUsedIncludeApps = include)) }
     }
