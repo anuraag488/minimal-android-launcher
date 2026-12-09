@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -151,7 +152,16 @@ fun HomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.homeScrim)
+            .background(
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to palette.homeScrimTop,
+                        0.28f to palette.homeScrimCenter,
+                        0.76f to palette.homeScrimCenter,
+                        1.0f to palette.homeScrimBottom
+                    )
+                )
+            )
             .then(
                 if (isDropTargetActive) {
                     Modifier.border(
@@ -527,9 +537,9 @@ fun HomeScreen(
                                                 dynamicHeight = state.settings.notificationDynamicHeight,
                                                 maxHeightDp = effectiveMaxHeightDp,
                                                 swipeToCancelEnabled = state.settings.notificationSwipeToCancel,
+                                                showCloseButton = state.settings.showNotificationCloseButton,
                                                 closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
                                                 cornerRadiusDp = state.settings.notificationCornerRadiusDp,
-                                                cardCornerRadiusDp = state.settings.notificationCardCornerRadiusDp,
                                                 removeOuterPadding = state.settings.removeWidgetPadding,
                                                 showWeather = state.settings.showWeatherInNotificationCard,
                                                 weatherState = weatherState,

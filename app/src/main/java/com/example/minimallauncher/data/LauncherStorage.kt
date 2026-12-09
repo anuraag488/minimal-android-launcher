@@ -25,6 +25,8 @@ import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.RecentSearchConfig
 import com.example.minimallauncher.model.RecentSearchItem
 import com.example.minimallauncher.model.SmartFolders
+import com.example.minimallauncher.model.ThemeAccentOption
+import com.example.minimallauncher.model.ThemeAppearanceConfig
 import com.example.minimallauncher.model.ThemeModeOption
 import com.example.minimallauncher.model.WallpaperThemeVariant
 import com.example.minimallauncher.model.WeatherConfig
@@ -123,15 +125,12 @@ class LauncherStorage(context: Context) {
                     ?: NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP
                 ).coerceIn(NotificationWidgetConfig.MIN_MAX_HEIGHT_DP, NotificationWidgetConfig.MAX_MAX_HEIGHT_DP),
             notificationSwipeToCancel = settingsObj?.optBoolean("notificationSwipeToCancel", true) ?: true,
+            showNotificationCloseButton = settingsObj?.optBoolean("showNotificationCloseButton", true) ?: true,
             notificationCloseButtonOnLeft = settingsObj?.optBoolean("notificationCloseButtonOnLeft", false) ?: false,
             notificationCornerRadiusDp = (
                 settingsObj?.optInt("notificationCornerRadiusDp", NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP)
                     ?: NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP
                 ).coerceIn(NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CORNER_RADIUS_DP),
-            notificationCardCornerRadiusDp = (
-                settingsObj?.optInt("notificationCardCornerRadiusDp", NotificationWidgetConfig.DEFAULT_CARD_CORNER_RADIUS_DP)
-                    ?: NotificationWidgetConfig.DEFAULT_CARD_CORNER_RADIUS_DP
-                ).coerceIn(NotificationWidgetConfig.MIN_CARD_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CARD_CORNER_RADIUS_DP),
             showMostUsedAppsInDrawer = settingsObj?.optBoolean("showMostUsedAppsInDrawer", true) ?: true,
             showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
             mostUsedIncludeApps = settingsObj?.optBoolean("mostUsedIncludeApps", true) ?: true,
@@ -153,6 +152,14 @@ class LauncherStorage(context: Context) {
             transparentNavigationBar = settingsObj?.optBoolean("transparentNavigationBar", true) ?: true,
             themeMode = ThemeModeOption.fromStorageKey(settingsObj?.optString("themeMode")),
             wallpaperThemeVariant = WallpaperThemeVariant.fromStorageKey(settingsObj?.optString("wallpaperThemeVariant")),
+            themeAccent = ThemeAccentOption.fromStorageKey(settingsObj?.optString("themeAccent")),
+            surfaceOpacityPercent = (
+                settingsObj?.optInt("surfaceOpacityPercent", ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT)
+                    ?: ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT
+                ).coerceIn(
+                    ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+                    ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+                ),
             showWeatherInNotificationCard = settingsObj?.optBoolean("showWeatherInNotificationCard", true) ?: true,
             weatherApiKey = settingsObj?.optString("weatherApiKey", "") ?: "",
             weatherUseFahrenheit = settingsObj?.optBoolean("weatherUseFahrenheit", false) ?: false,
@@ -625,9 +632,9 @@ class LauncherStorage(context: Context) {
             put("notificationDynamicHeight", state.settings.notificationDynamicHeight)
             put("notificationMaxHeightDp", state.settings.notificationMaxHeightDp)
             put("notificationSwipeToCancel", state.settings.notificationSwipeToCancel)
+            put("showNotificationCloseButton", state.settings.showNotificationCloseButton)
             put("notificationCloseButtonOnLeft", state.settings.notificationCloseButtonOnLeft)
             put("notificationCornerRadiusDp", state.settings.notificationCornerRadiusDp)
-            put("notificationCardCornerRadiusDp", state.settings.notificationCardCornerRadiusDp)
             put("showMostUsedAppsInDrawer", state.settings.showMostUsedAppsInDrawer)
             put("showMostUsedFolderInDrawer", state.settings.showMostUsedFolderInDrawer)
             put("mostUsedIncludeApps", state.settings.mostUsedIncludeApps)
@@ -643,6 +650,8 @@ class LauncherStorage(context: Context) {
             put("transparentNavigationBar", state.settings.transparentNavigationBar)
             put("themeMode", state.settings.themeMode.storageKey)
             put("wallpaperThemeVariant", state.settings.wallpaperThemeVariant.storageKey)
+            put("themeAccent", state.settings.themeAccent.storageKey)
+            put("surfaceOpacityPercent", state.settings.surfaceOpacityPercent)
             put("showWeatherInNotificationCard", state.settings.showWeatherInNotificationCard)
             put("weatherApiKey", state.settings.weatherApiKey)
             put("weatherUseFahrenheit", state.settings.weatherUseFahrenheit)

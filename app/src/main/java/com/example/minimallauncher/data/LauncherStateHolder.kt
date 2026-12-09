@@ -26,6 +26,8 @@ import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.RecentSearchConfig
 import com.example.minimallauncher.model.RecentSearchItem
 import com.example.minimallauncher.model.SmartFolders
+import com.example.minimallauncher.model.ThemeAccentOption
+import com.example.minimallauncher.model.ThemeAppearanceConfig
 import com.example.minimallauncher.model.ThemeModeOption
 import com.example.minimallauncher.model.WallpaperThemeVariant
 import com.example.minimallauncher.model.WeatherConfig
@@ -434,8 +436,15 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(notificationSwipeToCancel = enabled)) }
     }
 
-    fun setNotificationCloseButtonOnLeft(onLeft: Boolean) {
-        update { it.copy(settings = it.settings.copy(notificationCloseButtonOnLeft = onLeft)) }
+    fun setNotificationCloseButtonMode(show: Boolean, onLeft: Boolean) {
+        update {
+            it.copy(
+                settings = it.settings.copy(
+                    showNotificationCloseButton = show,
+                    notificationCloseButtonOnLeft = onLeft
+                )
+            )
+        }
     }
 
     fun setNotificationCornerRadiusDp(radiusDp: Int) {
@@ -444,14 +453,6 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
         )
         update { it.copy(settings = it.settings.copy(notificationCornerRadiusDp = clamped)) }
-    }
-
-    fun setNotificationCardCornerRadiusDp(radiusDp: Int) {
-        val clamped = radiusDp.coerceIn(
-            NotificationWidgetConfig.MIN_CARD_CORNER_RADIUS_DP,
-            NotificationWidgetConfig.MAX_CARD_CORNER_RADIUS_DP
-        )
-        update { it.copy(settings = it.settings.copy(notificationCardCornerRadiusDp = clamped)) }
     }
 
     fun addOrUpdateNotificationRule(rule: NotificationRule) {
@@ -581,6 +582,18 @@ class LauncherStateHolder(
 
     fun setWallpaperThemeVariant(variant: WallpaperThemeVariant) {
         update { it.copy(settings = it.settings.copy(wallpaperThemeVariant = variant)) }
+    }
+
+    fun setThemeAccent(accent: ThemeAccentOption) {
+        update { it.copy(settings = it.settings.copy(themeAccent = accent)) }
+    }
+
+    fun setSurfaceOpacityPercent(percent: Int) {
+        val clamped = percent.coerceIn(
+            ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+            ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+        )
+        update { it.copy(settings = it.settings.copy(surfaceOpacityPercent = clamped)) }
     }
 
     fun setShowWeatherInNotificationCard(show: Boolean) {

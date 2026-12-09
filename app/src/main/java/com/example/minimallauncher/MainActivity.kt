@@ -348,7 +348,9 @@ class MainActivity : ComponentActivity() {
             val currentSettings = stateHolder.state.settings
             MinimalLauncherTheme(
                 themeMode = currentSettings.themeMode,
-                wallpaperVariant = currentSettings.wallpaperThemeVariant
+                wallpaperVariant = currentSettings.wallpaperThemeVariant,
+                themeAccent = currentSettings.themeAccent,
+                surfaceOpacityPercent = currentSettings.surfaceOpacityPercent
             ) {
                 LaunchedEffect(pendingCreatedContactResult) {
                     val pending = pendingCreatedContactResult ?: return@LaunchedEffect
@@ -3118,13 +3120,16 @@ private fun LauncherDialogsHost(
             onToggleTransparentNavigationBar = { stateHolder.setTransparentNavigationBar(it) },
             onThemeModeChange = { stateHolder.setThemeMode(it) },
             onWallpaperThemeVariantChange = { stateHolder.setWallpaperThemeVariant(it) },
+            onThemeAccentChange = { stateHolder.setThemeAccent(it) },
+            onSurfaceOpacityChange = { stateHolder.setSurfaceOpacityPercent(it) },
             onToggleHideOngoingNotifications = { stateHolder.setHideOngoingNotifications(it) },
             onToggleNotificationDynamicHeight = { stateHolder.setNotificationDynamicHeight(it) },
             onNotificationMaxHeightChange = { stateHolder.setNotificationMaxHeightDp(it) },
             onToggleNotificationSwipeToCancel = { stateHolder.setNotificationSwipeToCancel(it) },
-            onToggleNotificationCloseButtonOnLeft = { stateHolder.setNotificationCloseButtonOnLeft(it) },
+            onSetNotificationCloseButtonMode = { show, onLeft ->
+                stateHolder.setNotificationCloseButtonMode(show, onLeft)
+            },
             onNotificationCornerRadiusChange = { stateHolder.setNotificationCornerRadiusDp(it) },
-            onNotificationCardCornerRadiusChange = { stateHolder.setNotificationCardCornerRadiusDp(it) },
             onOpenNotificationRules = { ui.isNotificationRulesOpen = true },
             onToggleShowWeatherInNotificationCard = { stateHolder.setShowWeatherInNotificationCard(it) },
             onConfigureWeatherClick = { ui.isWeatherConfigOpen = true },

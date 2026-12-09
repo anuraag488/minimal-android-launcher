@@ -134,9 +134,9 @@ fun BuiltInNotificationCard(
     dynamicHeight: Boolean,
     maxHeightDp: Dp,
     swipeToCancelEnabled: Boolean,
+    showCloseButton: Boolean = true,
     closeButtonOnLeft: Boolean,
     cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
-    cardCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CARD_CORNER_RADIUS_DP,
     removeOuterPadding: Boolean = false,
     showWeather: Boolean = true,
     weatherState: WeatherUiState = WeatherUiState.MissingApiKey,
@@ -194,14 +194,13 @@ fun BuiltInNotificationCard(
         modifier.fillMaxSize()
     }
 
-    val outerRadius = cornerRadiusDp.coerceIn(
+    val safeRadiusDp = cornerRadiusDp.coerceIn(
         NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
         NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
-    ).dp
-    val innerRadius = cardCornerRadiusDp.coerceIn(
-        NotificationWidgetConfig.MIN_CARD_CORNER_RADIUS_DP,
-        NotificationWidgetConfig.MAX_CARD_CORNER_RADIUS_DP
-    ).dp
+    )
+    val outerRadius = safeRadiusDp.dp
+    val innerRadius = (safeRadiusDp * 0.72f).roundToInt().coerceIn(0, safeRadiusDp).dp
+    val headerBarRadius = (safeRadiusDp * 0.6f).roundToInt().coerceIn(0, safeRadiusDp).dp
     val outerShape = RoundedCornerShape(outerRadius)
 
     Box(modifier = outerSizeModifier) {
@@ -232,7 +231,7 @@ fun BuiltInNotificationCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .onGloballyPositioned { barRootPos = it.positionInRoot() }
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(headerBarRadius))
                         .background(palette.cardSurfaceElevated)
                         .pointerInput(item.id) {
                             detectDragGestures(
@@ -337,6 +336,7 @@ fun BuiltInNotificationCard(
                         hasAccess = hasNotificationAccess,
                         expanded = notificationsExpanded,
                         onToggleExpanded = { notificationsExpanded = !notificationsExpanded },
+                        badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
                         onClearAll = onClearAllClearable,
                         onLongPress = onLongPressCard
                     )
@@ -363,6 +363,7 @@ fun BuiltInNotificationCard(
                                         SwipeableNotificationRow(
                                             notification = notif,
                                             swipeToCancelEnabled = swipeToCancelEnabled,
+                                            showCloseButton = showCloseButton,
                                             closeButtonOnLeft = closeButtonOnLeft,
                                             cardCornerRadius = innerRadius,
                                             onOpen = { onOpenNotification(notif) },
@@ -417,6 +418,7 @@ fun BuiltInNotificationCard(
                             hasAccess = hasNotificationAccess,
                             expanded = notificationsExpanded,
                             onToggleExpanded = { notificationsExpanded = !notificationsExpanded },
+                            badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
                             onClearAll = onClearAllClearable,
                             onLongPress = onLongPressCard
                         )
@@ -450,6 +452,7 @@ fun BuiltInNotificationCard(
                                     SwipeableNotificationRow(
                                         notification = notif,
                                         swipeToCancelEnabled = swipeToCancelEnabled,
+                                        showCloseButton = showCloseButton,
                                         closeButtonOnLeft = closeButtonOnLeft,
                                         cardCornerRadius = innerRadius,
                                         onOpen = { onOpenNotification(notif) },
@@ -514,6 +517,7 @@ fun BuiltInNotificationCard(
 private fun SwipeableNotificationRow(
     notification: ActiveNotificationItem,
     swipeToCancelEnabled: Boolean,
+    showCloseButton: Boolean = true,
     closeButtonOnLeft: Boolean,
     cardCornerRadius: Dp = 14.dp,
     onOpen: () -> Unit,
@@ -664,7 +668,7 @@ private fun SwipeableNotificationRow(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (notification.isClearable && closeButtonOnLeft) {
+                if (showCloseButton && notification.isClearable && closeButtonOnLeft) {
                     IconButton(
                         onClick = onDismiss,
                         modifier = Modifier.size(22.dp)
@@ -731,11 +735,12 @@ private fun SwipeableNotificationRow(
                     modifier = Modifier.weight(1f)
                 )
 
+                val badgeShape = RoundedCornerShape((cardCornerRadius * 0.75f).coerceAtLeast(0.dp))
                 if (notification.isRulePinned) {
                     Row(
                         modifier = Modifier
                             .padding(end = 6.dp)
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(badgeShape)
                             .background(palette.warningContainer)
                             .padding(horizontal = 6.dp, vertical = 1.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -759,7 +764,7 @@ private fun SwipeableNotificationRow(
                     Box(
                         modifier = Modifier
                             .padding(end = 6.dp)
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(badgeShape)
                             .background(palette.primaryContainer)
                             .padding(horizontal = 6.dp, vertical = 1.dp)
                     ) {
@@ -781,7 +786,7 @@ private fun SwipeableNotificationRow(
                         Box(
                             modifier = Modifier
                                 .padding(end = 6.dp)
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(badgeShape)
                                 .background(palette.primaryContainer)
                                 .padding(horizontal = 6.dp, vertical = 1.dp)
                         ) {
@@ -800,7 +805,7 @@ private fun SwipeableNotificationRow(
                     color = palette.textHint
                 )
 
-                if (notification.isClearable && !closeButtonOnLeft) {
+                if (showCloseButton && notification.isClearable && !closeButtonOnLeft) {
                     Spacer(modifier = Modifier.width(4.dp))
                     IconButton(
                         onClick = onDismiss,
@@ -853,14 +858,14 @@ private fun SwipeableNotificationRow(
                 )
             }
 
-            val actionCornerRadius = cardCornerRadius.coerceAtLeast(0.dp)
+            val actionCornerRadius = (cardCornerRadius * 0.78f).coerceAtLeast(0.dp)
             val actionShape = RoundedCornerShape(actionCornerRadius)
-            val mediaBtnShape = if (actionCornerRadius >= 18.dp) {
+            val mediaBtnShape = if (cardCornerRadius >= 18.dp) {
                 CircleShape
             } else {
-                RoundedCornerShape((actionCornerRadius * 0.85f).coerceAtLeast(0.dp))
+                RoundedCornerShape((cardCornerRadius * 0.85f).coerceAtLeast(0.dp))
             }
-            val replyInputShape = RoundedCornerShape((actionCornerRadius * 0.85f).coerceAtLeast(0.dp))
+            val replyInputShape = RoundedCornerShape((cardCornerRadius * 0.75f).coerceAtLeast(0.dp))
 
             if (notification.actions.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(6.dp))
@@ -2423,6 +2428,7 @@ private fun NotificationsSectionHeader(
     hasAccess: Boolean,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
+    badgeCornerRadius: Dp = 10.dp,
     onClearAll: () -> Unit,
     onLongPress: () -> Unit
 ) {
@@ -2477,7 +2483,7 @@ private fun NotificationsSectionHeader(
             if (hasAccess && expanded && clearableCount > 0) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(RoundedCornerShape(badgeCornerRadius))
                         .background(if (pendingClearConfirm) palette.dangerContainer else Color.Transparent)
                         .clickable {
                             if (pendingClearConfirm) {

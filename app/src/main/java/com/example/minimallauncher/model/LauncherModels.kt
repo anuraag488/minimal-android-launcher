@@ -114,6 +114,7 @@ enum class ThemeModeOption(
     val label: String
 ) {
     DARK("dark", "Dark"),
+    AMOLED("amoled", "AMOLED"),
     LIGHT("light", "Light"),
     SYSTEM("system", "System"),
     WALLPAPER("wallpaper", "Wallpaper");
@@ -123,6 +124,35 @@ enum class ThemeModeOption(
             return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: DARK
         }
     }
+}
+
+enum class ThemeAccentOption(
+    val storageKey: String,
+    val label: String,
+    val darkPrimaryArgb: Int?,
+    val lightPrimaryArgb: Int?
+) {
+    AUTO("auto", "Auto", null, null),
+    SKY("sky", "Sky", 0xFF60A5FA.toInt(), 0xFF2563EB.toInt()),
+    EMERALD("emerald", "Emerald", 0xFF34D399.toInt(), 0xFF059669.toInt()),
+    AMBER("amber", "Amber", 0xFFFBBF24.toInt(), 0xFFD97706.toInt()),
+    ROSE("rose", "Rose", 0xFFFB7185.toInt(), 0xFFE11D48.toInt()),
+    VIOLET("violet", "Violet", 0xFFA78BFA.toInt(), 0xFF7C3AED.toInt()),
+    CYAN("cyan", "Cyan", 0xFF22D3EE.toInt(), 0xFF0891B2.toInt()),
+    MONO("mono", "Mono", 0xFFE5E7EB.toInt(), 0xFF1F2937.toInt());
+
+    companion object {
+        fun fromStorageKey(key: String?): ThemeAccentOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: AUTO
+        }
+    }
+}
+
+object ThemeAppearanceConfig {
+    const val DEFAULT_SURFACE_OPACITY_PERCENT = 85
+    const val MIN_SURFACE_OPACITY_PERCENT = 40
+    const val MAX_SURFACE_OPACITY_PERCENT = 100
+    const val SURFACE_OPACITY_STEP_PERCENT = 5
 }
 
 enum class WallpaperThemeVariant(
@@ -190,10 +220,6 @@ object NotificationWidgetConfig {
     const val MAX_CORNER_RADIUS_DP = 32
     const val CORNER_RADIUS_STEP_DP = 2
 
-    const val DEFAULT_CARD_CORNER_RADIUS_DP = 14
-    const val MIN_CARD_CORNER_RADIUS_DP = 0
-    const val MAX_CARD_CORNER_RADIUS_DP = 28
-    const val CARD_CORNER_RADIUS_STEP_DP = 2
 }
 
 object WeatherConfig {
@@ -549,9 +575,9 @@ data class LauncherSettings(
     val notificationDynamicHeight: Boolean = false,
     val notificationMaxHeightDp: Int = NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP,
     val notificationSwipeToCancel: Boolean = true,
+    val showNotificationCloseButton: Boolean = true,
     val notificationCloseButtonOnLeft: Boolean = false,
     val notificationCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
-    val notificationCardCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CARD_CORNER_RADIUS_DP,
     val showMostUsedAppsInDrawer: Boolean = true,
     val showMostUsedFolderInDrawer: Boolean = true,
     val mostUsedIncludeApps: Boolean = true,
@@ -567,6 +593,8 @@ data class LauncherSettings(
     val transparentNavigationBar: Boolean = true,
     val themeMode: ThemeModeOption = ThemeModeOption.DARK,
     val wallpaperThemeVariant: WallpaperThemeVariant = WallpaperThemeVariant.SYSTEM,
+    val themeAccent: ThemeAccentOption = ThemeAccentOption.AUTO,
+    val surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
     val showWeatherInNotificationCard: Boolean = true,
     val weatherApiKey: String = "",
     val weatherUseFahrenheit: Boolean = false,

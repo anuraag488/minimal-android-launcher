@@ -98,6 +98,8 @@ import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.model.PinDestination
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
+import com.example.minimallauncher.model.ThemeAccentOption
+import com.example.minimallauncher.model.ThemeAppearanceConfig
 import com.example.minimallauncher.model.ThemeModeOption
 import com.example.minimallauncher.model.WallpaperThemeVariant
 import com.example.minimallauncher.model.WeatherConfig
@@ -601,13 +603,14 @@ fun LauncherSettingsDialog(
     onToggleTransparentNavigationBar: (Boolean) -> Unit,
     onThemeModeChange: (ThemeModeOption) -> Unit,
     onWallpaperThemeVariantChange: (WallpaperThemeVariant) -> Unit,
+    onThemeAccentChange: (ThemeAccentOption) -> Unit,
+    onSurfaceOpacityChange: (Int) -> Unit,
     onToggleHideOngoingNotifications: (Boolean) -> Unit,
     onToggleNotificationDynamicHeight: (Boolean) -> Unit,
     onNotificationMaxHeightChange: (Int) -> Unit,
     onToggleNotificationSwipeToCancel: (Boolean) -> Unit,
-    onToggleNotificationCloseButtonOnLeft: (Boolean) -> Unit,
+    onSetNotificationCloseButtonMode: (show: Boolean, onLeft: Boolean) -> Unit,
     onNotificationCornerRadiusChange: (Int) -> Unit,
-    onNotificationCardCornerRadiusChange: (Int) -> Unit,
     onOpenNotificationRules: () -> Unit,
     onToggleShowWeatherInNotificationCard: (Boolean) -> Unit,
     onConfigureWeatherClick: () -> Unit,
@@ -640,13 +643,10 @@ fun LauncherSettingsDialog(
         if (settings.themeMode == ThemeModeOption.WALLPAPER) {
             append(" (${settings.wallpaperThemeVariant.label})")
         }
-        val barSummary = when {
-            settings.transparentStatusBar && settings.transparentNavigationBar -> "Transparent bars"
-            !settings.transparentStatusBar && !settings.transparentNavigationBar -> "Solid black bars"
-            else -> "Mixed bars"
+        if (settings.themeAccent != ThemeAccentOption.AUTO) {
+            append(" • ${settings.themeAccent.label}")
         }
-        append(" • ")
-        append(barSummary)
+        append(" • ${settings.surfaceOpacityPercent}% glass")
     }
 
     val gridSummary = "Home ${settings.homeColumns}×${settings.homeRows} • Drawer ${settings.drawerColumns} cols" +
@@ -677,7 +677,7 @@ fun LauncherSettingsDialog(
         if (settings.showCalendarInNotificationCard) {
             add("Calendar (${settings.calendarEventCount})")
         }
-        add("${settings.notificationCornerRadiusDp}/${settings.notificationCardCornerRadiusDp}dp radius")
+        add("${settings.notificationCornerRadiusDp}dp radius")
     }.joinToString(" • ")
 
     val enabledPermissionsCount = listOf(
@@ -808,6 +808,31 @@ fun LauncherSettingsDialog(
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "Accent color",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        ThemeAccentPickerRow(
+                            selectedAccent = settings.themeAccent,
+                            isDark = palette.isDark,
+                            onSelectAccent = onThemeAccentChange
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        SettingSliderRow(
+                            title = "Surface opacity",
+                            subtitle = "Adjust translucency of cards, folders, drawer, and dialogs",
+                            value = settings.surfaceOpacityPercent,
+                            min = ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+                            max = ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT,
+                            step = ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT,
+                            valueSuffix = "%",
+                            onValueChange = onSurfaceOpacityChange
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         SettingToggleRow(
                             title = "Transparent status bar",
@@ -1158,35 +1183,68 @@ fun LauncherSettingsDialog(
 
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        SettingToggleRow(
-                            title = "Close button on left side",
-                            subtitle = "Move the dismiss × button from the right side to the left of each notification",
-                            checked = settings.notificationCloseButtonOnLeft,
-                            onCheckedChange = onToggleNotificationCloseButtonOnLeft
+                        Text(
+                            text = "Dismiss × button",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
                         )
+                        Text(
+                            text = "Choose where to place the close button on notification cards, or hide it",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val closeOptions = listOf(
+                                Triple("Hidden", false, settings.notificationCloseButtonOnLeft),
+                                Triple("Left", true, true),
+                                Triple("Right", true, false)
+                            )
+                            closeOptions.forEach { (label, show, onLeft) ->
+                                val isSelected = if (!show) {
+                                    !settings.showNotificationCloseButton
+                                } else {
+                                    settings.showNotificationCloseButton && settings.notificationCloseButtonOnLeft == onLeft
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                        .border(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { onSetNotificationCloseButtonMode(show, onLeft) }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         SettingSliderRow(
-                            title = "Widget corner radius",
-                            subtitle = "Adjust roundness of the outer Notification Widget container",
+                            title = "Notification widget corner radius",
+                            subtitle = "Uniformly adjusts outer frame, cards, actions, badges, and conversation bubbles",
                             value = settings.notificationCornerRadiusDp,
                             min = NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
                             max = NotificationWidgetConfig.MAX_CORNER_RADIUS_DP,
                             step = NotificationWidgetConfig.CORNER_RADIUS_STEP_DP,
                             valueSuffix = "dp",
                             onValueChange = onNotificationCornerRadiusChange
-                        )
-
-                        SettingSliderRow(
-                            title = "Card, actions & chat radius",
-                            subtitle = "Adjust roundness of notification cards, action buttons, and conversation bubbles",
-                            value = settings.notificationCardCornerRadiusDp,
-                            min = NotificationWidgetConfig.MIN_CARD_CORNER_RADIUS_DP,
-                            max = NotificationWidgetConfig.MAX_CARD_CORNER_RADIUS_DP,
-                            step = NotificationWidgetConfig.CARD_CORNER_RADIUS_STEP_DP,
-                            valueSuffix = "dp",
-                            onValueChange = onNotificationCardCornerRadiusChange
                         )
 
                         ActionMenuRow(
@@ -3442,7 +3500,12 @@ private fun ThemeModePickerRow(
     onSelectMode: (ThemeModeOption) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val rows = remember { ThemeModeOption.entries.chunked(2) }
+    val rows = remember {
+        listOf(
+            listOf(ThemeModeOption.DARK, ThemeModeOption.AMOLED, ThemeModeOption.LIGHT),
+            listOf(ThemeModeOption.SYSTEM, ThemeModeOption.WALLPAPER)
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         rows.forEach { rowModes ->
             Row(
@@ -3455,14 +3518,14 @@ private fun ThemeModePickerRow(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle)
+                            .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
                             .border(
                                 width = if (isSelected) 1.5.dp else 1.dp,
                                 color = if (isSelected) palette.primary else palette.borderSubtle,
                                 shape = RoundedCornerShape(14.dp)
                             )
                             .clickable { onSelectMode(option) }
-                            .padding(vertical = 10.dp, horizontal = 10.dp),
+                            .padding(vertical = 10.dp, horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -3476,6 +3539,66 @@ private fun ThemeModePickerRow(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeAccentPickerRow(
+    selectedAccent: ThemeAccentOption,
+    isDark: Boolean,
+    onSelectAccent: (ThemeAccentOption) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ThemeAccentOption.entries.forEach { option ->
+            val isSelected = option == selectedAccent
+            val swatchArgb = if (isDark) option.darkPrimaryArgb else option.lightPrimaryArgb
+            val swatchColor = swatchArgb?.let { Color(it) } ?: palette.primary
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                    .border(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) palette.primary else palette.borderSubtle,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onSelectAccent(option) }
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(swatchColor)
+                        .border(1.dp, palette.borderStrong, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSelected) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_check),
+                            contentDescription = null,
+                            tint = if (isDark && option == ThemeAccentOption.MONO) Color.Black else Color.White,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = option.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) palette.onPrimaryContainer else palette.textSecondary,
+                    maxLines = 1
+                )
             }
         }
     }
