@@ -10,7 +10,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -82,7 +81,9 @@ internal fun AnchoredOverlayBox(
         )
     }
 
-    val scrimColor = if (isPointerStillDown) palette.scrimOverlayLight else palette.scrimOverlay
+    // Use a single consistent scrim across hold and release so lifting the finger
+    // never snaps in a second darker backdrop layer.
+    val scrimColor = palette.scrimOverlayLight
 
     // Keep modifier chain structurally identical across drag states so active pointerInput is never cancelled
     Box(
