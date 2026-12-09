@@ -155,6 +155,33 @@ object ThemeAppearanceConfig {
     const val SURFACE_OPACITY_STEP_PERCENT = 5
 }
 
+object BlurConfig {
+    const val DEFAULT_BLUR_RADIUS_DP = 16
+    const val MIN_BLUR_RADIUS_DP = 4
+    const val MAX_BLUR_RADIUS_DP = 32
+    const val BLUR_RADIUS_STEP_DP = 2
+}
+
+enum class FontStyleOption(
+    val storageKey: String,
+    val label: String,
+    val sampleText: String
+) {
+    SYSTEM("system", "System", "Aa 12:30"),
+    CONDENSED("condensed", "Condensed", "Aa 12:30"),
+    LIGHT("light", "Minimal", "Aa 12:30"),
+    SERIF("serif", "Serif", "Aa 12:30"),
+    MONO("mono", "Mono", "Aa 12:30"),
+    CASUAL("casual", "Casual", "Aa 12:30"),
+    CUSTOM("custom", "Custom", "TTF / OTF");
+
+    companion object {
+        fun fromStorageKey(key: String?): FontStyleOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SYSTEM
+        }
+    }
+}
+
 enum class WallpaperThemeVariant(
     val storageKey: String,
     val label: String
@@ -595,6 +622,10 @@ data class LauncherSettings(
     val wallpaperThemeVariant: WallpaperThemeVariant = WallpaperThemeVariant.SYSTEM,
     val themeAccent: ThemeAccentOption = ThemeAccentOption.AUTO,
     val surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
+    val frostedGlassEnabled: Boolean = true,
+    val blurRadiusDp: Int = BlurConfig.DEFAULT_BLUR_RADIUS_DP,
+    val fontStyle: FontStyleOption = FontStyleOption.SYSTEM,
+    val customFontName: String = "",
     val showWeatherInNotificationCard: Boolean = true,
     val weatherApiKey: String = "",
     val weatherUseFahrenheit: Boolean = false,

@@ -3,9 +3,14 @@ package com.example.minimallauncher.ui.theme
 import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.Context
+import android.graphics.Typeface
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -23,16 +28,28 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.DeviceFontFamilyName
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.minimallauncher.model.BlurConfig
+import com.example.minimallauncher.model.FontStyleOption
 import com.example.minimallauncher.model.ThemeAccentOption
 import com.example.minimallauncher.model.ThemeAppearanceConfig
 import com.example.minimallauncher.model.ThemeModeOption
 import com.example.minimallauncher.model.WallpaperThemeVariant
+import java.io.File
 
 @Immutable
 data class LauncherPalette(
@@ -40,6 +57,8 @@ data class LauncherPalette(
     val isAmoled: Boolean,
     val isWallpaperBased: Boolean,
     val homeUsesDarkText: Boolean,
+    val frostedGlassEnabled: Boolean,
+    val blurRadiusDp: Int,
     // Brand & semantic accents
     val primary: Color,
     val onPrimary: Color,
@@ -67,6 +86,11 @@ data class LauncherPalette(
     val outgoingBubbleSurface: Color,
     val outgoingBubbleBorder: Color,
     val systemBarColor: Color,
+    // Frosted glass sheen & specular rim tokens
+    val glassSheenTop: Color,
+    val glassSheenBottom: Color,
+    val glassBorderTop: Color,
+    val glassBorderBottom: Color,
     // Text & icons on themed surfaces (Drawer, Dialogs, Notification card, Menus)
     val textPrimary: Color,
     val textSecondary: Color,
@@ -92,74 +116,287 @@ data class LauncherPalette(
     val pillActiveBackground: Color
 )
 
-private val LauncherTypography = Typography(
-    displayLarge = TextStyle(
-        fontWeight = FontWeight.Light,
-        fontSize = 56.sp,
-        lineHeight = 62.sp,
-        letterSpacing = (-1.2).sp
-    ),
-    headlineSmall = TextStyle(
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = (-0.3).sp
-    ),
-    titleLarge = TextStyle(
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 19.sp,
-        lineHeight = 25.sp,
-        letterSpacing = (-0.2).sp
-    ),
-    titleMedium = TextStyle(
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-        letterSpacing = (-0.1).sp
-    ),
-    titleSmall = TextStyle(
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 19.sp,
-        letterSpacing = 0.sp
-    ),
-    bodyLarge = TextStyle(
-        fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 21.sp,
-        letterSpacing = 0.1.sp
-    ),
-    bodyMedium = TextStyle(
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 19.sp,
-        letterSpacing = 0.1.sp
-    ),
-    bodySmall = TextStyle(
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.5.sp,
-        lineHeight = 17.sp,
-        letterSpacing = 0.15.sp
-    ),
-    labelLarge = TextStyle(
-        fontWeight = FontWeight.Medium,
-        fontSize = 13.5.sp,
-        lineHeight = 18.sp,
-        letterSpacing = 0.1.sp
-    ),
-    labelMedium = TextStyle(
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.25.sp
-    ),
-    labelSmall = TextStyle(
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.25.sp
+/**
+ * Applies a frosted glass material (translucent base + subtle top specular sheen + directional
+ * highlight rim) when [LauncherPalette.frostedGlassEnabled] is active, or falls back to a clean
+ * flat surface when disabled.
+ */
+fun Modifier.frostedGlassSurface(
+    palette: LauncherPalette,
+    baseColor: Color,
+    shape: Shape,
+    borderWidth: Dp = 1.dp,
+    overrideBorderColor: Color? = null,
+    overlayTintColor: Color? = null
+): Modifier {
+    val clipped = this
+        .clip(shape)
+        .background(baseColor)
+        .then(if (overlayTintColor != null) Modifier.background(overlayTintColor) else Modifier)
+
+    return if (palette.frostedGlassEnabled) {
+        val withSheen = clipped.background(
+            Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to palette.glassSheenTop,
+                    0.38f to Color.Transparent,
+                    1.0f to palette.glassSheenBottom
+                )
+            )
+        )
+        if (overrideBorderColor != null) {
+            withSheen.border(borderWidth, overrideBorderColor, shape)
+        } else {
+            withSheen.border(
+                width = borderWidth,
+                brush = Brush.verticalGradient(
+                    colors = listOf(palette.glassBorderTop, palette.glassBorderBottom)
+                ),
+                shape = shape
+            )
+        }
+    } else {
+        clipped.border(borderWidth, overrideBorderColor ?: palette.borderSubtle, shape)
+    }
+}
+
+object CustomFontStorage {
+    private const val CUSTOM_FONT_FILENAME = "custom_launcher_font.ttf"
+
+    fun fontFile(context: Context): File = File(context.filesDir, CUSTOM_FONT_FILENAME)
+
+    fun hasCustomFont(context: Context): Boolean {
+        val f = fontFile(context)
+        return f.exists() && f.length() > 128L
+    }
+
+    fun importFontFromUri(context: Context, uri: Uri): Result<String> = runCatching {
+        val displayName = queryDisplayName(context, uri)
+            ?.takeIf { it.isNotBlank() }
+            ?: "Custom Font"
+        val tmpFile = File(context.filesDir, "${CUSTOM_FONT_FILENAME}.tmp")
+        try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                tmpFile.outputStream().use { output ->
+                    val copied = input.copyTo(output)
+                    require(copied in 128L..(16L * 1024L * 1024L)) {
+                        "Invalid font file size"
+                    }
+                }
+            } ?: error("Unable to read selected file")
+
+            // Validate typeface before replacing the active custom font
+            val parsed = Typeface.createFromFile(tmpFile)
+            require(parsed != null) { "Unsupported font file" }
+
+            val target = fontFile(context)
+            if (target.exists()) target.delete()
+            if (!tmpFile.renameTo(target)) {
+                tmpFile.copyTo(target, overwrite = true)
+                tmpFile.delete()
+            }
+            displayName
+        } catch (t: Throwable) {
+            tmpFile.delete()
+            throw t
+        }
+    }
+
+    fun loadCustomFontFamily(context: Context): FontFamily? {
+        val file = fontFile(context)
+        if (!file.exists() || file.length() <= 128L) return null
+        return runCatching {
+            val tf = Typeface.createFromFile(file)
+            FontFamily(tf)
+        }.getOrNull()
+    }
+
+    fun clearCustomFont(context: Context) {
+        runCatching { fontFile(context).delete() }
+    }
+
+    private fun queryDisplayName(context: Context, uri: Uri): String? {
+        return runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx) else null
+                } else {
+                    null
+                }
+            }
+        }.getOrNull()
+    }
+}
+
+private val CondensedFontFamily: FontFamily by lazy {
+    val name = DeviceFontFamilyName("sans-serif-condensed")
+    FontFamily(
+        Font(name, FontWeight.Light),
+        Font(name, FontWeight.Normal),
+        Font(name, FontWeight.Medium),
+        Font(name, FontWeight.SemiBold),
+        Font(name, FontWeight.Bold)
     )
-)
+}
+
+private val CasualFontFamily: FontFamily by lazy {
+    val name = DeviceFontFamilyName("casual")
+    FontFamily(
+        Font(name, FontWeight.Normal),
+        Font(name, FontWeight.Medium),
+        Font(name, FontWeight.SemiBold),
+        Font(name, FontWeight.Bold)
+    )
+}
+
+fun resolveFontFamily(
+    context: Context,
+    fontStyle: FontStyleOption
+): FontFamily = when (fontStyle) {
+    FontStyleOption.SYSTEM -> FontFamily.Default
+    FontStyleOption.CONDENSED -> CondensedFontFamily
+    FontStyleOption.LIGHT -> FontFamily.SansSerif
+    FontStyleOption.SERIF -> FontFamily.Serif
+    FontStyleOption.MONO -> FontFamily.Monospace
+    FontStyleOption.CASUAL -> CasualFontFamily
+    FontStyleOption.CUSTOM -> CustomFontStorage.loadCustomFontFamily(context) ?: FontFamily.Default
+}
+
+private fun buildLauncherTypography(
+    fontFamily: FontFamily,
+    fontStyle: FontStyleOption
+): Typography {
+    val isLight = fontStyle == FontStyleOption.LIGHT
+    val isMono = fontStyle == FontStyleOption.MONO
+    val isCondensed = fontStyle == FontStyleOption.CONDENSED
+
+    val displayWeight = if (isLight) FontWeight.ExtraLight else FontWeight.Light
+    val headingWeight = if (isLight) FontWeight.Normal else FontWeight.SemiBold
+    val subheadingWeight = if (isLight) FontWeight.Normal else FontWeight.Medium
+    val labelWeight = if (isLight) FontWeight.Normal else FontWeight.Medium
+
+    val tightDelta = when {
+        isMono -> (-0.35f)
+        isCondensed -> (-0.15f)
+        isLight -> 0.2f
+        else -> 0f
+    }
+
+    return Typography(
+        displayLarge = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = displayWeight,
+            fontSize = 56.sp,
+            lineHeight = 62.sp,
+            letterSpacing = (-1.2f + tightDelta).sp
+        ),
+        displayMedium = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = displayWeight,
+            fontSize = 44.sp,
+            lineHeight = 50.sp,
+            letterSpacing = (-0.8f + tightDelta).sp
+        ),
+        displaySmall = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = displayWeight,
+            fontSize = 36.sp,
+            lineHeight = 42.sp,
+            letterSpacing = (-0.5f + tightDelta).sp
+        ),
+        headlineLarge = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = headingWeight,
+            fontSize = 30.sp,
+            lineHeight = 36.sp,
+            letterSpacing = (-0.4f + tightDelta).sp
+        ),
+        headlineMedium = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = headingWeight,
+            fontSize = 26.sp,
+            lineHeight = 32.sp,
+            letterSpacing = (-0.3f + tightDelta).sp
+        ),
+        headlineSmall = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = headingWeight,
+            fontSize = 22.sp,
+            lineHeight = 28.sp,
+            letterSpacing = (-0.25f + tightDelta).sp
+        ),
+        titleLarge = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = headingWeight,
+            fontSize = 19.sp,
+            lineHeight = 25.sp,
+            letterSpacing = (-0.15f + tightDelta).sp
+        ),
+        titleMedium = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = headingWeight,
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            letterSpacing = (-0.05f + tightDelta).sp
+        ),
+        titleSmall = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = subheadingWeight,
+            fontSize = 14.sp,
+            lineHeight = 19.sp,
+            letterSpacing = (0.0f + tightDelta).sp
+        ),
+        bodyLarge = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = 15.sp,
+            lineHeight = 21.sp,
+            letterSpacing = (0.1f + tightDelta * 0.5f).sp
+        ),
+        bodyMedium = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = 14.sp,
+            lineHeight = 19.sp,
+            letterSpacing = (0.1f + tightDelta * 0.5f).sp
+        ),
+        bodySmall = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = 12.5.sp,
+            lineHeight = 17.sp,
+            letterSpacing = (0.15f + tightDelta * 0.5f).sp
+        ),
+        labelLarge = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = labelWeight,
+            fontSize = 13.5.sp,
+            lineHeight = 18.sp,
+            letterSpacing = (0.1f + tightDelta * 0.5f).sp
+        ),
+        labelMedium = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = labelWeight,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            letterSpacing = (0.2f + tightDelta * 0.5f).sp
+        ),
+        labelSmall = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = labelWeight,
+            fontSize = if (isMono) 10.5.sp else 11.sp,
+            lineHeight = 14.sp,
+            letterSpacing = (0.2f + tightDelta * 0.5f).sp
+        )
+    )
+}
 
 private val ClassicDarkColorScheme = darkColorScheme(
     primary = Color(0xFF60A5FA),
@@ -261,12 +498,18 @@ private fun applyAccentOverride(
     }
 }
 
-private fun scaleSurfaceAlpha(baseAlpha: Float, opacityPercent: Int, minAlpha: Float = 0.28f): Float {
+private fun scaleSurfaceAlpha(
+    baseAlpha: Float,
+    opacityPercent: Int,
+    frostedGlassEnabled: Boolean,
+    minAlpha: Float = 0.26f
+): Float {
     val factor = opacityPercent.coerceIn(
         ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
         ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
     ) / ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT.toFloat()
-    return (baseAlpha * factor).coerceIn(minAlpha, 1f)
+    val glassMul = if (frostedGlassEnabled) 0.88f else 1.0f
+    return (baseAlpha * factor * glassMul).coerceIn(minAlpha, 1f)
 }
 
 private fun buildPaletteFromColorScheme(
@@ -275,7 +518,9 @@ private fun buildPaletteFromColorScheme(
     isAmoled: Boolean,
     isWallpaperBased: Boolean,
     homeUsesDarkText: Boolean,
-    surfaceOpacityPercent: Int
+    surfaceOpacityPercent: Int,
+    frostedGlassEnabled: Boolean,
+    blurRadiusDp: Int
 ): LauncherPalette {
     val surfaceBase = if (isAmoled) Color.Black else scheme.surface
     val surfaceElev = when {
@@ -290,20 +535,43 @@ private fun buildPaletteFromColorScheme(
     }
     val onSurf = scheme.onSurface
 
-    val cardAlpha = scaleSurfaceAlpha(if (isAmoled) 0.84f else if (isDark) 0.74f else 0.88f, surfaceOpacityPercent, minAlpha = 0.30f)
-    val elevAlpha = scaleSurfaceAlpha(if (isAmoled) 0.90f else if (isDark) 0.84f else 0.95f, surfaceOpacityPercent, minAlpha = 0.36f)
-    val subtleAlpha = scaleSurfaceAlpha(if (isAmoled) 0.78f else if (isDark) 0.58f else 0.82f, surfaceOpacityPercent, minAlpha = 0.28f)
-    val drawerAlpha = scaleSurfaceAlpha(if (isAmoled) 0.96f else if (isDark) 0.91f else 0.93f, surfaceOpacityPercent, minAlpha = 0.68f)
-    val dialogAlpha = scaleSurfaceAlpha(if (isAmoled) 0.98f else if (isDark) 0.96f else 0.98f, surfaceOpacityPercent, minAlpha = 0.84f)
-    val folderAlpha = scaleSurfaceAlpha(if (isAmoled) 0.72f else if (isDark) 0.56f else 0.82f, surfaceOpacityPercent, minAlpha = 0.30f)
+    val cardAlpha = scaleSurfaceAlpha(if (isAmoled) 0.80f else if (isDark) 0.70f else 0.84f, surfaceOpacityPercent, frostedGlassEnabled, minAlpha = 0.26f)
+    val elevAlpha = scaleSurfaceAlpha(if (isAmoled) 0.86f else if (isDark) 0.80f else 0.92f, surfaceOpacityPercent, frostedGlassEnabled, minAlpha = 0.32f)
+    val subtleAlpha = scaleSurfaceAlpha(if (isAmoled) 0.74f else if (isDark) 0.54f else 0.78f, surfaceOpacityPercent, frostedGlassEnabled, minAlpha = 0.24f)
+    val drawerAlpha = scaleSurfaceAlpha(if (isAmoled) 0.90f else if (isDark) 0.84f else 0.86f, surfaceOpacityPercent, frostedGlassEnabled, minAlpha = 0.54f)
+    val dialogAlpha = scaleSurfaceAlpha(if (isAmoled) 0.94f else if (isDark) 0.91f else 0.94f, surfaceOpacityPercent, frostedGlassEnabled, minAlpha = 0.74f)
+    val folderAlpha = scaleSurfaceAlpha(if (isAmoled) 0.68f else if (isDark) 0.52f else 0.78f, surfaceOpacityPercent, frostedGlassEnabled, minAlpha = 0.26f)
 
     val mediaBase = lerp(surfaceElev, scheme.primaryContainer, if (isDark) 0.42f else 0.58f)
+
+    val glassSheenTop = when {
+        isAmoled -> Color.White.copy(alpha = 0.10f)
+        isDark -> Color.White.copy(alpha = 0.13f)
+        else -> Color.White.copy(alpha = 0.52f)
+    }
+    val glassSheenBottom = when {
+        isAmoled -> Color.White.copy(alpha = 0.02f)
+        isDark -> Color.Black.copy(alpha = 0.10f)
+        else -> Color(0xFF0F172A).copy(alpha = 0.04f)
+    }
+    val glassBorderTop = when {
+        isAmoled -> Color.White.copy(alpha = 0.28f)
+        isDark -> Color.White.copy(alpha = 0.26f)
+        else -> Color.White.copy(alpha = 0.78f)
+    }
+    val glassBorderBottom = when {
+        isAmoled -> Color.White.copy(alpha = 0.09f)
+        isDark -> Color.White.copy(alpha = 0.08f)
+        else -> Color(0xFF0F172A).copy(alpha = 0.14f)
+    }
 
     return LauncherPalette(
         isDark = isDark,
         isAmoled = isAmoled,
         isWallpaperBased = isWallpaperBased,
         homeUsesDarkText = homeUsesDarkText,
+        frostedGlassEnabled = frostedGlassEnabled,
+        blurRadiusDp = blurRadiusDp,
         primary = scheme.primary,
         onPrimary = scheme.onPrimary,
         primaryContainer = if (isDark) scheme.primaryContainer.copy(alpha = 0.82f) else scheme.primaryContainer,
@@ -314,8 +582,8 @@ private fun buildPaletteFromColorScheme(
         dangerContainer = Color(0xDDDC2626),
         warning = if (isDark) Color(0xFFFDE68A) else Color(0xFFB45309),
         warningContainer = if (isDark) Color(0x33D97706) else Color(0x33F59E0B),
-        scrimOverlay = if (isDark) Color(0x90000000) else Color(0x660F172A),
-        scrimOverlayLight = if (isDark) Color(0x55000000) else Color(0x400F172A),
+        scrimOverlay = if (isDark) Color(0x80000000) else Color(0x550F172A),
+        scrimOverlayLight = if (isDark) Color(0x4D000000) else Color(0x380F172A),
         homeScrim = when {
             isDark -> Color(0x28000000)
             homeUsesDarkText -> Color(0x10FFFFFF)
@@ -345,6 +613,10 @@ private fun buildPaletteFromColorScheme(
         outgoingBubbleSurface = scheme.primaryContainer.copy(alpha = if (isDark) 0.80f else 0.94f),
         outgoingBubbleBorder = scheme.primary.copy(alpha = 0.45f),
         systemBarColor = Color.Black,
+        glassSheenTop = glassSheenTop,
+        glassSheenBottom = glassSheenBottom,
+        glassBorderTop = glassBorderTop,
+        glassBorderBottom = glassBorderBottom,
         textPrimary = onSurf,
         textSecondary = onSurf.copy(alpha = if (isDark) 0.84f else 0.78f),
         textMuted = onSurf.copy(alpha = if (isDark) 0.64f else 0.60f),
@@ -456,7 +728,9 @@ val LocalLauncherPalette = staticCompositionLocalOf {
         isAmoled = false,
         isWallpaperBased = false,
         homeUsesDarkText = false,
-        surfaceOpacityPercent = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT
+        surfaceOpacityPercent = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
+        frostedGlassEnabled = true,
+        blurRadiusDp = BlurConfig.DEFAULT_BLUR_RADIUS_DP
     )
 }
 
@@ -466,6 +740,10 @@ fun MinimalLauncherTheme(
     wallpaperVariant: WallpaperThemeVariant = WallpaperThemeVariant.SYSTEM,
     themeAccent: ThemeAccentOption = ThemeAccentOption.AUTO,
     surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
+    frostedGlassEnabled: Boolean = true,
+    blurRadiusDp: Int = BlurConfig.DEFAULT_BLUR_RADIUS_DP,
+    fontStyle: FontStyleOption = FontStyleOption.SYSTEM,
+    customFontRevision: Int = 0,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -534,7 +812,9 @@ fun MinimalLauncherTheme(
         isAmoled,
         isWallpaperMode,
         homeUsesDarkText,
-        surfaceOpacityPercent
+        surfaceOpacityPercent,
+        frostedGlassEnabled,
+        blurRadiusDp
     ) {
         buildPaletteFromColorScheme(
             scheme = colorScheme,
@@ -542,14 +822,21 @@ fun MinimalLauncherTheme(
             isAmoled = isAmoled,
             isWallpaperBased = isWallpaperMode,
             homeUsesDarkText = homeUsesDarkText,
-            surfaceOpacityPercent = surfaceOpacityPercent
+            surfaceOpacityPercent = surfaceOpacityPercent,
+            frostedGlassEnabled = frostedGlassEnabled,
+            blurRadiusDp = blurRadiusDp
         )
+    }
+
+    val resolvedTypography = remember(fontStyle, customFontRevision) {
+        val family = resolveFontFamily(context, fontStyle)
+        buildLauncherTypography(fontFamily = family, fontStyle = fontStyle)
     }
 
     CompositionLocalProvider(LocalLauncherPalette provides palette) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = LauncherTypography,
+            typography = resolvedTypography,
             content = content
         )
     }

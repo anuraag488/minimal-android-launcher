@@ -108,6 +108,7 @@ import com.example.minimallauncher.service.NotificationHub
 import com.example.minimallauncher.service.NotificationActionItem
 import com.example.minimallauncher.service.NotificationMessageItem
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
+import com.example.minimallauncher.ui.theme.frostedGlassSurface
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -207,12 +208,12 @@ fun BuiltInNotificationCard(
         Column(
             modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
                 .padding(if (isResizing) 9.dp else if (removeOuterPadding) 0.dp else 4.dp)
-                .clip(outerShape)
-                .background(if (isResizing) palette.dialogSurface else palette.cardSurface)
-                .border(
-                    width = if (isResizing) 2.dp else 1.dp,
-                    color = if (isResizing) palette.primary else palette.borderSubtle,
-                    shape = outerShape
+                .frostedGlassSurface(
+                    palette = palette,
+                    baseColor = if (isResizing) palette.dialogSurface else palette.cardSurface,
+                    shape = outerShape,
+                    borderWidth = if (isResizing) 2.dp else 1.dp,
+                    overrideBorderColor = if (isResizing) palette.primary else null
                 )
                 .padding(
                     start = if (isResizing) 10.dp else 8.dp,
@@ -612,16 +613,16 @@ private fun SwipeableNotificationRow(
                 .fillMaxWidth()
                 .offset { IntOffset(if (allowSwipe) offsetX.value.roundToInt() else 0, 0) }
                 .alpha(1f - 0.35f * swipeProgress)
-                .clip(cardShape)
-                .background(baseRowBackground)
-                .then(
-                    if (highlightArgb != null) {
-                        Modifier.background(Color(highlightArgb).copy(alpha = if (palette.isDark) 0.16f else 0.12f))
-                    } else {
-                        Modifier
+                .frostedGlassSurface(
+                    palette = palette,
+                    baseColor = baseRowBackground,
+                    shape = cardShape,
+                    borderWidth = rowBorderWidth,
+                    overrideBorderColor = if (hasAccentColor || notification.isMedia) rowBorder else null,
+                    overlayTintColor = highlightArgb?.let {
+                        Color(it).copy(alpha = if (palette.isDark) 0.16f else 0.12f)
                     }
                 )
-                .border(rowBorderWidth, rowBorder, cardShape)
                 .then(
                     if (allowSwipe) {
                         Modifier.pointerInput(notification.key, allowSwipe) {
@@ -1430,9 +1431,12 @@ private fun WeatherCalendarCombinedCard(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(combinedShape)
-            .background(palette.cardSurfaceElevated)
-            .border(0.75.dp, palette.borderSubtle, combinedShape)
+            .frostedGlassSurface(
+                palette = palette,
+                baseColor = palette.cardSurfaceElevated,
+                shape = combinedShape,
+                borderWidth = 0.75.dp
+            )
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         val sideBySide = showWeather && showCalendar && maxWidth >= 220.dp

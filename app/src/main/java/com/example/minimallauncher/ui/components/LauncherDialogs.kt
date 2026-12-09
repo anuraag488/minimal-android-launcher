@@ -68,6 +68,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -100,11 +101,15 @@ import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.ThemeAccentOption
 import com.example.minimallauncher.model.ThemeAppearanceConfig
+import com.example.minimallauncher.model.BlurConfig
+import com.example.minimallauncher.model.FontStyleOption
 import com.example.minimallauncher.model.ThemeModeOption
 import com.example.minimallauncher.model.WallpaperThemeVariant
 import com.example.minimallauncher.model.WeatherConfig
 import com.example.minimallauncher.model.WidgetProviderItem
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
+import com.example.minimallauncher.ui.theme.frostedGlassSurface
+import com.example.minimallauncher.ui.theme.resolveFontFamily
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 import kotlin.math.roundToInt
 
@@ -605,6 +610,11 @@ fun LauncherSettingsDialog(
     onWallpaperThemeVariantChange: (WallpaperThemeVariant) -> Unit,
     onThemeAccentChange: (ThemeAccentOption) -> Unit,
     onSurfaceOpacityChange: (Int) -> Unit,
+    onToggleFrostedGlass: (Boolean) -> Unit,
+    onBlurRadiusChange: (Int) -> Unit,
+    onFontStyleChange: (FontStyleOption) -> Unit,
+    onImportCustomFont: () -> Unit,
+    onClearCustomFont: () -> Unit,
     onToggleHideOngoingNotifications: (Boolean) -> Unit,
     onToggleNotificationDynamicHeight: (Boolean) -> Unit,
     onNotificationMaxHeightChange: (Int) -> Unit,
@@ -643,10 +653,17 @@ fun LauncherSettingsDialog(
         if (settings.themeMode == ThemeModeOption.WALLPAPER) {
             append(" (${settings.wallpaperThemeVariant.label})")
         }
-        if (settings.themeAccent != ThemeAccentOption.AUTO) {
-            append(" • ${settings.themeAccent.label}")
+        if (settings.frostedGlassEnabled) {
+            append(" • Glass ${settings.blurRadiusDp}dp")
         }
-        append(" • ${settings.surfaceOpacityPercent}% glass")
+        if (settings.fontStyle != FontStyleOption.SYSTEM) {
+            val fontLbl = if (settings.fontStyle == FontStyleOption.CUSTOM && settings.customFontName.isNotBlank()) {
+                settings.customFontName.substringBeforeLast('.')
+            } else {
+                settings.fontStyle.label
+            }
+            append(" • $fontLbl")
+        }
     }
 
     val gridSummary = "Home ${settings.homeColumns}×${settings.homeRows} • Drawer ${settings.drawerColumns} cols" +
@@ -696,11 +713,16 @@ fun LauncherSettingsDialog(
                 .fillMaxWidth(0.93f)
                 .heightIn(max = 700.dp),
             shape = RoundedCornerShape(24.dp),
-            color = palette.dialogSurface
+            color = Color.Transparent
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.dp, palette.borderSubtle, RoundedCornerShape(24.dp))
+                    .frostedGlassSurface(
+                        palette = palette,
+                        baseColor = palette.dialogSurface,
+                        shape = RoundedCornerShape(24.dp),
+                        borderWidth = 1.dp
+                    )
             ) {
                 // Sticky top header
                 Row(
@@ -783,7 +805,7 @@ fun LauncherSettingsDialog(
                     // 1. Theme & System Bars
                     CollapsibleSettingsSection(
                         iconRes = R.drawable.ic_wallpaper,
-                        title = "Theme & System Bars",
+                        title = "Theme, Glass & Fonts",
                         summary = themeSummary,
                         expanded = SettingsSectionId.THEME in expandedSections,
                         onToggle = { toggleSection(SettingsSectionId.THEME) }
@@ -821,6 +843,27 @@ fun LauncherSettingsDialog(
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
+                        SettingToggleRow(
+                            title = "Blur & frosted glass",
+                            subtitle = "Apply frosted sheen, specular rims, and live backdrop blur behind drawer, folders & menus (Android 12+)",
+                            checked = settings.frostedGlassEnabled,
+                            onCheckedChange = onToggleFrostedGlass
+                        )
+
+                        if (settings.frostedGlassEnabled) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            SettingSliderRow(
+                                title = "Backdrop blur strength",
+                                subtitle = "Blur radius behind App Drawer, folders, and dialogs",
+                                value = settings.blurRadiusDp,
+                                min = BlurConfig.MIN_BLUR_RADIUS_DP,
+                                max = BlurConfig.MAX_BLUR_RADIUS_DP,
+                                step = BlurConfig.BLUR_RADIUS_STEP_DP,
+                                valueSuffix = "dp",
+                                onValueChange = onBlurRadiusChange
+                            )
+                        }
+
                         SettingSliderRow(
                             title = "Surface opacity",
                             subtitle = "Adjust translucency of cards, folders, drawer, and dialogs",
@@ -832,6 +875,68 @@ fun LauncherSettingsDialog(
                             onValueChange = onSurfaceOpacityChange
                         )
 
+                        Spacer(modifier = Modifier.height(8.dp))
+                        HorizontalDivider(color = palette.divider)
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = "Font style",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Choose a built-in typography style or import any .ttf / .otf font file",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        FontStylePickerGrid(
+                            selectedStyle = settings.fontStyle,
+                            customFontName = settings.customFontName,
+                            onSelectStyle = { style ->
+                                if (style == FontStyleOption.CUSTOM && settings.customFontName.isBlank()) {
+                                    onImportCustomFont()
+                                } else {
+                                    onFontStyleChange(style)
+                                }
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                onClick = onImportCustomFont,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = if (settings.customFontName.isNotBlank()) {
+                                        "Change .ttf / .otf font"
+                                    } else {
+                                        "Import custom .ttf / .otf font"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.primary
+                                )
+                            }
+                            if (settings.customFontName.isNotBlank()) {
+                                TextButton(
+                                    onClick = onClearCustomFont,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "Remove custom",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = palette.danger
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        HorizontalDivider(color = palette.divider)
                         Spacer(modifier = Modifier.height(6.dp))
 
                         SettingToggleRow(
@@ -1842,12 +1947,18 @@ fun FolderOpenOverlay(
                     onClick = {}
                 ),
             shape = RoundedCornerShape(24.dp),
-            color = LocalLauncherPalette.current.dialogSurface,
+            color = Color.Transparent,
             shadowElevation = 14.dp
         ) {
+            val overlayPalette = LocalLauncherPalette.current
             Column(
                 modifier = Modifier
-                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
+                    .frostedGlassSurface(
+                        palette = overlayPalette,
+                        baseColor = overlayPalette.dialogSurface,
+                        shape = RoundedCornerShape(24.dp),
+                        borderWidth = 1.dp
+                    )
                     .padding(18.dp)
             ) {
                 Row(
@@ -3599,6 +3710,74 @@ private fun ThemeAccentPickerRow(
                     color = if (isSelected) palette.onPrimaryContainer else palette.textSecondary,
                     maxLines = 1
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FontStylePickerGrid(
+    selectedStyle: FontStyleOption,
+    customFontName: String,
+    onSelectStyle: (FontStyleOption) -> Unit
+) {
+    val context = LocalContext.current
+    val palette = LocalLauncherPalette.current
+    val rows = remember { FontStyleOption.entries.chunked(3) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowItems.forEach { option ->
+                    val isSelected = option == selectedStyle
+                    val previewFamily = remember(option, customFontName) {
+                        resolveFontFamily(context, option)
+                    }
+                    val displayLabel = if (option == FontStyleOption.CUSTOM && customFontName.isNotBlank()) {
+                        customFontName.substringBeforeLast('.')
+                    } else {
+                        option.label
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                            .border(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) palette.primary else palette.borderSubtle,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable { onSelectStyle(option) }
+                            .padding(vertical = 8.dp, horizontal = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = option.sampleText,
+                            fontFamily = previewFamily,
+                            fontWeight = if (option == FontStyleOption.LIGHT) FontWeight.Light else FontWeight.Medium,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = displayLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) palette.onPrimaryContainer else palette.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                repeat(3 - rowItems.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
     }

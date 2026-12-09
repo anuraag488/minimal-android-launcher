@@ -460,6 +460,21 @@ fun AppDrawerOverlay(
             .fillMaxSize()
             .alpha(if (isDraggingOverHome) 0f else 1f)
             .background(palette.drawerBackground)
+            .then(
+                if (palette.frostedGlassEnabled) {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to palette.glassSheenTop,
+                                0.25f to Color.Transparent,
+                                1.0f to palette.glassSheenBottom
+                            )
+                        )
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .systemBarsPadding()
             .imePadding()
     ) {

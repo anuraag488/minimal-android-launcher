@@ -30,6 +30,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -71,6 +73,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -149,6 +153,7 @@ import com.example.minimallauncher.ui.components.WidgetPickerDialog
 import com.example.minimallauncher.ui.screens.AppDrawerOverlay
 import com.example.minimallauncher.ui.screens.HomeScreen
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
+import com.example.minimallauncher.ui.theme.CustomFontStorage
 import com.example.minimallauncher.ui.theme.MinimalLauncherTheme
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
 import com.example.minimallauncher.widget.WidgetRepository
@@ -179,6 +184,7 @@ class MainActivity : ComponentActivity() {
     private var pendingCreatedContactResult by mutableStateOf<Pair<Uri, PinDestination>?>(null)
     private var resumeTick by mutableIntStateOf(0)
     private var permissionTick by mutableIntStateOf(0)
+    private var customFontRevision by mutableIntStateOf(0)
     private var isActivityStarted by mutableStateOf(false)
 
     private val locationPermissionLauncher = registerForActivityResult(
@@ -290,6 +296,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val customFontDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        CustomFontStorage.importFontFromUri(this, uri)
+            .onSuccess { displayName ->
+                customFontRevision++
+                stateHolder.setCustomFont(displayName)
+                showToast("Applied font '$displayName'")
+            }
+            .onFailure { err ->
+                showToast("Could not load font: ${err.localizedMessage ?: "invalid .ttf/.otf file"}")
+            }
+    }
+
     private val restoreDocumentLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -350,7 +371,11 @@ class MainActivity : ComponentActivity() {
                 themeMode = currentSettings.themeMode,
                 wallpaperVariant = currentSettings.wallpaperThemeVariant,
                 themeAccent = currentSettings.themeAccent,
-                surfaceOpacityPercent = currentSettings.surfaceOpacityPercent
+                surfaceOpacityPercent = currentSettings.surfaceOpacityPercent,
+                frostedGlassEnabled = currentSettings.frostedGlassEnabled,
+                blurRadiusDp = currentSettings.blurRadiusDp,
+                fontStyle = currentSettings.fontStyle,
+                customFontRevision = customFontRevision
             ) {
                 LaunchedEffect(pendingCreatedContactResult) {
                     val pending = pendingCreatedContactResult ?: return@LaunchedEffect
@@ -382,6 +407,9 @@ class MainActivity : ComponentActivity() {
                         onRequestRebindWidget = ::startSavedWidgetRebind,
                         onOpenWidgetSettings = ::reconfigureWidget,
                         onUpdateSystemBarAppearance = ::updateSystemBarAppearance,
+                        onUpdateWindowBlur = ::updateWindowBlur,
+                        onImportCustomFont = ::startCustomFontImport,
+                        onClearCustomFont = ::clearCustomFontFile,
                         onLaunchApp = ::launchApp,
                         onLaunchShortcut = { shortcut ->
                             if (!AppRepository.launchShortcut(this@MainActivity, shortcut)) {
@@ -612,6 +640,40 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightStatusBars = lightStatusBarIcons
             isAppearanceLightNavigationBars = lightNavBarIcons
         }
+    }
+
+    private fun updateWindowBlur(blurRadiusPx: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val clamped = blurRadiusPx.coerceIn(0, 120)
+            runCatching {
+                val target = if (windowManager.isCrossWindowBlurEnabled) clamped else 0
+                window.setBackgroundBlurRadius(target)
+            }
+        }
+    }
+
+    private fun startCustomFontImport() {
+        runCatching {
+            customFontDocumentLauncher.launch(
+                arrayOf(
+                    "font/ttf",
+                    "font/otf",
+                    "application/x-font-ttf",
+                    "application/x-font-otf",
+                    "application/octet-stream",
+                    "*/*"
+                )
+            )
+        }.onFailure {
+            showToast("Unable to open font picker")
+        }
+    }
+
+    private fun clearCustomFontFile() {
+        CustomFontStorage.clearCustomFont(this)
+        customFontRevision++
+        stateHolder.clearCustomFont()
+        showToast("Custom font removed")
     }
 
     private fun reconfigureWidget(appWidgetId: Int) {
@@ -1135,6 +1197,9 @@ private class LauncherActivityCallbacks(
     val onRequestRebindWidget: (String, WidgetDestination) -> Unit,
     val onOpenWidgetSettings: (Int) -> Unit,
     val onUpdateSystemBarAppearance: (lightStatusBarIcons: Boolean, lightNavBarIcons: Boolean) -> Unit,
+    val onUpdateWindowBlur: (blurRadiusPx: Int) -> Unit,
+    val onImportCustomFont: () -> Unit,
+    val onClearCustomFont: () -> Unit,
     val onLaunchApp: (AppInfo) -> Unit,
     val onLaunchShortcut: (AppShortcutItem) -> Unit,
     val onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
@@ -1570,11 +1635,66 @@ private fun LauncherRoot(
         )
     }
 
+    val isBackdropBlurActive = launcherState.settings.frostedGlassEnabled &&
+        ui.activeDrag?.isOverHomeCanvas != true && (
+            ui.isDrawerOpen ||
+                ui.openFolderTarget != null ||
+                ui.appMenuTarget != null ||
+                ui.folderOptionsTarget != null ||
+                ui.lockOptionsItemId != null ||
+                ui.shortcutMenuTarget != null ||
+                ui.contactMenuTarget != null ||
+                ui.isHomeMenuOpen ||
+                ui.isSettingsOpen ||
+                ui.isWeatherConfigOpen ||
+                ui.isNotificationRulesOpen ||
+                ui.notificationRuleEditorSeed != null ||
+                ui.isClockHideConfirmOpen ||
+                ui.movingWidgetToFolderId != null ||
+                ui.creatingFolderLocation != null ||
+                ui.manageAppsFolderId != null ||
+                ui.renameFolderId != null ||
+                ui.widgetPickerDestination != null ||
+                ui.shortcutPickerDestination != null ||
+                ui.contactPickerDestination != null ||
+                ui.pendingPinSearchShortcut != null ||
+                pendingSystemPinRequest != null ||
+                pendingLegacyPinRequest != null
+            )
+
+    val animatedHomeBlurDp by animateDpAsState(
+        targetValue = if (isBackdropBlurActive) launcherState.settings.blurRadiusDp.dp else 0.dp,
+        animationSpec = tween(durationMillis = 200),
+        label = "home_backdrop_blur"
+    )
+    val windowBlurPx = if (isBackdropBlurActive) {
+        with(density) { launcherState.settings.blurRadiusDp.dp.roundToPx() }
+    } else {
+        0
+    }
+    LaunchedEffect(windowBlurPx) {
+        callbacks.onUpdateWindowBlur(windowBlurPx)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { ui.rootSize = it }
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (animatedHomeBlurDp > 0.5.dp) {
+                        Modifier.blur(
+                            radius = animatedHomeBlurDp,
+                            edgeTreatment = BlurredEdgeTreatment.Rectangle
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
         HomeScreen(
             state = launcherState,
             pagerState = pagerState,
@@ -1695,6 +1815,7 @@ private fun LauncherRoot(
             onClearAllClearableNotifications = { NotificationHub.clearAllClearable() },
             onLockScreenClick = callbacks.onLockScreen
         )
+        }
 
         if (ui.isDrawerOpen) {
             val isDraggingOverHome = ui.activeDrag?.isOverHomeCanvas == true
@@ -3122,6 +3243,11 @@ private fun LauncherDialogsHost(
             onWallpaperThemeVariantChange = { stateHolder.setWallpaperThemeVariant(it) },
             onThemeAccentChange = { stateHolder.setThemeAccent(it) },
             onSurfaceOpacityChange = { stateHolder.setSurfaceOpacityPercent(it) },
+            onToggleFrostedGlass = { stateHolder.setFrostedGlassEnabled(it) },
+            onBlurRadiusChange = { stateHolder.setBlurRadiusDp(it) },
+            onFontStyleChange = { stateHolder.setFontStyle(it) },
+            onImportCustomFont = callbacks.onImportCustomFont,
+            onClearCustomFont = callbacks.onClearCustomFont,
             onToggleHideOngoingNotifications = { stateHolder.setHideOngoingNotifications(it) },
             onToggleNotificationDynamicHeight = { stateHolder.setNotificationDynamicHeight(it) },
             onNotificationMaxHeightChange = { stateHolder.setNotificationMaxHeightDp(it) },
