@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items as lazyRowItems
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -88,6 +90,7 @@ import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.MostUsedConfig
 import com.example.minimallauncher.model.MostUsedEntry
 import com.example.minimallauncher.model.PinnedShortcut
+import com.example.minimallauncher.model.RecentSearchItem
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.ui.components.AppIconImage
 import com.example.minimallauncher.ui.components.ContactAvatarIcon
@@ -133,6 +136,27 @@ private sealed interface ResolvedMostUsedTile {
     }
 }
 
+private sealed interface ResolvedRecentSearch {
+    val itemId: String
+    val label: String
+
+    data class AppItem(override val itemId: String, val app: AppInfo) : ResolvedRecentSearch {
+        override val label: String get() = app.label
+    }
+
+    data class ShortcutItem(override val itemId: String, val shortcut: PinnedShortcut) : ResolvedRecentSearch {
+        override val label: String get() = shortcut.label
+    }
+
+    data class FolderItem(override val itemId: String, val folder: LauncherFolder) : ResolvedRecentSearch {
+        override val label: String get() = folder.name
+    }
+
+    data class ContactItem(override val itemId: String, val contact: CachedContact) : ResolvedRecentSearch {
+        override val label: String get() = contact.displayName
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppDrawerOverlay(
@@ -172,6 +196,8 @@ fun AppDrawerOverlay(
     onMessageContact: (CachedContact) -> Unit,
     onLongPressContact: (CachedContact) -> Unit,
     onFolderClick: (LauncherFolder) -> Unit,
+    onRemoveRecentSearchItem: (String) -> Unit,
+    onClearRecentSearches: () -> Unit,
     onStartDrag: (DragPayload, Offset) -> Unit,
     onDragDelta: (Offset) -> Unit,
     onEndDrag: (wasShortLongPress: Boolean) -> Unit,
@@ -308,6 +334,38 @@ fun AppDrawerOverlay(
     }
 
     val isSearching = searchQuery.isNotBlank()
+
+    val resolvedRecentSearches = remember(
+        state.recentSearchItems,
+        state.settings.showRecentSearchesInDrawer,
+        state.folders,
+        state.pinnedShortcuts,
+        state.cachedContacts,
+        appsByKey,
+        isSearching,
+        nowMillis
+    ) {
+        if (!state.settings.showRecentSearchesInDrawer || isSearching) {
+            emptyList()
+        } else {
+            state.recentSearchItems.mapNotNull { item ->
+                when (item) {
+                    is RecentSearchItem.App -> appsByKey[item.appKey]?.let {
+                        ResolvedRecentSearch.AppItem(item.id, it)
+                    }
+                    is RecentSearchItem.Shortcut -> state.pinnedShortcuts[item.shortcutId]?.let {
+                        ResolvedRecentSearch.ShortcutItem(item.id, it)
+                    }
+                    is RecentSearchItem.Folder -> state.resolveFolder(item.folderId, appsByKey.keys, nowMillis)?.let {
+                        ResolvedRecentSearch.FolderItem(item.id, it)
+                    }
+                    is RecentSearchItem.Contact -> state.cachedContacts[item.lookupKey]?.let {
+                        ResolvedRecentSearch.ContactItem(item.id, it)
+                    }
+                }
+            }
+        }
+    }
     val visibleContacts = if (isSearching && hasContactsPermission) contactSearchResults else emptyList()
 
     val isAnyDragActive = isDraggingOverHome ||
@@ -745,6 +803,128 @@ fun AppDrawerOverlay(
                         verticalArrangement = Arrangement.spacedBy((drawerTilePadding * 1.5f + 6.dp).coerceIn(4.dp, 26.dp)),
                         horizontalArrangement = Arrangement.spacedBy(drawerHorizontalSpacing)
                     ) {
+                        // 0. Recently Searched strip (compact horizontal pills when not actively typing)
+                        if (resolvedRecentSearches.isNotEmpty()) {
+                            item(span = { GridItemSpan(drawerCols) }, key = "recent_searches_section") {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 2.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 4.dp, bottom = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "Recently Searched",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = palette.primary
+                                        )
+                                        Text(
+                                            text = "Clear",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textMuted,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .clickable(onClick = onClearRecentSearches)
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 2.dp)
+                                    ) {
+                                        lazyRowItems(
+                                            items = resolvedRecentSearches,
+                                            key = { "recent_${it.itemId}" }
+                                        ) { recent ->
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(palette.cardSurfaceSubtle)
+                                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(999.dp))
+                                                    .combinedClickable(
+                                                        onClick = {
+                                                            keyboardController?.hide()
+                                                            when (recent) {
+                                                                is ResolvedRecentSearch.AppItem -> onLaunchApp(recent.app)
+                                                                is ResolvedRecentSearch.ShortcutItem -> onLaunchPinnedShortcut(recent.shortcut)
+                                                                is ResolvedRecentSearch.FolderItem -> onFolderClick(recent.folder)
+                                                                is ResolvedRecentSearch.ContactItem -> onOpenContact(recent.contact)
+                                                            }
+                                                        },
+                                                        onLongClick = {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            onRemoveRecentSearchItem(recent.itemId)
+                                                        }
+                                                    )
+                                                    .padding(start = 7.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                when (recent) {
+                                                    is ResolvedRecentSearch.AppItem -> {
+                                                        AppIconImage(
+                                                            app = recent.app,
+                                                            size = 24.dp,
+                                                            iconShape = iconShape
+                                                        )
+                                                    }
+                                                    is ResolvedRecentSearch.ShortcutItem -> {
+                                                        val parentIcon = appsByKey.values
+                                                            .firstOrNull { it.packageName == recent.shortcut.packageName }?.icon
+                                                        PinnedShortcutIcon(
+                                                            shortcut = recent.shortcut,
+                                                            icon = shortcutIcons[recent.shortcut.id],
+                                                            parentAppIcon = parentIcon,
+                                                            size = 24.dp,
+                                                            iconShape = iconShape
+                                                        )
+                                                    }
+                                                    is ResolvedRecentSearch.FolderItem -> {
+                                                        FolderPreviewIcon(
+                                                            folder = recent.folder,
+                                                            appsByKey = appsByKey,
+                                                            isLinked = state.isFolderLinked(recent.folder.id),
+                                                            size = 24.dp,
+                                                            iconShape = iconShape,
+                                                            pinnedShortcuts = state.pinnedShortcuts,
+                                                            shortcutIcons = shortcutIcons,
+                                                            cachedContacts = state.cachedContacts,
+                                                            cachedContactPhotos = cachedContactPhotos
+                                                        )
+                                                    }
+                                                    is ResolvedRecentSearch.ContactItem -> {
+                                                        ContactAvatarIcon(
+                                                            displayName = recent.contact.displayName,
+                                                            photo = cachedContactPhotos[recent.contact.lookupKey],
+                                                            size = 24.dp,
+                                                            iconShape = iconShape,
+                                                            showBadge = false
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.width(7.dp))
+                                                Text(
+                                                    text = recent.label,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = palette.textPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    HorizontalDivider(color = palette.divider)
+                                }
+                            }
+                        }
+
                         // 1. Most Used (up to 2 rows: Apps, Shortcuts, Contacts)
                         if (mostUsedTiles.isNotEmpty()) {
                             item(span = { GridItemSpan(drawerCols) }, key = "header_most_used") {

@@ -114,6 +114,7 @@ import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.MostUsedKeys
 import com.example.minimallauncher.model.PinDestination
 import com.example.minimallauncher.model.PinnedShortcut
+import com.example.minimallauncher.model.RecentSearchItem
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.WidgetDestination
 import com.example.minimallauncher.model.WidgetProviderItem
@@ -2773,30 +2774,45 @@ private fun LauncherRoot(
                 onRestoreLayout = onRestoreLayout,
                 onRequestContactsPermission = onRequestContactsPermission,
                 onLaunchApp = { app ->
+                    if (drawerSearchQuery.isNotBlank()) {
+                        stateHolder.recordRecentSearchItem(RecentSearchItem.App(app.key))
+                    }
                     isDrawerOpen = false
                     drawerAutoFocusSearch = false
                     drawerSearchQuery = ""
                     launchTrackedApp(app)
                 },
                 onLaunchPinnedShortcut = { sc ->
+                    if (drawerSearchQuery.isNotBlank()) {
+                        stateHolder.recordRecentSearchItem(RecentSearchItem.Shortcut(sc.id))
+                    }
                     isDrawerOpen = false
                     drawerAutoFocusSearch = false
                     drawerSearchQuery = ""
                     launchTrackedPinnedShortcut(sc)
                 },
                 onOpenContact = { contact ->
+                    if (drawerSearchQuery.isNotBlank()) {
+                        stateHolder.recordRecentSearchContact(contact)
+                    }
                     isDrawerOpen = false
                     drawerAutoFocusSearch = false
                     drawerSearchQuery = ""
                     openTrackedContact(contact)
                 },
                 onDialContact = { contact ->
+                    if (drawerSearchQuery.isNotBlank()) {
+                        stateHolder.recordRecentSearchContact(contact)
+                    }
                     isDrawerOpen = false
                     drawerAutoFocusSearch = false
                     drawerSearchQuery = ""
                     dialTrackedContact(contact)
                 },
                 onMessageContact = { contact ->
+                    if (drawerSearchQuery.isNotBlank()) {
+                        stateHolder.recordRecentSearchContact(contact)
+                    }
                     isDrawerOpen = false
                     drawerAutoFocusSearch = false
                     drawerSearchQuery = ""
@@ -2811,7 +2827,18 @@ private fun LauncherRoot(
                     )
                 },
                 onFolderClick = { folder ->
+                    if (drawerSearchQuery.isNotBlank()) {
+                        stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
+                    }
                     openFolderTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER)
+                },
+                onRemoveRecentSearchItem = { itemId ->
+                    stateHolder.removeRecentSearchItem(itemId)
+                    onShowToast("Removed from recent searches")
+                },
+                onClearRecentSearches = {
+                    stateHolder.clearRecentSearchItems()
+                    onShowToast("Recent searches cleared")
                 },
                 onStartDrag = { payload, startPos ->
                     activeDrag = ActiveDrag(payload = payload, currentPosition = startPos)
@@ -2974,11 +3001,37 @@ private fun LauncherRoot(
             } else {
                 val isLinked = launcherState.isFolderLinked(folder.id)
                 val isSmart = SmartFolders.isSmartFolder(folder.id)
+                val smartEntries = remember(
+                    isSmart,
+                    launcherState.appUsageStats,
+                    launcherState.pinnedShortcuts,
+                    launcherState.cachedContacts,
+                    launcherState.settings.mostUsedFolderLimit,
+                    appsByKey,
+                    resumeTick
+                ) {
+                    if (isSmart) {
+                        launcherState.topMostUsedEntries(
+                            limit = launcherState.settings.mostUsedFolderLimit,
+                            availableAppKeys = appsByKey.keys
+                        )
+                    } else {
+                        emptyList()
+                    }
+                }
+                val heldFolderTileKey = when (val p = activeDrag?.payload) {
+                    is DragPayload.FolderApp -> "folder_app:${p.folderId}:${p.appKey}"
+                    is DragPayload.FolderShortcut -> "folder_sc:${p.folderId}:${p.shortcutId}"
+                    is DragPayload.FolderContact -> "folder_contact:${p.folderId}:${p.lookupKey}"
+                    else -> null
+                }
                 FolderOpenOverlay(
                     folder = folder,
                     isLinked = isLinked,
                     location = target.location,
                     isDraggingOutOfFolder = activeDrag?.isDraggingOutOfFolder == true,
+                    heldFolderTileKey = heldFolderTileKey,
+                    smartMostUsedEntries = smartEntries,
                     iconSizePercent = launcherState.settings.iconSizePercent,
                     iconShape = launcherState.settings.iconShape,
                     appsByKey = appsByKey,
@@ -3005,8 +3058,10 @@ private fun LauncherRoot(
                         openTrackedContact(contact)
                     },
                     onStartFolderDrag = { payload, startPos ->
+                        // Keep icon popup closed while holding so it never intercepts or cancels dragging out of the folder;
+                        // releasing without dragging opens the item's options menu in handleDragEnd(wasShortLongPress = true).
+                        dismissImmediateOverlays()
                         activeDrag = ActiveDrag(payload = payload, currentPosition = startPos)
-                        showImmediateLongPressOverlay(payload)
                     },
                     onFolderDragDelta = { delta ->
                         activeDrag = activeDrag?.let { current ->
@@ -3018,23 +3073,17 @@ private fun LauncherRoot(
                                     (p is DragPayload.FolderShortcut && p.fromLocation == FolderLocation.DRAWER) ||
                                     (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER)
                             val shouldPromote = current.promotedToHome ||
-                                (isDrawerFolderItem && nextDist >= 28f && nextPos.y < topZoneHeightPx)
-                            val next = current.copy(
+                                (isDrawerFolderItem && nextDist >= 18f && nextPos.y < topZoneHeightPx)
+                            current.copy(
                                 currentPosition = nextPos,
                                 totalDistancePx = nextDist,
                                 promotedToHome = shouldPromote
                             )
-                            if (next.hasEnteredDragMode) {
-                                dismissImmediateOverlays()
-                            }
-                            next
                         }
                     },
                     onEndFolderDrag = { handleDragEnd(it) },
                     onCancelFolderDrag = {
-                        val wasDragging = activeDrag?.hasEnteredDragMode == true
                         activeDrag = null
-                        if (wasDragging) dismissImmediateOverlays()
                     },
                     onRenameClick = { renameFolderId = folder.id },
                     onManageAppsClick = { manageAppsFolderId = folder.id },
@@ -3656,6 +3705,12 @@ private fun LauncherRoot(
             onToggleSubGridPositioning = { stateHolder.setSubGridPositioning(it) },
             onToggleShowMostUsedAppsInDrawer = { stateHolder.setShowMostUsedAppsInDrawer(it) },
             onToggleShowMostUsedFolderInDrawer = { stateHolder.setShowMostUsedFolderInDrawer(it) },
+            onMostUsedFolderLimitChange = { stateHolder.setMostUsedFolderLimit(it) },
+            onToggleShowRecentSearchesInDrawer = { stateHolder.setShowRecentSearchesInDrawer(it) },
+            onClearRecentSearches = {
+                stateHolder.clearRecentSearchItems()
+                onShowToast("Recent searches cleared")
+            },
             onResetMostUsedHistory = {
                 stateHolder.clearAppLaunchCounts()
                 onShowToast("Most-used history cleared")

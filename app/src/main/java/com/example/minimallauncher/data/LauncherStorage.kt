@@ -18,6 +18,8 @@ import com.example.minimallauncher.model.LauncherSettings
 import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.model.PinnedShortcut
+import com.example.minimallauncher.model.RecentSearchConfig
+import com.example.minimallauncher.model.RecentSearchItem
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.ThemeModeOption
 import com.example.minimallauncher.model.WallpaperThemeVariant
@@ -119,6 +121,11 @@ class LauncherStorage(context: Context) {
             notificationCloseButtonOnLeft = settingsObj?.optBoolean("notificationCloseButtonOnLeft", false) ?: false,
             showMostUsedAppsInDrawer = settingsObj?.optBoolean("showMostUsedAppsInDrawer", true) ?: true,
             showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
+            mostUsedFolderLimit = (
+                settingsObj?.optInt("mostUsedFolderLimit", SmartFolders.SMART_FOLDER_APP_LIMIT)
+                    ?: SmartFolders.SMART_FOLDER_APP_LIMIT
+                ).coerceIn(SmartFolders.MIN_FOLDER_LIMIT, SmartFolders.MAX_FOLDER_LIMIT),
+            showRecentSearchesInDrawer = settingsObj?.optBoolean("showRecentSearchesInDrawer", true) ?: true,
             iconSizePercent = (
                 settingsObj?.optInt("iconSizePercent", IconAppearanceConfig.DEFAULT_SIZE_PERCENT)
                     ?: IconAppearanceConfig.DEFAULT_SIZE_PERCENT
@@ -324,6 +331,27 @@ class LauncherStorage(context: Context) {
             }
         }
 
+        val recentSearchItems = buildList {
+            val rArr = root.optJSONArray("recentSearchItems") ?: JSONArray()
+            val seen = HashSet<String>()
+            for (i in 0 until rArr.length()) {
+                val rObj = rArr.optJSONObject(i) ?: continue
+                val type = rObj.optString("type")
+                val ref = rObj.optString("ref")
+                if (ref.isBlank()) continue
+                val parsed: RecentSearchItem? = when (type) {
+                    "app" -> RecentSearchItem.App(ref)
+                    "shortcut" -> if (ref in shortcutsMap) RecentSearchItem.Shortcut(ref) else null
+                    "folder" -> if (ref in foldersMap || SmartFolders.isSmartFolder(ref)) RecentSearchItem.Folder(ref) else null
+                    "contact" -> if (ref in contactsMap) RecentSearchItem.Contact(ref) else null
+                    else -> null
+                }
+                if (parsed != null && seen.add(parsed.id) && size < RecentSearchConfig.MAX_ITEMS) {
+                    add(parsed)
+                }
+            }
+        }
+
         LauncherState(
             folders = foldersMap,
             drawerFolderIds = drawerFolderIds,
@@ -333,7 +361,8 @@ class LauncherStorage(context: Context) {
             settings = settings,
             appUsageStats = usageStats,
             pinnedShortcuts = shortcutsMap,
-            cachedContacts = contactsMap
+            cachedContacts = contactsMap,
+            recentSearchItems = recentSearchItems
         )
     }
 
@@ -538,6 +567,8 @@ class LauncherStorage(context: Context) {
             put("notificationCloseButtonOnLeft", state.settings.notificationCloseButtonOnLeft)
             put("showMostUsedAppsInDrawer", state.settings.showMostUsedAppsInDrawer)
             put("showMostUsedFolderInDrawer", state.settings.showMostUsedFolderInDrawer)
+            put("mostUsedFolderLimit", state.settings.mostUsedFolderLimit)
+            put("showRecentSearchesInDrawer", state.settings.showRecentSearchesInDrawer)
             put("iconSizePercent", state.settings.iconSizePercent)
             put("iconShape", state.settings.iconShape.storageKey)
             put("reshapeLegacyIcons", state.settings.reshapeLegacyIcons)
@@ -680,6 +711,31 @@ class LauncherStorage(context: Context) {
             contactsArr.put(cObj)
         }
         root.put("cachedContacts", contactsArr)
+
+        val recentArr = JSONArray()
+        state.recentSearchItems.take(RecentSearchConfig.MAX_ITEMS).forEach { item ->
+            val rObj = JSONObject()
+            when (item) {
+                is RecentSearchItem.App -> {
+                    rObj.put("type", "app")
+                    rObj.put("ref", item.appKey)
+                }
+                is RecentSearchItem.Shortcut -> {
+                    rObj.put("type", "shortcut")
+                    rObj.put("ref", item.shortcutId)
+                }
+                is RecentSearchItem.Folder -> {
+                    rObj.put("type", "folder")
+                    rObj.put("ref", item.folderId)
+                }
+                is RecentSearchItem.Contact -> {
+                    rObj.put("type", "contact")
+                    rObj.put("ref", item.lookupKey)
+                }
+            }
+            recentArr.put(rObj)
+        }
+        root.put("recentSearchItems", recentArr)
 
         return root
     }

@@ -78,8 +78,35 @@ object SmartFolders {
     const val MOST_USED_ID = "__smart_most_used__"
     const val MOST_USED_NAME = "Most Used"
     const val SMART_FOLDER_APP_LIMIT = 12
+    const val MIN_FOLDER_LIMIT = 4
+    const val MAX_FOLDER_LIMIT = 32
+    const val FOLDER_LIMIT_STEP = 2
 
     fun isSmartFolder(folderId: String): Boolean = folderId == MOST_USED_ID
+}
+
+object RecentSearchConfig {
+    const val MAX_ITEMS = 8
+}
+
+sealed interface RecentSearchItem {
+    val id: String
+
+    data class App(val appKey: String) : RecentSearchItem {
+        override val id: String get() = "app:$appKey"
+    }
+
+    data class Shortcut(val shortcutId: String) : RecentSearchItem {
+        override val id: String get() = "shortcut:$shortcutId"
+    }
+
+    data class Folder(val folderId: String) : RecentSearchItem {
+        override val id: String get() = "folder:$folderId"
+    }
+
+    data class Contact(val lookupKey: String) : RecentSearchItem {
+        override val id: String get() = "contact:$lookupKey"
+    }
 }
 
 enum class ThemeModeOption(
@@ -418,6 +445,8 @@ data class LauncherSettings(
     val notificationCloseButtonOnLeft: Boolean = false,
     val showMostUsedAppsInDrawer: Boolean = true,
     val showMostUsedFolderInDrawer: Boolean = true,
+    val mostUsedFolderLimit: Int = SmartFolders.SMART_FOLDER_APP_LIMIT,
+    val showRecentSearchesInDrawer: Boolean = true,
     val iconSizePercent: Int = IconAppearanceConfig.DEFAULT_SIZE_PERCENT,
     val iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     val reshapeLegacyIcons: Boolean = false,
@@ -446,7 +475,8 @@ data class LauncherState(
     val settings: LauncherSettings = LauncherSettings(),
     val appUsageStats: Map<String, AppUsageStats> = emptyMap(),
     val pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap(),
-    val cachedContacts: Map<String, CachedContact> = emptyMap()
+    val cachedContacts: Map<String, CachedContact> = emptyMap(),
+    val recentSearchItems: List<RecentSearchItem> = emptyList()
 ) {
     val subColumns: Int get() = settings.subColumns
     val subRows: Int get() = settings.subRows
@@ -519,7 +549,7 @@ data class LauncherState(
         nowMillis: Long = System.currentTimeMillis()
     ): LauncherFolder? {
         if (folderId == SmartFolders.MOST_USED_ID) {
-            val topEntries = topMostUsedEntries(SmartFolders.SMART_FOLDER_APP_LIMIT, availableAppKeys, nowMillis)
+            val topEntries = topMostUsedEntries(settings.mostUsedFolderLimit, availableAppKeys, nowMillis)
             val appKeys = topEntries.filterIsInstance<MostUsedEntry.App>().map { it.appKey }
             val shortcutIds = topEntries.filterIsInstance<MostUsedEntry.Shortcut>().map { it.shortcutId }
             val contactKeys = topEntries.filterIsInstance<MostUsedEntry.Contact>().map { it.contact.lookupKey }
@@ -662,6 +692,7 @@ data class ActiveDrag(
     val hasEnteredDragMode: Boolean
         get() = when (payload) {
             is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> totalDistancePx >= 10f
+            is DragPayload.FolderApp, is DragPayload.FolderShortcut, is DragPayload.FolderContact -> totalDistancePx >= 18f
             else -> totalDistancePx >= 28f
         }
 

@@ -86,6 +86,7 @@ import com.example.minimallauncher.model.IconShapeOption
 import com.example.minimallauncher.model.LayoutSpacingConfig
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherSettings
+import com.example.minimallauncher.model.MostUsedEntry
 import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.model.PinDestination
 import com.example.minimallauncher.model.PinnedShortcut
@@ -124,16 +125,11 @@ fun AppLongPressMenuOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(if (isPointerStillDown) LocalLauncherPalette.current.scrimOverlayLight else LocalLauncherPalette.current.scrimOverlay)
-            .then(
-                if (!isPointerStillDown) {
-                    Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss
-                    )
-                } else {
-                    Modifier
-                }
+            .clickable(
+                enabled = !isPointerStillDown,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
             ),
         contentAlignment = Alignment.Center
     ) {
@@ -141,16 +137,11 @@ fun AppLongPressMenuOverlay(
             modifier = Modifier
                 .fillMaxWidth(0.86f)
                 .heightIn(max = 580.dp)
-                .then(
-                    if (!isPointerStillDown) {
-                        Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {}
-                        )
-                    } else {
-                        Modifier
-                    }
+                .clickable(
+                    enabled = !isPointerStillDown,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
                 ),
             shape = RoundedCornerShape(24.dp),
             color = LocalLauncherPalette.current.dialogSurface,
@@ -560,6 +551,9 @@ fun LauncherSettingsDialog(
     onToggleSubGridPositioning: (Boolean) -> Unit,
     onToggleShowMostUsedAppsInDrawer: (Boolean) -> Unit,
     onToggleShowMostUsedFolderInDrawer: (Boolean) -> Unit,
+    onMostUsedFolderLimitChange: (Int) -> Unit,
+    onToggleShowRecentSearchesInDrawer: (Boolean) -> Unit,
+    onClearRecentSearches: () -> Unit,
     onResetMostUsedHistory: () -> Unit,
     onIconSizePercentChange: (Int) -> Unit,
     onIconShapeChange: (IconShapeOption) -> Unit,
@@ -873,6 +867,36 @@ fun LauncherSettingsDialog(
                     checked = settings.showMostUsedFolderInDrawer,
                     onCheckedChange = onToggleShowMostUsedFolderInDrawer
                 )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                SettingSliderRow(
+                    title = "Most Used folder limit",
+                    subtitle = "Maximum apps, shortcuts & contacts shown inside the Most Used folder",
+                    value = settings.mostUsedFolderLimit,
+                    min = SmartFolders.MIN_FOLDER_LIMIT,
+                    max = SmartFolders.MAX_FOLDER_LIMIT,
+                    step = SmartFolders.FOLDER_LIMIT_STEP,
+                    valueSuffix = " items",
+                    onValueChange = onMostUsedFolderLimitChange
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                SettingToggleRow(
+                    title = "Show recently searched in Drawer",
+                    subtitle = "Display a quick strip of recently searched apps, folders, shortcuts & contacts at the top of the App Drawer",
+                    checked = settings.showRecentSearchesInDrawer,
+                    onCheckedChange = onToggleShowRecentSearchesInDrawer
+                )
+
+                ActionMenuRow(
+                    iconRes = R.drawable.ic_close,
+                    label = "Clear recent searches",
+                    tint = LocalLauncherPalette.current.textSecondary
+                ) {
+                    onClearRecentSearches()
+                }
 
                 ActionMenuRow(
                     iconRes = R.drawable.ic_delete,
@@ -1298,6 +1322,8 @@ fun FolderOpenOverlay(
     isLinked: Boolean,
     location: FolderLocation,
     isDraggingOutOfFolder: Boolean,
+    heldFolderTileKey: String? = null,
+    smartMostUsedEntries: List<MostUsedEntry> = emptyList(),
     iconSizePercent: Int,
     iconShape: IconShapeOption,
     appsByKey: Map<String, AppInfo>,
@@ -1346,21 +1372,23 @@ fun FolderOpenOverlay(
     var editingWidgetId by remember(folder.id) { mutableStateOf<String?>(null) }
     var overflowMenuExpanded by remember(folder.id) { mutableStateOf(false) }
 
+    val hasAnyContent = if (isSmart) {
+        smartMostUsedEntries.isNotEmpty()
+    } else {
+        folder.widgets.isNotEmpty() || folderApps.isNotEmpty() || folderShortcuts.isNotEmpty() || folderContacts.isNotEmpty()
+    }
+
+    // Keep modifier node structure constant across drag states so active pointerInput is never cancelled
     Box(
         modifier = Modifier
             .fillMaxSize()
             .alpha(if (isDraggingOutOfFolder) 0f else 1f)
             .background(LocalLauncherPalette.current.scrimOverlay)
-            .then(
-                if (!isDraggingOutOfFolder) {
-                    Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss
-                    )
-                } else {
-                    Modifier
-                }
+            .clickable(
+                enabled = !isDraggingOutOfFolder && heldFolderTileKey == null,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
             ),
         contentAlignment = Alignment.Center
     ) {
@@ -1368,16 +1396,11 @@ fun FolderOpenOverlay(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .heightIn(max = 640.dp)
-                .then(
-                    if (!isDraggingOutOfFolder) {
-                        Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {}
-                        )
-                    } else {
-                        Modifier
-                    }
+                .clickable(
+                    enabled = !isDraggingOutOfFolder && heldFolderTileKey == null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
                 ),
             shape = RoundedCornerShape(24.dp),
             color = LocalLauncherPalette.current.dialogSurface,
@@ -1401,7 +1424,15 @@ fun FolderOpenOverlay(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (isSmart) {
+                        if (heldFolderTileKey != null && !isDraggingOutOfFolder) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Drag out to move • Release for options",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LocalLauncherPalette.current.primary,
+                                fontWeight = FontWeight.Medium
+                            )
+                        } else if (isSmart) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1593,7 +1624,7 @@ fun FolderOpenOverlay(
                                 )
                             }
 
-                            if (isSmart && onResetMostUsedClick != null && (folderApps.isNotEmpty() || folderShortcuts.isNotEmpty() || folderContacts.isNotEmpty())) {
+                            if (isSmart && onResetMostUsedClick != null && hasAnyContent) {
                                 DropdownMenuItem(
                                     text = { Text("Reset most-used history", color = palette.danger) },
                                     leadingIcon = {
@@ -1640,7 +1671,7 @@ fun FolderOpenOverlay(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                if (folder.widgets.isEmpty() && folderApps.isEmpty() && folderShortcuts.isEmpty() && folderContacts.isEmpty()) {
+                if (!hasAnyContent) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1678,180 +1709,312 @@ fun FolderOpenOverlay(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Live widgets inside this folder
-                        if (folder.widgets.isNotEmpty()) {
-                            folder.widgets.forEach { fw ->
-                                key(fw.id) {
-                                    FolderWidgetCard(
-                                        folderWidget = fw,
-                                        appWidgetHost = appWidgetHost,
-                                        appWidgetManager = appWidgetManager,
-                                        isEditing = editingWidgetId == fw.id,
-                                        removePadding = fw.removePadding ?: defaultRemoveWidgetPadding,
-                                        onLongPress = { editingWidgetId = fw.id },
-                                        onFinishEdit = { editingWidgetId = null },
-                                        onResizeDeltaDp = { delta ->
-                                            onResizeFolderWidget(fw.id, delta)
-                                        },
-                                        onWidgetSettingsClick = {
-                                            editingWidgetId = null
-                                            onOpenFolderWidgetSettings(fw.appWidgetId)
-                                        },
-                                        onToggleRemovePadding = {
-                                            onToggleFolderWidgetPadding(fw.id)
-                                        },
-                                        onMoveToHome = {
-                                            editingWidgetId = null
-                                            onMoveFolderWidgetToHome(fw.id)
-                                        },
-                                        onRebindWidgetClick = { onRebindFolderWidget(fw) },
-                                        onRemove = {
-                                            if (editingWidgetId == fw.id) editingWidgetId = null
-                                            onRemoveFolderWidget(fw.id)
-                                        }
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "Long-press a folder widget to resize, move to Home, or remove",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = LocalLauncherPalette.current.textHint
-                            )
-                        }
-
-                        // Apps grid inside this folder (hold & drag out to Home, Drawer, or another folder!)
-                        if (folderApps.isNotEmpty()) {
-                            val rows = remember(folderApps) { folderApps.chunked(4) }
+                        if (isSmart) {
+                            // Unified section-less ranked grid for Most Used (apps, shortcuts & contacts together)
+                            val rankedRows = remember(smartMostUsedEntries) { smartMostUsedEntries.chunked(4) }
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                rows.forEach { rowApps ->
+                                rankedRows.forEach { rowEntries ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        rowApps.forEach { app ->
-                                            DraggableFolderTile(
-                                                payload = DragPayload.FolderApp(
-                                                    folderId = folder.id,
-                                                    appKey = app.key,
-                                                    fromLocation = location,
-                                                    isSmartFolder = isSmart
-                                                ),
-                                                onClick = {
-                                                    onDismiss()
-                                                    onLaunchApp(app)
-                                                },
-                                                onStartDrag = onStartFolderDrag,
-                                                onDragDelta = onFolderDragDelta,
-                                                onEndDrag = onEndFolderDrag,
-                                                onCancelDrag = onCancelFolderDrag,
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                AppIconImage(app = app, size = folderIconSize, iconShape = iconShape)
-                                                Spacer(modifier = Modifier.height(5.dp))
-                                                GridTileLabel(app.label)
+                                        rowEntries.forEach { entry ->
+                                            when (entry) {
+                                                is MostUsedEntry.App -> {
+                                                    val app = appsByKey[entry.appKey]
+                                                    if (app != null) {
+                                                        val tileKey = "folder_app:${folder.id}:${app.key}"
+                                                        DraggableFolderTile(
+                                                            tileKey = tileKey,
+                                                            payload = DragPayload.FolderApp(
+                                                                folderId = folder.id,
+                                                                appKey = app.key,
+                                                                fromLocation = location,
+                                                                isSmartFolder = true
+                                                            ),
+                                                            isHeld = heldFolderTileKey == tileKey,
+                                                            onClick = {
+                                                                onDismiss()
+                                                                onLaunchApp(app)
+                                                            },
+                                                            onStartDrag = onStartFolderDrag,
+                                                            onDragDelta = onFolderDragDelta,
+                                                            onEndDrag = onEndFolderDrag,
+                                                            onCancelDrag = onCancelFolderDrag,
+                                                            modifier = Modifier.weight(1f)
+                                                        ) {
+                                                            AppIconImage(app = app, size = folderIconSize, iconShape = iconShape)
+                                                            Spacer(modifier = Modifier.height(5.dp))
+                                                            GridTileLabel(app.label)
+                                                        }
+                                                    } else {
+                                                        Spacer(modifier = Modifier.weight(1f))
+                                                    }
+                                                }
+                                                is MostUsedEntry.Shortcut -> {
+                                                    val sc = pinnedShortcuts[entry.shortcutId]
+                                                    if (sc != null) {
+                                                        val parentIcon = appsByKey.values
+                                                            .firstOrNull { it.packageName == sc.packageName }?.icon
+                                                        val tileKey = "folder_sc:${folder.id}:${sc.id}"
+                                                        DraggableFolderTile(
+                                                            tileKey = tileKey,
+                                                            payload = DragPayload.FolderShortcut(
+                                                                folderId = folder.id,
+                                                                shortcutId = sc.id,
+                                                                fromLocation = location,
+                                                                isSmartFolder = true
+                                                            ),
+                                                            isHeld = heldFolderTileKey == tileKey,
+                                                            onClick = {
+                                                                onDismiss()
+                                                                onLaunchPinnedShortcut(sc)
+                                                            },
+                                                            onStartDrag = onStartFolderDrag,
+                                                            onDragDelta = onFolderDragDelta,
+                                                            onEndDrag = onEndFolderDrag,
+                                                            onCancelDrag = onCancelFolderDrag,
+                                                            modifier = Modifier.weight(1f)
+                                                        ) {
+                                                            PinnedShortcutIcon(
+                                                                shortcut = sc,
+                                                                icon = shortcutIcons[sc.id],
+                                                                parentAppIcon = parentIcon,
+                                                                size = folderIconSize,
+                                                                iconShape = iconShape
+                                                            )
+                                                            Spacer(modifier = Modifier.height(5.dp))
+                                                            GridTileLabel(sc.label)
+                                                        }
+                                                    } else {
+                                                        Spacer(modifier = Modifier.weight(1f))
+                                                    }
+                                                }
+                                                is MostUsedEntry.Contact -> {
+                                                    val contact = entry.contact
+                                                    val tileKey = "folder_contact:${folder.id}:${contact.lookupKey}"
+                                                    DraggableFolderTile(
+                                                        tileKey = tileKey,
+                                                        payload = DragPayload.FolderContact(
+                                                            folderId = folder.id,
+                                                            lookupKey = contact.lookupKey,
+                                                            fromLocation = location,
+                                                            isSmartFolder = true
+                                                        ),
+                                                        isHeld = heldFolderTileKey == tileKey,
+                                                        onClick = {
+                                                            onDismiss()
+                                                            onOpenContact(contact)
+                                                        },
+                                                        onStartDrag = onStartFolderDrag,
+                                                        onDragDelta = onFolderDragDelta,
+                                                        onEndDrag = onEndFolderDrag,
+                                                        onCancelDrag = onCancelFolderDrag,
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        ContactAvatarIcon(
+                                                            displayName = contact.displayName,
+                                                            photo = cachedContactPhotos[contact.lookupKey],
+                                                            size = folderIconSize,
+                                                            iconShape = iconShape
+                                                        )
+                                                        Spacer(modifier = Modifier.height(5.dp))
+                                                        GridTileLabel(contact.displayName)
+                                                    }
+                                                }
                                             }
                                         }
-                                        repeat(4 - rowApps.size) {
+                                        repeat(4 - rowEntries.size) {
                                             Spacer(modifier = Modifier.weight(1f))
                                         }
                                     }
                                 }
                             }
-                        }
+                        } else {
+                            // Live widgets inside this folder
+                            if (folder.widgets.isNotEmpty()) {
+                                folder.widgets.forEach { fw ->
+                                    key(fw.id) {
+                                        FolderWidgetCard(
+                                            folderWidget = fw,
+                                            appWidgetHost = appWidgetHost,
+                                            appWidgetManager = appWidgetManager,
+                                            isEditing = editingWidgetId == fw.id,
+                                            removePadding = fw.removePadding ?: defaultRemoveWidgetPadding,
+                                            onLongPress = { editingWidgetId = fw.id },
+                                            onFinishEdit = { editingWidgetId = null },
+                                            onResizeDeltaDp = { delta ->
+                                                onResizeFolderWidget(fw.id, delta)
+                                            },
+                                            onWidgetSettingsClick = {
+                                                editingWidgetId = null
+                                                onOpenFolderWidgetSettings(fw.appWidgetId)
+                                            },
+                                            onToggleRemovePadding = {
+                                                onToggleFolderWidgetPadding(fw.id)
+                                            },
+                                            onMoveToHome = {
+                                                editingWidgetId = null
+                                                onMoveFolderWidgetToHome(fw.id)
+                                            },
+                                            onRebindWidgetClick = { onRebindFolderWidget(fw) },
+                                            onRemove = {
+                                                if (editingWidgetId == fw.id) editingWidgetId = null
+                                                onRemoveFolderWidget(fw.id)
+                                            }
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "Long-press a folder widget to resize, move to Home, or remove",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LocalLauncherPalette.current.textHint
+                                )
+                            }
 
-                        // Pinned shortcuts inside this folder (hold & drag out!)
-                        if (folderShortcuts.isNotEmpty()) {
+                            // Apps grid inside this folder (hold & drag out to Home, Drawer, or another folder!)
                             if (folderApps.isNotEmpty()) {
-                                HorizontalDivider(color = LocalLauncherPalette.current.divider)
-                            }
-                            val shortcutRows = remember(folderShortcuts) { folderShortcuts.chunked(4) }
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                shortcutRows.forEach { rowShortcuts ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        rowShortcuts.forEach { sc ->
-                                            val parentIcon = appsByKey.values
-                                                .firstOrNull { it.packageName == sc.packageName }?.icon
-                                            DraggableFolderTile(
-                                                payload = DragPayload.FolderShortcut(
-                                                    folderId = folder.id,
-                                                    shortcutId = sc.id,
-                                                    fromLocation = location,
-                                                    isSmartFolder = isSmart
-                                                ),
-                                                onClick = {
-                                                    onDismiss()
-                                                    onLaunchPinnedShortcut(sc)
-                                                },
-                                                onStartDrag = onStartFolderDrag,
-                                                onDragDelta = onFolderDragDelta,
-                                                onEndDrag = onEndFolderDrag,
-                                                onCancelDrag = onCancelFolderDrag,
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                PinnedShortcutIcon(
-                                                    shortcut = sc,
-                                                    icon = shortcutIcons[sc.id],
-                                                    parentAppIcon = parentIcon,
-                                                    size = folderIconSize,
-                                                    iconShape = iconShape
-                                                )
-                                                Spacer(modifier = Modifier.height(5.dp))
-                                                GridTileLabel(sc.label)
+                                val rows = remember(folderApps) { folderApps.chunked(4) }
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    rows.forEach { rowApps ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            rowApps.forEach { app ->
+                                                val tileKey = "folder_app:${folder.id}:${app.key}"
+                                                DraggableFolderTile(
+                                                    tileKey = tileKey,
+                                                    payload = DragPayload.FolderApp(
+                                                        folderId = folder.id,
+                                                        appKey = app.key,
+                                                        fromLocation = location,
+                                                        isSmartFolder = false
+                                                    ),
+                                                    isHeld = heldFolderTileKey == tileKey,
+                                                    onClick = {
+                                                        onDismiss()
+                                                        onLaunchApp(app)
+                                                    },
+                                                    onStartDrag = onStartFolderDrag,
+                                                    onDragDelta = onFolderDragDelta,
+                                                    onEndDrag = onEndFolderDrag,
+                                                    onCancelDrag = onCancelFolderDrag,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    AppIconImage(app = app, size = folderIconSize, iconShape = iconShape)
+                                                    Spacer(modifier = Modifier.height(5.dp))
+                                                    GridTileLabel(app.label)
+                                                }
                                             }
-                                        }
-                                        repeat(4 - rowShortcuts.size) {
-                                            Spacer(modifier = Modifier.weight(1f))
+                                            repeat(4 - rowApps.size) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
 
-                        // Contacts inside this folder (hold & drag out!)
-                        if (folderContacts.isNotEmpty()) {
-                            if (folderApps.isNotEmpty() || folderShortcuts.isNotEmpty()) {
-                                HorizontalDivider(color = LocalLauncherPalette.current.divider)
-                            }
-                            val contactRows = remember(folderContacts) { folderContacts.chunked(4) }
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                contactRows.forEach { rowContacts ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        rowContacts.forEach { contact ->
-                                            DraggableFolderTile(
-                                                payload = DragPayload.FolderContact(
-                                                    folderId = folder.id,
-                                                    lookupKey = contact.lookupKey,
-                                                    fromLocation = location,
-                                                    isSmartFolder = isSmart
-                                                ),
-                                                onClick = {
-                                                    onDismiss()
-                                                    onOpenContact(contact)
-                                                },
-                                                onStartDrag = onStartFolderDrag,
-                                                onDragDelta = onFolderDragDelta,
-                                                onEndDrag = onEndFolderDrag,
-                                                onCancelDrag = onCancelFolderDrag,
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                ContactAvatarIcon(
-                                                    displayName = contact.displayName,
-                                                    photo = cachedContactPhotos[contact.lookupKey],
-                                                    size = folderIconSize,
-                                                    iconShape = iconShape
-                                                )
-                                                Spacer(modifier = Modifier.height(5.dp))
-                                                GridTileLabel(contact.displayName)
+                            // Pinned shortcuts inside this folder (hold & drag out!)
+                            if (folderShortcuts.isNotEmpty()) {
+                                if (folderApps.isNotEmpty()) {
+                                    HorizontalDivider(color = LocalLauncherPalette.current.divider)
+                                }
+                                val shortcutRows = remember(folderShortcuts) { folderShortcuts.chunked(4) }
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    shortcutRows.forEach { rowShortcuts ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            rowShortcuts.forEach { sc ->
+                                                val parentIcon = appsByKey.values
+                                                    .firstOrNull { it.packageName == sc.packageName }?.icon
+                                                val tileKey = "folder_sc:${folder.id}:${sc.id}"
+                                                DraggableFolderTile(
+                                                    tileKey = tileKey,
+                                                    payload = DragPayload.FolderShortcut(
+                                                        folderId = folder.id,
+                                                        shortcutId = sc.id,
+                                                        fromLocation = location,
+                                                        isSmartFolder = false
+                                                    ),
+                                                    isHeld = heldFolderTileKey == tileKey,
+                                                    onClick = {
+                                                        onDismiss()
+                                                        onLaunchPinnedShortcut(sc)
+                                                    },
+                                                    onStartDrag = onStartFolderDrag,
+                                                    onDragDelta = onFolderDragDelta,
+                                                    onEndDrag = onEndFolderDrag,
+                                                    onCancelDrag = onCancelFolderDrag,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    PinnedShortcutIcon(
+                                                        shortcut = sc,
+                                                        icon = shortcutIcons[sc.id],
+                                                        parentAppIcon = parentIcon,
+                                                        size = folderIconSize,
+                                                        iconShape = iconShape
+                                                    )
+                                                    Spacer(modifier = Modifier.height(5.dp))
+                                                    GridTileLabel(sc.label)
+                                                }
+                                            }
+                                            repeat(4 - rowShortcuts.size) {
+                                                Spacer(modifier = Modifier.weight(1f))
                                             }
                                         }
-                                        repeat(4 - rowContacts.size) {
-                                            Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+
+                            // Contacts inside this folder (hold & drag out!)
+                            if (folderContacts.isNotEmpty()) {
+                                if (folderApps.isNotEmpty() || folderShortcuts.isNotEmpty()) {
+                                    HorizontalDivider(color = LocalLauncherPalette.current.divider)
+                                }
+                                val contactRows = remember(folderContacts) { folderContacts.chunked(4) }
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    contactRows.forEach { rowContacts ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            rowContacts.forEach { contact ->
+                                                val tileKey = "folder_contact:${folder.id}:${contact.lookupKey}"
+                                                DraggableFolderTile(
+                                                    tileKey = tileKey,
+                                                    payload = DragPayload.FolderContact(
+                                                        folderId = folder.id,
+                                                        lookupKey = contact.lookupKey,
+                                                        fromLocation = location,
+                                                        isSmartFolder = false
+                                                    ),
+                                                    isHeld = heldFolderTileKey == tileKey,
+                                                    onClick = {
+                                                        onDismiss()
+                                                        onOpenContact(contact)
+                                                    },
+                                                    onStartDrag = onStartFolderDrag,
+                                                    onDragDelta = onFolderDragDelta,
+                                                    onEndDrag = onEndFolderDrag,
+                                                    onCancelDrag = onCancelFolderDrag,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    ContactAvatarIcon(
+                                                        displayName = contact.displayName,
+                                                        photo = cachedContactPhotos[contact.lookupKey],
+                                                        size = folderIconSize,
+                                                        iconShape = iconShape
+                                                    )
+                                                    Spacer(modifier = Modifier.height(5.dp))
+                                                    GridTileLabel(contact.displayName)
+                                                }
+                                            }
+                                            repeat(4 - rowContacts.size) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
                                         }
                                     }
                                 }
@@ -1866,7 +2029,9 @@ fun FolderOpenOverlay(
 
 @Composable
 private fun DraggableFolderTile(
+    tileKey: String,
     payload: DragPayload,
+    isHeld: Boolean,
     onClick: () -> Unit,
     onStartDrag: (DragPayload, Offset) -> Unit,
     onDragDelta: (Offset) -> Unit,
@@ -1876,6 +2041,7 @@ private fun DraggableFolderTile(
     content: @Composable () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val palette = LocalLauncherPalette.current
     var rootPosition by remember { mutableStateOf(Offset.Zero) }
     var tileCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val latestPayload by rememberUpdatedState(payload)
@@ -1891,8 +2057,14 @@ private fun DraggableFolderTile(
                 rootPosition = coords.positionInRoot()
             }
             .clip(RoundedCornerShape(14.dp))
+            .background(if (isHeld) palette.primaryContainer.copy(alpha = 0.7f) else Color.Transparent)
+            .border(
+                width = if (isHeld) 1.5.dp else 0.dp,
+                color = if (isHeld) palette.primary else Color.Transparent,
+                shape = RoundedCornerShape(14.dp)
+            )
             .clickable(onClick = onClick)
-            .pointerInput(payload) {
+            .pointerInput(tileKey) {
                 var movedDistance = 0f
                 detectDragGesturesAfterLongPress(
                     onDragStart = { localOffset ->
@@ -1910,7 +2082,7 @@ private fun DraggableFolderTile(
                         latestDelta(dragAmount)
                     },
                     onDragEnd = {
-                        latestEnd(movedDistance < 28f)
+                        latestEnd(movedDistance < 18f)
                     },
                     onDragCancel = {
                         latestCancel()
@@ -2117,32 +2289,22 @@ fun FolderOptionsOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(if (isPointerStillDown) LocalLauncherPalette.current.scrimOverlayLight else LocalLauncherPalette.current.scrimOverlay)
-            .then(
-                if (!isPointerStillDown) {
-                    Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss
-                    )
-                } else {
-                    Modifier
-                }
+            .clickable(
+                enabled = !isPointerStillDown,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
             ),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.84f)
-                .then(
-                    if (!isPointerStillDown) {
-                        Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {}
-                        )
-                    } else {
-                        Modifier
-                    }
+                .clickable(
+                    enabled = !isPointerStillDown,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
                 ),
             shape = RoundedCornerShape(24.dp),
             color = LocalLauncherPalette.current.dialogSurface,
@@ -2451,32 +2613,22 @@ fun LockShortcutOptionsOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(if (isPointerStillDown) LocalLauncherPalette.current.scrimOverlayLight else LocalLauncherPalette.current.scrimOverlay)
-            .then(
-                if (!isPointerStillDown) {
-                    Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss
-                    )
-                } else {
-                    Modifier
-                }
+            .clickable(
+                enabled = !isPointerStillDown,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
             ),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.84f)
-                .then(
-                    if (!isPointerStillDown) {
-                        Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {}
-                        )
-                    } else {
-                        Modifier
-                    }
+                .clickable(
+                    enabled = !isPointerStillDown,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
                 ),
             shape = RoundedCornerShape(24.dp),
             color = LocalLauncherPalette.current.dialogSurface,
@@ -2604,32 +2756,22 @@ fun PinnedShortcutOptionsOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(if (isPointerStillDown) LocalLauncherPalette.current.scrimOverlayLight else LocalLauncherPalette.current.scrimOverlay)
-            .then(
-                if (!isPointerStillDown) {
-                    Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss
-                    )
-                } else {
-                    Modifier
-                }
+            .clickable(
+                enabled = !isPointerStillDown,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
             ),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.84f)
-                .then(
-                    if (!isPointerStillDown) {
-                        Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {}
-                        )
-                    } else {
-                        Modifier
-                    }
+                .clickable(
+                    enabled = !isPointerStillDown,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
                 ),
             shape = RoundedCornerShape(24.dp),
             color = LocalLauncherPalette.current.dialogSurface,
@@ -3433,32 +3575,22 @@ fun ContactOptionsOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(if (isPointerStillDown) palette.scrimOverlayLight else palette.scrimOverlay)
-            .then(
-                if (!isPointerStillDown) {
-                    Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss
-                    )
-                } else {
-                    Modifier
-                }
+            .clickable(
+                enabled = !isPointerStillDown,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
             ),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.84f)
-                .then(
-                    if (!isPointerStillDown) {
-                        Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {}
-                        )
-                    } else {
-                        Modifier
-                    }
+                .clickable(
+                    enabled = !isPointerStillDown,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
                 ),
             shape = RoundedCornerShape(24.dp),
             color = palette.dialogSurface,

@@ -22,6 +22,8 @@ import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.MostUsedKeys
 import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.model.PinnedShortcut
+import com.example.minimallauncher.model.RecentSearchConfig
+import com.example.minimallauncher.model.RecentSearchItem
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.ThemeModeOption
 import com.example.minimallauncher.model.WallpaperThemeVariant
@@ -65,6 +67,8 @@ class LauncherStateHolder(
             current.appUsageStats.keys.forEach { key ->
                 MostUsedKeys.shortcutIdFromKey(key)?.let { add(it) }
             }
+            current.recentSearchItems.filterIsInstance<RecentSearchItem.Shortcut>()
+                .forEach { add(it.shortcutId) }
         }
         val nextPinned = if (
             current.pinnedShortcuts.isNotEmpty() &&
@@ -87,6 +91,8 @@ class LauncherStateHolder(
             current.appUsageStats.keys.forEach { key ->
                 MostUsedKeys.contactLookupKeyFromKey(key)?.let { add(it) }
             }
+            current.recentSearchItems.filterIsInstance<RecentSearchItem.Contact>()
+                .forEach { add(it.lookupKey) }
         }
         val nextContacts = if (
             current.cachedContacts.isNotEmpty() &&
@@ -435,6 +441,49 @@ class LauncherStateHolder(
 
     fun setShowMostUsedFolderInDrawer(show: Boolean) {
         update { it.copy(settings = it.settings.copy(showMostUsedFolderInDrawer = show)) }
+    }
+
+    fun setMostUsedFolderLimit(limit: Int) {
+        val clamped = limit.coerceIn(SmartFolders.MIN_FOLDER_LIMIT, SmartFolders.MAX_FOLDER_LIMIT)
+        update { it.copy(settings = it.settings.copy(mostUsedFolderLimit = clamped)) }
+    }
+
+    fun setShowRecentSearchesInDrawer(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showRecentSearchesInDrawer = show)) }
+    }
+
+    fun recordRecentSearchItem(item: RecentSearchItem) {
+        update { current ->
+            val next = (listOf(item) + current.recentSearchItems.filterNot { it.id == item.id })
+                .take(RecentSearchConfig.MAX_ITEMS)
+            current.copy(recentSearchItems = next)
+        }
+    }
+
+    fun recordRecentSearchContact(contact: CachedContact) {
+        if (contact.lookupKey.isBlank()) return
+        val entry = RecentSearchItem.Contact(contact.lookupKey)
+        update { current ->
+            val next = (listOf(entry) + current.recentSearchItems.filterNot { it.id == entry.id })
+                .take(RecentSearchConfig.MAX_ITEMS)
+            current.copy(
+                cachedContacts = current.cachedContacts + (contact.lookupKey to contact),
+                recentSearchItems = next
+            )
+        }
+    }
+
+    fun removeRecentSearchItem(itemId: String) {
+        if (itemId.isBlank()) return
+        update { current ->
+            current.copy(recentSearchItems = current.recentSearchItems.filterNot { it.id == itemId })
+        }
+    }
+
+    fun clearRecentSearchItems() {
+        update { current ->
+            current.copy(recentSearchItems = emptyList())
+        }
     }
 
     fun setIconSizePercent(percent: Int) {
@@ -1022,7 +1071,10 @@ class LauncherStateHolder(
             current.copy(
                 folders = current.folders - folderId,
                 drawerFolderIds = current.drawerFolderIds.filterNot { it == folderId },
-                pages = nextPages
+                pages = nextPages,
+                recentSearchItems = current.recentSearchItems.filterNot {
+                    it is RecentSearchItem.Folder && it.folderId == folderId
+                }
             )
         }
     }
