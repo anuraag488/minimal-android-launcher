@@ -1878,7 +1878,19 @@ private fun buildWidgetFxSignature(
     return if (effect == WidgetColorEffect.NONE) {
         "none"
     } else {
-        "${effect.storageKey}|${palette.isDark}|${palette.isAmoled}|${palette.primary.toArgb()}|${palette.secondary.toArgb()}|${palette.tertiary.toArgb()}|${palette.cardSurface.toArgb()}"
+        listOf(
+            effect.storageKey,
+            palette.isDark,
+            palette.isAmoled,
+            palette.primary.toArgb(),
+            palette.primaryContainer.toArgb(),
+            palette.secondary.toArgb(),
+            palette.tertiary.toArgb(),
+            palette.cardSurface.toArgb(),
+            palette.cardSurfaceElevated.toArgb(),
+            palette.cardSurfaceSubtle.toArgb(),
+            palette.textPrimary.toArgb()
+        ).joinToString("|")
     }
 }
 
@@ -1969,14 +1981,139 @@ private fun putTonalPalette(
     }
 }
 
+private fun putAndroid14SemanticWidgetColors(
+    out: SparseIntArray,
+    palette: LauncherPalette
+) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+
+    val surfaceArgb = palette.cardSurface.toArgb()
+    val surfaceLowArgb = palette.cardSurfaceSubtle.toArgb()
+    val surfaceElevArgb = palette.cardSurfaceElevated.toArgb()
+    val surfaceHighArgb = lerp(
+        palette.cardSurfaceElevated.copy(alpha = 1f),
+        palette.primaryContainer.copy(alpha = 1f),
+        if (palette.isDark) 0.16f else 0.10f
+    ).copy(alpha = palette.cardSurfaceElevated.alpha).toArgb()
+
+    val onSurfaceArgb = palette.textPrimary.copy(alpha = 1f).toArgb()
+    val onSurfaceVarArgb = palette.textSecondary.copy(alpha = 1f).toArgb()
+    val outlineArgb = palette.borderStrong.toArgb()
+    val outlineVarArgb = palette.borderSubtle.toArgb()
+
+    val primaryArgb = palette.primary.copy(alpha = 1f).toArgb()
+    val onPrimaryArgb = palette.onPrimary.copy(alpha = 1f).toArgb()
+    val primaryContArgb = palette.primaryContainer.copy(alpha = 1f).toArgb()
+    val onPrimaryContArgb = palette.onPrimaryContainer.copy(alpha = 1f).toArgb()
+
+    val secondaryArgb = palette.secondary.copy(alpha = 1f).toArgb()
+    val onSecondaryArgb = if (palette.isDark) Color(0xFF042F22).toArgb() else Color.White.toArgb()
+    val secondaryContArgb = lerp(
+        palette.cardSurfaceElevated.copy(alpha = 1f),
+        palette.secondary.copy(alpha = 1f),
+        if (palette.isDark) 0.28f else 0.18f
+    ).toArgb()
+    val onSecondaryContArgb = if (palette.isDark) {
+        lerp(palette.secondary.copy(alpha = 1f), Color.White, 0.72f).toArgb()
+    } else {
+        lerp(palette.secondary.copy(alpha = 1f), Color(0xFF0F172A), 0.45f).toArgb()
+    }
+
+    val tertiaryArgb = palette.tertiary.copy(alpha = 1f).toArgb()
+    val onTertiaryArgb = if (palette.isDark) Color(0xFF1F1600).toArgb() else Color.White.toArgb()
+    val tertiaryContArgb = lerp(
+        palette.cardSurfaceElevated.copy(alpha = 1f),
+        palette.tertiary.copy(alpha = 1f),
+        if (palette.isDark) 0.28f else 0.18f
+    ).toArgb()
+    val onTertiaryContArgb = if (palette.isDark) {
+        lerp(palette.tertiary.copy(alpha = 1f), Color.White, 0.72f).toArgb()
+    } else {
+        lerp(palette.tertiary.copy(alpha = 1f), Color(0xFF0F172A), 0.45f).toArgb()
+    }
+
+    val errorArgb = palette.danger.copy(alpha = 1f).toArgb()
+    val onErrorArgb = if (palette.isDark) Color(0xFF3F0A0A).toArgb() else Color.White.toArgb()
+    val errorContArgb = palette.dangerContainer.copy(alpha = 1f).toArgb()
+    val onErrorContArgb = Color.White.toArgb()
+
+    // Populate both *_dark and *_light semantic tokens from the active LauncherPalette so widgets
+    // match the Notification Widget's exact surfaces, opacity, and accents regardless of OS dark/light state.
+    fun putPair(darkId: Int, lightId: Int, colorArgb: Int) {
+        out.put(darkId, colorArgb)
+        out.put(lightId, colorArgb)
+    }
+
+    // Surfaces & backgrounds
+    putPair(android.R.color.system_background_dark, android.R.color.system_background_light, surfaceArgb)
+    putPair(android.R.color.system_surface_dark, android.R.color.system_surface_light, surfaceArgb)
+    putPair(android.R.color.system_surface_dim_dark, android.R.color.system_surface_dim_light, surfaceArgb)
+    putPair(android.R.color.system_surface_bright_dark, android.R.color.system_surface_bright_light, surfaceElevArgb)
+    putPair(android.R.color.system_surface_variant_dark, android.R.color.system_surface_variant_light, surfaceElevArgb)
+    putPair(android.R.color.system_surface_container_lowest_dark, android.R.color.system_surface_container_lowest_light, surfaceArgb)
+    putPair(android.R.color.system_surface_container_low_dark, android.R.color.system_surface_container_low_light, surfaceLowArgb)
+    putPair(android.R.color.system_surface_container_dark, android.R.color.system_surface_container_light, surfaceArgb)
+    putPair(android.R.color.system_surface_container_high_dark, android.R.color.system_surface_container_high_light, surfaceElevArgb)
+    putPair(android.R.color.system_surface_container_highest_dark, android.R.color.system_surface_container_highest_light, surfaceHighArgb)
+
+    // Text & outlines
+    putPair(android.R.color.system_on_background_dark, android.R.color.system_on_background_light, onSurfaceArgb)
+    putPair(android.R.color.system_on_surface_dark, android.R.color.system_on_surface_light, onSurfaceArgb)
+    putPair(android.R.color.system_on_surface_variant_dark, android.R.color.system_on_surface_variant_light, onSurfaceVarArgb)
+    putPair(android.R.color.system_outline_dark, android.R.color.system_outline_light, outlineArgb)
+    putPair(android.R.color.system_outline_variant_dark, android.R.color.system_outline_variant_light, outlineVarArgb)
+
+    // Primary / Secondary / Tertiary
+    putPair(android.R.color.system_primary_dark, android.R.color.system_primary_light, primaryArgb)
+    putPair(android.R.color.system_on_primary_dark, android.R.color.system_on_primary_light, onPrimaryArgb)
+    putPair(android.R.color.system_primary_container_dark, android.R.color.system_primary_container_light, primaryContArgb)
+    putPair(android.R.color.system_on_primary_container_dark, android.R.color.system_on_primary_container_light, onPrimaryContArgb)
+
+    putPair(android.R.color.system_secondary_dark, android.R.color.system_secondary_light, secondaryArgb)
+    putPair(android.R.color.system_on_secondary_dark, android.R.color.system_on_secondary_light, onSecondaryArgb)
+    putPair(android.R.color.system_secondary_container_dark, android.R.color.system_secondary_container_light, secondaryContArgb)
+    putPair(android.R.color.system_on_secondary_container_dark, android.R.color.system_on_secondary_container_light, onSecondaryContArgb)
+
+    putPair(android.R.color.system_tertiary_dark, android.R.color.system_tertiary_light, tertiaryArgb)
+    putPair(android.R.color.system_on_tertiary_dark, android.R.color.system_on_tertiary_light, onTertiaryArgb)
+    putPair(android.R.color.system_tertiary_container_dark, android.R.color.system_tertiary_container_light, tertiaryContArgb)
+    putPair(android.R.color.system_on_tertiary_container_dark, android.R.color.system_on_tertiary_container_light, onTertiaryContArgb)
+
+    // Fixed accent tokens (used by Material 3 widget headers, FABs, and highlight chips)
+    out.put(android.R.color.system_primary_fixed, primaryContArgb)
+    out.put(android.R.color.system_primary_fixed_dim, primaryArgb)
+    out.put(android.R.color.system_on_primary_fixed, onPrimaryContArgb)
+    out.put(android.R.color.system_on_primary_fixed_variant, onPrimaryContArgb)
+
+    out.put(android.R.color.system_secondary_fixed, secondaryContArgb)
+    out.put(android.R.color.system_secondary_fixed_dim, secondaryArgb)
+    out.put(android.R.color.system_on_secondary_fixed, onSecondaryContArgb)
+    out.put(android.R.color.system_on_secondary_fixed_variant, onSecondaryContArgb)
+
+    out.put(android.R.color.system_tertiary_fixed, tertiaryContArgb)
+    out.put(android.R.color.system_tertiary_fixed_dim, tertiaryArgb)
+    out.put(android.R.color.system_on_tertiary_fixed, onTertiaryContArgb)
+    out.put(android.R.color.system_on_tertiary_fixed_variant, onTertiaryContArgb)
+
+    // Error & interactive control states
+    putPair(android.R.color.system_error_dark, android.R.color.system_error_light, errorArgb)
+    putPair(android.R.color.system_on_error_dark, android.R.color.system_on_error_light, onErrorArgb)
+    putPair(android.R.color.system_error_container_dark, android.R.color.system_error_container_light, errorContArgb)
+    putPair(android.R.color.system_on_error_container_dark, android.R.color.system_on_error_container_light, onErrorContArgb)
+    putPair(android.R.color.system_control_activated_dark, android.R.color.system_control_activated_light, primaryArgb)
+    putPair(android.R.color.system_control_normal_dark, android.R.color.system_control_normal_light, onSurfaceVarArgb)
+}
+
 /**
  * Generates an Android 12+ [SparseIntArray] mapping all 65 Material You `android.R.color.system_*`
- * tokens directly from the launcher's active [LauncherPalette] (including Direct Wallpaper colors,
- * chosen Accent color, Dark/AMOLED/Light mode) so third-party widgets adopt the exact same colors
- * as the built-in Notification Widget.
+ * tonal stops (anchored to the Notification Widget's exact cardSurface / cardSurfaceElevated / primary
+ * tokens) plus Android 14+ (API 34+) semantic surface & accent tokens when [includeSemanticTokens] is true.
  */
-private fun buildWidgetColorResources(palette: LauncherPalette): SparseIntArray {
-    val map = SparseIntArray(65)
+private fun buildWidgetColorResources(
+    palette: LauncherPalette,
+    includeSemanticTokens: Boolean
+): SparseIntArray {
+    val map = SparseIntArray(if (includeSemanticTokens) 136 else 65)
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return map
 
     val accent1Ids = intArrayOf(
@@ -2060,6 +2197,66 @@ private fun buildWidgetColorResources(palette: LauncherPalette): SparseIntArray 
     putTonalPalette(map, accent3Ids, palette.tertiary, satScale = 0.85f)
     putTonalPalette(map, neutral1Ids, palette.primary, satScale = 0.14f, amoledDarkNeutrals = palette.isAmoled)
     putTonalPalette(map, neutral2Ids, palette.primary, satScale = 0.24f, amoledDarkNeutrals = palette.isAmoled)
+
+    // Pin key Material 3 tonal stops directly to the Notification Widget's exact cardSurface,
+    // cardSurfaceElevated, primary, primaryContainer, and text tokens (preserving surface opacity on
+    // background stops while keeping text and accent stops 100% opaque).
+    val cardBgArgb = palette.cardSurface.toArgb()
+    val cardElevArgb = palette.cardSurfaceElevated.toArgb()
+    val cardSubtleArgb = palette.cardSurfaceSubtle.toArgb()
+    val textPrimaryArgb = palette.textPrimary.copy(alpha = 1f).toArgb()
+    val textSecondaryArgb = palette.textSecondary.copy(alpha = 1f).toArgb()
+    val primaryOpaque = palette.primary.copy(alpha = 1f).toArgb()
+    val onPrimaryOpaque = palette.onPrimary.copy(alpha = 1f).toArgb()
+    val primaryContOpaque = palette.primaryContainer.copy(alpha = 1f).toArgb()
+    val onPrimaryContOpaque = palette.onPrimaryContainer.copy(alpha = 1f).toArgb()
+    val secondaryOpaque = palette.secondary.copy(alpha = 1f).toArgb()
+    val tertiaryOpaque = palette.tertiary.copy(alpha = 1f).toArgb()
+
+    if (palette.isDark) {
+        map.put(android.R.color.system_neutral1_900, cardBgArgb)
+        map.put(android.R.color.system_neutral1_1000, cardBgArgb)
+        map.put(android.R.color.system_neutral2_900, cardBgArgb)
+        map.put(android.R.color.system_neutral2_1000, cardBgArgb)
+        map.put(android.R.color.system_neutral1_800, cardElevArgb)
+        map.put(android.R.color.system_neutral2_800, cardElevArgb)
+        map.put(android.R.color.system_neutral1_700, cardSubtleArgb)
+        map.put(android.R.color.system_neutral2_700, cardSubtleArgb)
+        map.put(android.R.color.system_neutral1_0, textPrimaryArgb)
+        map.put(android.R.color.system_neutral1_10, textPrimaryArgb)
+        map.put(android.R.color.system_neutral1_50, textPrimaryArgb)
+        map.put(android.R.color.system_neutral2_200, textSecondaryArgb)
+        map.put(android.R.color.system_accent1_200, primaryOpaque)
+        map.put(android.R.color.system_accent1_800, onPrimaryOpaque)
+        map.put(android.R.color.system_accent1_700, primaryContOpaque)
+        map.put(android.R.color.system_accent1_100, onPrimaryContOpaque)
+        map.put(android.R.color.system_accent2_200, secondaryOpaque)
+        map.put(android.R.color.system_accent3_200, tertiaryOpaque)
+    } else {
+        map.put(android.R.color.system_neutral1_0, cardBgArgb)
+        map.put(android.R.color.system_neutral1_10, cardBgArgb)
+        map.put(android.R.color.system_neutral1_50, cardBgArgb)
+        map.put(android.R.color.system_neutral2_0, cardBgArgb)
+        map.put(android.R.color.system_neutral2_10, cardBgArgb)
+        map.put(android.R.color.system_neutral2_50, cardBgArgb)
+        map.put(android.R.color.system_neutral1_100, cardElevArgb)
+        map.put(android.R.color.system_neutral2_100, cardElevArgb)
+        map.put(android.R.color.system_neutral1_200, cardSubtleArgb)
+        map.put(android.R.color.system_neutral2_200, cardSubtleArgb)
+        map.put(android.R.color.system_neutral1_900, textPrimaryArgb)
+        map.put(android.R.color.system_neutral1_1000, textPrimaryArgb)
+        map.put(android.R.color.system_neutral2_700, textSecondaryArgb)
+        map.put(android.R.color.system_accent1_600, primaryOpaque)
+        map.put(android.R.color.system_accent1_0, onPrimaryOpaque)
+        map.put(android.R.color.system_accent1_100, primaryContOpaque)
+        map.put(android.R.color.system_accent1_900, onPrimaryContOpaque)
+        map.put(android.R.color.system_accent2_600, secondaryOpaque)
+        map.put(android.R.color.system_accent3_600, tertiaryOpaque)
+    }
+
+    if (includeSemanticTokens) {
+        putAndroid14SemanticWidgetColors(map, palette)
+    }
     return map
 }
 
@@ -2068,14 +2265,25 @@ private fun applyWidgetColorEffect(
     effect: WidgetColorEffect,
     palette: LauncherPalette
 ) {
-    // 1. Android 12+ dynamic widget color resource injection (Notification Widget palette match)
+    // 1. Android 12+ dynamic widget color resource injection:
+    //    First attempt Android 14+ semantic tokens + 65 tonal stops; if the OS enforces the legacy
+    //    system_neutral1_0..system_accent3_1000 range, fall back cleanly to the 65 tonal stops.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        runCatching {
-            if (effect.usesNotificationSurface) {
-                hostView.setColorResources(buildWidgetColorResources(palette))
+        if (effect.usesNotificationSurface) {
+            val appliedSemantic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                runCatching {
+                    hostView.setColorResources(buildWidgetColorResources(palette, includeSemanticTokens = true))
+                }.isSuccess
             } else {
-                hostView.resetColorResources()
+                false
             }
+            if (!appliedSemantic) {
+                runCatching {
+                    hostView.setColorResources(buildWidgetColorResources(palette, includeSemanticTokens = false))
+                }
+            }
+        } else {
+            runCatching { hostView.resetColorResources() }
         }
     }
 
