@@ -25,7 +25,6 @@ import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.RecentSearchConfig
 import com.example.minimallauncher.model.RecentSearchStyleOption
-import com.example.minimallauncher.model.FloatingSearchButtonPosition
 import com.example.minimallauncher.model.RecentSearchItem
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.ThemeAccentOption
@@ -154,7 +153,7 @@ class LauncherStateHolder(
         rect: GridRect,
         ignoreItemId: String? = null
     ): Boolean {
-        if (!rect.isWithinGrid(state.subColumns, state.pageSubRows(pageIndex))) return false
+        if (!rect.isWithinGrid(state.subColumns, state.subRows)) return false
         val page = state.pages.getOrNull(pageIndex) ?: return false
         return page.items.none { it.id != ignoreItemId && it.gridRect().overlaps(rect) }
     }
@@ -238,12 +237,12 @@ class LauncherStateHolder(
         builder: (GridRect) -> HomeItem
     ): LauncherState {
         val subCols = current.subColumns
-        val idxSafe = safePageIndex(current, targetPageIndex)
-        val targetSubRows = current.pageSubRows(idxSafe)
+        val subRows = current.subRows
         val safeCSpan = colSpan.coerceIn(1, subCols)
-        val safeRSpan = rowSpan.coerceIn(1, targetSubRows)
+        val safeRSpan = rowSpan.coerceIn(1, subRows)
+        val idxSafe = safePageIndex(current, targetPageIndex)
         val targetPage = current.pages[idxSafe]
-        val slot = findFreeCellInList(targetPage.items, subCols, targetSubRows, safeCSpan, safeRSpan, preferred)
+        val slot = findFreeCellInList(targetPage.items, subCols, subRows, safeCSpan, safeRSpan, preferred)
         return if (slot != null) {
             val item = builder(slot)
             val nextPages = current.pages.mapIndexed { idx, page ->
@@ -591,77 +590,6 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(removeWidgetPadding = remove)) }
     }
 
-    private fun reflowPagesForGrid(
-        current: LauncherState,
-        nextSettings: LauncherSettings,
-        pagesToProcess: List<HomePage> = current.pages
-    ): LauncherState {
-        val subCols = nextSettings.subColumns
-        val overflowItems = mutableListOf<HomeItem>()
-        val reflowedPages = pagesToProcess.map { page ->
-            val pageMaxSubRows = if (page.verticalScrollEnabled) nextSettings.verticalMaxSubRows else nextSettings.subRows
-            val placedOnPage = mutableListOf<HomeItem>()
-            page.items.forEach { item ->
-                val cSpan = item.colSpan.coerceIn(1, subCols)
-                val rSpan = item.rowSpan.coerceIn(1, pageMaxSubRows)
-                val slot = findFreeCellInList(
-                    items = placedOnPage,
-                    subColumns = subCols,
-                    subRows = pageMaxSubRows,
-                    colSpan = cSpan,
-                    rowSpan = rSpan,
-                    preferred = GridCell(item.col, item.row)
-                )
-                if (slot != null) {
-                    placedOnPage.add(withPosition(item, slot))
-                } else {
-                    overflowItems.add(withPosition(item, GridRect(0, 0, cSpan, rSpan.coerceAtMost(nextSettings.subRows))))
-                }
-            }
-            page.copy(items = placedOnPage)
-        }
-        var result = current.copy(settings = nextSettings, pages = reflowedPages)
-        overflowItems.forEach { item ->
-            result = placeItemWithOverflowPage(
-                current = result,
-                targetPageIndex = result.pages.lastIndex,
-                colSpan = item.colSpan,
-                rowSpan = item.rowSpan,
-                preferred = null
-            ) { rect ->
-                withPosition(item, rect)
-            }
-        }
-        return result
-    }
-
-    fun setPageVerticalScroll(pageIndex: Int, enabled: Boolean) {
-        if (pageIndex !in state.pages.indices) return
-        update { current ->
-            val nextFab = if (
-                enabled &&
-                current.settings.floatingSearchButtonPosition == FloatingSearchButtonPosition.OFF
-            ) {
-                FloatingSearchButtonPosition.BOTTOM_RIGHT
-            } else {
-                current.settings.floatingSearchButtonPosition
-            }
-            val nextSettings = current.settings.copy(floatingSearchButtonPosition = nextFab)
-            val updatedPages = current.pages.mapIndexed { idx, page ->
-                if (idx == pageIndex) page.copy(verticalScrollEnabled = enabled) else page
-            }
-            if (!enabled) {
-                reflowPagesForGrid(current, nextSettings, updatedPages)
-            } else {
-                current.copy(settings = nextSettings, pages = updatedPages)
-            }
-        }
-    }
-
-    fun setFloatingSearchButtonPosition(position: FloatingSearchButtonPosition) {
-        update { it.copy(settings = it.settings.copy(floatingSearchButtonPosition = position)) }
-    }
-
     fun setTransparentStatusBar(transparent: Boolean) {
         update { it.copy(settings = it.settings.copy(transparentStatusBar = transparent)) }
     }
@@ -889,7 +817,45 @@ class LauncherStateHolder(
 
         update { current ->
             val nextSettings = current.settings.copy(homeColumns = clampedCols, homeRows = clampedRows)
-            reflowPagesForGrid(current, nextSettings)
+            val subCols = nextSettings.subColumns
+            val subRows = nextSettings.subRows
+
+            val overflowItems = mutableListOf<HomeItem>()
+            val reflowedPages = current.pages.map { page ->
+                val placedOnPage = mutableListOf<HomeItem>()
+                page.items.forEach { item ->
+                    val cSpan = item.colSpan.coerceIn(1, subCols)
+                    val rSpan = item.rowSpan.coerceIn(1, subRows)
+                    val slot = findFreeCellInList(
+                        items = placedOnPage,
+                        subColumns = subCols,
+                        subRows = subRows,
+                        colSpan = cSpan,
+                        rowSpan = rSpan,
+                        preferred = GridCell(item.col, item.row)
+                    )
+                    if (slot != null) {
+                        placedOnPage.add(withPosition(item, slot))
+                    } else {
+                        overflowItems.add(withPosition(item, GridRect(0, 0, cSpan, rSpan)))
+                    }
+                }
+                page.copy(items = placedOnPage)
+            }
+
+            var result = current.copy(settings = nextSettings, pages = reflowedPages)
+            overflowItems.forEach { item ->
+                result = placeItemWithOverflowPage(
+                    current = result,
+                    targetPageIndex = result.pages.lastIndex,
+                    colSpan = item.colSpan,
+                    rowSpan = item.rowSpan,
+                    preferred = null
+                ) { rect ->
+                    withPosition(item, rect)
+                }
+            }
+            result
         }
     }
 
@@ -1058,7 +1024,7 @@ class LauncherStateHolder(
                         val slot = findFreeCellInList(
                             items = replaced,
                             subColumns = current.subColumns,
-                            subRows = current.pageSubRows(targetIdx),
+                            subRows = current.subRows,
                             colSpan = iconSpan,
                             rowSpan = iconSpan,
                             preferred = GridCell(col, row)
@@ -1384,7 +1350,7 @@ class LauncherStateHolder(
                 current = withoutFolderWidget,
                 targetPageIndex = targetPageIndex,
                 colSpan = current.subColumns,
-                rowSpan = rowSpanSub.coerceIn(1, current.pageSubRows(safePageIndex(current, targetPageIndex))),
+                rowSpan = rowSpanSub.coerceIn(1, current.subRows),
                 preferred = null
             ) { rect ->
                 HomeItem.Widget(
@@ -1447,7 +1413,7 @@ class LauncherStateHolder(
         val item = state.pages[sourcePageIndex].items.firstOrNull { it.id == itemId } ?: return false
         val targetIdx = safePageIndex(state, targetPageIndex)
         val subCols = state.subColumns
-        val subRows = state.pageSubRows(targetIdx)
+        val subRows = state.subRows
 
         val clampedCol = targetCell.col.coerceIn(0, subCols - item.colSpan)
         val clampedRow = targetCell.row.coerceIn(0, subRows - item.rowSpan)
@@ -2072,7 +2038,6 @@ class LauncherStateHolder(
             }
             is HomeItem.AppShortcut,
             is HomeItem.NotificationCard,
-            is HomeItem.AppDrawerCard,
             is HomeItem.LockScreenShortcut,
             is HomeItem.ContactRef -> {
                 update { current ->
@@ -2108,7 +2073,7 @@ class LauncherStateHolder(
     ) {
         update { current ->
             val subCSpan = (colSpanFullCells * HomeGridConfig.SUBGRID_SCALE).coerceIn(1, current.subColumns)
-            val subRSpan = (rowSpanFullCells * HomeGridConfig.SUBGRID_SCALE).coerceIn(1, current.pageSubRows(safePageIndex(current, pageIndex)))
+            val subRSpan = (rowSpanFullCells * HomeGridConfig.SUBGRID_SCALE).coerceIn(1, current.subRows)
             placeItemWithOverflowPage(
                 current = current,
                 targetPageIndex = pageIndex,
@@ -2156,7 +2121,7 @@ class LauncherStateHolder(
 
     fun addNotificationCardToHome(pageIndex: Int) {
         update { current ->
-            val defaultRowSpan = (2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.pageSubRows(safePageIndex(current, pageIndex)))
+            val defaultRowSpan = (2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subRows)
             placeItemWithOverflowPage(
                 current = current,
                 targetPageIndex = pageIndex,
@@ -2173,50 +2138,6 @@ class LauncherStateHolder(
                 )
             }
         }
-    }
-
-    fun addAppDrawerCardToHome(pageIndex: Int) {
-        update { current ->
-            val safeIdx = safePageIndex(current, pageIndex)
-            val defaultRowSpan = (4 * HomeGridConfig.SUBGRID_SCALE).coerceIn(4, current.pageSubRows(safeIdx))
-            val defaultExpand = current.isPageVerticallyScrollable(safeIdx)
-            placeItemWithOverflowPage(
-                current = current,
-                targetPageIndex = pageIndex,
-                colSpan = current.subColumns,
-                rowSpan = defaultRowSpan,
-                preferred = null
-            ) { rect ->
-                HomeItem.AppDrawerCard(
-                    id = UUID.randomUUID().toString(),
-                    col = rect.col,
-                    row = rect.row,
-                    colSpan = rect.colSpan,
-                    rowSpan = rect.rowSpan,
-                    expandHeight = defaultExpand
-                )
-            }
-        }
-    }
-
-    fun toggleAppDrawerCardExpandHeight(itemId: String): Boolean {
-        var nextExpanded = false
-        update { current ->
-            val nextPages = current.pages.map { page ->
-                page.copy(
-                    items = page.items.map { item ->
-                        if (item is HomeItem.AppDrawerCard && item.id == itemId) {
-                            nextExpanded = !item.expandHeight
-                            item.copy(expandHeight = nextExpanded)
-                        } else {
-                            item
-                        }
-                    }
-                )
-            }
-            current.copy(pages = nextPages)
-        }
-        return nextExpanded
     }
 
     fun addLockShortcutToHome(pageIndex: Int, preferredCell: GridCell? = null) {
@@ -2252,12 +2173,11 @@ class LauncherStateHolder(
         val page = state.pages[pageIdx]
         val existing = page.items.firstOrNull { it.id == itemId } ?: return false
         val subCols = state.subColumns
-        val subRows = state.pageSubRows(pageIdx)
+        val subRows = state.subRows
 
         val (minColSpan, minRowSpan) = when (existing) {
             is HomeItem.Widget -> 1 to 1 // 0.5 x 0.5 cell minimum
             is HomeItem.NotificationCard -> 3 to 2 // 1.5 x 1.0 cell minimum
-            is HomeItem.AppDrawerCard -> 4 to 4 // 2.0 x 2.0 cell minimum
             else -> return false
         }
 
@@ -2295,12 +2215,6 @@ class LauncherStateHolder(
                                     colSpan = candidate.colSpan,
                                     rowSpan = candidate.rowSpan
                                 )
-                                item is HomeItem.AppDrawerCard -> item.copy(
-                                    col = candidate.col,
-                                    row = candidate.row,
-                                    colSpan = candidate.colSpan,
-                                    rowSpan = candidate.rowSpan
-                                )
                                 else -> item
                             }
                         }
@@ -2327,12 +2241,11 @@ class LauncherStateHolder(
         val page = state.pages[pageIdx]
         val existing = page.items.firstOrNull { it.id == itemId } ?: return false
         val subCols = state.subColumns
-        val subRows = state.pageSubRows(pageIdx)
+        val subRows = state.subRows
 
         val (minColSpan, minRowSpan) = when (existing) {
             is HomeItem.Widget -> 1 to 1 // 0.5 x 0.5 cell minimum
             is HomeItem.NotificationCard -> 3 to 2 // 1.5 x 1.0 cell minimum
-            is HomeItem.AppDrawerCard -> 4 to 4 // 2.0 x 2.0 cell minimum
             else -> return false
         }
 
@@ -2379,12 +2292,6 @@ class LauncherStateHolder(
                                     heightDp = (candidate.rowSpan * 48).coerceIn(90, 560)
                                 )
                                 item is HomeItem.NotificationCard -> item.copy(
-                                    col = candidate.col,
-                                    row = candidate.row,
-                                    colSpan = candidate.colSpan,
-                                    rowSpan = candidate.rowSpan
-                                )
-                                item is HomeItem.AppDrawerCard -> item.copy(
                                     col = candidate.col,
                                     row = candidate.row,
                                     colSpan = candidate.colSpan,
@@ -2514,12 +2421,6 @@ class LauncherStateHolder(
             rowSpan = rect.rowSpan
         )
         is HomeItem.NotificationCard -> item.copy(
-            col = rect.col,
-            row = rect.row,
-            colSpan = rect.colSpan,
-            rowSpan = rect.rowSpan
-        )
-        is HomeItem.AppDrawerCard -> item.copy(
             col = rect.col,
             row = rect.row,
             colSpan = rect.colSpan,

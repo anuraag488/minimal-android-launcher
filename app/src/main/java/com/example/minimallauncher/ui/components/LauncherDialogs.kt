@@ -90,7 +90,6 @@ import com.example.minimallauncher.model.CreateShortcutActivityItem
 import com.example.minimallauncher.model.FolderLocation
 import com.example.minimallauncher.model.FolderWidget
 import com.example.minimallauncher.model.HomeGridConfig
-import com.example.minimallauncher.model.HomePage
 import com.example.minimallauncher.model.IconAppearanceConfig
 import com.example.minimallauncher.model.IconShapeOption
 import com.example.minimallauncher.model.LayoutSpacingConfig
@@ -109,7 +108,6 @@ import com.example.minimallauncher.model.WallpaperThemeVariant
 import com.example.minimallauncher.model.WeatherConfig
 import com.example.minimallauncher.model.RecentSearchConfig
 import com.example.minimallauncher.model.RecentSearchStyleOption
-import com.example.minimallauncher.model.FloatingSearchButtonPosition
 import com.example.minimallauncher.model.WidgetProviderItem
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
@@ -462,20 +460,17 @@ fun HomeBackgroundMenuDialog(
     currentPageIndex: Int,
     pageCount: Int,
     isPrimaryPage: Boolean,
-    isVerticalScrollEnabled: Boolean,
     hasMostUsedFolderOnHome: Boolean,
     onDismiss: () -> Unit,
     onAddWidget: () -> Unit,
     onAddShortcut: () -> Unit,
     onAddContact: () -> Unit,
     onAddNotificationCard: () -> Unit,
-    onAddAppDrawerCard: () -> Unit,
     onAddLockShortcut: () -> Unit,
     onAddMostUsedFolder: () -> Unit,
     onAddFolder: () -> Unit,
     onAddPageLeft: () -> Unit,
     onAddPageRight: () -> Unit,
-    onToggleVerticalScroll: (Boolean) -> Unit,
     onSetAsPrimaryPage: () -> Unit,
     onRemoveCurrentPage: () -> Unit,
     onChangeWallpaper: () -> Unit,
@@ -516,10 +511,6 @@ fun HomeBackgroundMenuDialog(
                     onDismiss()
                     onAddNotificationCard()
                 }
-                ActionMenuRow(R.drawable.ic_apps, "Add App Drawer widget") {
-                    onDismiss()
-                    onAddAppDrawerCard()
-                }
                 ActionMenuRow(R.drawable.ic_lock, stringResource(R.string.add_lock_shortcut)) {
                     onDismiss()
                     onAddLockShortcut()
@@ -544,17 +535,6 @@ fun HomeBackgroundMenuDialog(
                         onAddPageRight()
                     }
                 }
-                HorizontalDivider(
-                    color = LocalLauncherPalette.current.divider,
-                    modifier = Modifier.padding(vertical = 6.dp)
-                )
-                SettingToggleRow(
-                    title = "Vertical scroll (Page ${currentPageIndex + 1})",
-                    subtitle = "Scroll vertically on this page to stack taller widgets or extra rows",
-                    checked = isVerticalScrollEnabled,
-                    onCheckedChange = onToggleVerticalScroll
-                )
-                Spacer(modifier = Modifier.height(4.dp))
                 if (!isPrimaryPage && pageCount > 1) {
                     ActionMenuRow(R.drawable.ic_home, "Set as main Home page") {
                         onDismiss()
@@ -600,8 +580,6 @@ private enum class SettingsSectionId {
 @Composable
 fun LauncherSettingsDialog(
     settings: LauncherSettings,
-    pages: List<HomePage>,
-    primaryPageIndex: Int,
     notificationRuleCount: Int = 0,
     hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
@@ -631,8 +609,6 @@ fun LauncherSettingsDialog(
     onIconShapeChange: (IconShapeOption) -> Unit,
     onToggleReshapeLegacyIcons: (Boolean) -> Unit,
     onToggleRemoveWidgetPadding: (Boolean) -> Unit,
-    onTogglePageVerticalScroll: (pageIndex: Int, enabled: Boolean) -> Unit,
-    onFloatingSearchButtonPositionChange: (FloatingSearchButtonPosition) -> Unit,
     onToggleTransparentStatusBar: (Boolean) -> Unit,
     onToggleTransparentNavigationBar: (Boolean) -> Unit,
     onThemeModeChange: (ThemeModeOption) -> Unit,
@@ -685,12 +661,8 @@ fun LauncherSettingsDialog(
         append(" • ${settings.surfaceOpacityPercent}% opacity")
     }
 
-    val verticalPageCount = pages.count { it.verticalScrollEnabled }
-    val gridSummary = buildString {
-        append("Home ${settings.homeColumns}×${settings.homeRows} • Drawer ${settings.drawerColumns} cols")
-        if (verticalPageCount > 0) append(" • $verticalPageCount vertical")
-        if (settings.floatingSearchButtonPosition != FloatingSearchButtonPosition.OFF) append(" • Search FAB")
-    }
+    val gridSummary = "Home ${settings.homeColumns}×${settings.homeRows} • Drawer ${settings.drawerColumns} cols" +
+        if (settings.subGridPositioning) " • 0.5-cell" else ""
 
     val spacingSummary = "Side ${settings.homeHorizontalMarginDp}dp • Vert ${settings.homeVerticalMarginDp}dp • Pad ${settings.iconTilePaddingDp}dp"
 
@@ -984,97 +956,6 @@ fun LauncherSettingsDialog(
                             onCheckedChange = onToggleRemoveWidgetPadding
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
-                        HorizontalDivider(color = palette.divider)
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Text(
-                            text = "Vertical scroll per page",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = "Choose which Home pages scroll vertically (also toggleable via long-press Home on each page)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textMuted
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            pages.forEachIndexed { idx, page ->
-                                val isOn = page.verticalScrollEnabled
-                                val mainTag = if (idx == primaryPageIndex && pages.size > 1) " (Main)" else ""
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isOn) palette.primaryContainer else palette.cardSurfaceElevated)
-                                        .border(
-                                            width = if (isOn) 1.5.dp else 1.dp,
-                                            color = if (isOn) palette.primary else palette.borderSubtle,
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        .clickable { onTogglePageVerticalScroll(idx, !isOn) }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "Page ${idx + 1}$mainTag: ${if (isOn) "On" else "Off"}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (isOn) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (isOn) palette.onPrimaryContainer else palette.textPrimary,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Floating search button",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = "Show a floating search button at the bottom corner of Home to launch search from anywhere",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textMuted
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            FloatingSearchButtonPosition.entries.forEach { pos ->
-                                val isSelected = pos == settings.floatingSearchButtonPosition
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                                        .border(
-                                            width = if (isSelected) 1.5.dp else 1.dp,
-                                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        .clickable { onFloatingSearchButtonPositionChange(pos) }
-                                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = pos.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
                     }
 
                     // 3. Page Margins & Icon Padding

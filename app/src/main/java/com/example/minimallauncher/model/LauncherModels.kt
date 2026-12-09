@@ -16,7 +16,6 @@ object HomeGridConfig {
     const val DEFAULT_ROWS = 6
     const val MIN_ROWS = 4
     const val MAX_ROWS = 10
-    const val VERTICAL_MAX_ROWS = 24
 
     const val DEFAULT_DRAWER_COLUMNS = 4
     const val MIN_DRAWER_COLUMNS = 3
@@ -108,21 +107,6 @@ enum class RecentSearchStyleOption(
     companion object {
         fun fromStorageKey(key: String?): RecentSearchStyleOption {
             return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: ICON_GRID
-        }
-    }
-}
-
-enum class FloatingSearchButtonPosition(
-    val storageKey: String,
-    val label: String
-) {
-    OFF("off", "Off"),
-    BOTTOM_LEFT("bottom_left", "Bottom left"),
-    BOTTOM_RIGHT("bottom_right", "Bottom right");
-
-    companion object {
-        fun fromStorageKey(key: String?): FloatingSearchButtonPosition {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: OFF
         }
     }
 }
@@ -579,14 +563,6 @@ sealed interface HomeItem {
         override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE
     ) : HomeItem
 
-    data class AppDrawerCard(
-        override val id: String,
-        override val col: Int = 0,
-        override val row: Int = 0,
-        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
-        override val rowSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
-        val expandHeight: Boolean = false
-    ) : HomeItem
 
     data class LockScreenShortcut(
         override val id: String,
@@ -620,8 +596,7 @@ sealed interface HomeItem {
 
 data class HomePage(
     val id: String,
-    val items: List<HomeItem> = emptyList(),
-    val verticalScrollEnabled: Boolean = false
+    val items: List<HomeItem> = emptyList()
 )
 
 data class LauncherSettings(
@@ -656,7 +631,6 @@ data class LauncherSettings(
     val iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     val reshapeLegacyIcons: Boolean = false,
     val removeWidgetPadding: Boolean = false,
-    val floatingSearchButtonPosition: FloatingSearchButtonPosition = FloatingSearchButtonPosition.OFF,
     val transparentStatusBar: Boolean = true,
     val transparentNavigationBar: Boolean = true,
     val themeMode: ThemeModeOption = ThemeModeOption.DARK,
@@ -673,9 +647,7 @@ data class LauncherSettings(
     val calendarEventCount: Int = CalendarWidgetConfig.DEFAULT_EVENT_COUNT
 ) {
     val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
-    val viewportSubRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE
-    val subRows: Int get() = viewportSubRows
-    val verticalMaxSubRows: Int get() = maxOf(homeRows, HomeGridConfig.VERTICAL_MAX_ROWS) * HomeGridConfig.SUBGRID_SCALE
+    val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE
 }
 
 data class LauncherState(
@@ -696,11 +668,6 @@ data class LauncherState(
     val subRows: Int get() = settings.subRows
     val safePrimaryPageIndex: Int get() = primaryPageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
 
-    fun isPageVerticallyScrollable(pageIndex: Int): Boolean =
-        pages.getOrNull(pageIndex)?.verticalScrollEnabled == true
-
-    fun pageSubRows(pageIndex: Int): Int =
-        if (isPageVerticallyScrollable(pageIndex)) settings.verticalMaxSubRows else settings.subRows
 
     fun topMostUsedEntries(
         limit: Int,
@@ -859,12 +826,6 @@ sealed interface DragPayload {
         val rowSpan: Int,
         val sourcePageIndex: Int
     ) : DragPayload
-    data class HomeAppDrawerCard(
-        val itemId: String,
-        val colSpan: Int,
-        val rowSpan: Int,
-        val sourcePageIndex: Int
-    ) : DragPayload
     data class HomeLockShortcut(
         val itemId: String,
         val sourcePageIndex: Int
@@ -925,7 +886,7 @@ data class ActiveDrag(
 ) {
     val hasEnteredDragMode: Boolean
         get() = when (payload) {
-            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard, is DragPayload.HomeAppDrawerCard -> totalDistancePx >= 10f
+            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> totalDistancePx >= 10f
             is DragPayload.FolderApp, is DragPayload.FolderShortcut, is DragPayload.FolderContact -> totalDistancePx >= 18f
             else -> totalDistancePx >= 28f
         }
@@ -943,7 +904,6 @@ data class ActiveDrag(
             is DragPayload.HomeFolder,
             is DragPayload.HomeWidget,
             is DragPayload.HomeNotificationCard,
-            is DragPayload.HomeAppDrawerCard,
             is DragPayload.HomeLockShortcut,
             is DragPayload.HomePinnedShortcut,
             is DragPayload.HomeContact -> hasEnteredDragMode

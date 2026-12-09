@@ -26,6 +26,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.widget.RemoteViews
 import android.widget.Toast
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -101,8 +102,23 @@ data class ActiveNotificationItem(
     val accentColorArgb: Int? = null,
     val isRulePinned: Boolean = false,
     val ruleHighlightColorArgb: Int? = null,
-    val isRuleForceIncluded: Boolean = false
-)
+    val isRuleForceIncluded: Boolean = false,
+    val customContentView: RemoteViews? = null,
+    val customBigContentView: RemoteViews? = null
+) {
+    val hasCustomContentView: Boolean
+        get() = customBigContentView != null || customContentView != null
+
+    val primaryCustomView: RemoteViews?
+        get() = customBigContentView ?: customContentView
+
+    val fallbackCustomView: RemoteViews?
+        get() = if (customBigContentView != null && customContentView != null && customBigContentView !== customContentView) {
+            customContentView
+        } else {
+            null
+        }
+}
 
 object NotificationHub {
     private val _notifications = MutableStateFlow<List<ActiveNotificationItem>>(emptyList())
@@ -301,9 +317,10 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     private fun hasSubstantiveSummaryContent(
         extras: Bundle?,
         messages: List<NotificationMessageItem>,
-        isMedia: Boolean
+        isMedia: Boolean,
+        hasCustomView: Boolean
     ): Boolean {
-        if (isMedia || messages.isNotEmpty()) return true
+        if (isMedia || messages.isNotEmpty() || hasCustomView) return true
         if (extras == null) return false
         val hasTextLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
             ?.any { !it.isNullOrBlank() } == true
@@ -456,12 +473,18 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
                     val isMedia = isMediaNotification(sbn)
 
+                    @Suppress("DEPRECATION")
+                    val customContentView: RemoteViews? = notification.contentView
+                    @Suppress("DEPRECATION")
+                    val customBigContentView: RemoteViews? = notification.bigContentView
+                    val hasCustomView = customContentView != null || customBigContentView != null
+
                     // Never display an empty/stub group summary notification
-                    if (isSummary && !hasSubstantiveSummaryContent(extras, messages, isMedia)) {
+                    if (isSummary && !hasSubstantiveSummaryContent(extras, messages, isMedia, hasCustomView)) {
                         return@mapNotNull null
                     }
 
-                    if (resolvedTitle.isEmpty() && text.isEmpty() && messages.isEmpty() && !isMedia) {
+                    if (resolvedTitle.isEmpty() && text.isEmpty() && messages.isEmpty() && !isMedia && !hasCustomView) {
                         return@mapNotNull null
                     }
 
@@ -651,7 +674,9 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         accentColorArgb = accentColorArgb,
                         isRulePinned = rulePinned,
                         ruleHighlightColorArgb = ruleHighlightColor,
-                        isRuleForceIncluded = ruleForceIncluded
+                        isRuleForceIncluded = ruleForceIncluded,
+                        customContentView = customContentView,
+                        customBigContentView = customBigContentView
                     )
                 }.getOrNull()
             }

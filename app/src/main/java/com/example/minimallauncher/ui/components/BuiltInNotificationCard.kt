@@ -17,6 +17,9 @@ import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.RemoteViews
 import android.widget.Toast
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -60,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,6 +94,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.minimallauncher.R
@@ -823,30 +828,51 @@ private fun SwipeableNotificationRow(
 
             Spacer(modifier = Modifier.height(3.dp))
 
-            // Complete title & either structured MessagingStyle thread or plain text body
-            Text(
-                text = notification.title,
-                style = MaterialTheme.typography.labelLarge,
-                color = palette.textPrimary,
-                fontWeight = FontWeight.Medium
-            )
+            val primaryCustomRv = if (!notification.isMedia) notification.primaryCustomView else null
+            val fallbackCustomRv = if (!notification.isMedia) notification.fallbackCustomView else null
+            var customViewFailed by remember(notification.key, primaryCustomRv, fallbackCustomRv) {
+                mutableStateOf(false)
+            }
 
-            if (notification.messages.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(5.dp))
-                MessagingConversationSection(
+            if (primaryCustomRv != null && !customViewFailed) {
+                NotificationRemoteViewsHost(
                     notificationKey = notification.key,
-                    conversationTitle = notification.title,
-                    isGroupConversation = notification.isGroupConversation,
-                    messages = notification.messages,
-                    bubbleCornerRadius = cardCornerRadius
+                    primaryRemoteViews = primaryCustomRv,
+                    fallbackRemoteViews = fallbackCustomRv,
+                    cornerRadius = (cardCornerRadius * 0.72f).coerceAtLeast(0.dp),
+                    onOpen = onOpen,
+                    onLongPress = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLongPress()
+                    },
+                    onInflateFailed = { customViewFailed = true }
                 )
-            } else if (notification.text.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(2.dp))
+            } else {
+                // Complete title & either structured MessagingStyle thread or plain text body
                 Text(
-                    text = notification.text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary
+                    text = notification.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.Medium
                 )
+
+                if (notification.messages.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(5.dp))
+                    MessagingConversationSection(
+                        notificationKey = notification.key,
+                        conversationTitle = notification.title,
+                        isGroupConversation = notification.isGroupConversation,
+                        messages = notification.messages,
+                        bubbleCornerRadius = cardCornerRadius
+                    )
+                } else if (notification.text.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = notification.text,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                }
             }
 
             if (notification.isMedia && notification.mediaProgress != null && notification.mediaProgress.durationMs > 0L) {
@@ -1113,6 +1139,100 @@ private fun SwipeableNotificationRow(
         }
     }
 }
+@Composable
+private fun NotificationRemoteViewsHost(
+    notificationKey: String,
+    primaryRemoteViews: RemoteViews,
+    fallbackRemoteViews: RemoteViews?,
+    cornerRadius: Dp,
+    onOpen: () -> Unit,
+    onLongPress: () -> Unit,
+    onInflateFailed: () -> Unit
+) {
+    val latestOnOpen by rememberUpdatedState(onOpen)
+    val latestOnLongPress by rememberUpdatedState(onLongPress)
+    val latestOnFailed by rememberUpdatedState(onInflateFailed)
+    var lastAppliedRef by remember(notificationKey) { mutableStateOf<RemoteViews?>(null) }
+    var lastAppliedLayoutId by remember(notificationKey) { mutableIntStateOf(0) }
+    val clipShape = RoundedCornerShape(cornerRadius)
+
+    key(notificationKey) {
+        AndroidView(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 280.dp)
+                .clip(clipShape),
+            factory = { ctx ->
+                FrameLayout(ctx).apply {
+                    clipToPadding = false
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                    setOnClickListener { latestOnOpen() }
+                    setOnLongClickListener {
+                        latestOnLongPress()
+                        true
+                    }
+                }
+            },
+            update = { container ->
+                container.setOnClickListener { latestOnOpen() }
+                container.setOnLongClickListener {
+                    latestOnLongPress()
+                    true
+                }
+                if (lastAppliedRef === primaryRemoteViews && container.childCount > 0) {
+                    return@AndroidView
+                }
+
+                // Fast in-place reapply when layout resource ID is unchanged (prevents flicker on live updates)
+                val existingChild = container.getChildAt(0)
+                val reapplied = existingChild != null &&
+                    lastAppliedLayoutId != 0 &&
+                    lastAppliedLayoutId == primaryRemoteViews.layoutId &&
+                    runCatching {
+                        primaryRemoteViews.reapply(container.context, existingChild)
+                    }.isSuccess
+
+                if (reapplied) {
+                    lastAppliedRef = primaryRemoteViews
+                    return@AndroidView
+                }
+
+                var appliedLayoutId = primaryRemoteViews.layoutId
+                val inflated = runCatching {
+                    primaryRemoteViews.apply(container.context, container)
+                }.getOrNull() ?: fallbackRemoteViews?.let { fb ->
+                    appliedLayoutId = fb.layoutId
+                    runCatching { fb.apply(container.context, container) }.getOrNull()
+                }
+
+                if (inflated != null) {
+                    val lp = inflated.layoutParams ?: FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                    lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                    if (lp.height == ViewGroup.LayoutParams.MATCH_PARENT) {
+                        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    }
+                    inflated.layoutParams = lp
+                    container.removeAllViews()
+                    container.addView(inflated)
+                    lastAppliedRef = primaryRemoteViews
+                    lastAppliedLayoutId = appliedLayoutId
+                } else {
+                    container.removeAllViews()
+                    lastAppliedRef = null
+                    lastAppliedLayoutId = 0
+                    latestOnFailed()
+                }
+            }
+        )
+    }
+}
+
 private const val COLLAPSED_MESSAGE_LIMIT = 4
 
 private val DarkSenderAccentPalette = listOf(
