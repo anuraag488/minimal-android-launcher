@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -1440,6 +1441,7 @@ private fun LauncherRoot(
         initialPage = launcherState.safePrimaryPageIndex,
         pageCount = { launcherState.pages.size.coerceAtLeast(1) }
     )
+    val homeVerticalScrollState = rememberScrollState()
 
     LaunchedEffect(launcherState.pages.size) {
         val maxPage = (launcherState.pages.size - 1).coerceAtLeast(0)
@@ -1531,6 +1533,11 @@ private fun LauncherRoot(
             ui.isDrawerOpen -> {
                 ui.drawerAutoFocusSearch = false
                 ui.isDrawerOpen = false
+            }
+            launcherState.settings.verticalScrollHome &&
+                pagerState.currentPage == launcherState.safePrimaryPageIndex &&
+                homeVerticalScrollState.value > 0 -> {
+                scope.launch { homeVerticalScrollState.animateScrollTo(0) }
             }
             pagerState.currentPage != launcherState.safePrimaryPageIndex -> scope.launch { pagerState.animateScrollToPage(launcherState.safePrimaryPageIndex) }
         }
@@ -1647,7 +1654,10 @@ private fun LauncherRoot(
         HomeScreen(
             state = launcherState,
             pagerState = pagerState,
+            allApps = ui.allApps,
             appsByKey = appsByKey,
+            refreshKey = resumeTick,
+            verticalScrollState = homeVerticalScrollState,
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
             appWidgetHost = appWidgetHost,
@@ -1734,10 +1744,6 @@ private fun LauncherRoot(
                 callbacks.onOpenWidgetSettings(appWidgetId)
             },
             onToggleHomeWidgetPadding = { itemId -> stateHolder.toggleHomeWidgetPadding(itemId) },
-            onCycleHomeWidgetColorEffect = { itemId ->
-                val fx = stateHolder.cycleHomeWidgetColorEffect(itemId)
-                callbacks.onShowToast("Widget color: ${fx.label}")
-            },
             onMoveWidgetToFolderClick = { widgetItemId -> ui.movingWidgetToFolderId = widgetItemId },
             onRebindHomeWidgetClick = { widgetItem ->
                 widgetItem.providerComponent?.let { comp ->
@@ -1767,7 +1773,89 @@ private fun LauncherRoot(
                 ui.notificationRuleEditorSeed = NotificationRuleEditorSeed(fromNotification = notif)
             },
             onClearAllClearableNotifications = { NotificationHub.clearAllClearable() },
-            onLockScreenClick = callbacks.onLockScreen
+            onLockScreenClick = callbacks.onLockScreen,
+            onLongPressInlineApp = { app, anchorRect ->
+                ui.appMenuTarget = AppMenuTarget(app = app, homeItemId = null, anchorRect = anchorRect)
+            },
+            onLongPressInlineFolder = { folder, anchorRect ->
+                ui.folderOptionsTarget = FolderContextTarget(
+                    folderId = folder.id,
+                    location = FolderLocation.DRAWER,
+                    anchorRect = anchorRect
+                )
+            },
+            onLongPressInlineShortcut = { sc, anchorRect ->
+                val inDrawer = launcherState.isShortcutInDrawer(sc.id)
+                ui.shortcutMenuTarget = PinnedShortcutMenuTarget(
+                    shortcutId = sc.id,
+                    homeItemId = null,
+                    folderId = null,
+                    isInDrawer = inDrawer,
+                    isMostUsedOnly = !inDrawer,
+                    anchorRect = anchorRect
+                )
+            },
+            onLongPressInlineContact = { contact, anchorRect ->
+                val inDrawer = launcherState.isContactInDrawer(contact.lookupKey)
+                ui.contactMenuTarget = ContactMenuTarget(
+                    contact = contact,
+                    isInDrawer = inDrawer,
+                    isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in launcherState.appUsageStats),
+                    anchorRect = anchorRect
+                )
+            },
+            onLongPressRecentSearchItem = { recentItem, anchorRect ->
+                when (recentItem) {
+                    is RecentSearchItem.App -> {
+                        appsByKey[recentItem.appKey]?.let { app ->
+                            ui.appMenuTarget = AppMenuTarget(
+                                app = app,
+                                homeItemId = null,
+                                anchorRect = anchorRect,
+                                recentSearchItemId = recentItem.id
+                            )
+                        }
+                    }
+                    is RecentSearchItem.Folder -> {
+                        ui.folderOptionsTarget = FolderContextTarget(
+                            folderId = recentItem.folderId,
+                            location = FolderLocation.DRAWER,
+                            anchorRect = anchorRect,
+                            recentSearchItemId = recentItem.id
+                        )
+                    }
+                    is RecentSearchItem.Shortcut -> {
+                        val inDrawer = launcherState.isShortcutInDrawer(recentItem.shortcutId)
+                        ui.shortcutMenuTarget = PinnedShortcutMenuTarget(
+                            shortcutId = recentItem.shortcutId,
+                            homeItemId = null,
+                            folderId = null,
+                            isInDrawer = inDrawer,
+                            isMostUsedOnly = !inDrawer,
+                            anchorRect = anchorRect,
+                            recentSearchItemId = recentItem.id
+                        )
+                    }
+                    is RecentSearchItem.Contact -> {
+                        launcherState.cachedContacts[recentItem.lookupKey]?.let { contact ->
+                            val inDrawer = launcherState.isContactInDrawer(contact.lookupKey)
+                            ui.contactMenuTarget = ContactMenuTarget(
+                                contact = contact,
+                                isInDrawer = inDrawer,
+                                isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in launcherState.appUsageStats),
+                                anchorRect = anchorRect,
+                                recentSearchItemId = recentItem.id
+                            )
+                        }
+                    }
+                }
+            },
+            onClearRecentSearches = {
+                stateHolder.clearRecentSearchItems()
+                callbacks.onShowToast("Recent searches cleared")
+            },
+            onCreateDrawerFolder = { ui.creatingFolderLocation = FolderLocation.DRAWER },
+            onOpenSettings = { ui.isSettingsOpen = true }
         )
 
         if (ui.isDrawerOpen) {
@@ -2563,15 +2651,9 @@ private fun LauncherInWindowOverlays(
                     null
                 },
                 defaultRemoveWidgetPadding = launcherState.settings.removeWidgetPadding,
-                defaultWidgetColorEffect = launcherState.settings.widgetColorEffect,
-                defaultWidgetCornerRadiusDp = launcherState.settings.notificationCornerRadiusDp,
                 onResizeFolderWidget = { fwId, deltaDp -> stateHolder.resizeFolderWidget(folder.id, fwId, deltaDp) },
                 onOpenFolderWidgetSettings = { appWidgetId -> callbacks.onOpenWidgetSettings(appWidgetId) },
                 onToggleFolderWidgetPadding = { fwId -> stateHolder.toggleFolderWidgetPadding(folder.id, fwId) },
-                onCycleFolderWidgetColorEffect = { fwId ->
-                    val fx = stateHolder.cycleFolderWidgetColorEffect(folder.id, fwId)
-                    callbacks.onShowToast("Widget color: ${fx.label}")
-                },
                 onMoveFolderWidgetToHome = { fwId ->
                     if (stateHolder.moveFolderWidgetToHome(folder.id, fwId, currentPageIndex)) {
                         ui.openFolderTarget = null
@@ -3275,7 +3357,8 @@ private fun LauncherDialogsHost(
             onIconShapeChange = { stateHolder.setIconShape(it) },
             onToggleReshapeLegacyIcons = { stateHolder.setReshapeLegacyIcons(it) },
             onToggleRemoveWidgetPadding = { stateHolder.setRemoveWidgetPadding(it) },
-            onWidgetColorEffectChange = { stateHolder.setWidgetColorEffect(it) },
+            onToggleVerticalScrollHome = { stateHolder.setVerticalScrollHome(it) },
+            onFloatingSearchButtonPositionChange = { stateHolder.setFloatingSearchButtonPosition(it) },
             onToggleTransparentStatusBar = { stateHolder.setTransparentStatusBar(it) },
             onToggleTransparentNavigationBar = { stateHolder.setTransparentNavigationBar(it) },
             onThemeModeChange = { stateHolder.setThemeMode(it) },

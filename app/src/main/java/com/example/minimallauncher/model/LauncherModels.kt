@@ -111,38 +111,17 @@ enum class RecentSearchStyleOption(
     }
 }
 
-enum class WidgetColorEffect(
+enum class FloatingSearchButtonPosition(
     val storageKey: String,
-    val label: String,
-    val shortLabel: String
+    val label: String
 ) {
-    NONE("none", "Original", "FX"),
-    THEME_MATCH("theme_match", "Notification Style", "Theme"),
-    APP_BORDER("app_border", "Theme + App Border", "Border"),
-    THEME_TINT("theme_tint", "Theme Blend", "Blend"),
-    DARK_INVERT("dark_invert", "Dark Invert", "Dark"),
-    GRAYSCALE("grayscale", "Grayscale", "Gray"),
-    ACCENT_TINT("accent_tint", "Accent Tint", "Tint"),
-    MUTED("muted", "Muted", "Mute"),
-    DIM("dim", "Dim", "Dim"),
-    WARM("warm", "Warm", "Warm");
-
-    val usesNotificationSurface: Boolean
-        get() = this == THEME_MATCH || this == APP_BORDER || this == THEME_TINT
-
-    fun next(): WidgetColorEffect {
-        val list = entries
-        return list[(ordinal + 1) % list.size]
-    }
+    OFF("off", "Off"),
+    BOTTOM_LEFT("bottom_left", "Bottom left"),
+    BOTTOM_RIGHT("bottom_right", "Bottom right");
 
     companion object {
-        fun fromStorageKey(key: String?): WidgetColorEffect {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: NONE
-        }
-
-        fun fromStorageKeyOrNull(key: String?): WidgetColorEffect? {
-            if (key.isNullOrBlank()) return null
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
+        fun fromStorageKey(key: String?): FloatingSearchButtonPosition {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: OFF
         }
     }
 }
@@ -529,8 +508,7 @@ data class FolderWidget(
     val appWidgetId: Int,
     val heightDp: Int = 160,
     val providerComponent: String? = null,
-    val removePadding: Boolean? = null,
-    val colorEffect: WidgetColorEffect? = null
+    val removePadding: Boolean? = null
 )
 
 /**
@@ -589,8 +567,7 @@ sealed interface HomeItem {
         override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
         val heightDp: Int = 180,
         val providerComponent: String? = null,
-        val removePadding: Boolean? = null,
-        val colorEffect: WidgetColorEffect? = null
+        val removePadding: Boolean? = null
     ) : HomeItem
 
     data class NotificationCard(
@@ -668,7 +645,8 @@ data class LauncherSettings(
     val iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     val reshapeLegacyIcons: Boolean = false,
     val removeWidgetPadding: Boolean = false,
-    val widgetColorEffect: WidgetColorEffect = WidgetColorEffect.NONE,
+    val verticalScrollHome: Boolean = false,
+    val floatingSearchButtonPosition: FloatingSearchButtonPosition = FloatingSearchButtonPosition.OFF,
     val transparentStatusBar: Boolean = true,
     val transparentNavigationBar: Boolean = true,
     val themeMode: ThemeModeOption = ThemeModeOption.DARK,

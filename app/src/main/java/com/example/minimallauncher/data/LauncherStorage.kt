@@ -24,7 +24,7 @@ import com.example.minimallauncher.model.NotificationWidgetConfig
 import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.RecentSearchConfig
 import com.example.minimallauncher.model.RecentSearchStyleOption
-import com.example.minimallauncher.model.WidgetColorEffect
+import com.example.minimallauncher.model.FloatingSearchButtonPosition
 import com.example.minimallauncher.model.RecentSearchItem
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.ThemeAccentOption
@@ -160,7 +160,10 @@ class LauncherStorage(context: Context) {
             iconShape = IconShapeOption.fromStorageKey(settingsObj?.optString("iconShape")),
             reshapeLegacyIcons = settingsObj?.optBoolean("reshapeLegacyIcons", false) ?: false,
             removeWidgetPadding = settingsObj?.optBoolean("removeWidgetPadding", false) ?: false,
-            widgetColorEffect = WidgetColorEffect.fromStorageKey(settingsObj?.optString("widgetColorEffect")),
+            verticalScrollHome = settingsObj?.optBoolean("verticalScrollHome", false) ?: false,
+            floatingSearchButtonPosition = FloatingSearchButtonPosition.fromStorageKey(
+                settingsObj?.optString("floatingSearchButtonPosition")
+            ),
             transparentStatusBar = settingsObj?.optBoolean("transparentStatusBar", true) ?: true,
             transparentNavigationBar = settingsObj?.optBoolean("transparentNavigationBar", true) ?: true,
             themeMode = ThemeModeOption.fromStorageKey(settingsObj?.optString("themeMode")),
@@ -256,7 +259,6 @@ class LauncherStorage(context: Context) {
                     } else {
                         null
                     }
-                    val colorEffect = WidgetColorEffect.fromStorageKeyOrNull(wObj.optString("colorEffect"))
                     if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID || providerComponent != null) {
                         add(
                             FolderWidget(
@@ -264,8 +266,7 @@ class LauncherStorage(context: Context) {
                                 appWidgetId = appWidgetId,
                                 heightDp = heightDp,
                                 providerComponent = providerComponent,
-                                removePadding = removePadding,
-                                colorEffect = colorEffect
+                                removePadding = removePadding
                             )
                         )
                     }
@@ -544,7 +545,6 @@ class LauncherStorage(context: Context) {
                     } else {
                         null
                     }
-                    val colorEffect = WidgetColorEffect.fromStorageKeyOrNull(obj.optString("colorEffect"))
                     if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID || providerComponent != null) {
                         val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
                         placed.add(
@@ -557,8 +557,7 @@ class LauncherStorage(context: Context) {
                                 rowSpan = rect.rowSpan,
                                 heightDp = heightDp,
                                 providerComponent = providerComponent,
-                                removePadding = removePadding,
-                                colorEffect = colorEffect
+                                removePadding = removePadding
                             )
                         )
                     }
@@ -667,7 +666,8 @@ class LauncherStorage(context: Context) {
             put("iconShape", state.settings.iconShape.storageKey)
             put("reshapeLegacyIcons", state.settings.reshapeLegacyIcons)
             put("removeWidgetPadding", state.settings.removeWidgetPadding)
-            put("widgetColorEffect", state.settings.widgetColorEffect.storageKey)
+            put("verticalScrollHome", state.settings.verticalScrollHome)
+            put("floatingSearchButtonPosition", state.settings.floatingSearchButtonPosition.storageKey)
             put("transparentStatusBar", state.settings.transparentStatusBar)
             put("transparentNavigationBar", state.settings.transparentNavigationBar)
             put("themeMode", state.settings.themeMode.storageKey)
@@ -703,9 +703,6 @@ class LauncherStorage(context: Context) {
                 }
                 if (fw.removePadding != null) {
                     wObj.put("removePadding", fw.removePadding)
-                }
-                if (fw.colorEffect != null) {
-                    wObj.put("colorEffect", fw.colorEffect.storageKey)
                 }
                 widgetsArr.put(wObj)
             }
@@ -750,9 +747,6 @@ class LauncherStorage(context: Context) {
                         }
                         if (item.removePadding != null) {
                             obj.put("removePadding", item.removePadding)
-                        }
-                        if (item.colorEffect != null) {
-                            obj.put("colorEffect", item.colorEffect.storageKey)
                         }
                     }
                     is HomeItem.NotificationCard -> {

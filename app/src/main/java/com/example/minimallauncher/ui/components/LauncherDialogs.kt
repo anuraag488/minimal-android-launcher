@@ -108,7 +108,7 @@ import com.example.minimallauncher.model.WallpaperThemeVariant
 import com.example.minimallauncher.model.WeatherConfig
 import com.example.minimallauncher.model.RecentSearchConfig
 import com.example.minimallauncher.model.RecentSearchStyleOption
-import com.example.minimallauncher.model.WidgetColorEffect
+import com.example.minimallauncher.model.FloatingSearchButtonPosition
 import com.example.minimallauncher.model.WidgetProviderItem
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
@@ -610,7 +610,8 @@ fun LauncherSettingsDialog(
     onIconShapeChange: (IconShapeOption) -> Unit,
     onToggleReshapeLegacyIcons: (Boolean) -> Unit,
     onToggleRemoveWidgetPadding: (Boolean) -> Unit,
-    onWidgetColorEffectChange: (WidgetColorEffect) -> Unit,
+    onToggleVerticalScrollHome: (Boolean) -> Unit,
+    onFloatingSearchButtonPositionChange: (FloatingSearchButtonPosition) -> Unit,
     onToggleTransparentStatusBar: (Boolean) -> Unit,
     onToggleTransparentNavigationBar: (Boolean) -> Unit,
     onThemeModeChange: (ThemeModeOption) -> Unit,
@@ -663,8 +664,11 @@ fun LauncherSettingsDialog(
         append(" • ${settings.surfaceOpacityPercent}% opacity")
     }
 
-    val gridSummary = "Home ${settings.homeColumns}×${settings.homeRows} • Drawer ${settings.drawerColumns} cols" +
-        if (settings.subGridPositioning) " • 0.5-cell" else ""
+    val gridSummary = buildString {
+        append("Home ${settings.homeColumns}×${settings.homeRows} • Drawer ${settings.drawerColumns} cols")
+        if (settings.verticalScrollHome) append(" • Vertical")
+        if (settings.floatingSearchButtonPosition != FloatingSearchButtonPosition.OFF) append(" • Search FAB")
+    }
 
     val spacingSummary = "Side ${settings.homeHorizontalMarginDp}dp • Vert ${settings.homeVerticalMarginDp}dp • Pad ${settings.iconTilePaddingDp}dp"
 
@@ -863,24 +867,8 @@ fun LauncherSettingsDialog(
                             onValueChange = onSurfaceOpacityChange
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Third-party widget color effect",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = "Match Notification Widget colors (with Android 12+ theme palette injection) or apply a filter — overridable per widget in resize mode",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textMuted
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        WidgetColorEffectPickerRow(
-                            selectedEffect = settings.widgetColorEffect,
-                            onSelectEffect = onWidgetColorEffectChange
-                        )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         SettingToggleRow(
                             title = "Transparent status bar",
@@ -973,6 +961,61 @@ fun LauncherSettingsDialog(
                             checked = settings.removeWidgetPadding,
                             onCheckedChange = onToggleRemoveWidgetPadding
                         )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        HorizontalDivider(color = palette.divider)
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        SettingToggleRow(
+                            title = "Vertically scrollable Home",
+                            subtitle = "Scroll down on the Home page to show Recently Searched, Most Used, and all apps in one continuous page",
+                            checked = settings.verticalScrollHome,
+                            onCheckedChange = onToggleVerticalScrollHome
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Floating search button",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Show a floating search button at the bottom corner of Home to launch search from anywhere",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FloatingSearchButtonPosition.entries.forEach { pos ->
+                                val isSelected = pos == settings.floatingSearchButtonPosition
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                        .border(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { onFloatingSearchButtonPositionChange(pos) }
+                                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = pos.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     // 3. Page Margins & Icon Padding
@@ -1913,12 +1956,9 @@ fun FolderOpenOverlay(
     onAddShortcutClick: (() -> Unit)? = null,
     onAddContactClick: (() -> Unit)? = null,
     defaultRemoveWidgetPadding: Boolean = false,
-    defaultWidgetColorEffect: WidgetColorEffect = WidgetColorEffect.NONE,
-    defaultWidgetCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     onResizeFolderWidget: (folderWidgetId: String, deltaDp: Int) -> Unit,
     onOpenFolderWidgetSettings: (appWidgetId: Int) -> Unit,
     onToggleFolderWidgetPadding: (folderWidgetId: String) -> Unit,
-    onCycleFolderWidgetColorEffect: (folderWidgetId: String) -> Unit = {},
     onMoveFolderWidgetToHome: (folderWidgetId: String) -> Unit,
     onRebindFolderWidget: (FolderWidget) -> Unit,
     onRemoveFolderWidget: (folderWidgetId: String) -> Unit,
@@ -2398,23 +2438,12 @@ fun FolderOpenOverlay(
                             if (folder.widgets.isNotEmpty()) {
                                 folder.widgets.forEach { fw ->
                                     key(fw.id) {
-                                        val fwPkg = remember(fw.appWidgetId, fw.providerComponent) {
-                                            appWidgetManager.getAppWidgetInfo(fw.appWidgetId)?.provider?.packageName
-                                                ?: fw.providerComponent?.substringBefore('/')
-                                        }
-                                        val fwAppIcon = remember(fwPkg, appsByKey) {
-                                            if (fwPkg.isNullOrBlank()) null
-                                            else appsByKey.values.firstOrNull { it.packageName == fwPkg }?.icon
-                                        }
                                         FolderWidgetCard(
                                             folderWidget = fw,
                                             appWidgetHost = appWidgetHost,
                                             appWidgetManager = appWidgetManager,
                                             isEditing = editingWidgetId == fw.id,
                                             removePadding = fw.removePadding ?: defaultRemoveWidgetPadding,
-                                            colorEffect = fw.colorEffect ?: defaultWidgetColorEffect,
-                                            cornerRadiusDp = defaultWidgetCornerRadiusDp,
-                                            appIconBitmap = fwAppIcon,
                                             onLongPress = { editingWidgetId = fw.id },
                                             onFinishEdit = { editingWidgetId = null },
                                             onResizeDeltaDp = { delta ->
@@ -2426,9 +2455,6 @@ fun FolderOpenOverlay(
                                             },
                                             onToggleRemovePadding = {
                                                 onToggleFolderWidgetPadding(fw.id)
-                                            },
-                                            onCycleColorEffect = {
-                                                onCycleFolderWidgetColorEffect(fw.id)
                                             },
                                             onMoveToHome = {
                                                 editingWidgetId = null
@@ -4479,44 +4505,6 @@ private fun PickerAppGroupHeader(
     }
 }
 
-@Composable
-private fun WidgetColorEffectPickerRow(
-    selectedEffect: WidgetColorEffect,
-    onSelectEffect: (WidgetColorEffect) -> Unit
-) {
-    val palette = LocalLauncherPalette.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        WidgetColorEffect.entries.forEach { effect ->
-            val isSelected = effect == selectedEffect
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                    .border(
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) palette.primary else palette.borderSubtle,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .clickable { onSelectEffect(effect) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = effect.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                    maxLines = 1
-                )
-            }
-        }
-    }
-}
 @Composable
 fun ContactOptionsOverlay(
     contact: CachedContact,
