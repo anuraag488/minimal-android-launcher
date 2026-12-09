@@ -136,6 +136,7 @@ fun BuiltInNotificationCard(
     swipeToCancelEnabled: Boolean,
     closeButtonOnLeft: Boolean,
     cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
+    cardCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CARD_CORNER_RADIUS_DP,
     removeOuterPadding: Boolean = false,
     showWeather: Boolean = true,
     weatherState: WeatherUiState = WeatherUiState.MissingApiKey,
@@ -197,7 +198,10 @@ fun BuiltInNotificationCard(
         NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
         NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
     ).dp
-    val innerRadius = ((cornerRadiusDp * 0.7f).roundToInt().coerceIn(0, cornerRadiusDp.coerceAtLeast(0))).dp
+    val innerRadius = cardCornerRadiusDp.coerceIn(
+        NotificationWidgetConfig.MIN_CARD_CORNER_RADIUS_DP,
+        NotificationWidgetConfig.MAX_CARD_CORNER_RADIUS_DP
+    ).dp
     val outerShape = RoundedCornerShape(outerRadius)
 
     Box(modifier = outerSizeModifier) {
@@ -828,7 +832,8 @@ private fun SwipeableNotificationRow(
                     notificationKey = notification.key,
                     conversationTitle = notification.title,
                     isGroupConversation = notification.isGroupConversation,
-                    messages = notification.messages
+                    messages = notification.messages,
+                    bubbleCornerRadius = cardCornerRadius
                 )
             } else if (notification.text.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(2.dp))
@@ -847,6 +852,15 @@ private fun SwipeableNotificationRow(
                     onSeek = { posMs -> NotificationHub.seekMedia(notification.key, posMs) }
                 )
             }
+
+            val actionCornerRadius = cardCornerRadius.coerceAtLeast(0.dp)
+            val actionShape = RoundedCornerShape(actionCornerRadius)
+            val mediaBtnShape = if (actionCornerRadius >= 18.dp) {
+                CircleShape
+            } else {
+                RoundedCornerShape((actionCornerRadius * 0.85f).coerceAtLeast(0.dp))
+            }
+            val replyInputShape = RoundedCornerShape((actionCornerRadius * 0.85f).coerceAtLeast(0.dp))
 
             if (notification.actions.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(6.dp))
@@ -876,9 +890,9 @@ private fun SwipeableNotificationRow(
                                 Box(
                                     modifier = Modifier
                                         .size(if (isPrimaryControl) 38.dp else 34.dp)
-                                        .clip(CircleShape)
+                                        .clip(mediaBtnShape)
                                         .background(bgColor)
-                                        .border(0.75.dp, borderColor, CircleShape)
+                                        .border(0.75.dp, borderColor, mediaBtnShape)
                                         .clickable {
                                             if (action.hasRemoteInput) {
                                                 activeReplyActionIndex = if (isReplyOpen) null else idx
@@ -907,9 +921,9 @@ private fun SwipeableNotificationRow(
                             } else if (action.title.isNotEmpty()) {
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
+                                        .clip(actionShape)
                                         .background(bgColor)
-                                        .border(0.75.dp, borderColor, RoundedCornerShape(999.dp))
+                                        .border(0.75.dp, borderColor, actionShape)
                                         .clickable {
                                             if (action.hasRemoteInput) {
                                                 activeReplyActionIndex = if (isReplyOpen) null else idx
@@ -942,12 +956,12 @@ private fun SwipeableNotificationRow(
                             val isReplyOpen = activeReplyActionIndex == idx
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(actionShape)
                                     .background(if (isReplyOpen) palette.primary else palette.primaryContainer)
                                     .border(
                                         0.75.dp,
                                         if (isReplyOpen) palette.primary else palette.primary.copy(alpha = 0.45f),
-                                        RoundedCornerShape(999.dp)
+                                        actionShape
                                     )
                                     .clickable {
                                         if (action.hasRemoteInput) {
@@ -996,9 +1010,9 @@ private fun SwipeableNotificationRow(
                         replyAction.replyChoices.forEach { choice ->
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(actionShape)
                                     .background(palette.cardSurfaceSubtle)
-                                    .border(0.75.dp, palette.primary.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                                    .border(0.75.dp, palette.primary.copy(alpha = 0.45f), actionShape)
                                     .clickable {
                                         activeReplyActionIndex = null
                                         replyDraft = ""
@@ -1038,7 +1052,7 @@ private fun SwipeableNotificationRow(
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodySmall.copy(color = palette.textPrimary),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = replyInputShape,
                         placeholder = {
                             Text(
                                 text = replyAction.replyPlaceholder ?: "Write a reply…",
@@ -1064,7 +1078,7 @@ private fun SwipeableNotificationRow(
                         enabled = replyDraft.isNotBlank(),
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(CircleShape)
+                            .clip(mediaBtnShape)
                             .background(if (replyDraft.isNotBlank()) palette.primary else palette.borderSubtle)
                     ) {
                         Icon(
@@ -1128,9 +1142,14 @@ private fun MessagingConversationSection(
     notificationKey: String,
     conversationTitle: String,
     isGroupConversation: Boolean,
-    messages: List<NotificationMessageItem>
+    messages: List<NotificationMessageItem>,
+    bubbleCornerRadius: Dp = 14.dp
 ) {
     val palette = LocalLauncherPalette.current
+    val mainBubbleRadius = bubbleCornerRadius.coerceIn(0.dp, 22.dp)
+    val contBubbleRadius = (mainBubbleRadius * 0.5f).coerceAtLeast(0.dp)
+    val tailBubbleRadius = (mainBubbleRadius * 0.33f).coerceAtLeast(0.dp)
+    val toggleShape = RoundedCornerShape(mainBubbleRadius)
     var expanded by remember(notificationKey) { mutableStateOf(false) }
     val hiddenCount = (messages.size - COLLAPSED_MESSAGE_LIMIT).coerceAtLeast(0)
     val visibleMessages = if (expanded || hiddenCount == 0) {
@@ -1148,9 +1167,9 @@ private fun MessagingConversationSection(
         if (hiddenCount > 0) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(toggleShape)
                     .background(palette.cardSurfaceSubtle)
-                    .border(0.75.dp, palette.primary.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                    .border(0.75.dp, palette.primary.copy(alpha = 0.45f), toggleShape)
                     .clickable { expanded = !expanded }
                     .padding(horizontal = 10.dp, vertical = 3.dp)
             ) {
@@ -1203,10 +1222,10 @@ private fun MessagingConversationSection(
                         horizontalArrangement = Arrangement.End
                     ) {
                         val outShape = RoundedCornerShape(
-                            topStart = 12.dp,
-                            topEnd = if (isContinuation) 6.dp else 12.dp,
-                            bottomStart = 12.dp,
-                            bottomEnd = 4.dp
+                            topStart = mainBubbleRadius,
+                            topEnd = if (isContinuation) contBubbleRadius else mainBubbleRadius,
+                            bottomStart = mainBubbleRadius,
+                            bottomEnd = tailBubbleRadius
                         )
                         Column(
                             modifier = Modifier
@@ -1229,7 +1248,8 @@ private fun MessagingConversationSection(
                                 message = msg,
                                 timestampText = if (showTimestamp) msgTimeText else null,
                                 alignEnd = true,
-                                textColor = palette.onPrimaryContainer
+                                textColor = palette.onPrimaryContainer,
+                                attachmentCornerRadius = (mainBubbleRadius * 0.7f).coerceAtLeast(0.dp)
                             )
                         }
                     }
@@ -1238,10 +1258,10 @@ private fun MessagingConversationSection(
                         senderAccentColor(msg.senderName, palette.isDark)
                     }
                     val bubbleShape = RoundedCornerShape(
-                        topStart = if (isContinuation) 6.dp else 4.dp,
-                        topEnd = 12.dp,
-                        bottomStart = 12.dp,
-                        bottomEnd = 12.dp
+                        topStart = if (isContinuation) contBubbleRadius else tailBubbleRadius,
+                        topEnd = mainBubbleRadius,
+                        bottomStart = mainBubbleRadius,
+                        bottomEnd = mainBubbleRadius
                     )
 
                     Row(
@@ -1308,7 +1328,8 @@ private fun MessagingConversationSection(
                                 message = msg,
                                 timestampText = if (showTimestamp) msgTimeText else null,
                                 alignEnd = false,
-                                textColor = palette.textPrimary
+                                textColor = palette.textPrimary,
+                                attachmentCornerRadius = (mainBubbleRadius * 0.7f).coerceAtLeast(0.dp)
                             )
                         }
                     }
@@ -1323,9 +1344,11 @@ private fun MessageBubbleBody(
     message: NotificationMessageItem,
     timestampText: String?,
     alignEnd: Boolean,
-    textColor: Color
+    textColor: Color,
+    attachmentCornerRadius: Dp = 8.dp
 ) {
     val palette = LocalLauncherPalette.current
+    val attachShape = RoundedCornerShape(attachmentCornerRadius)
     Column(
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start
     ) {
@@ -1337,7 +1360,7 @@ private fun MessageBubbleBody(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 60.dp, max = 128.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(attachShape)
             )
             if (message.text.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -1345,9 +1368,9 @@ private fun MessageBubbleBody(
         } else if (message.attachmentLabel != null) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(attachShape)
                     .background(palette.pillBackground)
-                    .border(0.5.dp, palette.primary.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                    .border(0.5.dp, palette.primary.copy(alpha = 0.45f), attachShape)
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             ) {
                 Text(
@@ -1449,6 +1472,7 @@ private fun WeatherCalendarCombinedCard(
                         onRequestPermission = onRequestCalendarPermission,
                         onOpenEvent = onOpenCalendarEvent,
                         onOpenCalendarApp = onOpenCalendarApp,
+                        cardCornerRadius = cardCornerRadius,
                         onLongPress = onLongPress,
                         modifier = Modifier
                             .weight(1f)
@@ -1481,6 +1505,7 @@ private fun WeatherCalendarCombinedCard(
                         onRequestPermission = onRequestCalendarPermission,
                         onOpenEvent = onOpenCalendarEvent,
                         onOpenCalendarApp = onOpenCalendarApp,
+                        cardCornerRadius = cardCornerRadius,
                         onLongPress = onLongPress,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -2105,6 +2130,7 @@ private fun CalendarSidePane(
     onRequestPermission: () -> Unit,
     onOpenEvent: (UpcomingCalendarEvent) -> Unit,
     onOpenCalendarApp: () -> Unit,
+    cardCornerRadius: Dp = 14.dp,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -2212,7 +2238,7 @@ private fun CalendarSidePane(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(7.dp))
+                                    .clip(RoundedCornerShape((cardCornerRadius * 0.55f).coerceIn(0.dp, 12.dp)))
                                     .background(palette.cardSurfaceSubtle.copy(alpha = 0.65f))
                                     .clickable { onOpenEvent(event) }
                                     .padding(

@@ -8,13 +8,10 @@ import android.graphics.BitmapFactory
 import android.location.Address
 import android.location.Geocoder
 import android.location.Location
-import android.location.LocationListener
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.os.CancellationSignal
-import android.os.Looper
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
@@ -62,11 +59,10 @@ private data class ResolvedCoordinates(
 
 object WeatherRepository {
 
-    const val REFRESH_INTERVAL_MS = 60L * 60L * 1000L // 1 hour
-    const val LOCATION_CHANGE_THRESHOLD_METERS = 10_000f // 10 km
-    private const val LOCATION_LISTENER_MIN_TIME_MS = 5L * 60L * 1000L // 5 min
-    private const val PASSIVE_LISTENER_MIN_TIME_MS = 60L * 1000L // 1 min
     private const val LAST_KNOWN_MAX_AGE_MS = 5L * 60L * 1000L // 5 min
+
+    fun refreshIntervalMillis(minutes: Int): Long =
+        minutes.coerceIn(15, 360).toLong() * 60L * 1000L
 
     fun hasLocationPermission(context: Context): Boolean {
         val coarse = ContextCompat.checkSelfPermission(
@@ -80,105 +76,12 @@ object WeatherRepository {
         return coarse || fine
     }
 
-    fun distanceMeters(
-        lat1: Double,
-        lon1: Double,
-        lat2: Double,
-        lon2: Double
-    ): Float {
-        val results = FloatArray(1)
-        Location.distanceBetween(lat1, lon1, lat2, lon2, results)
-        return results[0]
-    }
-
-    /**
-     * Registers low-power location updates with a 10 km minimum displacement so weather
-     * refreshes dynamically while traveling. Returns a callback to unregister the listener.
-     */
-    @SuppressLint("MissingPermission")
-    fun registerLocationChangeListener(
-        context: Context,
-        minDistanceMeters: Float = LOCATION_CHANGE_THRESHOLD_METERS,
-        onLocationChanged: (Location) -> Unit
-    ): () -> Unit {
-        if (!hasLocationPermission(context)) return {}
-        val lm = context.getSystemService(LocationManager::class.java) ?: return {}
-
-        val listener = object : LocationListener {
-            override fun onLocationChanged(location: Location) {
-                onLocationChanged(location)
-            }
-
-            @Deprecated("Deprecated in Android API")
-            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
-
-            override fun onProviderEnabled(provider: String) = Unit
-
-            override fun onProviderDisabled(provider: String) = Unit
-        }
-
-        val registered = mutableListOf<String>()
-
-        // 1. Passive provider (zero extra battery; piggybacks on Maps / system fixes)
-        runCatching {
-            if (lm.allProviders.contains(LocationManager.PASSIVE_PROVIDER)) {
-                lm.requestLocationUpdates(
-                    LocationManager.PASSIVE_PROVIDER,
-                    PASSIVE_LISTENER_MIN_TIME_MS,
-                    minDistanceMeters,
-                    listener,
-                    Looper.getMainLooper()
-                )
-                registered.add(LocationManager.PASSIVE_PROVIDER)
-            }
-        }
-
-        // 2. Best low-power active provider (Fused on Android 12+, else Network)
-        val activeCandidates = buildList {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                add(LocationManager.FUSED_PROVIDER)
-            }
-            add(LocationManager.NETWORK_PROVIDER)
-        }
-        val activeProvider = activeCandidates.firstOrNull { provider ->
-            runCatching {
-                lm.allProviders.contains(provider) && lm.isProviderEnabled(provider)
-            }.getOrDefault(false)
-        }
-        if (activeProvider != null) {
-            runCatching {
-                lm.requestLocationUpdates(
-                    activeProvider,
-                    LOCATION_LISTENER_MIN_TIME_MS,
-                    minDistanceMeters,
-                    listener,
-                    Looper.getMainLooper()
-                )
-                registered.add(activeProvider)
-            }
-        }
-
-        if (registered.isEmpty()) return {}
-        return {
-            runCatching { lm.removeUpdates(listener) }
-        }
-    }
-
-    suspend fun getCurrentDeviceLocation(
-        context: Context,
-        forceFresh: Boolean = false
-    ): Location? = withContext(Dispatchers.IO) {
-        if (!hasLocationPermission(context)) return@withContext null
-        getDeviceLocation(context, forceFresh = forceFresh)
-    }
-
     suspend fun fetchCurrentWeather(
         context: Context,
         apiKey: String,
         useFahrenheit: Boolean,
         manualLocation: String,
         previous: WeatherSnapshot? = null,
-        preResolvedLocation: Location? = null,
         forceFreshLocation: Boolean = false
     ): WeatherUiState = withContext(Dispatchers.IO) {
         val trimmedKey = apiKey.trim()
@@ -189,7 +92,6 @@ object WeatherRepository {
         val coords = resolveLocation(
             context = context,
             manualLocation = manualLocation.trim(),
-            preResolvedLocation = preResolvedLocation,
             forceFreshLocation = forceFreshLocation
         )
         if (coords == null) {
@@ -357,7 +259,6 @@ object WeatherRepository {
     private suspend fun resolveLocation(
         context: Context,
         manualLocation: String,
-        preResolvedLocation: Location?,
         forceFreshLocation: Boolean
     ): ResolvedCoordinates? {
         if (manualLocation.isNotEmpty()) {
@@ -379,7 +280,7 @@ object WeatherRepository {
         }
 
         if (!hasLocationPermission(context)) return null
-        val loc = preResolvedLocation ?: getDeviceLocation(context, forceFresh = forceFreshLocation) ?: return null
+        val loc = getDeviceLocation(context, forceFresh = forceFreshLocation) ?: return null
         val cityName = reverseGeocodeName(context, loc.latitude, loc.longitude) ?: "Local Weather"
         return ResolvedCoordinates(loc.latitude, loc.longitude, cityName)
     }

@@ -237,7 +237,7 @@ fun HomeScreen(
                 ) {
 
                     // Optional Clock & Date header on Page 1 (long-press to hide, or toggle in Settings)
-                    if (pageIndex == 0 && state.settings.showClockAndDate) {
+                    if (pageIndex == state.safePrimaryPageIndex && state.settings.showClockAndDate) {
                         ClockHeader(
                             onLongClick = onLongPressClock,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -323,7 +323,7 @@ fun HomeScreen(
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
-                                        text = if (pageIndex == 0) {
+                                        text = if (pageIndex == state.safePrimaryPageIndex) {
                                             "Long-press wallpaper for widgets, folders & settings"
                                         } else {
                                             "Page ${pageIndex + 1} is empty"
@@ -529,6 +529,7 @@ fun HomeScreen(
                                                 swipeToCancelEnabled = state.settings.notificationSwipeToCancel,
                                                 closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
                                                 cornerRadiusDp = state.settings.notificationCornerRadiusDp,
+                                                cardCornerRadiusDp = state.settings.notificationCardCornerRadiusDp,
                                                 removeOuterPadding = state.settings.removeWidgetPadding,
                                                 showWeather = state.settings.showWeatherInNotificationCard,
                                                 weatherState = weatherState,
@@ -730,10 +731,14 @@ fun HomeScreen(
                     ) {
                         repeat(state.pages.size) { index ->
                             val active = pagerState.currentPage == index
+                            val isPrimary = index == state.safePrimaryPageIndex
                             Box(
                                 modifier = Modifier
                                     .padding(horizontal = 4.dp)
-                                    .size(if (active) 8.dp else 6.dp)
+                                    .size(
+                                        width = if (isPrimary) (if (active) 14.dp else 10.dp) else (if (active) 8.dp else 6.dp),
+                                        height = if (active) 8.dp else 6.dp
+                                    )
                                     .clip(CircleShape)
                                     .background(if (active) palette.homeDotActive else palette.homeDotInactive)
                             )

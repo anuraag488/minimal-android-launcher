@@ -28,6 +28,7 @@ import com.example.minimallauncher.model.RecentSearchItem
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.ThemeModeOption
 import com.example.minimallauncher.model.WallpaperThemeVariant
+import com.example.minimallauncher.model.WeatherConfig
 import java.util.UUID
 import kotlin.math.abs
 
@@ -341,7 +342,8 @@ class LauncherStateHolder(
 
         val cleanedState = restoredRaw.copy(
             folders = cleanedFolders,
-            pages = cleanedPages
+            pages = cleanedPages,
+            primaryPageIndex = restoredRaw.primaryPageIndex.coerceIn(0, (cleanedPages.size - 1).coerceAtLeast(0))
         )
         state = cleanedState
         storage.save(cleanedState)
@@ -442,6 +444,14 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
         )
         update { it.copy(settings = it.settings.copy(notificationCornerRadiusDp = clamped)) }
+    }
+
+    fun setNotificationCardCornerRadiusDp(radiusDp: Int) {
+        val clamped = radiusDp.coerceIn(
+            NotificationWidgetConfig.MIN_CARD_CORNER_RADIUS_DP,
+            NotificationWidgetConfig.MAX_CARD_CORNER_RADIUS_DP
+        )
+        update { it.copy(settings = it.settings.copy(notificationCardCornerRadiusDp = clamped)) }
     }
 
     fun addOrUpdateNotificationRule(rule: NotificationRule) {
@@ -580,17 +590,31 @@ class LauncherStateHolder(
     fun setWeatherConfig(
         apiKey: String,
         manualLocation: String,
-        useFahrenheit: Boolean
+        useFahrenheit: Boolean,
+        updateIntervalMinutes: Int = state.settings.weatherUpdateIntervalMinutes
     ) {
+        val clampedInterval = updateIntervalMinutes.coerceIn(
+            WeatherConfig.MIN_UPDATE_INTERVAL_MINUTES,
+            WeatherConfig.MAX_UPDATE_INTERVAL_MINUTES
+        )
         update {
             it.copy(
                 settings = it.settings.copy(
                     weatherApiKey = apiKey.trim(),
                     weatherManualLocation = manualLocation.trim(),
-                    weatherUseFahrenheit = useFahrenheit
+                    weatherUseFahrenheit = useFahrenheit,
+                    weatherUpdateIntervalMinutes = clampedInterval
                 )
             )
         }
+    }
+
+    fun setWeatherUpdateIntervalMinutes(minutes: Int) {
+        val clamped = minutes.coerceIn(
+            WeatherConfig.MIN_UPDATE_INTERVAL_MINUTES,
+            WeatherConfig.MAX_UPDATE_INTERVAL_MINUTES
+        )
+        update { it.copy(settings = it.settings.copy(weatherUpdateIntervalMinutes = clamped)) }
     }
 
     fun setWeatherUseFahrenheit(useFahrenheit: Boolean) {
@@ -810,14 +834,44 @@ class LauncherStateHolder(
         return newIndex
     }
 
+    /**
+     * Prepends a new Home page on the far left (index 0) and shifts [LauncherState.primaryPageIndex]
+     * by +1 so the user's main Home page stays primary.
+     */
+    fun addHomePageAtLeft(): Int {
+        update { current ->
+            val newPage = HomePage(id = UUID.randomUUID().toString())
+            val nextPages = listOf(newPage) + current.pages
+            val nextPrimary = (current.safePrimaryPageIndex + 1).coerceIn(0, nextPages.lastIndex)
+            current.copy(
+                pages = nextPages,
+                primaryPageIndex = nextPrimary
+            )
+        }
+        return 0
+    }
+
+    fun setPrimaryHomePage(pageIndex: Int) {
+        update { current ->
+            val safeIdx = pageIndex.coerceIn(0, (current.pages.size - 1).coerceAtLeast(0))
+            current.copy(primaryPageIndex = safeIdx)
+        }
+    }
+
     fun removeHomePage(pageIndex: Int): Boolean {
         if (state.pages.size <= 1) return false
         if (pageIndex !in state.pages.indices) return false
         update { current ->
             val targetPage = current.pages[pageIndex]
             val fallbackIndex = if (pageIndex > 0) pageIndex - 1 else 1
+            val nextPages = current.pages.filterIndexed { idx, _ -> idx != pageIndex }
+            val nextPrimary = when {
+                pageIndex < current.safePrimaryPageIndex -> (current.safePrimaryPageIndex - 1).coerceAtLeast(0)
+                else -> current.safePrimaryPageIndex.coerceIn(0, (nextPages.size - 1).coerceAtLeast(0))
+            }
             var mergedState = current.copy(
-                pages = current.pages.filterIndexed { idx, _ -> idx != pageIndex }
+                pages = nextPages,
+                primaryPageIndex = nextPrimary
             )
             val destinationIndex = if (fallbackIndex > pageIndex) fallbackIndex - 1 else fallbackIndex
             targetPage.items.forEach { item ->

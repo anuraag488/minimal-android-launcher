@@ -189,6 +189,24 @@ object NotificationWidgetConfig {
     const val MIN_CORNER_RADIUS_DP = 0
     const val MAX_CORNER_RADIUS_DP = 32
     const val CORNER_RADIUS_STEP_DP = 2
+
+    const val DEFAULT_CARD_CORNER_RADIUS_DP = 14
+    const val MIN_CARD_CORNER_RADIUS_DP = 0
+    const val MAX_CARD_CORNER_RADIUS_DP = 28
+    const val CARD_CORNER_RADIUS_STEP_DP = 2
+}
+
+object WeatherConfig {
+    const val DEFAULT_UPDATE_INTERVAL_MINUTES = 60
+    const val MIN_UPDATE_INTERVAL_MINUTES = 15
+    const val MAX_UPDATE_INTERVAL_MINUTES = 360
+    val PRESET_INTERVALS_MINUTES = listOf(15, 30, 60, 120, 180, 360)
+
+    fun formatIntervalLabel(minutes: Int): String = when {
+        minutes < 60 -> "$minutes min"
+        minutes % 60 == 0 -> "${minutes / 60} hr"
+        else -> "${minutes / 60}h ${minutes % 60}m"
+    }
 }
 
 enum class NotificationTextMatchMode(
@@ -533,6 +551,7 @@ data class LauncherSettings(
     val notificationSwipeToCancel: Boolean = true,
     val notificationCloseButtonOnLeft: Boolean = false,
     val notificationCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
+    val notificationCardCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CARD_CORNER_RADIUS_DP,
     val showMostUsedAppsInDrawer: Boolean = true,
     val showMostUsedFolderInDrawer: Boolean = true,
     val mostUsedIncludeApps: Boolean = true,
@@ -552,6 +571,7 @@ data class LauncherSettings(
     val weatherApiKey: String = "",
     val weatherUseFahrenheit: Boolean = false,
     val weatherManualLocation: String = "",
+    val weatherUpdateIntervalMinutes: Int = WeatherConfig.DEFAULT_UPDATE_INTERVAL_MINUTES,
     val showCalendarInNotificationCard: Boolean = true,
     val calendarEventCount: Int = CalendarWidgetConfig.DEFAULT_EVENT_COUNT
 ) {
@@ -565,6 +585,7 @@ data class LauncherState(
     val drawerShortcutIds: List<String> = emptyList(),
     val drawerContactLookupKeys: List<String> = emptyList(),
     val pages: List<HomePage> = listOf(HomePage(id = "page_default")),
+    val primaryPageIndex: Int = 0,
     val settings: LauncherSettings = LauncherSettings(),
     val appUsageStats: Map<String, AppUsageStats> = emptyMap(),
     val pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap(),
@@ -574,6 +595,7 @@ data class LauncherState(
 ) {
     val subColumns: Int get() = settings.subColumns
     val subRows: Int get() = settings.subRows
+    val safePrimaryPageIndex: Int get() = primaryPageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
 
     fun topMostUsedEntries(
         limit: Int,

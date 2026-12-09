@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -99,6 +100,7 @@ import com.example.minimallauncher.model.PinnedShortcut
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.ThemeModeOption
 import com.example.minimallauncher.model.WallpaperThemeVariant
+import com.example.minimallauncher.model.WeatherConfig
 import com.example.minimallauncher.model.WidgetProviderItem
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import com.example.minimallauncher.widget.LauncherAppWidgetHost
@@ -440,6 +442,7 @@ private fun QuickIconAction(
 fun HomeBackgroundMenuDialog(
     currentPageIndex: Int,
     pageCount: Int,
+    isPrimaryPage: Boolean,
     hasMostUsedFolderOnHome: Boolean,
     onDismiss: () -> Unit,
     onAddWidget: () -> Unit,
@@ -449,7 +452,9 @@ fun HomeBackgroundMenuDialog(
     onAddLockShortcut: () -> Unit,
     onAddMostUsedFolder: () -> Unit,
     onAddFolder: () -> Unit,
-    onAddPage: () -> Unit,
+    onAddPageLeft: () -> Unit,
+    onAddPageRight: () -> Unit,
+    onSetAsPrimaryPage: () -> Unit,
     onRemoveCurrentPage: () -> Unit,
     onChangeWallpaper: () -> Unit,
     onOpenSettings: () -> Unit
@@ -471,8 +476,9 @@ fun HomeBackgroundMenuDialog(
                     .verticalScroll(rememberScrollState())
                     .padding(18.dp)
             ) {
+                val mainSuffix = if (isPrimaryPage && pageCount > 1) " • Main" else ""
                 Text(
-                    text = "Home Screen (Page ${currentPageIndex + 1} of $pageCount)",
+                    text = "Home Screen (Page ${currentPageIndex + 1} of $pageCount$mainSuffix)",
                     style = MaterialTheme.typography.titleMedium,
                     color = LocalLauncherPalette.current.textPrimary,
                     fontWeight = FontWeight.SemiBold
@@ -509,9 +515,21 @@ fun HomeBackgroundMenuDialog(
                     onDismiss()
                     onAddFolder()
                 }
-                ActionMenuRow(R.drawable.ic_page_add, "Add new Home page") {
-                    onDismiss()
-                    onAddPage()
+                if (pageCount < 8) {
+                    ActionMenuRow(R.drawable.ic_page_add, "Add page to left") {
+                        onDismiss()
+                        onAddPageLeft()
+                    }
+                    ActionMenuRow(R.drawable.ic_page_add, "Add page to right") {
+                        onDismiss()
+                        onAddPageRight()
+                    }
+                }
+                if (!isPrimaryPage && pageCount > 1) {
+                    ActionMenuRow(R.drawable.ic_home, "Set as main Home page") {
+                        onDismiss()
+                        onSetAsPrimaryPage()
+                    }
                 }
                 if (pageCount > 1) {
                     ActionMenuRow(
@@ -589,6 +607,7 @@ fun LauncherSettingsDialog(
     onToggleNotificationSwipeToCancel: (Boolean) -> Unit,
     onToggleNotificationCloseButtonOnLeft: (Boolean) -> Unit,
     onNotificationCornerRadiusChange: (Int) -> Unit,
+    onNotificationCardCornerRadiusChange: (Int) -> Unit,
     onOpenNotificationRules: () -> Unit,
     onToggleShowWeatherInNotificationCard: (Boolean) -> Unit,
     onConfigureWeatherClick: () -> Unit,
@@ -658,7 +677,7 @@ fun LauncherSettingsDialog(
         if (settings.showCalendarInNotificationCard) {
             add("Calendar (${settings.calendarEventCount})")
         }
-        add("${settings.notificationCornerRadiusDp}dp radius")
+        add("${settings.notificationCornerRadiusDp}/${settings.notificationCardCornerRadiusDp}dp radius")
     }.joinToString(" • ")
 
     val enabledPermissionsCount = listOf(
@@ -1149,14 +1168,25 @@ fun LauncherSettingsDialog(
                         Spacer(modifier = Modifier.height(6.dp))
 
                         SettingSliderRow(
-                            title = "Widget & card corner radius",
-                            subtitle = "Adjust roundness of the Notification Widget and its inner cards",
+                            title = "Widget corner radius",
+                            subtitle = "Adjust roundness of the outer Notification Widget container",
                             value = settings.notificationCornerRadiusDp,
                             min = NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
                             max = NotificationWidgetConfig.MAX_CORNER_RADIUS_DP,
                             step = NotificationWidgetConfig.CORNER_RADIUS_STEP_DP,
                             valueSuffix = "dp",
                             onValueChange = onNotificationCornerRadiusChange
+                        )
+
+                        SettingSliderRow(
+                            title = "Card, actions & chat radius",
+                            subtitle = "Adjust roundness of notification cards, action buttons, and conversation bubbles",
+                            value = settings.notificationCardCornerRadiusDp,
+                            min = NotificationWidgetConfig.MIN_CARD_CORNER_RADIUS_DP,
+                            max = NotificationWidgetConfig.MAX_CARD_CORNER_RADIUS_DP,
+                            step = NotificationWidgetConfig.CARD_CORNER_RADIUS_STEP_DP,
+                            valueSuffix = "dp",
+                            onValueChange = onNotificationCardCornerRadiusChange
                         )
 
                         ActionMenuRow(
@@ -1190,6 +1220,7 @@ fun LauncherSettingsDialog(
                                 if (settings.weatherManualLocation.isNotBlank()) {
                                     append(" • ${settings.weatherManualLocation}")
                                 }
+                                append(" • ${WeatherConfig.formatIntervalLabel(settings.weatherUpdateIntervalMinutes)}")
                                 append(if (settings.weatherUseFahrenheit) " • °F)" else " • °C)")
                             }
                             ActionMenuRow(
@@ -3492,14 +3523,16 @@ fun WeatherConfigDialog(
     currentApiKey: String,
     currentManualLocation: String,
     currentUseFahrenheit: Boolean,
+    currentUpdateIntervalMinutes: Int,
     hasLocationPermission: Boolean,
     onDismiss: () -> Unit,
     onRequestLocationPermission: () -> Unit,
-    onSave: (apiKey: String, manualLocation: String, useFahrenheit: Boolean) -> Unit
+    onSave: (apiKey: String, manualLocation: String, useFahrenheit: Boolean, updateIntervalMinutes: Int) -> Unit
 ) {
     var apiKey by remember(currentApiKey) { mutableStateOf(currentApiKey) }
     var manualLocation by remember(currentManualLocation) { mutableStateOf(currentManualLocation) }
     var useFahrenheit by remember(currentUseFahrenheit) { mutableStateOf(currentUseFahrenheit) }
+    var updateIntervalMinutes by remember(currentUpdateIntervalMinutes) { mutableStateOf(currentUpdateIntervalMinutes) }
     val palette = LocalLauncherPalette.current
 
     Dialog(
@@ -3565,7 +3598,7 @@ fun WeatherConfigDialog(
                 Text(
                     text = if (manualLocation.isBlank()) {
                         if (hasLocationPermission) {
-                            "Using automatic device location (updates every 1 hr or after a 10 km move)."
+                            "Using automatic device location (updates every ${WeatherConfig.formatIntervalLabel(updateIntervalMinutes)})."
                         } else {
                             "Location permission is not granted yet — allow Location or enter a city name."
                         }
@@ -3580,6 +3613,49 @@ fun WeatherConfigDialog(
                     Spacer(modifier = Modifier.height(6.dp))
                     TextButton(onClick = onRequestLocationPermission) {
                         Text("Grant Location permission")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Update interval",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = "How often weather refreshes automatically while on Home",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    WeatherConfig.PRESET_INTERVALS_MINUTES.forEach { mins ->
+                        val selected = updateIntervalMinutes == mins
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (selected) palette.primaryContainer else palette.cardSurfaceSubtle)
+                                .border(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) palette.primary else palette.borderSubtle,
+                                    shape = RoundedCornerShape(999.dp)
+                                )
+                                .clickable { updateIntervalMinutes = mins }
+                                .padding(horizontal = 11.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = WeatherConfig.formatIntervalLabel(mins),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) palette.onPrimaryContainer else palette.textSecondary,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 
@@ -3601,7 +3677,7 @@ fun WeatherConfigDialog(
                     }
                     TextButton(
                         onClick = {
-                            onSave(apiKey.trim(), manualLocation.trim(), useFahrenheit)
+                            onSave(apiKey.trim(), manualLocation.trim(), useFahrenheit, updateIntervalMinutes)
                             onDismiss()
                         }
                     ) {

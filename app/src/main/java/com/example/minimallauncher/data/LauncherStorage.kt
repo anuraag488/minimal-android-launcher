@@ -27,6 +27,7 @@ import com.example.minimallauncher.model.RecentSearchItem
 import com.example.minimallauncher.model.SmartFolders
 import com.example.minimallauncher.model.ThemeModeOption
 import com.example.minimallauncher.model.WallpaperThemeVariant
+import com.example.minimallauncher.model.WeatherConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -127,6 +128,10 @@ class LauncherStorage(context: Context) {
                 settingsObj?.optInt("notificationCornerRadiusDp", NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP)
                     ?: NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP
                 ).coerceIn(NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CORNER_RADIUS_DP),
+            notificationCardCornerRadiusDp = (
+                settingsObj?.optInt("notificationCardCornerRadiusDp", NotificationWidgetConfig.DEFAULT_CARD_CORNER_RADIUS_DP)
+                    ?: NotificationWidgetConfig.DEFAULT_CARD_CORNER_RADIUS_DP
+                ).coerceIn(NotificationWidgetConfig.MIN_CARD_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CARD_CORNER_RADIUS_DP),
             showMostUsedAppsInDrawer = settingsObj?.optBoolean("showMostUsedAppsInDrawer", true) ?: true,
             showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
             mostUsedIncludeApps = settingsObj?.optBoolean("mostUsedIncludeApps", true) ?: true,
@@ -152,6 +157,10 @@ class LauncherStorage(context: Context) {
             weatherApiKey = settingsObj?.optString("weatherApiKey", "") ?: "",
             weatherUseFahrenheit = settingsObj?.optBoolean("weatherUseFahrenheit", false) ?: false,
             weatherManualLocation = settingsObj?.optString("weatherManualLocation", "") ?: "",
+            weatherUpdateIntervalMinutes = (
+                settingsObj?.optInt("weatherUpdateIntervalMinutes", WeatherConfig.DEFAULT_UPDATE_INTERVAL_MINUTES)
+                    ?: WeatherConfig.DEFAULT_UPDATE_INTERVAL_MINUTES
+                ).coerceIn(WeatherConfig.MIN_UPDATE_INTERVAL_MINUTES, WeatherConfig.MAX_UPDATE_INTERVAL_MINUTES),
             showCalendarInNotificationCard = settingsObj?.optBoolean("showCalendarInNotificationCard", true) ?: true,
             calendarEventCount = (
                 settingsObj?.optInt("calendarEventCount", CalendarWidgetConfig.DEFAULT_EVENT_COUNT)
@@ -408,6 +417,7 @@ class LauncherStorage(context: Context) {
             drawerShortcutIds = drawerShortcutIds,
             drawerContactLookupKeys = drawerContactLookupKeys,
             pages = pages,
+            primaryPageIndex = root.optInt("primaryPageIndex", 0).coerceIn(0, (pages.size - 1).coerceAtLeast(0)),
             settings = settings,
             appUsageStats = usageStats,
             pinnedShortcuts = shortcutsMap,
@@ -617,6 +627,7 @@ class LauncherStorage(context: Context) {
             put("notificationSwipeToCancel", state.settings.notificationSwipeToCancel)
             put("notificationCloseButtonOnLeft", state.settings.notificationCloseButtonOnLeft)
             put("notificationCornerRadiusDp", state.settings.notificationCornerRadiusDp)
+            put("notificationCardCornerRadiusDp", state.settings.notificationCardCornerRadiusDp)
             put("showMostUsedAppsInDrawer", state.settings.showMostUsedAppsInDrawer)
             put("showMostUsedFolderInDrawer", state.settings.showMostUsedFolderInDrawer)
             put("mostUsedIncludeApps", state.settings.mostUsedIncludeApps)
@@ -636,6 +647,7 @@ class LauncherStorage(context: Context) {
             put("weatherApiKey", state.settings.weatherApiKey)
             put("weatherUseFahrenheit", state.settings.weatherUseFahrenheit)
             put("weatherManualLocation", state.settings.weatherManualLocation)
+            put("weatherUpdateIntervalMinutes", state.settings.weatherUpdateIntervalMinutes)
             put("showCalendarInNotificationCard", state.settings.showCalendarInNotificationCard)
             put("calendarEventCount", state.settings.calendarEventCount)
         }
@@ -728,6 +740,7 @@ class LauncherStorage(context: Context) {
             pagesArray.put(pageObj)
         }
         root.put("pages", pagesArray)
+        root.put("primaryPageIndex", state.safePrimaryPageIndex)
 
         val statsObj = JSONObject()
         state.appUsageStats.forEach { (appKey, stats) ->

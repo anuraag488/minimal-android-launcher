@@ -15,7 +15,6 @@ import android.content.IntentFilter
 import android.content.pm.LauncherApps
 import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
-import android.location.Location
 import android.util.Base64
 import android.util.DisplayMetrics
 import android.net.Uri
@@ -69,7 +68,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1205,7 +1203,6 @@ private class LauncherUiState {
     var weatherRefreshTick by mutableIntStateOf(0)
     var lastHandledWeatherRefreshTick by mutableIntStateOf(0)
     var weatherScheduleTick by mutableIntStateOf(0)
-    var pendingLocationForWeather by mutableStateOf<Location?>(null)
     var weatherState by mutableStateOf<WeatherUiState>(WeatherUiState.MissingApiKey)
     var lastWeatherFetchKey by mutableStateOf("")
     var upcomingCalendarEvents by mutableStateOf<List<UpcomingCalendarEvent>>(emptyList())
@@ -1369,7 +1366,7 @@ private fun LauncherRoot(
     val ui = remember { LauncherUiState() }
 
     val pagerState = rememberPagerState(
-        initialPage = 0,
+        initialPage = launcherState.safePrimaryPageIndex,
         pageCount = { launcherState.pages.size.coerceAtLeast(1) }
     )
 
@@ -1464,7 +1461,7 @@ private fun LauncherRoot(
                 ui.drawerAutoFocusSearch = false
                 ui.isDrawerOpen = false
             }
-            pagerState.currentPage != 0 -> scope.launch { pagerState.animateScrollToPage(0) }
+            pagerState.currentPage != launcherState.safePrimaryPageIndex -> scope.launch { pagerState.animateScrollToPage(launcherState.safePrimaryPageIndex) }
         }
     }
 
@@ -1487,8 +1484,26 @@ private fun LauncherRoot(
         if (dragEdgeDirection == 0) return@LaunchedEffect
         delay(550)
         val current = pagerState.currentPage
-        if (dragEdgeDirection < 0 && current > 0) {
-            pagerState.animateScrollToPage(current - 1)
+        if (dragEdgeDirection < 0) {
+            if (current > 0) {
+                pagerState.animateScrollToPage(current - 1)
+            } else if (launcherState.pages.size < 8) {
+                stateHolder.addHomePageAtLeft()
+                ui.activeDrag = ui.activeDrag?.let { active ->
+                    val shifted = when (val p = active.payload) {
+                        is DragPayload.HomeApp -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
+                        is DragPayload.HomeFolder -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
+                        is DragPayload.HomeWidget -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
+                        is DragPayload.HomeNotificationCard -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
+                        is DragPayload.HomeLockShortcut -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
+                        is DragPayload.HomePinnedShortcut -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
+                        is DragPayload.HomeContact -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
+                        else -> p
+                    }
+                    active.copy(payload = shifted)
+                }
+                callbacks.onShowToast("Added page on left")
+            }
         } else if (dragEdgeDirection > 0) {
             if (current < launcherState.pages.lastIndex) {
                 pagerState.animateScrollToPage(current + 1)
@@ -1933,14 +1948,17 @@ private fun LauncherDataEffects(
         launcherState.pages.any { page -> page.items.any { it is HomeItem.NotificationCard } }
     }
 
-    val latestWeatherState by rememberUpdatedState(ui.weatherState)
+    val weatherRefreshIntervalMs = WeatherRepository.refreshIntervalMillis(
+        launcherState.settings.weatherUpdateIntervalMinutes
+    )
 
-    // Schedule an automatic 1-hour weather refresh while Home is active
+    // Schedule automatic weather refresh on the configured interval while Home is active
     LaunchedEffect(
         isActivityStarted,
         hasNotificationCardOnHome,
         launcherState.settings.showWeatherInNotificationCard,
         launcherState.settings.weatherApiKey,
+        weatherRefreshIntervalMs,
         ui.weatherState
     ) {
         if (!isActivityStarted || !hasNotificationCardOnHome || !launcherState.settings.showWeatherInNotificationCard) {
@@ -1949,50 +1967,9 @@ private fun LauncherDataEffects(
         if (launcherState.settings.weatherApiKey.isBlank()) return@LaunchedEffect
         val loaded = (ui.weatherState as? WeatherUiState.Loaded)?.snapshot ?: return@LaunchedEffect
         val elapsed = (System.currentTimeMillis() - loaded.fetchedAtMillis).coerceAtLeast(0L)
-        val remaining = (WeatherRepository.REFRESH_INTERVAL_MS - elapsed).coerceAtLeast(1_000L)
+        val remaining = (weatherRefreshIntervalMs - elapsed).coerceAtLeast(1_000L)
         delay(remaining)
         ui.weatherScheduleTick++
-    }
-
-    // Dynamically refresh weather whenever device location moves by >= 10 km
-    DisposableEffect(
-        isActivityStarted,
-        hasNotificationCardOnHome,
-        launcherState.settings.showWeatherInNotificationCard,
-        launcherState.settings.weatherApiKey,
-        launcherState.settings.weatherManualLocation,
-        hasLocationPermission
-    ) {
-        val shouldListen = isActivityStarted &&
-            hasNotificationCardOnHome &&
-            launcherState.settings.showWeatherInNotificationCard &&
-            launcherState.settings.weatherApiKey.isNotBlank() &&
-            launcherState.settings.weatherManualLocation.isBlank() &&
-            hasLocationPermission
-
-        if (!shouldListen) {
-            onDispose {}
-        } else {
-            val unregister = WeatherRepository.registerLocationChangeListener(context) { newLoc ->
-                val prev = when (val cur = latestWeatherState) {
-                    is WeatherUiState.Loaded -> cur.snapshot
-                    is WeatherUiState.Error -> cur.previous
-                    is WeatherUiState.Loading -> cur.previous
-                    else -> null
-                }
-                val movedEnough = prev == null || WeatherRepository.distanceMeters(
-                    prev.latitude,
-                    prev.longitude,
-                    newLoc.latitude,
-                    newLoc.longitude
-                ) >= WeatherRepository.LOCATION_CHANGE_THRESHOLD_METERS
-                if (movedEnough) {
-                    ui.pendingLocationForWeather = newLoc
-                    ui.weatherScheduleTick++
-                }
-            }
-            onDispose { unregister() }
-        }
     }
 
     LaunchedEffect(
@@ -2001,6 +1978,7 @@ private fun LauncherDataEffects(
         launcherState.settings.weatherApiKey,
         launcherState.settings.weatherUseFahrenheit,
         launcherState.settings.weatherManualLocation,
+        weatherRefreshIntervalMs,
         hasLocationPermission,
         ui.weatherRefreshTick,
         ui.weatherScheduleTick,
@@ -2020,41 +1998,12 @@ private fun LauncherDataEffects(
         val isManualRefresh = ui.weatherRefreshTick != ui.lastHandledWeatherRefreshTick
         val isConfigChanged = configKey != ui.lastWeatherFetchKey
         val isStale = prevSnapshot == null ||
-            (System.currentTimeMillis() - prevSnapshot.fetchedAtMillis) >= WeatherRepository.REFRESH_INTERVAL_MS
-
-        var preResolvedLoc = ui.pendingLocationForWeather
-        ui.pendingLocationForWeather = null
-
-        var movedBeyondThreshold = false
-        if (
-            !isManualRefresh &&
-            !isConfigChanged &&
-            !isStale &&
-            prevSnapshot != null &&
-            settings.weatherApiKey.isNotBlank() &&
-            settings.weatherManualLocation.isBlank() &&
-            hasLocationPermission
-        ) {
-            val checkLoc = preResolvedLoc ?: WeatherRepository.getCurrentDeviceLocation(context)
-            if (checkLoc != null) {
-                val dist = WeatherRepository.distanceMeters(
-                    prevSnapshot.latitude,
-                    prevSnapshot.longitude,
-                    checkLoc.latitude,
-                    checkLoc.longitude
-                )
-                if (dist >= WeatherRepository.LOCATION_CHANGE_THRESHOLD_METERS) {
-                    movedBeyondThreshold = true
-                    preResolvedLoc = checkLoc
-                }
-            }
-        }
+            (System.currentTimeMillis() - prevSnapshot.fetchedAtMillis) >= weatherRefreshIntervalMs
 
         if (
             !isManualRefresh &&
             !isConfigChanged &&
             !isStale &&
-            !movedBeyondThreshold &&
             ui.weatherState is WeatherUiState.Loaded
         ) {
             return@LaunchedEffect
@@ -2082,7 +2031,6 @@ private fun LauncherDataEffects(
             useFahrenheit = settings.weatherUseFahrenheit,
             manualLocation = settings.weatherManualLocation,
             previous = if (isConfigChanged) null else prevSnapshot,
-            preResolvedLocation = if (isConfigChanged || isManualRefresh) null else preResolvedLoc,
             forceFreshLocation = isManualRefresh
         )
     }
@@ -3082,6 +3030,7 @@ private fun LauncherDialogsHost(
         HomeBackgroundMenuDialog(
             currentPageIndex = currentPageIndex,
             pageCount = launcherState.pages.size,
+            isPrimaryPage = currentPageIndex == launcherState.safePrimaryPageIndex,
             hasMostUsedFolderOnHome = launcherState.isFolderOnHome(SmartFolders.MOST_USED_ID),
             onDismiss = { ui.isHomeMenuOpen = false },
             onAddWidget = { ui.widgetPickerDestination = WidgetDestination.HomePageTarget(currentPageIndex) },
@@ -3101,9 +3050,20 @@ private fun LauncherDialogsHost(
                 }
             },
             onAddFolder = { ui.creatingFolderLocation = FolderLocation.HOME },
-            onAddPage = {
+            onAddPageLeft = {
+                stateHolder.addHomePageAtLeft()
+                if (pagerState.currentPage != 0) {
+                    scope.launch { pagerState.animateScrollToPage(0) }
+                }
+                callbacks.onShowToast("Added page on left")
+            },
+            onAddPageRight = {
                 val newIdx = stateHolder.addHomePage()
                 scope.launch { pagerState.animateScrollToPage(newIdx) }
+            },
+            onSetAsPrimaryPage = {
+                stateHolder.setPrimaryHomePage(currentPageIndex)
+                callbacks.onShowToast("Page ${currentPageIndex + 1} set as main Home page")
             },
             onRemoveCurrentPage = {
                 val targetPage = currentPageIndex
@@ -3164,6 +3124,7 @@ private fun LauncherDialogsHost(
             onToggleNotificationSwipeToCancel = { stateHolder.setNotificationSwipeToCancel(it) },
             onToggleNotificationCloseButtonOnLeft = { stateHolder.setNotificationCloseButtonOnLeft(it) },
             onNotificationCornerRadiusChange = { stateHolder.setNotificationCornerRadiusDp(it) },
+            onNotificationCardCornerRadiusChange = { stateHolder.setNotificationCardCornerRadiusDp(it) },
             onOpenNotificationRules = { ui.isNotificationRulesOpen = true },
             onToggleShowWeatherInNotificationCard = { stateHolder.setShowWeatherInNotificationCard(it) },
             onConfigureWeatherClick = { ui.isWeatherConfigOpen = true },
@@ -3219,11 +3180,12 @@ private fun LauncherDialogsHost(
             currentApiKey = launcherState.settings.weatherApiKey,
             currentManualLocation = launcherState.settings.weatherManualLocation,
             currentUseFahrenheit = launcherState.settings.weatherUseFahrenheit,
+            currentUpdateIntervalMinutes = launcherState.settings.weatherUpdateIntervalMinutes,
             hasLocationPermission = hasLocationPermission,
             onDismiss = { ui.isWeatherConfigOpen = false },
             onRequestLocationPermission = callbacks.onRequestLocationPermission,
-            onSave = { key, location, fahrenheit ->
-                stateHolder.setWeatherConfig(key, location, fahrenheit)
+            onSave = { key, location, fahrenheit, intervalMinutes ->
+                stateHolder.setWeatherConfig(key, location, fahrenheit, intervalMinutes)
                 ui.weatherRefreshTick++
             }
         )
