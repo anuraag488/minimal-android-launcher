@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -68,6 +69,8 @@ internal fun AnchoredOverlayBox(
     val density = LocalDensity.current
     val statusTopPx = WindowInsets.statusBars.getTop(density)
     val navBottomPx = WindowInsets.navigationBars.getBottom(density)
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val bottomInsetPx = maxOf(navBottomPx, imeBottomPx)
     val sideMarginPx = with(density) { 14.dp.roundToPx() }
     val verticalMarginPx = with(density) { 12.dp.roundToPx() }
     val anchorGapPx = with(density) { 10.dp.roundToPx() }
@@ -114,7 +117,7 @@ internal fun AnchoredOverlayBox(
             val containerH = constraints.maxHeight.coerceAtLeast(1)
 
             val safeTop = (statusTopPx + verticalMarginPx).coerceIn(0, containerH)
-            val safeBottom = (containerH - navBottomPx - verticalMarginPx).coerceIn(safeTop + 1, containerH)
+            val safeBottom = (containerH - bottomInsetPx - verticalMarginPx).coerceIn(safeTop + 1, containerH)
             val availW = (containerW - sideMarginPx * 2).coerceAtLeast(1)
             val availH = ((safeBottom - safeTop) * maxPopupHeightFraction).roundToInt()
                 .coerceIn(1, (safeBottom - safeTop).coerceAtLeast(1))

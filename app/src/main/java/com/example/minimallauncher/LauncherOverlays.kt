@@ -47,6 +47,7 @@ import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.DragPayload
 import com.example.minimallauncher.model.FolderLocation
 import com.example.minimallauncher.model.HoverTarget
+import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.LauncherState
 import com.example.minimallauncher.model.MostUsedKeys
 import com.example.minimallauncher.model.PinDestination
@@ -204,6 +205,13 @@ internal fun LauncherInWindowOverlays(
     val context = LocalContext.current
     val launcherState = stateHolder.state
     val isLongPressHeld = ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
+    val createFolderForPicker: (String, FolderLocation) -> LauncherFolder = { name, location ->
+        if (location == FolderLocation.DRAWER) {
+            stateHolder.createDrawerFolder(name, emptyList())
+        } else {
+            stateHolder.createHomeFolder(name, emptyList(), currentPageIndex)
+        }
+    }
 
     // In-window Open Folder overlay
     ui.openFolderTarget?.let { target ->
@@ -396,6 +404,8 @@ internal fun LauncherInWindowOverlays(
             isPointerStillDown = isLongPressHeld,
             anchorRect = target.anchorRect,
             folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
+            defaultFolderLocation = if (target.homeItemId != null) FolderLocation.HOME else if (ui.isDrawerOpen) FolderLocation.DRAWER else FolderLocation.HOME,
+            onCreateFolder = createFolderForPicker,
             onDismiss = { ui.appMenuTarget = null },
             onLaunchShortcut = { shortcut ->
                 val cachedShortcut = AppRepository.buildPinnedShortcutFromShortcutInfo(context, shortcut.shortcutInfo)
@@ -420,7 +430,7 @@ internal fun LauncherInWindowOverlays(
                 val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(context, shortcut.shortcutInfo)
                 if (stateHolder.addPinnedShortcutToFolder(pinned, folderId)) {
                     syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
-                    val fName = launcherState.folders[folderId]?.name ?: "folder"
+                    val fName = stateHolder.state.folders[folderId]?.name ?: "folder"
                     callbacks.onShowToast("Added '${pinned.label}' to $fName")
                 }
             },
@@ -445,7 +455,7 @@ internal fun LauncherInWindowOverlays(
             },
             onAddToFolder = { folderId ->
                 stateHolder.addAppToFolder(folderId, target.app.key)
-                val folderName = launcherState.folders[folderId]?.name ?: "folder"
+                val folderName = stateHolder.state.folders[folderId]?.name ?: "folder"
                 callbacks.onShowToast("Added to $folderName")
             },
             onCreateShortcut = { item, destination ->
@@ -584,6 +594,9 @@ internal fun LauncherInWindowOverlays(
                 isPointerStillDown = isLongPressHeld,
                 anchorRect = target.anchorRect,
                 folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
+                currentPageIndex = currentPageIndex,
+                defaultFolderLocation = if (target.homeItemId != null) FolderLocation.HOME else if (target.isInDrawer || ui.isDrawerOpen) FolderLocation.DRAWER else FolderLocation.HOME,
+                onCreateFolder = createFolderForPicker,
                 onDismiss = { ui.shortcutMenuTarget = null },
                 onOpen = {
                     ui.openFolderTarget = null
@@ -634,7 +647,7 @@ internal fun LauncherInWindowOverlays(
                         )
                     ) {
                         syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName)
-                        val fName = launcherState.folders[folderId]?.name ?: "folder"
+                        val fName = stateHolder.state.folders[folderId]?.name ?: "folder"
                         callbacks.onShowToast("Moved '${sc.label}' into $fName")
                     }
                 },
@@ -695,6 +708,9 @@ internal fun LauncherInWindowOverlays(
             isPointerStillDown = isLongPressHeld,
             anchorRect = target.anchorRect,
             folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
+            currentPageIndex = currentPageIndex,
+            defaultFolderLocation = if (target.homeItemId != null) FolderLocation.HOME else if (target.isInDrawer || ui.isDrawerOpen) FolderLocation.DRAWER else FolderLocation.HOME,
+            onCreateFolder = createFolderForPicker,
             onDismiss = { ui.contactMenuTarget = null },
             onOpenContact = {
                 ui.openFolderTarget = null
@@ -770,7 +786,7 @@ internal fun LauncherInWindowOverlays(
                     stateHolder.addContactToFolder(contact, folderId)
                 }
                 if (moved) {
-                    val fName = launcherState.folders[folderId]?.name ?: "folder"
+                    val fName = stateHolder.state.folders[folderId]?.name ?: "folder"
                     callbacks.onShowToast("Added '${contact.displayName}' to $fName")
                 }
             },
@@ -826,6 +842,13 @@ internal fun LauncherDialogsHost(
 ) {
     val context = LocalContext.current
     val launcherState = stateHolder.state
+    val createFolderForPicker: (String, FolderLocation) -> LauncherFolder = { name, location ->
+        if (location == FolderLocation.DRAWER) {
+            stateHolder.createDrawerFolder(name, emptyList())
+        } else {
+            stateHolder.createHomeFolder(name, emptyList(), currentPageIndex)
+        }
+    }
 
     // Pin an app shortcut directly from App Drawer search results
     ui.pendingPinSearchShortcut?.let { item ->
@@ -836,6 +859,8 @@ internal fun LauncherDialogsHost(
             previewIcon = item.icon,
             currentPageIndex = currentPageIndex,
             folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
+            defaultFolderLocation = if (ui.isDrawerOpen) FolderLocation.DRAWER else FolderLocation.HOME,
+            onCreateFolder = createFolderForPicker,
             onDismiss = { ui.pendingPinSearchShortcut = null },
             onConfirm = { dest ->
                 ui.pendingPinSearchShortcut = null
@@ -847,7 +872,7 @@ internal fun LauncherDialogsHost(
                     }
                     is PinDestination.FolderTarget -> {
                         stateHolder.addPinnedShortcutToFolder(pinned, dest.folderId)
-                        val fName = launcherState.folders[dest.folderId]?.name ?: "folder"
+                        val fName = stateHolder.state.folders[dest.folderId]?.name ?: "folder"
                         callbacks.onShowToast("Shortcut '${pinned.label}' added to $fName")
                     }
                     PinDestination.DrawerTarget -> {
@@ -908,6 +933,8 @@ internal fun LauncherDialogsHost(
             previewIcon = previewInfo.third,
             currentPageIndex = currentPageIndex,
             folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
+            defaultFolderLocation = FolderLocation.HOME,
+            onCreateFolder = createFolderForPicker,
             onDismiss = callbacks.onDismissSystemPinRequest,
             onConfirm = { dest -> callbacks.onAcceptSystemPinRequest(req, dest) }
         )
@@ -942,6 +969,8 @@ internal fun LauncherDialogsHost(
             previewIcon = legacyPreview,
             currentPageIndex = currentPageIndex,
             folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
+            defaultFolderLocation = FolderLocation.HOME,
+            onCreateFolder = createFolderForPicker,
             onDismiss = { LegacyPinShortcutHub.consume() },
             onConfirm = { dest ->
                 LegacyPinShortcutHub.consume()
@@ -952,7 +981,7 @@ internal fun LauncherDialogsHost(
                     }
                     is PinDestination.FolderTarget -> {
                         stateHolder.addPinnedShortcutToFolder(sc, dest.folderId)
-                        val fName = launcherState.folders[dest.folderId]?.name ?: "folder"
+                        val fName = stateHolder.state.folders[dest.folderId]?.name ?: "folder"
                         callbacks.onShowToast("Shortcut '${sc.label}' added to $fName")
                     }
                     PinDestination.DrawerTarget -> {
@@ -1171,6 +1200,8 @@ internal fun LauncherDialogsHost(
     ui.movingWidgetToFolderId?.let { widgetItemId ->
         PickFolderForWidgetDialog(
             folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
+            currentPageIndex = currentPageIndex,
+            onCreateFolder = createFolderForPicker,
             onDismiss = { ui.movingWidgetToFolderId = null },
             onSelectFolder = { folder ->
                 if (ui.resizingWidgetId == widgetItemId) ui.resizingWidgetId = null

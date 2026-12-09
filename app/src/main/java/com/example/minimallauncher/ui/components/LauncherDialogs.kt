@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,13 +45,16 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.minimallauncher.R
 import com.example.minimallauncher.model.AppInfo
 import com.example.minimallauncher.model.CachedContact
 import com.example.minimallauncher.model.AppShortcutItem
 import com.example.minimallauncher.model.CreateShortcutActivityItem
+import com.example.minimallauncher.model.FolderLocation
 import com.example.minimallauncher.model.IconShapeOption
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.PinDestination
@@ -69,6 +75,8 @@ fun AppLongPressMenuOverlay(
     anchorRect: Rect? = null,
     folders: List<LauncherFolder>,
     currentPageIndex: Int = 0,
+    defaultFolderLocation: FolderLocation = if (isOnHomeContext) FolderLocation.HOME else FolderLocation.DRAWER,
+    onCreateFolder: ((name: String, location: FolderLocation) -> LauncherFolder)? = null,
     onDismiss: () -> Unit,
     onLaunchShortcut: (AppShortcutItem) -> Unit,
     onPinShortcutToHome: (AppShortcutItem) -> Unit,
@@ -167,31 +175,29 @@ fun AppLongPressMenuOverlay(
                         color = LocalLauncherPalette.current.primary,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                     )
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 260.dp)
-                    ) {
-                        items(folders, key = { it.id }) { folder ->
-                            val alreadyIn = targetShortcut == null &&
+                    FolderPickerWithCreateSection(
+                        folders = folders,
+                        defaultLocation = defaultFolderLocation,
+                        currentPageIndex = currentPageIndex,
+                        confirmActionLabel = "Create & Add",
+                        alreadyInsidePredicate = { folder ->
+                            targetShortcut == null &&
                                 targetCreate == null &&
                                 targetWidget == null &&
                                 app.key in folder.appKeys
-                            ActionMenuRow(
-                                iconRes = R.drawable.ic_folder,
-                                label = if (alreadyIn) "${folder.name} (already inside)" else folder.name,
-                                onClick = {
-                                    when {
-                                        targetShortcut != null -> onPinShortcutToFolder(targetShortcut, folder.id)
-                                        targetCreate != null -> onCreateShortcut(targetCreate, PinDestination.FolderTarget(folder.id))
-                                        targetWidget != null -> onAddWidgetToFolder(targetWidget, folder.id)
-                                        else -> onAddToFolder(folder.id)
-                                    }
-                                    onDismiss()
-                                }
-                            )
-                        }
-                    }
+                        },
+                        onSelectFolder = { folder ->
+                            when {
+                                targetShortcut != null -> onPinShortcutToFolder(targetShortcut, folder.id)
+                                targetCreate != null -> onCreateShortcut(targetCreate, PinDestination.FolderTarget(folder.id))
+                                targetWidget != null -> onAddWidgetToFolder(targetWidget, folder.id)
+                                else -> onAddToFolder(folder.id)
+                            }
+                            onDismiss()
+                        },
+                        onCreateFolder = onCreateFolder,
+                        listMaxHeight = 240.dp
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
@@ -300,7 +306,7 @@ fun AppLongPressMenuOverlay(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
-                                if (folders.isNotEmpty()) {
+                                if (folders.isNotEmpty() || onCreateFolder != null) {
                                     IconButton(
                                         onClick = { pickingFolderForWidget = wItem },
                                         modifier = Modifier.size(30.dp)
@@ -353,7 +359,7 @@ fun AppLongPressMenuOverlay(
                                 }
                             )
                         }
-                        if (folders.isNotEmpty()) {
+                        if (folders.isNotEmpty() || onCreateFolder != null) {
                             QuickIconAction(
                                 iconRes = R.drawable.ic_folder_add,
                                 label = "Folder",
@@ -472,7 +478,7 @@ fun AppLongPressMenuOverlay(
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
-                                    if (folders.isNotEmpty()) {
+                                    if (folders.isNotEmpty() || onCreateFolder != null) {
                                         IconButton(
                                             onClick = { pickingFolderForShortcut = item },
                                             modifier = Modifier.size(30.dp)
@@ -561,7 +567,7 @@ fun AppLongPressMenuOverlay(
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
-                                    if (folders.isNotEmpty()) {
+                                    if (folders.isNotEmpty() || onCreateFolder != null) {
                                         IconButton(
                                             onClick = { pickingFolderForCreateShortcut = createItem },
                                             modifier = Modifier.size(30.dp)
@@ -887,6 +893,9 @@ fun PinnedShortcutOptionsOverlay(
     isPointerStillDown: Boolean,
     anchorRect: Rect? = null,
     folders: List<LauncherFolder>,
+    currentPageIndex: Int = 0,
+    defaultFolderLocation: FolderLocation = if (isOnHomeContext) FolderLocation.HOME else FolderLocation.DRAWER,
+    onCreateFolder: ((name: String, location: FolderLocation) -> LauncherFolder)? = null,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onMoveToHome: (() -> Unit)?,
@@ -966,22 +975,18 @@ fun PinnedShortcutOptionsOverlay(
                         color = LocalLauncherPalette.current.primary,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                     )
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 260.dp)
-                    ) {
-                        items(folders, key = { it.id }) { folder ->
-                            ActionMenuRow(
-                                iconRes = R.drawable.ic_folder,
-                                label = folder.name,
-                                onClick = {
-                                    onMoveToFolder(folder.id)
-                                    onDismiss()
-                                }
-                            )
-                        }
-                    }
+                    FolderPickerWithCreateSection(
+                        folders = folders,
+                        defaultLocation = defaultFolderLocation,
+                        currentPageIndex = currentPageIndex,
+                        confirmActionLabel = "Create & Move",
+                        onSelectFolder = { folder ->
+                            onMoveToFolder(folder.id)
+                            onDismiss()
+                        },
+                        onCreateFolder = onCreateFolder,
+                        listMaxHeight = 240.dp
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
@@ -1016,7 +1021,7 @@ fun PinnedShortcutOptionsOverlay(
                             onAddToDrawer()
                         }
                     }
-                    if ((isOnHomeContext || isInDrawerContext || isMostUsedOnly) && folders.isNotEmpty()) {
+                    if ((isOnHomeContext || isInDrawerContext || isMostUsedOnly) && (folders.isNotEmpty() || onCreateFolder != null)) {
                         ActionMenuRow(R.drawable.ic_folder_add, "Move to folder") {
                             pickingFolder = true
                         }
@@ -1063,6 +1068,9 @@ fun ContactOptionsOverlay(
     isPointerStillDown: Boolean = false,
     anchorRect: Rect? = null,
     folders: List<LauncherFolder> = emptyList(),
+    currentPageIndex: Int = 0,
+    defaultFolderLocation: FolderLocation = if (isOnHomeContext) FolderLocation.HOME else FolderLocation.DRAWER,
+    onCreateFolder: ((name: String, location: FolderLocation) -> LauncherFolder)? = null,
     onDismiss: () -> Unit,
     onOpenContact: () -> Unit,
     onDial: (() -> Unit)?,
@@ -1145,22 +1153,18 @@ fun ContactOptionsOverlay(
                         color = palette.primary,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                     )
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 260.dp)
-                    ) {
-                        items(folders, key = { it.id }) { folder ->
-                            ActionMenuRow(
-                                iconRes = R.drawable.ic_folder,
-                                label = folder.name,
-                                onClick = {
-                                    onMoveToFolder(folder.id)
-                                    onDismiss()
-                                }
-                            )
-                        }
-                    }
+                    FolderPickerWithCreateSection(
+                        folders = folders,
+                        defaultLocation = defaultFolderLocation,
+                        currentPageIndex = currentPageIndex,
+                        confirmActionLabel = if (isOnHomeContext || isInFolderContext) "Create & Move" else "Create & Add",
+                        onSelectFolder = { folder ->
+                            onMoveToFolder(folder.id)
+                            onDismiss()
+                        },
+                        onCreateFolder = onCreateFolder,
+                        listMaxHeight = 240.dp
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
@@ -1200,7 +1204,7 @@ fun ContactOptionsOverlay(
 
                     val hasPlacementActions = (!isOnHomeContext && onPinOrMoveToHome != null) ||
                         (!isInDrawerContext && !isAlreadyInDrawer && onAddToDrawer != null) ||
-                        (onMoveToFolder != null && folders.isNotEmpty())
+                        (onMoveToFolder != null && (folders.isNotEmpty() || onCreateFolder != null))
 
                     if (hasPlacementActions) {
                         HorizontalDivider(
@@ -1227,7 +1231,7 @@ fun ContactOptionsOverlay(
                             onAddToDrawer()
                         }
                     }
-                    if (onMoveToFolder != null && folders.isNotEmpty()) {
+                    if (onMoveToFolder != null && (folders.isNotEmpty() || onCreateFolder != null)) {
                         ActionMenuRow(
                             iconRes = R.drawable.ic_folder_add,
                             label = if (isOnHomeContext || isInFolderContext) "Move to folder" else "Add to folder"
@@ -1274,6 +1278,159 @@ fun ContactOptionsOverlay(
                             onRemoveFromRecentSearches()
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FolderPickerWithCreateSection(
+    folders: List<LauncherFolder>,
+    defaultLocation: FolderLocation,
+    currentPageIndex: Int,
+    confirmActionLabel: String = "Create",
+    alreadyInsidePredicate: (LauncherFolder) -> Boolean = { false },
+    onSelectFolder: (LauncherFolder) -> Unit,
+    onCreateFolder: ((name: String, location: FolderLocation) -> LauncherFolder)? = null,
+    listMaxHeight: Dp = 240.dp
+) {
+    val palette = LocalLauncherPalette.current
+    var isCreating by remember(folders.isEmpty(), onCreateFolder != null) {
+        mutableStateOf(folders.isEmpty() && onCreateFolder != null)
+    }
+    var newFolderName by remember { mutableStateOf("") }
+    var selectedLocation by remember(defaultLocation) { mutableStateOf(defaultLocation) }
+
+    val submitCreate = {
+        val creator = onCreateFolder
+        if (creator != null) {
+            val resolvedName = newFolderName.trim().ifEmpty { "Folder" }
+            val created = creator(resolvedName, selectedLocation)
+            newFolderName = ""
+            isCreating = false
+            onSelectFolder(created)
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (onCreateFolder != null) {
+            if (!isCreating) {
+                ActionMenuRow(
+                    iconRes = R.drawable.ic_folder_add,
+                    label = "Create new folder",
+                    tint = palette.primary,
+                    onClick = { isCreating = true }
+                )
+                if (folders.isNotEmpty()) {
+                    HorizontalDivider(
+                        color = palette.divider,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                }
+            } else {
+                val formShape = RoundedCornerShape(14.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(formShape)
+                        .background(palette.cardSurfaceSubtle)
+                        .border(1.dp, palette.primary.copy(alpha = 0.45f), formShape)
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = "New folder",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = newFolderName,
+                        onValueChange = { newFolderName = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        placeholder = { Text("Folder name") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { submitCreate() })
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val locations = listOf(
+                            FolderLocation.HOME to "Home (P${currentPageIndex + 1})",
+                            FolderLocation.DRAWER to "App Drawer"
+                        )
+                        locations.forEach { (loc, label) ->
+                            val selected = loc == selectedLocation
+                            val chipShape = RoundedCornerShape(10.dp)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(chipShape)
+                                    .background(if (selected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                    .border(
+                                        width = if (selected) 1.25.dp else 0.75.dp,
+                                        color = if (selected) palette.primary else palette.borderSubtle,
+                                        shape = chipShape
+                                    )
+                                    .clickable { selectedLocation = loc }
+                                    .padding(vertical = 6.dp, horizontal = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected) palette.onPrimaryContainer else palette.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        if (folders.isNotEmpty()) {
+                            TextButton(
+                                onClick = {
+                                    isCreating = false
+                                    newFolderName = ""
+                                }
+                            ) {
+                                Text(stringResource(R.string.cancel))
+                            }
+                        }
+                        TextButton(onClick = submitCreate) {
+                            Text(confirmActionLabel, color = palette.primary, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                if (folders.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+            }
+        }
+
+        if (folders.isNotEmpty()) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = listMaxHeight)
+            ) {
+                items(folders, key = { it.id }) { folder ->
+                    val alreadyIn = alreadyInsidePredicate(folder)
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_folder,
+                        label = if (alreadyIn) "${folder.name} (already inside)" else folder.name,
+                        onClick = { onSelectFolder(folder) }
+                    )
                 }
             }
         }

@@ -46,6 +46,7 @@ import com.example.minimallauncher.model.AppSearchMatcher
 import com.example.minimallauncher.model.ContactInfo
 import com.example.minimallauncher.model.AvailableAppShortcutItem
 import com.example.minimallauncher.model.CreateShortcutActivityItem
+import com.example.minimallauncher.model.FolderLocation
 import com.example.minimallauncher.model.IconShapeOption
 import com.example.minimallauncher.model.LauncherFolder
 import com.example.minimallauncher.model.PinDestination
@@ -288,6 +289,8 @@ fun ConfirmExternalPinDialog(
     previewIcon: ImageBitmap?,
     currentPageIndex: Int,
     folders: List<LauncherFolder>,
+    defaultFolderLocation: FolderLocation = FolderLocation.HOME,
+    onCreateFolder: ((name: String, location: FolderLocation) -> LauncherFolder)? = null,
     onDismiss: () -> Unit,
     onConfirm: (PinDestination) -> Unit
 ) {
@@ -368,19 +371,17 @@ fun ConfirmExternalPinDialog(
                         color = LocalLauncherPalette.current.primary
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 240.dp)
-                    ) {
-                        items(folders, key = { it.id }) { folder ->
-                            ActionMenuRow(
-                                iconRes = R.drawable.ic_folder,
-                                label = folder.name,
-                                onClick = { onConfirm(PinDestination.FolderTarget(folder.id)) }
-                            )
-                        }
-                    }
+                    FolderPickerWithCreateSection(
+                        folders = folders,
+                        defaultLocation = defaultFolderLocation,
+                        currentPageIndex = currentPageIndex,
+                        confirmActionLabel = "Create & Add",
+                        onSelectFolder = { folder ->
+                            onConfirm(PinDestination.FolderTarget(folder.id))
+                        },
+                        onCreateFolder = onCreateFolder,
+                        listMaxHeight = 220.dp
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
@@ -408,7 +409,7 @@ fun ConfirmExternalPinDialog(
                         }
                     }
 
-                    if (folders.isNotEmpty()) {
+                    if (folders.isNotEmpty() || onCreateFolder != null) {
                         ActionMenuRow(
                             iconRes = R.drawable.ic_folder_add,
                             label = "Add to a Folder",

@@ -147,7 +147,7 @@ fun HomeScreen(
 ) {
     val density = LocalDensity.current
     val palette = LocalLauncherPalette.current
-    val hasFolders = state.folders.isNotEmpty()
+    val hasFolders = true
     val isDoubleTapEnabled = state.settings.doubleTapHomeAction != HomeGestureAction.NONE
     val isSwipeUpEnabled = state.settings.swipeUpHomeAction != HomeGestureAction.NONE
     val isSwipeDownEnabled = state.settings.swipeDownHomeAction != HomeGestureAction.NONE

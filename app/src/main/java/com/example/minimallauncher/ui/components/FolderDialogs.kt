@@ -79,13 +79,15 @@ import com.example.minimallauncher.widget.LauncherAppWidgetHost
 @Composable
 fun PickFolderForWidgetDialog(
     folders: List<LauncherFolder>,
+    currentPageIndex: Int = 0,
+    onCreateFolder: ((name: String, location: FolderLocation) -> LauncherFolder)? = null,
     onDismiss: () -> Unit,
     onSelectFolder: (LauncherFolder) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.56f
+        maxHeightFraction = 0.70f
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Text(
@@ -94,21 +96,18 @@ fun PickFolderForWidgetDialog(
                 color = palette.textPrimary
             )
             Spacer(modifier = Modifier.height(10.dp))
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 300.dp)
-            ) {
-                items(folders, key = { it.id }) { folder ->
-                    ActionMenuRow(
-                        iconRes = R.drawable.ic_folder,
-                        label = folder.name
-                    ) {
-                        onSelectFolder(folder)
-                        onDismiss()
-                    }
-                }
-            }
+            FolderPickerWithCreateSection(
+                folders = folders,
+                defaultLocation = FolderLocation.HOME,
+                currentPageIndex = currentPageIndex,
+                confirmActionLabel = "Create & Move",
+                onSelectFolder = { folder ->
+                    onSelectFolder(folder)
+                    onDismiss()
+                },
+                onCreateFolder = onCreateFolder,
+                listMaxHeight = 280.dp
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
