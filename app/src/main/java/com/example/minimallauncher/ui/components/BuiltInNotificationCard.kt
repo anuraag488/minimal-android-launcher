@@ -64,6 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -724,49 +725,131 @@ private fun SwipeableNotificationRow(
 
             if (notification.actions.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    notification.actions.forEachIndexed { idx, action ->
-                        val isReplyOpen = activeReplyActionIndex == idx
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(if (isReplyOpen) palette.primary else palette.primaryContainer)
-                                .border(
-                                    0.75.dp,
-                                    if (isReplyOpen) palette.primary else palette.primary.copy(alpha = 0.45f),
-                                    RoundedCornerShape(999.dp)
-                                )
-                                .clickable {
-                                    if (action.hasRemoteInput) {
-                                        activeReplyActionIndex = if (isReplyOpen) null else idx
-                                    } else {
-                                        onTriggerAction(action)
-                                    }
-                                }
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            if (action.icon != null) {
-                                Image(
-                                    bitmap = action.icon,
-                                    contentDescription = action.title.ifEmpty { "Action" },
-                                    modifier = Modifier.size(16.dp)
+                if (notification.isMedia) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        notification.actions.forEachIndexed { idx, action ->
+                            val isReplyOpen = activeReplyActionIndex == idx
+                            val mappedMedia = remember(action.title, notification.mediaProgress?.isPlaying) {
+                                resolveMediaActionIcon(
+                                    title = action.title,
+                                    isPlaying = notification.mediaProgress?.isPlaying
                                 )
                             }
-                            if (action.title.isNotEmpty()) {
-                                Text(
-                                    text = action.title,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isReplyOpen) palette.onPrimary else palette.onPrimaryContainer,
-                                    maxLines = 1
-                                )
+                            val hasIcon = mappedMedia != null || action.icon != null
+                            val isPrimaryControl = mappedMedia?.second == true || isReplyOpen
+                            val bgColor = if (isPrimaryControl) palette.primary else palette.primaryContainer
+                            val fgColor = if (isPrimaryControl) palette.onPrimary else palette.onPrimaryContainer
+                            val borderColor = if (isPrimaryControl) palette.primary else palette.primary.copy(alpha = 0.45f)
+
+                            if (hasIcon) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (isPrimaryControl) 38.dp else 34.dp)
+                                        .clip(CircleShape)
+                                        .background(bgColor)
+                                        .border(0.75.dp, borderColor, CircleShape)
+                                        .clickable {
+                                            if (action.hasRemoteInput) {
+                                                activeReplyActionIndex = if (isReplyOpen) null else idx
+                                            } else {
+                                                onTriggerAction(action)
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (mappedMedia != null) {
+                                        Icon(
+                                            painter = painterResource(mappedMedia.first),
+                                            contentDescription = action.title.ifEmpty { "Media control" },
+                                            tint = fgColor,
+                                            modifier = Modifier.size(if (isPrimaryControl) 22.dp else 19.dp)
+                                        )
+                                    } else if (action.icon != null) {
+                                        Image(
+                                            bitmap = action.icon,
+                                            contentDescription = action.title.ifEmpty { "Media action" },
+                                            colorFilter = ColorFilter.tint(fgColor),
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                }
+                            } else if (action.title.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(bgColor)
+                                        .border(0.75.dp, borderColor, RoundedCornerShape(999.dp))
+                                        .clickable {
+                                            if (action.hasRemoteInput) {
+                                                activeReplyActionIndex = if (isReplyOpen) null else idx
+                                            } else {
+                                                onTriggerAction(action)
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = action.title,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = fgColor,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        notification.actions.forEachIndexed { idx, action ->
+                            val isReplyOpen = activeReplyActionIndex == idx
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (isReplyOpen) palette.primary else palette.primaryContainer)
+                                    .border(
+                                        0.75.dp,
+                                        if (isReplyOpen) palette.primary else palette.primary.copy(alpha = 0.45f),
+                                        RoundedCornerShape(999.dp)
+                                    )
+                                    .clickable {
+                                        if (action.hasRemoteInput) {
+                                            activeReplyActionIndex = if (isReplyOpen) null else idx
+                                        } else {
+                                            onTriggerAction(action)
+                                        }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                if (action.icon != null) {
+                                    Image(
+                                        bitmap = action.icon,
+                                        contentDescription = action.title.ifEmpty { "Action" },
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                if (action.title.isNotEmpty()) {
+                                    Text(
+                                        text = action.title,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isReplyOpen) palette.onPrimary else palette.onPrimaryContainer,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -2365,5 +2448,67 @@ private fun EmptyNotificationsRow(
             style = MaterialTheme.typography.bodySmall,
             color = palette.textMuted
         )
+    }
+}
+
+/**
+ * Maps common media player notification action labels to crisp Material vector icons.
+ * Returns Pair(drawableRes, isPrimaryPlayPause) or null if the action is a custom app action.
+ */
+private fun resolveMediaActionIcon(
+    title: String,
+    isPlaying: Boolean?
+): Pair<Int, Boolean>? {
+    val norm = title.trim().lowercase(Locale.ROOT)
+    if (norm.isEmpty()) return null
+
+    return when {
+        // Play/Pause combined toggle
+        norm.contains("play") && norm.contains("pause") -> {
+            val icon = if (isPlaying == true) R.drawable.ic_media_pause else R.drawable.ic_media_play
+            icon to true
+        }
+        // Rewind / Replay / Seek backward (checked before "play" so "replay" maps here)
+        norm.contains("rewind") ||
+            norm.contains("replay") ||
+            norm.contains("seek back") ||
+            norm.contains("backward") ||
+            norm.contains("back 10") ||
+            norm.contains("back 15") ||
+            norm.contains("back 30") ||
+            norm.contains("-10") ||
+            norm.contains("-15") ||
+            norm.contains("-30") -> R.drawable.ic_media_rewind to false
+        // Fast forward / Seek forward
+        norm.contains("fast forward") ||
+            norm.contains("fast-forward") ||
+            norm.contains("seek forward") ||
+            norm.contains("forward") ||
+            norm.contains("+10") ||
+            norm.contains("+15") ||
+            norm.contains("+30") -> R.drawable.ic_media_forward to false
+        // Skip previous / next
+        norm.contains("previous") || norm == "prev" || norm.startsWith("prev ") || norm == "back" ->
+            R.drawable.ic_media_previous to false
+        norm.contains("next") || norm == "skip" ->
+            R.drawable.ic_media_next to false
+        // Pause / Play / Stop
+        norm.contains("pause") || norm.contains("suspend") ->
+            R.drawable.ic_media_pause to true
+        (norm == "play" || norm.startsWith("play ") || norm.contains("resume")) && !norm.contains("playlist") ->
+            R.drawable.ic_media_play to true
+        norm == "stop" || norm.startsWith("stop ") ->
+            R.drawable.ic_media_stop to false
+        // Shuffle / Repeat / Favorite / Close
+        norm.contains("shuffle") -> R.drawable.ic_media_shuffle to false
+        norm.contains("repeat") || norm.contains("loop") -> R.drawable.ic_media_repeat to false
+        norm.contains("like") && !norm.contains("dislike") ||
+            norm.contains("favorite") ||
+            norm.contains("favourite") ||
+            norm.contains("love") ||
+            norm.contains("heart") -> R.drawable.ic_media_favorite to false
+        norm == "close" || norm == "dismiss" || norm == "cancel" || norm == "exit" ->
+            R.drawable.ic_close to false
+        else -> null
     }
 }

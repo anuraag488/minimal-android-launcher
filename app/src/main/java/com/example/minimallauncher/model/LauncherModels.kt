@@ -445,6 +445,9 @@ data class LauncherSettings(
     val notificationCloseButtonOnLeft: Boolean = false,
     val showMostUsedAppsInDrawer: Boolean = true,
     val showMostUsedFolderInDrawer: Boolean = true,
+    val mostUsedIncludeApps: Boolean = true,
+    val mostUsedIncludeShortcuts: Boolean = true,
+    val mostUsedIncludeContacts: Boolean = true,
     val mostUsedFolderLimit: Int = SmartFolders.SMART_FOLDER_APP_LIMIT,
     val showRecentSearchesInDrawer: Boolean = true,
     val iconSizePercent: Int = IconAppearanceConfig.DEFAULT_SIZE_PERCENT,
@@ -484,8 +487,12 @@ data class LauncherState(
     fun topMostUsedEntries(
         limit: Int,
         availableAppKeys: Set<String>? = null,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        includeApps: Boolean = settings.mostUsedIncludeApps,
+        includeShortcuts: Boolean = settings.mostUsedIncludeShortcuts,
+        includeContacts: Boolean = settings.mostUsedIncludeContacts
     ): List<MostUsedEntry> {
+        if (!includeApps && !includeShortcuts && !includeContacts) return emptyList()
         return appUsageStats.entries
             .asSequence()
             .mapNotNull { (key, stats) ->
@@ -493,16 +500,19 @@ data class LauncherState(
                 if (decayed < MostUsedConfig.MIN_EFFECTIVE_SCORE) return@mapNotNull null
                 val entry: MostUsedEntry = when {
                     MostUsedKeys.isShortcutKey(key) -> {
+                        if (!includeShortcuts) return@mapNotNull null
                         val sid = MostUsedKeys.shortcutIdFromKey(key) ?: return@mapNotNull null
                         if (sid !in pinnedShortcuts) return@mapNotNull null
                         MostUsedEntry.Shortcut(sid)
                     }
                     MostUsedKeys.isContactKey(key) -> {
+                        if (!includeContacts) return@mapNotNull null
                         val lookup = MostUsedKeys.contactLookupKeyFromKey(key) ?: return@mapNotNull null
                         val cached = cachedContacts[lookup] ?: return@mapNotNull null
                         MostUsedEntry.Contact(cached)
                     }
                     else -> {
+                        if (!includeApps) return@mapNotNull null
                         if (availableAppKeys != null && key !in availableAppKeys) return@mapNotNull null
                         MostUsedEntry.App(key)
                     }

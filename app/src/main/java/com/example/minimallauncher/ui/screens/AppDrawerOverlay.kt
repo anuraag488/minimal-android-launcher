@@ -1,6 +1,7 @@
 package com.example.minimallauncher.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -80,6 +81,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.example.minimallauncher.R
 import com.example.minimallauncher.model.AppInfo
+import com.example.minimallauncher.model.AvailableAppShortcutItem
 import com.example.minimallauncher.model.CachedContact
 import com.example.minimallauncher.model.ContactInfo
 import com.example.minimallauncher.model.DragPayload
@@ -97,6 +99,7 @@ import com.example.minimallauncher.ui.components.ContactAvatarIcon
 import com.example.minimallauncher.ui.components.FolderPreviewIcon
 import com.example.minimallauncher.ui.components.GridTileLabel
 import com.example.minimallauncher.ui.components.PinnedShortcutIcon
+import com.example.minimallauncher.ui.components.iconComposeShape
 import com.example.minimallauncher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.delay
 
@@ -165,6 +168,7 @@ fun AppDrawerOverlay(
     appsByKey: Map<String, AppInfo>,
     shortcutIcons: Map<String, ImageBitmap?>,
     cachedContactPhotos: Map<String, ImageBitmap?>,
+    appShortcutSearchResults: List<AvailableAppShortcutItem> = emptyList(),
     contactSearchResults: List<ContactInfo>,
     hasContactsPermission: Boolean,
     searchQuery: String,
@@ -191,6 +195,8 @@ fun AppDrawerOverlay(
     onRequestContactsPermission: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
+    onLaunchAvailableShortcut: (AvailableAppShortcutItem) -> Unit = {},
+    onPinAvailableShortcut: (AvailableAppShortcutItem) -> Unit = {},
     onOpenContact: (CachedContact) -> Unit,
     onDialContact: (CachedContact) -> Unit,
     onMessageContact: (CachedContact) -> Unit,
@@ -235,6 +241,9 @@ fun AppDrawerOverlay(
         state.pinnedShortcuts,
         state.cachedContacts,
         state.settings.showMostUsedAppsInDrawer,
+        state.settings.mostUsedIncludeApps,
+        state.settings.mostUsedIncludeShortcuts,
+        state.settings.mostUsedIncludeContacts,
         appsByKey,
         drawerCols,
         searchQuery,
@@ -265,6 +274,10 @@ fun AppDrawerOverlay(
         state.drawerFolderIds,
         state.folders,
         state.settings.showMostUsedFolderInDrawer,
+        state.settings.mostUsedIncludeApps,
+        state.settings.mostUsedIncludeShortcuts,
+        state.settings.mostUsedIncludeContacts,
+        state.settings.mostUsedFolderLimit,
         state.appUsageStats,
         state.pinnedShortcuts,
         state.cachedContacts,
@@ -291,6 +304,7 @@ fun AppDrawerOverlay(
     // Unified Shortcuts + Pinned Contacts + Apps flowing right after Folders (no section headers)
     val unifiedTiles = remember(
         allApps,
+        appsByKey,
         hiddenInFolders,
         state.drawerShortcutIds,
         state.pinnedShortcuts,
@@ -299,10 +313,22 @@ fun AppDrawerOverlay(
         searchQuery
     ) {
         val q = searchQuery.trim()
-        val shortcuts = state.drawerShortcutIds
-            .mapNotNull { state.pinnedShortcuts[it] }
-            .filter { q.isEmpty() || it.label.contains(q, ignoreCase = true) }
-            .map { DrawerUnifiedTile.ShortcutTile(it) }
+        val shortcuts = if (q.isEmpty()) {
+            state.drawerShortcutIds
+                .mapNotNull { state.pinnedShortcuts[it] }
+                .map { DrawerUnifiedTile.ShortcutTile(it) }
+        } else {
+            val appNameByPkg = allApps.associate { it.packageName to it.label }
+            state.pinnedShortcuts.values
+                .filter { sc ->
+                    sc.label.contains(q, ignoreCase = true) ||
+                        (appNameByPkg[sc.packageName]?.contains(q, ignoreCase = true) == true)
+                }
+                .distinctBy { sc ->
+                    if (!sc.shortcutId.isNullOrBlank()) "${sc.packageName}/${sc.shortcutId}" else sc.id
+                }
+                .map { DrawerUnifiedTile.ShortcutTile(it) }
+        }
 
         val contacts = state.drawerContactLookupKeys
             .mapNotNull { state.cachedContacts[it] }
@@ -363,6 +389,22 @@ fun AppDrawerOverlay(
                         ResolvedRecentSearch.ContactItem(item.id, it)
                     }
                 }
+            }
+        }
+    }
+    val visibleAppShortcuts = remember(isSearching, appShortcutSearchResults, unifiedTiles) {
+        if (!isSearching || appShortcutSearchResults.isEmpty()) {
+            emptyList()
+        } else {
+            val shownLauncherKeys = unifiedTiles
+                .filterIsInstance<DrawerUnifiedTile.ShortcutTile>()
+                .mapNotNull { tile ->
+                    val sid = tile.shortcut.shortcutId
+                    if (!sid.isNullOrBlank()) "${tile.shortcut.packageName}/$sid" else null
+                }
+                .toSet()
+            appShortcutSearchResults.filterNot { item ->
+                "${item.packageName}/${item.shortcutInfo.id}" in shownLauncherKeys
             }
         }
     }
@@ -546,6 +588,7 @@ fun AppDrawerOverlay(
                                         onSearch = {
                                             val firstTile = unifiedTiles.firstOrNull()
                                             val firstFolder = drawerFolders.firstOrNull()
+                                            val firstAppShortcut = visibleAppShortcuts.firstOrNull()
                                             val firstContact = visibleContacts.firstOrNull()
                                             when {
                                                 firstTile is DrawerUnifiedTile.AppTile -> {
@@ -563,6 +606,10 @@ fun AppDrawerOverlay(
                                                 firstFolder != null -> {
                                                     keyboardController?.hide()
                                                     onFolderClick(firstFolder)
+                                                }
+                                                firstAppShortcut != null -> {
+                                                    keyboardController?.hide()
+                                                    onLaunchAvailableShortcut(firstAppShortcut)
                                                 }
                                                 firstContact != null -> {
                                                     keyboardController?.hide()
@@ -729,6 +776,7 @@ fun AppDrawerOverlay(
                 val topResultLabel = when {
                     unifiedTiles.isNotEmpty() -> unifiedTiles.first().sortLabel
                     drawerFolders.isNotEmpty() -> drawerFolders.first().name
+                    visibleAppShortcuts.isNotEmpty() -> visibleAppShortcuts.first().label
                     visibleContacts.isNotEmpty() -> visibleContacts.first().displayName
                     else -> null
                 }
@@ -751,6 +799,7 @@ fun AppDrawerOverlay(
             if (
                 drawerFolders.isEmpty() &&
                 unifiedTiles.isEmpty() &&
+                visibleAppShortcuts.isEmpty() &&
                 visibleContacts.isEmpty() &&
                 !showContactsPermissionBanner
             ) {
@@ -1204,9 +1253,52 @@ fun AppDrawerOverlay(
                             }
                         }
 
-                        // 3. Matching Contacts when searching
-                        if (visibleContacts.isNotEmpty()) {
+                        // 3. Matching App Shortcuts when searching
+                        if (visibleAppShortcuts.isNotEmpty()) {
                             if (drawerFolders.isNotEmpty() || unifiedTiles.isNotEmpty()) {
+                                item(span = { GridItemSpan(drawerCols) }, key = "divider_shortcuts_search") {
+                                    HorizontalDivider(
+                                        color = palette.divider,
+                                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                                    )
+                                }
+                            }
+
+                            item(span = { GridItemSpan(drawerCols) }, key = "header_shortcuts_search") {
+                                Text(
+                                    text = "Shortcuts",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.primary,
+                                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                                )
+                            }
+
+                            items(
+                                items = visibleAppShortcuts,
+                                key = { "app_shortcut_result_${it.packageName}_${it.shortcutInfo.id}" },
+                                span = { GridItemSpan(drawerCols) }
+                            ) { shortcutItem ->
+                                val parentAppIcon = appsByKey.values
+                                    .firstOrNull { it.packageName == shortcutItem.packageName }?.icon
+                                AppShortcutSearchResultRow(
+                                    shortcut = shortcutItem,
+                                    parentAppIcon = parentAppIcon,
+                                    iconShape = iconShape,
+                                    onLaunch = {
+                                        keyboardController?.hide()
+                                        onLaunchAvailableShortcut(shortcutItem)
+                                    },
+                                    onPin = {
+                                        keyboardController?.hide()
+                                        onPinAvailableShortcut(shortcutItem)
+                                    }
+                                )
+                            }
+                        }
+
+                        // 4. Matching Contacts when searching
+                        if (visibleContacts.isNotEmpty()) {
+                            if (drawerFolders.isNotEmpty() || unifiedTiles.isNotEmpty() || visibleAppShortcuts.isNotEmpty()) {
                                 item(span = { GridItemSpan(drawerCols) }, key = "divider_contacts_search") {
                                     HorizontalDivider(
                                         color = palette.divider,
@@ -1255,7 +1347,7 @@ fun AppDrawerOverlay(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = if (drawerFolders.isNotEmpty() || unifiedTiles.isNotEmpty()) 8.dp else 0.dp)
+                                        .padding(top = if (drawerFolders.isNotEmpty() || unifiedTiles.isNotEmpty() || visibleAppShortcuts.isNotEmpty()) 8.dp else 0.dp)
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(palette.cardSurfaceSubtle)
                                         .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
@@ -1301,6 +1393,115 @@ fun AppDrawerOverlay(
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AppShortcutSearchResultRow(
+    shortcut: AvailableAppShortcutItem,
+    parentAppIcon: ImageBitmap?,
+    iconShape: IconShapeOption,
+    onLaunch: () -> Unit,
+    onPin: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val haptic = LocalHapticFeedback.current
+    val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(palette.cardSurfaceSubtle)
+            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+            .combinedClickable(
+                onClick = onLaunch,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onPin()
+                }
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.size(40.dp)) {
+            if (shortcut.icon != null) {
+                Image(
+                    bitmap = shortcut.icon,
+                    contentDescription = shortcut.label,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(containerShape)
+                        .background(palette.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_shortcut),
+                        contentDescription = shortcut.label,
+                        tint = palette.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            if (parentAppIcon != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(palette.cardSurfaceElevated)
+                        .border(1.dp, palette.borderStrong, CircleShape)
+                        .padding(1.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        bitmap = parentAppIcon,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = shortcut.label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = shortcut.appName,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        IconButton(
+            onClick = onPin,
+            modifier = Modifier.size(36.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_add),
+                contentDescription = "Place ${shortcut.label}",
+                tint = palette.primary,
+                modifier = Modifier.size(19.dp)
+            )
         }
     }
 }

@@ -443,6 +443,18 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(showMostUsedFolderInDrawer = show)) }
     }
 
+    fun setMostUsedIncludeApps(include: Boolean) {
+        update { it.copy(settings = it.settings.copy(mostUsedIncludeApps = include)) }
+    }
+
+    fun setMostUsedIncludeShortcuts(include: Boolean) {
+        update { it.copy(settings = it.settings.copy(mostUsedIncludeShortcuts = include)) }
+    }
+
+    fun setMostUsedIncludeContacts(include: Boolean) {
+        update { it.copy(settings = it.settings.copy(mostUsedIncludeContacts = include)) }
+    }
+
     fun setMostUsedFolderLimit(limit: Int) {
         val clamped = limit.coerceIn(SmartFolders.MIN_FOLDER_LIMIT, SmartFolders.MAX_FOLDER_LIMIT)
         update { it.copy(settings = it.settings.copy(mostUsedFolderLimit = clamped)) }
@@ -630,7 +642,8 @@ class LauncherStateHolder(
     fun recordAppShortcutLaunch(
         shortcut: PinnedShortcut,
         nowMillis: Long = System.currentTimeMillis()
-    ) {
+    ): String {
+        var resolvedId = shortcut.id
         update { current ->
             val existing = current.pinnedShortcuts.values.firstOrNull { candidate ->
                 candidate.packageName == shortcut.packageName &&
@@ -638,6 +651,7 @@ class LauncherStateHolder(
                     candidate.shortcutId == shortcut.shortcutId
             }
             val targetId = existing?.id ?: shortcut.id
+            resolvedId = targetId
             val nextShortcuts = if (existing != null) {
                 current.pinnedShortcuts + (
                     existing.id to existing.copy(
@@ -654,6 +668,7 @@ class LauncherStateHolder(
                 appUsageStats = incrementUsageStat(current.appUsageStats, usageKey, nowMillis)
             )
         }
+        return resolvedId
     }
 
     fun recordContactInteraction(

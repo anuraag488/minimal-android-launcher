@@ -1,6 +1,11 @@
 package com.example.minimallauncher.ui.components
 
 import android.appwidget.AppWidgetManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -534,6 +540,16 @@ fun HomeBackgroundMenuDialog(
     }
 }
 
+private enum class SettingsSectionId {
+    THEME,
+    GRID,
+    SPACING,
+    ICONS,
+    MOST_USED,
+    NOTIFICATIONS,
+    SYSTEM
+}
+
 @Composable
 fun LauncherSettingsDialog(
     settings: LauncherSettings,
@@ -551,6 +567,9 @@ fun LauncherSettingsDialog(
     onToggleSubGridPositioning: (Boolean) -> Unit,
     onToggleShowMostUsedAppsInDrawer: (Boolean) -> Unit,
     onToggleShowMostUsedFolderInDrawer: (Boolean) -> Unit,
+    onToggleMostUsedIncludeApps: (Boolean) -> Unit,
+    onToggleMostUsedIncludeShortcuts: (Boolean) -> Unit,
+    onToggleMostUsedIncludeContacts: (Boolean) -> Unit,
     onMostUsedFolderLimitChange: (Int) -> Unit,
     onToggleShowRecentSearchesInDrawer: (Boolean) -> Unit,
     onClearRecentSearches: () -> Unit,
@@ -582,521 +601,694 @@ fun LauncherSettingsDialog(
     onOpenDefaultHomeSettings: () -> Unit,
     onRestartLauncher: () -> Unit
 ) {
+    val palette = LocalLauncherPalette.current
+    var expandedSections by remember { mutableStateOf<Set<SettingsSectionId>>(emptySet()) }
+    val allExpanded = expandedSections.size == SettingsSectionId.entries.size
+
+    fun toggleSection(id: SettingsSectionId) {
+        expandedSections = if (id in expandedSections) {
+            expandedSections - id
+        } else {
+            expandedSections + id
+        }
+    }
+
+    val themeSummary = buildString {
+        append(settings.themeMode.label)
+        if (settings.themeMode == ThemeModeOption.WALLPAPER) {
+            append(" (${settings.wallpaperThemeVariant.label})")
+        }
+        val barSummary = when {
+            settings.transparentStatusBar && settings.transparentNavigationBar -> "Transparent bars"
+            !settings.transparentStatusBar && !settings.transparentNavigationBar -> "Solid bars"
+            else -> "Mixed bars"
+        }
+        append(" • ")
+        append(barSummary)
+    }
+
+    val gridSummary = "Home ${settings.homeColumns}×${settings.homeRows} • Drawer ${settings.drawerColumns} cols" +
+        if (settings.subGridPositioning) " • 0.5-cell" else ""
+
+    val spacingSummary = "Side ${settings.homeHorizontalMarginDp}dp • Vert ${settings.homeVerticalMarginDp}dp • Pad ${settings.iconTilePaddingDp}dp"
+
+    val iconsSummary = "${settings.iconSizePercent}% • ${settings.iconShape.label}" +
+        if (settings.reshapeLegacyIcons) " • Legacy reshaped" else ""
+
+    val includedTypes = buildList {
+        if (settings.mostUsedIncludeApps) add("Apps")
+        if (settings.mostUsedIncludeShortcuts) add("Shortcuts")
+        if (settings.mostUsedIncludeContacts) add("Contacts")
+    }
+    val mostUsedSummary = buildString {
+        append(if (includedTypes.isEmpty()) "Nothing included" else includedTypes.joinToString(", "))
+        append(" • Limit ${settings.mostUsedFolderLimit}")
+    }
+
+    val notifSummary = buildList {
+        if (settings.showWeatherInNotificationCard) {
+            add(if (settings.weatherUseFahrenheit) "Weather (°F)" else "Weather (°C)")
+        }
+        if (settings.showCalendarInNotificationCard) {
+            add("Calendar (${settings.calendarEventCount})")
+        }
+        if (settings.notificationDynamicHeight) {
+            add("Auto height")
+        }
+        if (isEmpty()) add("Notifications only")
+    }.joinToString(" • ")
+
+    val enabledPermissionsCount = listOf(
+        hasNotificationAccess,
+        hasLockAccessibility,
+        hasContactsPermission
+    ).count { it }
+    val systemSummary = "$enabledPermissionsCount/3 permissions • Backup & Restore"
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .heightIn(max = 680.dp),
+                .fillMaxWidth(0.93f)
+                .heightIn(max = 700.dp),
             shape = RoundedCornerShape(24.dp),
-            color = LocalLauncherPalette.current.dialogSurface
+            color = palette.dialogSurface
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.dp, LocalLauncherPalette.current.borderSubtle, RoundedCornerShape(24.dp))
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp)
+                    .border(1.dp, palette.borderSubtle, RoundedCornerShape(24.dp))
             ) {
-                val palette = LocalLauncherPalette.current
-                Text(
-                    text = "Launcher Settings",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = palette.textPrimary
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Text(
-                    text = "Theme & System Bars",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.primary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                ThemeModePickerRow(
-                    selectedMode = settings.themeMode,
-                    onSelectMode = onThemeModeChange
-                )
-
-                if (settings.themeMode == ThemeModeOption.WALLPAPER) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Wallpaper theme variant",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    WallpaperVariantPickerRow(
-                        selectedVariant = settings.wallpaperThemeVariant,
-                        onSelectVariant = onWallpaperThemeVariantChange
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                SettingToggleRow(
-                    title = "Transparent status bar",
-                    subtitle = "Show wallpaper behind the top status bar (turn off for a solid themed bar)",
-                    checked = settings.transparentStatusBar,
-                    onCheckedChange = onToggleTransparentStatusBar
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                SettingToggleRow(
-                    title = "Transparent navigation bar",
-                    subtitle = "Show wallpaper behind the bottom navigation bar (turn off for a solid themed bar)",
-                    checked = settings.transparentNavigationBar,
-                    onCheckedChange = onToggleTransparentNavigationBar
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = palette.divider)
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Text(
-                    text = "Grid & Layout",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = LocalLauncherPalette.current.primary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                GridStepperRow(
-                    title = "Home columns",
-                    value = settings.homeColumns,
-                    min = HomeGridConfig.MIN_COLUMNS,
-                    max = HomeGridConfig.MAX_COLUMNS,
-                    onChange = { newCols -> onHomeGridSizeChange(newCols, settings.homeRows) }
-                )
-                GridStepperRow(
-                    title = "Home rows",
-                    value = settings.homeRows,
-                    min = HomeGridConfig.MIN_ROWS,
-                    max = HomeGridConfig.MAX_ROWS,
-                    onChange = { newRows -> onHomeGridSizeChange(settings.homeColumns, newRows) }
-                )
-                GridStepperRow(
-                    title = "Drawer columns",
-                    value = settings.drawerColumns,
-                    min = HomeGridConfig.MIN_DRAWER_COLUMNS,
-                    max = HomeGridConfig.MAX_DRAWER_COLUMNS,
-                    onChange = onDrawerColumnsChange
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                SettingToggleRow(
-                    title = "Sub-grid positioning (0.5 cell)",
-                    subtitle = "Place icons & folders on half-cell steps; widgets always support 0.5-cell sub-grid resizing",
-                    checked = settings.subGridPositioning,
-                    onCheckedChange = onToggleSubGridPositioning
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                SettingToggleRow(
-                    title = "Show clock & date",
-                    subtitle = "Display the time and date header on the first Home page",
-                    checked = settings.showClockAndDate,
-                    onCheckedChange = onToggleClockAndDate
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                SettingToggleRow(
-                    title = "Show page indicator",
-                    subtitle = "Display page indicator dots at the bottom of multi-page Home screens",
-                    checked = settings.showPageIndicator,
-                    onCheckedChange = onTogglePageIndicator
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                SettingToggleRow(
-                    title = "Hide apps in drawer folders",
-                    subtitle = "Keep drawer apps hidden from the main list once placed in a drawer folder (still searchable)",
-                    checked = settings.hideAppsInDrawerFolders,
-                    onCheckedChange = onToggleHideDrawerFolderApps
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                SettingToggleRow(
-                    title = "Remove widget padding",
-                    subtitle = "Remove outer frame, margin, and Android system padding around widgets (can also be toggled per widget when long-pressing)",
-                    checked = settings.removeWidgetPadding,
-                    onCheckedChange = onToggleRemoveWidgetPadding
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = LocalLauncherPalette.current.divider)
-                Spacer(modifier = Modifier.height(10.dp))
-
-                val isCustomSpacing = settings.homeHorizontalMarginDp != LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP ||
-                    settings.homeVerticalMarginDp != LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP ||
-                    settings.iconTilePaddingDp != LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP
-
+                // Sticky top header
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "Page Margins & Icon Padding",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = LocalLauncherPalette.current.primary
-                    )
-                    if (isCustomSpacing) {
-                        TextButton(
-                            onClick = onResetLayoutSpacing,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            modifier = Modifier.height(26.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(palette.primaryContainer),
+                            contentAlignment = Alignment.Center
                         ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_settings),
+                                contentDescription = null,
+                                tint = palette.primary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Launcher Settings",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    TextButton(
+                        onClick = {
+                            expandedSections = if (allExpanded) {
+                                emptySet()
+                            } else {
+                                SettingsSectionId.entries.toSet()
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = if (allExpanded) "Collapse all" else "Expand all",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.primary
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.done),
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = palette.divider)
+
+                // Collapsible settings sections
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // 1. Theme & System Bars
+                    CollapsibleSettingsSection(
+                        iconRes = R.drawable.ic_wallpaper,
+                        title = "Theme & System Bars",
+                        summary = themeSummary,
+                        expanded = SettingsSectionId.THEME in expandedSections,
+                        onToggle = { toggleSection(SettingsSectionId.THEME) }
+                    ) {
+                        ThemeModePickerRow(
+                            selectedMode = settings.themeMode,
+                            onSelectMode = onThemeModeChange
+                        )
+
+                        if (settings.themeMode == ThemeModeOption.WALLPAPER) {
+                            Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Reset",
+                                text = "Wallpaper theme variant",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = LocalLauncherPalette.current.primary
+                                color = palette.textMuted
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            WallpaperVariantPickerRow(
+                                selectedVariant = settings.wallpaperThemeVariant,
+                                onSelectVariant = onWallpaperThemeVariantChange
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        SettingToggleRow(
+                            title = "Transparent status bar",
+                            subtitle = "Show wallpaper behind the top status bar (turn off for a solid themed bar)",
+                            checked = settings.transparentStatusBar,
+                            onCheckedChange = onToggleTransparentStatusBar
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Transparent navigation bar",
+                            subtitle = "Show wallpaper behind the bottom navigation bar (turn off for a solid themed bar)",
+                            checked = settings.transparentNavigationBar,
+                            onCheckedChange = onToggleTransparentNavigationBar
+                        )
+                    }
+
+                    // 2. Grid & Layout
+                    CollapsibleSettingsSection(
+                        iconRes = R.drawable.ic_widgets,
+                        title = "Grid & Layout",
+                        summary = gridSummary,
+                        expanded = SettingsSectionId.GRID in expandedSections,
+                        onToggle = { toggleSection(SettingsSectionId.GRID) }
+                    ) {
+                        GridStepperRow(
+                            title = "Home columns",
+                            value = settings.homeColumns,
+                            min = HomeGridConfig.MIN_COLUMNS,
+                            max = HomeGridConfig.MAX_COLUMNS,
+                            onChange = { newCols -> onHomeGridSizeChange(newCols, settings.homeRows) }
+                        )
+                        GridStepperRow(
+                            title = "Home rows",
+                            value = settings.homeRows,
+                            min = HomeGridConfig.MIN_ROWS,
+                            max = HomeGridConfig.MAX_ROWS,
+                            onChange = { newRows -> onHomeGridSizeChange(settings.homeColumns, newRows) }
+                        )
+                        GridStepperRow(
+                            title = "Drawer columns",
+                            value = settings.drawerColumns,
+                            min = HomeGridConfig.MIN_DRAWER_COLUMNS,
+                            max = HomeGridConfig.MAX_DRAWER_COLUMNS,
+                            onChange = onDrawerColumnsChange
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        SettingToggleRow(
+                            title = "Sub-grid positioning (0.5 cell)",
+                            subtitle = "Place icons & folders on half-cell steps; widgets always support 0.5-cell sub-grid resizing",
+                            checked = settings.subGridPositioning,
+                            onCheckedChange = onToggleSubGridPositioning
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Show clock & date",
+                            subtitle = "Display the time and date header on the first Home page",
+                            checked = settings.showClockAndDate,
+                            onCheckedChange = onToggleClockAndDate
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Show page indicator",
+                            subtitle = "Display page indicator dots at the bottom of multi-page Home screens",
+                            checked = settings.showPageIndicator,
+                            onCheckedChange = onTogglePageIndicator
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Hide apps in drawer folders",
+                            subtitle = "Keep drawer apps hidden from the main list once placed in a drawer folder (still searchable)",
+                            checked = settings.hideAppsInDrawerFolders,
+                            onCheckedChange = onToggleHideDrawerFolderApps
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Remove widget padding",
+                            subtitle = "Remove outer frame, margin, and Android system padding around widgets",
+                            checked = settings.removeWidgetPadding,
+                            onCheckedChange = onToggleRemoveWidgetPadding
+                        )
+                    }
+
+                    // 3. Page Margins & Icon Padding
+                    val isCustomSpacing = settings.homeHorizontalMarginDp != LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP ||
+                        settings.homeVerticalMarginDp != LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP ||
+                        settings.iconTilePaddingDp != LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP
+
+                    CollapsibleSettingsSection(
+                        iconRes = R.drawable.ic_resize,
+                        title = "Page Margins & Padding",
+                        summary = spacingSummary,
+                        expanded = SettingsSectionId.SPACING in expandedSections,
+                        onToggle = { toggleSection(SettingsSectionId.SPACING) }
+                    ) {
+                        SettingSliderRow(
+                            title = "Home side margin",
+                            subtitle = "Left & right edge padding on Home pages",
+                            value = settings.homeHorizontalMarginDp,
+                            min = LayoutSpacingConfig.MIN_HOME_HORIZONTAL_MARGIN_DP,
+                            max = LayoutSpacingConfig.MAX_HOME_HORIZONTAL_MARGIN_DP,
+                            step = 2,
+                            valueSuffix = "dp",
+                            onValueChange = onHomeHorizontalMarginChange
+                        )
+
+                        SettingSliderRow(
+                            title = "Home top & bottom margin",
+                            subtitle = "Vertical edge padding on Home pages",
+                            value = settings.homeVerticalMarginDp,
+                            min = LayoutSpacingConfig.MIN_HOME_VERTICAL_MARGIN_DP,
+                            max = LayoutSpacingConfig.MAX_HOME_VERTICAL_MARGIN_DP,
+                            step = 2,
+                            valueSuffix = "dp",
+                            onValueChange = onHomeVerticalMarginChange
+                        )
+
+                        SettingSliderRow(
+                            title = "Icon tile padding",
+                            subtitle = "Inner spacing around icons & labels on Home and Drawer",
+                            value = settings.iconTilePaddingDp,
+                            min = LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP,
+                            max = LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP,
+                            step = 1,
+                            valueSuffix = "dp",
+                            onValueChange = onIconTilePaddingChange
+                        )
+
+                        if (isCustomSpacing) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(onClick = onResetLayoutSpacing) {
+                                    Text("Reset spacing to defaults", color = palette.primary)
+                                }
+                            }
+                        }
+                    }
+
+                    // 4. Icons & Appearance
+                    CollapsibleSettingsSection(
+                        iconRes = R.drawable.ic_apps,
+                        title = "Icons & Appearance",
+                        summary = iconsSummary,
+                        expanded = SettingsSectionId.ICONS in expandedSections,
+                        onToggle = { toggleSection(SettingsSectionId.ICONS) }
+                    ) {
+                        SettingSliderRow(
+                            title = "Icon size",
+                            subtitle = "Scale icons across Home, Drawer, and Folders (auto-fits cell width)",
+                            value = settings.iconSizePercent,
+                            min = IconAppearanceConfig.MIN_SIZE_PERCENT,
+                            max = IconAppearanceConfig.MAX_SIZE_PERCENT,
+                            step = IconAppearanceConfig.SIZE_STEP_PERCENT,
+                            valueSuffix = "%",
+                            onValueChange = onIconSizePercentChange
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = "Icon shape",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        IconShapePickerGrid(
+                            selectedShape = settings.iconShape,
+                            onSelectShape = onIconShapeChange
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        SettingToggleRow(
+                            title = "Reshape legacy icons",
+                            subtitle = "Place older non-adaptive icons onto a matching shaped plate for a uniform look",
+                            checked = settings.reshapeLegacyIcons,
+                            onCheckedChange = onToggleReshapeLegacyIcons
+                        )
+                    }
+
+                    // 5. Most Used & Search
+                    CollapsibleSettingsSection(
+                        iconRes = R.drawable.ic_star,
+                        title = "Most Used & Search",
+                        summary = mostUsedSummary,
+                        expanded = SettingsSectionId.MOST_USED in expandedSections,
+                        onToggle = { toggleSection(SettingsSectionId.MOST_USED) }
+                    ) {
+                        SettingToggleRow(
+                            title = "Show Most Used in Drawer",
+                            subtitle = "Pin up to 2 rows of your most-used items at the top of the App Drawer (7-day half-life)",
+                            checked = settings.showMostUsedAppsInDrawer,
+                            onCheckedChange = onToggleShowMostUsedAppsInDrawer
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Show Most Used folder in Drawer",
+                            subtitle = "Display an auto-updated Most Used smart folder (can also be pinned to Home)",
+                            checked = settings.showMostUsedFolderInDrawer,
+                            onCheckedChange = onToggleShowMostUsedFolderInDrawer
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = "Include in Most Used",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Choose which item types appear in Most Used (Drawer & Smart Folder)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SettingsFilterChip(
+                                label = "Apps",
+                                iconRes = R.drawable.ic_apps,
+                                selected = settings.mostUsedIncludeApps,
+                                onClick = { onToggleMostUsedIncludeApps(!settings.mostUsedIncludeApps) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            SettingsFilterChip(
+                                label = "Shortcuts",
+                                iconRes = R.drawable.ic_shortcut,
+                                selected = settings.mostUsedIncludeShortcuts,
+                                onClick = { onToggleMostUsedIncludeShortcuts(!settings.mostUsedIncludeShortcuts) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            SettingsFilterChip(
+                                label = "Contacts",
+                                iconRes = R.drawable.ic_person,
+                                selected = settings.mostUsedIncludeContacts,
+                                onClick = { onToggleMostUsedIncludeContacts(!settings.mostUsedIncludeContacts) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        SettingSliderRow(
+                            title = "Most Used folder limit",
+                            subtitle = "Maximum items shown inside the Most Used smart folder",
+                            value = settings.mostUsedFolderLimit,
+                            min = SmartFolders.MIN_FOLDER_LIMIT,
+                            max = SmartFolders.MAX_FOLDER_LIMIT,
+                            step = SmartFolders.FOLDER_LIMIT_STEP,
+                            valueSuffix = " items",
+                            onValueChange = onMostUsedFolderLimitChange
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Show recently searched in Drawer",
+                            subtitle = "Display a quick strip of recently searched apps, folders, shortcuts & contacts",
+                            checked = settings.showRecentSearchesInDrawer,
+                            onCheckedChange = onToggleShowRecentSearchesInDrawer
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+                        HorizontalDivider(color = palette.divider)
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_close,
+                            label = "Clear recent searches",
+                            tint = palette.textSecondary
+                        ) {
+                            onClearRecentSearches()
+                        }
+
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_delete,
+                            label = "Reset most-used history",
+                            tint = palette.danger
+                        ) {
+                            onResetMostUsedHistory()
+                        }
+                    }
+
+                    // 6. Notifications, Weather & Calendar
+                    CollapsibleSettingsSection(
+                        iconRes = R.drawable.ic_notifications,
+                        title = "Notifications, Weather & Calendar",
+                        summary = notifSummary,
+                        expanded = SettingsSectionId.NOTIFICATIONS in expandedSections,
+                        onToggle = { toggleSection(SettingsSectionId.NOTIFICATIONS) }
+                    ) {
+                        SettingToggleRow(
+                            title = "Hide ongoing & non-clearable notifications",
+                            subtitle = "Hide persistent & foreground items (media notifications always stay visible at the top)",
+                            checked = settings.hideOngoingNotifications,
+                            onCheckedChange = onToggleHideOngoingNotifications
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Dynamic widget height",
+                            subtitle = "Auto-size the Notification widget to fit active items up to the max height below",
+                            checked = settings.notificationDynamicHeight,
+                            onCheckedChange = onToggleNotificationDynamicHeight
+                        )
+
+                        if (settings.notificationDynamicHeight) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            GridStepperRow(
+                                title = "Max height",
+                                value = settings.notificationMaxHeightDp,
+                                min = NotificationWidgetConfig.MIN_MAX_HEIGHT_DP,
+                                max = NotificationWidgetConfig.MAX_MAX_HEIGHT_DP,
+                                step = NotificationWidgetConfig.HEIGHT_STEP_DP,
+                                valueSuffix = "dp",
+                                onChange = onNotificationMaxHeightChange
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Swipe to cancel notification",
+                            subtitle = "Swipe left or right on clearable notifications to dismiss them",
+                            checked = settings.notificationSwipeToCancel,
+                            onCheckedChange = onToggleNotificationSwipeToCancel
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Close button on left side",
+                            subtitle = "Move the dismiss × button from the right side to the left of each notification",
+                            checked = settings.notificationCloseButtonOnLeft,
+                            onCheckedChange = onToggleNotificationCloseButtonOnLeft
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        HorizontalDivider(color = palette.divider)
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        SettingToggleRow(
+                            title = "Show weather (Google Weather API)",
+                            subtitle = "Display live temperature, feels-like & rain chance at the top of the Notification card",
+                            checked = settings.showWeatherInNotificationCard,
+                            onCheckedChange = onToggleShowWeatherInNotificationCard
+                        )
+
+                        if (settings.showWeatherInNotificationCard) {
+                            val weatherConfigLabel = buildString {
+                                append("Google Weather API & location (")
+                                append(if (settings.weatherApiKey.isNotBlank()) "Key set" else "Set API key")
+                                if (settings.weatherManualLocation.isNotBlank()) {
+                                    append(" • ${settings.weatherManualLocation}")
+                                }
+                                append(if (settings.weatherUseFahrenheit) " • °F)" else " • °C)")
+                            }
+                            ActionMenuRow(
+                                iconRes = R.drawable.ic_weather,
+                                label = weatherConfigLabel,
+                                tint = palette.primary
+                            ) {
+                                onDismiss()
+                                onConfigureWeatherClick()
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Show upcoming calendar events",
+                            subtitle = "Display your next upcoming calendar events inside the Notification card",
+                            checked = settings.showCalendarInNotificationCard,
+                            onCheckedChange = onToggleShowCalendarInNotificationCard
+                        )
+
+                        if (settings.showCalendarInNotificationCard) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            GridStepperRow(
+                                title = "Upcoming events shown",
+                                value = settings.calendarEventCount,
+                                min = CalendarWidgetConfig.MIN_EVENT_COUNT,
+                                max = CalendarWidgetConfig.MAX_EVENT_COUNT,
+                                onChange = onCalendarEventCountChange
                             )
                         }
                     }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
 
-                SettingSliderRow(
-                    title = "Home side margin",
-                    subtitle = "Left & right edge padding on Home pages",
-                    value = settings.homeHorizontalMarginDp,
-                    min = LayoutSpacingConfig.MIN_HOME_HORIZONTAL_MARGIN_DP,
-                    max = LayoutSpacingConfig.MAX_HOME_HORIZONTAL_MARGIN_DP,
-                    step = 2,
-                    valueSuffix = "dp",
-                    onValueChange = onHomeHorizontalMarginChange
-                )
-
-                SettingSliderRow(
-                    title = "Home top & bottom margin",
-                    subtitle = "Vertical edge padding on Home pages",
-                    value = settings.homeVerticalMarginDp,
-                    min = LayoutSpacingConfig.MIN_HOME_VERTICAL_MARGIN_DP,
-                    max = LayoutSpacingConfig.MAX_HOME_VERTICAL_MARGIN_DP,
-                    step = 2,
-                    valueSuffix = "dp",
-                    onValueChange = onHomeVerticalMarginChange
-                )
-
-                SettingSliderRow(
-                    title = "Icon tile padding",
-                    subtitle = "Inner spacing around icons & labels on Home and Drawer",
-                    value = settings.iconTilePaddingDp,
-                    min = LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP,
-                    max = LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP,
-                    step = 1,
-                    valueSuffix = "dp",
-                    onValueChange = onIconTilePaddingChange
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = LocalLauncherPalette.current.divider)
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Text(
-                    text = "Icons & Appearance",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = LocalLauncherPalette.current.primary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                SettingSliderRow(
-                    title = "Icon size",
-                    subtitle = "Scale icons across Home, Drawer, and Folders (auto-fits cell width)",
-                    value = settings.iconSizePercent,
-                    min = IconAppearanceConfig.MIN_SIZE_PERCENT,
-                    max = IconAppearanceConfig.MAX_SIZE_PERCENT,
-                    step = IconAppearanceConfig.SIZE_STEP_PERCENT,
-                    valueSuffix = "%",
-                    onValueChange = onIconSizePercentChange
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = "Icon shape",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = LocalLauncherPalette.current.textPrimary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                IconShapePickerGrid(
-                    selectedShape = settings.iconShape,
-                    onSelectShape = onIconShapeChange
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                SettingToggleRow(
-                    title = "Reshape legacy icons",
-                    subtitle = "Place older non-adaptive icons onto a matching shaped plate for a uniform look",
-                    checked = settings.reshapeLegacyIcons,
-                    onCheckedChange = onToggleReshapeLegacyIcons
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = LocalLauncherPalette.current.divider)
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Text(
-                    text = "Most Used (Recency-Weighted)",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = LocalLauncherPalette.current.primary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                SettingToggleRow(
-                    title = "Show Most Used in Drawer",
-                    subtitle = "Pin up to 2 rows of your frequently & recently used apps, shortcuts, and contacts at the top of the App Drawer (7-day half-life)",
-                    checked = settings.showMostUsedAppsInDrawer,
-                    onCheckedChange = onToggleShowMostUsedAppsInDrawer
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                SettingToggleRow(
-                    title = "Show Most Used folder in Drawer",
-                    subtitle = "Display an auto-updated Most Used smart folder ranked by recency-weighted score (can also be pinned to Home)",
-                    checked = settings.showMostUsedFolderInDrawer,
-                    onCheckedChange = onToggleShowMostUsedFolderInDrawer
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                SettingSliderRow(
-                    title = "Most Used folder limit",
-                    subtitle = "Maximum apps, shortcuts & contacts shown inside the Most Used folder",
-                    value = settings.mostUsedFolderLimit,
-                    min = SmartFolders.MIN_FOLDER_LIMIT,
-                    max = SmartFolders.MAX_FOLDER_LIMIT,
-                    step = SmartFolders.FOLDER_LIMIT_STEP,
-                    valueSuffix = " items",
-                    onValueChange = onMostUsedFolderLimitChange
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                SettingToggleRow(
-                    title = "Show recently searched in Drawer",
-                    subtitle = "Display a quick strip of recently searched apps, folders, shortcuts & contacts at the top of the App Drawer",
-                    checked = settings.showRecentSearchesInDrawer,
-                    onCheckedChange = onToggleShowRecentSearchesInDrawer
-                )
-
-                ActionMenuRow(
-                    iconRes = R.drawable.ic_close,
-                    label = "Clear recent searches",
-                    tint = LocalLauncherPalette.current.textSecondary
-                ) {
-                    onClearRecentSearches()
-                }
-
-                ActionMenuRow(
-                    iconRes = R.drawable.ic_delete,
-                    label = "Reset most-used history",
-                    tint = LocalLauncherPalette.current.danger
-                ) {
-                    onResetMostUsedHistory()
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = LocalLauncherPalette.current.divider)
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Text(
-                    text = "Notification Widget",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = LocalLauncherPalette.current.primary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                SettingToggleRow(
-                    title = "Hide ongoing & non-clearable notifications",
-                    subtitle = "Hide persistent & foreground items (media notifications always stay visible at the top)",
-                    checked = settings.hideOngoingNotifications,
-                    onCheckedChange = onToggleHideOngoingNotifications
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                SettingToggleRow(
-                    title = "Dynamic widget height",
-                    subtitle = "Auto-size the Notification widget to fit active items up to the max height below",
-                    checked = settings.notificationDynamicHeight,
-                    onCheckedChange = onToggleNotificationDynamicHeight
-                )
-
-                if (settings.notificationDynamicHeight) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    GridStepperRow(
-                        title = "Max height",
-                        value = settings.notificationMaxHeightDp,
-                        min = NotificationWidgetConfig.MIN_MAX_HEIGHT_DP,
-                        max = NotificationWidgetConfig.MAX_MAX_HEIGHT_DP,
-                        step = NotificationWidgetConfig.HEIGHT_STEP_DP,
-                        valueSuffix = "dp",
-                        onChange = onNotificationMaxHeightChange
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                SettingToggleRow(
-                    title = "Swipe to cancel notification",
-                    subtitle = "Swipe left or right on clearable notifications to dismiss them",
-                    checked = settings.notificationSwipeToCancel,
-                    onCheckedChange = onToggleNotificationSwipeToCancel
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                SettingToggleRow(
-                    title = "Close button on left side",
-                    subtitle = "Move the dismiss × button from the right side to the left of each notification",
-                    checked = settings.notificationCloseButtonOnLeft,
-                    onCheckedChange = onToggleNotificationCloseButtonOnLeft
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                SettingToggleRow(
-                    title = "Show weather (Google Weather API)",
-                    subtitle = "Display live temperature, conditions & rain chance at the top of the Notification card",
-                    checked = settings.showWeatherInNotificationCard,
-                    onCheckedChange = onToggleShowWeatherInNotificationCard
-                )
-
-                if (settings.showWeatherInNotificationCard) {
-                    val weatherConfigLabel = buildString {
-                        append("Google Weather API & location (")
-                        append(if (settings.weatherApiKey.isNotBlank()) "Key set" else "Set API key")
-                        if (settings.weatherManualLocation.isNotBlank()) {
-                            append(" • ${settings.weatherManualLocation}")
-                        }
-                        append(if (settings.weatherUseFahrenheit) " • °F)" else " • °C)")
-                    }
-                    ActionMenuRow(
-                        iconRes = R.drawable.ic_weather,
-                        label = weatherConfigLabel,
-                        tint = LocalLauncherPalette.current.primary
+                    // 7. Permissions, Backup & System
+                    CollapsibleSettingsSection(
+                        iconRes = R.drawable.ic_backup,
+                        title = "Permissions, Backup & System",
+                        summary = systemSummary,
+                        expanded = SettingsSectionId.SYSTEM in expandedSections,
+                        onToggle = { toggleSection(SettingsSectionId.SYSTEM) }
                     ) {
-                        onDismiss()
-                        onConfigureWeatherClick()
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_notifications,
+                            label = if (hasNotificationAccess) {
+                                "Notification access (Enabled)"
+                            } else {
+                                "Notification access (Tap to enable)"
+                            }
+                        ) {
+                            onDismiss()
+                            onOpenNotificationAccessSettings()
+                        }
+
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_lock,
+                            label = if (hasLockAccessibility) {
+                                "Lock screen accessibility (Enabled)"
+                            } else {
+                                "Lock screen accessibility (Tap to enable)"
+                            }
+                        ) {
+                            onDismiss()
+                            onOpenAccessibilitySettings()
+                        }
+
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_person,
+                            label = if (hasContactsPermission) {
+                                "Contacts search access (Enabled)"
+                            } else {
+                                "Contacts search access (Tap to enable)"
+                            }
+                        ) {
+                            onDismiss()
+                            onRequestContactsPermission()
+                        }
+
+                        HorizontalDivider(
+                            color = palette.divider,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
+
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_backup,
+                            label = stringResource(R.string.backup_layout)
+                        ) {
+                            onDismiss()
+                            onBackupLayout()
+                        }
+
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_restore,
+                            label = stringResource(R.string.restore_layout)
+                        ) {
+                            onDismiss()
+                            onRestoreLayout()
+                        }
+
+                        HorizontalDivider(
+                            color = palette.divider,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
+
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_home,
+                            label = "Default Home app settings"
+                        ) {
+                            onDismiss()
+                            onOpenDefaultHomeSettings()
+                        }
+
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_refresh,
+                            label = "Restart launcher"
+                        ) {
+                            onDismiss()
+                            onRestartLauncher()
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(color = palette.divider)
 
-                SettingToggleRow(
-                    title = "Show upcoming calendar events",
-                    subtitle = "Display your next upcoming calendar events inside the Notification card",
-                    checked = settings.showCalendarInNotificationCard,
-                    onCheckedChange = onToggleShowCalendarInNotificationCard
-                )
-
-                if (settings.showCalendarInNotificationCard) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    GridStepperRow(
-                        title = "Upcoming events shown",
-                        value = settings.calendarEventCount,
-                        min = CalendarWidgetConfig.MIN_EVENT_COUNT,
-                        max = CalendarWidgetConfig.MAX_EVENT_COUNT,
-                        onChange = onCalendarEventCountChange
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = LocalLauncherPalette.current.divider)
-                Spacer(modifier = Modifier.height(8.dp))
-
-                ActionMenuRow(
-                    iconRes = R.drawable.ic_notifications,
-                    label = if (hasNotificationAccess) {
-                        "Notification access (Enabled)"
-                    } else {
-                        "Notification access (Tap to enable)"
-                    }
-                ) {
-                    onDismiss()
-                    onOpenNotificationAccessSettings()
-                }
-
-                ActionMenuRow(
-                    iconRes = R.drawable.ic_lock,
-                    label = if (hasLockAccessibility) {
-                        "Lock screen accessibility (Enabled)"
-                    } else {
-                        "Lock screen accessibility (Tap to enable)"
-                    }
-                ) {
-                    onDismiss()
-                    onOpenAccessibilitySettings()
-                }
-
-                ActionMenuRow(
-                    iconRes = R.drawable.ic_person,
-                    label = if (hasContactsPermission) {
-                        "Contacts search access (Enabled)"
-                    } else {
-                        "Contacts search access (Tap to enable)"
-                    }
-                ) {
-                    onDismiss()
-                    onRequestContactsPermission()
-                }
-
-                HorizontalDivider(
-                    color = LocalLauncherPalette.current.divider,
-                    modifier = Modifier.padding(vertical = 6.dp)
-                )
-
-                ActionMenuRow(
-                    iconRes = R.drawable.ic_backup,
-                    label = stringResource(R.string.backup_layout)
-                ) {
-                    onDismiss()
-                    onBackupLayout()
-                }
-
-                ActionMenuRow(
-                    iconRes = R.drawable.ic_restore,
-                    label = stringResource(R.string.restore_layout)
-                ) {
-                    onDismiss()
-                    onRestoreLayout()
-                }
-
-                HorizontalDivider(
-                    color = LocalLauncherPalette.current.divider,
-                    modifier = Modifier.padding(vertical = 6.dp)
-                )
-
-                ActionMenuRow(
-                    iconRes = R.drawable.ic_home,
-                    label = "Default Home app settings"
-                ) {
-                    onDismiss()
-                    onOpenDefaultHomeSettings()
-                }
-
-                ActionMenuRow(
-                    iconRes = R.drawable.ic_refresh,
-                    label = "Restart launcher"
-                ) {
-                    onDismiss()
-                    onRestartLauncher()
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
+                // Sticky bottom footer
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(onClick = onDismiss) {
@@ -1105,6 +1297,135 @@ fun LauncherSettingsDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CollapsibleSettingsSection(
+    iconRes: Int,
+    title: String,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (expanded) palette.cardSurface else palette.cardSurfaceSubtle)
+            .border(
+                width = 1.dp,
+                color = if (expanded) palette.primary.copy(alpha = 0.45f) else palette.borderSubtle,
+                shape = RoundedCornerShape(16.dp)
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (expanded) palette.primaryContainer else palette.cardSurfaceElevated),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = if (expanded) palette.primary else palette.textSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                tint = if (expanded) palette.primary else palette.textMuted,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
+            ) {
+                HorizontalDivider(color = palette.divider)
+                Spacer(modifier = Modifier.height(10.dp))
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsFilterChip(
+    label: String,
+    iconRes: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) palette.primaryContainer else palette.cardSurfaceElevated)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) palette.primary else palette.borderSubtle,
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            painter = painterResource(if (selected) R.drawable.ic_check else iconRes),
+            contentDescription = null,
+            tint = if (selected) palette.onPrimaryContainer else palette.textMuted,
+            modifier = Modifier.size(14.dp)
+        )
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) palette.onPrimaryContainer else palette.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

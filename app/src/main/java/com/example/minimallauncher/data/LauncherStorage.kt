@@ -121,6 +121,9 @@ class LauncherStorage(context: Context) {
             notificationCloseButtonOnLeft = settingsObj?.optBoolean("notificationCloseButtonOnLeft", false) ?: false,
             showMostUsedAppsInDrawer = settingsObj?.optBoolean("showMostUsedAppsInDrawer", true) ?: true,
             showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
+            mostUsedIncludeApps = settingsObj?.optBoolean("mostUsedIncludeApps", true) ?: true,
+            mostUsedIncludeShortcuts = settingsObj?.optBoolean("mostUsedIncludeShortcuts", true) ?: true,
+            mostUsedIncludeContacts = settingsObj?.optBoolean("mostUsedIncludeContacts", true) ?: true,
             mostUsedFolderLimit = (
                 settingsObj?.optInt("mostUsedFolderLimit", SmartFolders.SMART_FOLDER_APP_LIMIT)
                     ?: SmartFolders.SMART_FOLDER_APP_LIMIT
@@ -567,6 +570,9 @@ class LauncherStorage(context: Context) {
             put("notificationCloseButtonOnLeft", state.settings.notificationCloseButtonOnLeft)
             put("showMostUsedAppsInDrawer", state.settings.showMostUsedAppsInDrawer)
             put("showMostUsedFolderInDrawer", state.settings.showMostUsedFolderInDrawer)
+            put("mostUsedIncludeApps", state.settings.mostUsedIncludeApps)
+            put("mostUsedIncludeShortcuts", state.settings.mostUsedIncludeShortcuts)
+            put("mostUsedIncludeContacts", state.settings.mostUsedIncludeContacts)
             put("mostUsedFolderLimit", state.settings.mostUsedFolderLimit)
             put("showRecentSearchesInDrawer", state.settings.showRecentSearchesInDrawer)
             put("iconSizePercent", state.settings.iconSizePercent)

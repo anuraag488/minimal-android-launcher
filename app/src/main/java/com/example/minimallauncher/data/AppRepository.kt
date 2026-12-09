@@ -141,12 +141,16 @@ object AppRepository {
         return runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)
     }
 
-    fun launchShortcut(context: Context, shortcut: AppShortcutItem): Boolean {
+    fun launchShortcutInfo(context: Context, shortcutInfo: ShortcutInfo): Boolean {
         val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return false
         return runCatching {
-            launcherApps.startShortcut(shortcut.shortcutInfo, null, null)
+            launcherApps.startShortcut(shortcutInfo, null, null)
             true
         }.getOrDefault(false)
+    }
+
+    fun launchShortcut(context: Context, shortcut: AppShortcutItem): Boolean {
+        return launchShortcutInfo(context, shortcut.shortcutInfo)
     }
 
     fun launchPinnedShortcut(context: Context, shortcut: PinnedShortcut): Boolean {
@@ -351,6 +355,96 @@ object AppRepository {
                     .thenBy { it.label.lowercase() }
             )
             .toList()
+    }
+
+    /**
+     * Fast on-demand search across dynamic, manifest, and pinned app shortcuts.
+     * Decodes icons only for the top matching [limit] shortcuts.
+     */
+    suspend fun searchAppShortcuts(
+        context: Context,
+        query: String,
+        iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+        reshapeLegacyIcons: Boolean = false,
+        limit: Int = 16
+    ): List<AvailableAppShortcutItem> = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        if (q.isEmpty() || limit <= 0) return@withContext emptyList()
+        val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return@withContext emptyList()
+        if (!runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)) {
+            return@withContext emptyList()
+        }
+
+        val pm = context.packageManager
+        val userHandle = Process.myUserHandle()
+        val flags = LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
+            LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+            LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
+
+        val shortcutQuery = LauncherApps.ShortcutQuery().apply {
+            setQueryFlags(flags)
+        }
+        val rawShortcuts = runCatching {
+            launcherApps.getShortcuts(shortcutQuery, userHandle).orEmpty()
+        }.getOrDefault(emptyList())
+
+        if (rawShortcuts.isEmpty()) return@withContext emptyList()
+
+        val appLabelCache = HashMap<String, String>()
+        val selfPkg = context.packageName
+
+        val matched = rawShortcuts
+            .asSequence()
+            .filter { it.isEnabled && it.`package` != selfPkg }
+            .distinctBy { "${it.`package`}/${it.id}" }
+            .mapNotNull { info ->
+                val label = (info.shortLabel ?: info.longLabel)?.toString()?.trim().orEmpty()
+                    .ifEmpty { "Shortcut" }
+                val pkg = info.`package`
+                val appName = appLabelCache.getOrPut(pkg) {
+                    runCatching {
+                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                    }.getOrDefault(pkg)
+                }
+                val rank = when {
+                    label.startsWith(q, ignoreCase = true) -> 0
+                    label.contains(q, ignoreCase = true) -> 1
+                    appName.startsWith(q, ignoreCase = true) -> 2
+                    appName.contains(q, ignoreCase = true) -> 3
+                    else -> return@mapNotNull null
+                }
+                Triple(info, Pair(label, appName), rank)
+            }
+            .sortedWith(
+                compareBy<Triple<ShortcutInfo, Pair<String, String>, Int>> { it.third }
+                    .thenBy { it.second.first.lowercase() }
+                    .thenBy { it.second.second.lowercase() }
+            )
+            .take(limit)
+            .toList()
+
+        if (matched.isEmpty()) return@withContext emptyList()
+
+        val densityDpi = context.resources.displayMetrics.densityDpi
+        val iconSizePx = (44 * context.resources.displayMetrics.density).toInt().coerceIn(48, 192)
+
+        matched.map { (info, labels, _) ->
+            val (label, appName) = labels
+            val icon = runCatching {
+                launcherApps.getShortcutIconDrawable(info, densityDpi)?.toShapedIconBitmap(
+                    sizePx = iconSizePx,
+                    iconShape = iconShape,
+                    reshapeLegacy = reshapeLegacyIcons
+                )
+            }.getOrNull()
+            AvailableAppShortcutItem(
+                shortcutInfo = info,
+                label = label,
+                appName = appName,
+                packageName = info.`package`,
+                icon = icon
+            )
+        }
     }
 
     suspend fun loadCreateShortcutActivities(

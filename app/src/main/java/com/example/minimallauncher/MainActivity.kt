@@ -1210,6 +1210,8 @@ private fun LauncherRoot(
     var contactMenuTarget by remember { mutableStateOf<ContactMenuTarget?>(null) }
     var shortcutIcons by remember { mutableStateOf<Map<String, ImageBitmap?>>(emptyMap()) }
     var cachedContactPhotos by remember { mutableStateOf<Map<String, ImageBitmap?>>(emptyMap()) }
+    var appShortcutSearchResults by remember { mutableStateOf<List<AvailableAppShortcutItem>>(emptyList()) }
+    var pendingPinSearchShortcut by remember { mutableStateOf<AvailableAppShortcutItem?>(null) }
     var contactSearchResults by remember { mutableStateOf<List<ContactInfo>>(emptyList()) }
     val pendingLegacyPinRequest by LegacyPinShortcutHub.pendingRequest.collectAsState()
 
@@ -1528,6 +1530,28 @@ private fun LauncherRoot(
             context = context,
             contacts = launcherState.cachedContacts,
             iconShape = launcherState.settings.iconShape
+        )
+    }
+
+    LaunchedEffect(
+        isDrawerOpen,
+        drawerSearchQuery,
+        launcherState.settings.iconShape,
+        launcherState.settings.reshapeLegacyIcons,
+        refreshTrigger,
+        resumeTick
+    ) {
+        val q = drawerSearchQuery.trim()
+        if (!isDrawerOpen || q.isEmpty()) {
+            appShortcutSearchResults = emptyList()
+            return@LaunchedEffect
+        }
+        delay(90L)
+        appShortcutSearchResults = AppRepository.searchAppShortcuts(
+            context = context,
+            query = q,
+            iconShape = launcherState.settings.iconShape,
+            reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons
         )
     }
 
@@ -2741,6 +2765,7 @@ private fun LauncherRoot(
                 appsByKey = appsByKey,
                 shortcutIcons = shortcutIcons,
                 cachedContactPhotos = cachedContactPhotos,
+                appShortcutSearchResults = appShortcutSearchResults,
                 contactSearchResults = contactSearchResults,
                 hasContactsPermission = hasContactsPermission,
                 searchQuery = drawerSearchQuery,
@@ -2790,6 +2815,22 @@ private fun LauncherRoot(
                     drawerAutoFocusSearch = false
                     drawerSearchQuery = ""
                     launchTrackedPinnedShortcut(sc)
+                },
+                onLaunchAvailableShortcut = { item ->
+                    val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
+                    val savedId = stateHolder.recordAppShortcutLaunch(cached)
+                    if (drawerSearchQuery.isNotBlank()) {
+                        stateHolder.recordRecentSearchItem(RecentSearchItem.Shortcut(savedId))
+                    }
+                    isDrawerOpen = false
+                    drawerAutoFocusSearch = false
+                    drawerSearchQuery = ""
+                    if (!AppRepository.launchShortcutInfo(context, item.shortcutInfo)) {
+                        onShowToast("Unable to open shortcut")
+                    }
+                },
+                onPinAvailableShortcut = { item ->
+                    pendingPinSearchShortcut = item
                 },
                 onOpenContact = { contact ->
                     if (drawerSearchQuery.isNotBlank()) {
@@ -3006,6 +3047,9 @@ private fun LauncherRoot(
                     launcherState.appUsageStats,
                     launcherState.pinnedShortcuts,
                     launcherState.cachedContacts,
+                    launcherState.settings.mostUsedIncludeApps,
+                    launcherState.settings.mostUsedIncludeShortcuts,
+                    launcherState.settings.mostUsedIncludeContacts,
                     launcherState.settings.mostUsedFolderLimit,
                     appsByKey,
                     resumeTick
@@ -3539,6 +3583,39 @@ private fun LauncherRoot(
         }
     }
 
+    // Pin an app shortcut directly from App Drawer search results
+    pendingPinSearchShortcut?.let { item ->
+        ConfirmExternalPinDialog(
+            isWidget = false,
+            title = item.label,
+            sourceAppName = item.appName,
+            previewIcon = item.icon,
+            currentPageIndex = currentPageIndex,
+            folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
+            onDismiss = { pendingPinSearchShortcut = null },
+            onConfirm = { dest ->
+                pendingPinSearchShortcut = null
+                val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
+                when (dest) {
+                    is PinDestination.HomePageTarget -> {
+                        stateHolder.addPinnedShortcutToHome(pinned, dest.pageIndex)
+                        onShowToast("Shortcut '${pinned.label}' added to Page ${dest.pageIndex + 1}")
+                    }
+                    is PinDestination.FolderTarget -> {
+                        stateHolder.addPinnedShortcutToFolder(pinned, dest.folderId)
+                        val fName = launcherState.folders[dest.folderId]?.name ?: "folder"
+                        onShowToast("Shortcut '${pinned.label}' added to $fName")
+                    }
+                    PinDestination.DrawerTarget -> {
+                        stateHolder.addPinnedShortcutToDrawer(pinned)
+                        onShowToast("Shortcut '${pinned.label}' added to App Drawer")
+                    }
+                }
+                syncPinnedShortcutsForPkg(pinned.packageName)
+            }
+        )
+    }
+
     // External app Pin Shortcut / Pin Widget confirmation dialog (Android O+ PinItemRequest)
     pendingSystemPinRequest?.let { req ->
         val isWidget = req.requestType == LauncherApps.PinItemRequest.REQUEST_TYPE_APPWIDGET
@@ -3705,6 +3782,9 @@ private fun LauncherRoot(
             onToggleSubGridPositioning = { stateHolder.setSubGridPositioning(it) },
             onToggleShowMostUsedAppsInDrawer = { stateHolder.setShowMostUsedAppsInDrawer(it) },
             onToggleShowMostUsedFolderInDrawer = { stateHolder.setShowMostUsedFolderInDrawer(it) },
+            onToggleMostUsedIncludeApps = { stateHolder.setMostUsedIncludeApps(it) },
+            onToggleMostUsedIncludeShortcuts = { stateHolder.setMostUsedIncludeShortcuts(it) },
+            onToggleMostUsedIncludeContacts = { stateHolder.setMostUsedIncludeContacts(it) },
             onMostUsedFolderLimitChange = { stateHolder.setMostUsedFolderLimit(it) },
             onToggleShowRecentSearchesInDrawer = { stateHolder.setShowRecentSearchesInDrawer(it) },
             onClearRecentSearches = {
