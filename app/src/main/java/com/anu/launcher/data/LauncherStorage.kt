@@ -132,7 +132,6 @@ class LauncherStorage(context: Context) {
 
         val settingsObj = root.optJSONObject("settings")
         val settings = LauncherSettings(
-            showClockAndDate = settingsObj?.optBoolean("showClockAndDate", true) ?: true,
             showPageIndicator = settingsObj?.optBoolean("showPageIndicator", true) ?: true,
             homeHorizontalMarginDp = (
                 settingsObj?.optInt("homeHorizontalMarginDp", LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP)
@@ -861,7 +860,6 @@ class LauncherStorage(context: Context) {
         val root = JSONObject()
 
         val settingsObj = JSONObject().apply {
-            put("showClockAndDate", state.settings.showClockAndDate)
             put("showPageIndicator", state.settings.showPageIndicator)
             put("homeHorizontalMarginDp", state.settings.homeHorizontalMarginDp)
             put("homeVerticalMarginDp", state.settings.homeVerticalMarginDp)

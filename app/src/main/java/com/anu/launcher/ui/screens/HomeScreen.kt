@@ -77,7 +77,6 @@ import com.anu.launcher.ui.components.BuiltInAppDrawerCard
 import com.anu.launcher.ui.components.BuiltInNotificationCard
 import com.anu.launcher.ui.components.LockScreenShortcutIcon
 import com.anu.launcher.ui.components.PinnedShortcutIcon
-import com.anu.launcher.ui.components.ClockHeader
 import com.anu.launcher.ui.components.ContactAvatarIcon
 import com.anu.launcher.ui.components.FolderPreviewIcon
 import com.anu.launcher.ui.components.GridTileLabel
@@ -111,7 +110,6 @@ fun HomeScreen(
     onUnregisterTileBounds: (pageIndex: Int, itemId: String) -> Unit,
     onDoubleTapEmptySpace: () -> Unit,
     onLongPressEmptySpace: () -> Unit,
-    onLongPressClock: () -> Unit,
     onSwipeUpHome: () -> Unit,
     onSwipeDownHome: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
@@ -272,15 +270,6 @@ fun HomeScreen(
                             bottom = if (showIndicatorRow) 0.dp else homeVerticalMargin
                         )
                 ) {
-                    // Optional Clock & Date header on Primary Page (long-press to hide, or toggle in Settings)
-                    if (pageIndex == state.safePrimaryPageIndex && state.settings.showClockAndDate) {
-                        ClockHeader(
-                            onLongClick = onLongPressClock,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                    }
-
                     // Free-placement configurable grid with 0.5-cell sub-grid precision
                     BoxWithConstraints(
                         modifier = Modifier

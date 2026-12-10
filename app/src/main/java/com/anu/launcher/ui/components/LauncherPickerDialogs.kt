@@ -53,6 +53,26 @@ import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.WidgetProviderItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 
+data class LauncherBuiltinWidgetOption(
+    val id: String,
+    val label: String,
+    val subtitle: String,
+    val iconRes: Int,
+    val searchKeywords: String = "",
+    val onSelect: () -> Unit
+)
+
+data class LauncherBuiltinShortcutOption(
+    val id: String,
+    val label: String,
+    val subtitle: String,
+    val iconRes: Int,
+    val searchKeywords: String = "",
+    val onSelect: () -> Unit
+)
+
+private const val LAUNCHER_BUILTIN_GROUP_KEY = "__launcher_builtin__"
+
 private data class WidgetAppGroup(
     val packageName: String,
     val appName: String,
@@ -62,6 +82,7 @@ private data class WidgetAppGroup(
 @Composable
 fun WidgetPickerDialog(
     title: String = "Add Widget",
+    builtInWidgets: List<LauncherBuiltinWidgetOption> = emptyList(),
     widgets: List<WidgetProviderItem>,
     appIconsByPackage: Map<String, ImageBitmap?> = emptyMap(),
     isLoading: Boolean,
@@ -70,7 +91,25 @@ fun WidgetPickerDialog(
 ) {
     val palette = LocalLauncherPalette.current
     var query by remember { mutableStateOf("") }
-    var expandedPackages by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var expandedPackages by remember {
+        mutableStateOf(
+            if (builtInWidgets.isNotEmpty()) setOf(LAUNCHER_BUILTIN_GROUP_KEY) else emptySet()
+        )
+    }
+
+    val filteredBuiltIn = remember(builtInWidgets, query) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            builtInWidgets
+        } else {
+            builtInWidgets.filter {
+                it.label.contains(trimmed, ignoreCase = true) ||
+                    it.subtitle.contains(trimmed, ignoreCase = true) ||
+                    it.searchKeywords.contains(trimmed, ignoreCase = true) ||
+                    "launcher".contains(trimmed, ignoreCase = true)
+            }
+        }
+    }
 
     val groups = remember(widgets, query) {
         val trimmed = query.trim()
@@ -96,7 +135,13 @@ fun WidgetPickerDialog(
     }
 
     val isSearching = query.isNotBlank()
-    val allExpanded = groups.isNotEmpty() && groups.all { it.packageName in expandedPackages }
+    val allGroupKeys = remember(filteredBuiltIn, groups) {
+        buildSet {
+            if (filteredBuiltIn.isNotEmpty()) add(LAUNCHER_BUILTIN_GROUP_KEY)
+            groups.forEach { add(it.packageName) }
+        }
+    }
+    val allExpanded = allGroupKeys.isNotEmpty() && allGroupKeys.all { it in expandedPackages }
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
@@ -116,13 +161,13 @@ fun WidgetPickerDialog(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                if (!isSearching && groups.size > 1) {
+                if (!isSearching && allGroupKeys.size > 1) {
                     TextButton(
                         onClick = {
                             expandedPackages = if (allExpanded) {
                                 emptySet()
                             } else {
-                                groups.map { it.packageName }.toSet()
+                                allGroupKeys
                             }
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
@@ -157,7 +202,7 @@ fun WidgetPickerDialog(
             Spacer(modifier = Modifier.height(10.dp))
 
             when {
-                isLoading -> {
+                isLoading && filteredBuiltIn.isEmpty() -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -167,7 +212,7 @@ fun WidgetPickerDialog(
                         Text("Loading widgets…", color = palette.textSecondary)
                     }
                 }
-                groups.isEmpty() -> {
+                !isLoading && filteredBuiltIn.isEmpty() && groups.isEmpty() -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -188,6 +233,88 @@ fun WidgetPickerDialog(
                         contentPadding = PaddingValues(vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        if (filteredBuiltIn.isNotEmpty()) {
+                            val launcherExpanded = isSearching || LAUNCHER_BUILTIN_GROUP_KEY in expandedPackages
+                            val countText = if (filteredBuiltIn.size == 1) "1 widget" else "${filteredBuiltIn.size} widgets"
+                            item(key = "wgrp_launcher_builtin") {
+                                PickerAppGroupHeader(
+                                    appName = "Launcher",
+                                    countText = countText,
+                                    appIcon = null,
+                                    fallbackIconRes = R.drawable.ic_home,
+                                    expanded = launcherExpanded,
+                                    onToggle = {
+                                        expandedPackages = if (LAUNCHER_BUILTIN_GROUP_KEY in expandedPackages) {
+                                            expandedPackages - LAUNCHER_BUILTIN_GROUP_KEY
+                                        } else {
+                                            expandedPackages + LAUNCHER_BUILTIN_GROUP_KEY
+                                        }
+                                    }
+                                )
+                            }
+                            if (launcherExpanded) {
+                                items(
+                                    items = filteredBuiltIn,
+                                    key = { "wbuiltin_${it.id}" }
+                                ) { option ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 10.dp)
+                                            .clip(RoundedCornerShape(15.dp))
+                                            .background(palette.cardSurfaceSubtle)
+                                            .border(0.75.dp, palette.primary.copy(alpha = 0.35f), RoundedCornerShape(15.dp))
+                                            .clickable { option.onSelect() }
+                                            .padding(11.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(54.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(palette.primaryContainer),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(option.iconRes),
+                                                contentDescription = option.label,
+                                                tint = palette.onPrimaryContainer,
+                                                modifier = Modifier.size(26.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = option.label,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = palette.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = option.subtitle,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = palette.textMuted,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (isLoading) {
+                                item(key = "wbuiltin_loading_more") {
+                                    Text(
+                                        text = "Loading app widgets…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textMuted,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)
+                                    )
+                                }
+                            }
+                        }
+
                         groups.forEach { group ->
                             val isExpanded = isSearching || group.packageName in expandedPackages
                             val appIcon = appIconsByPackage[group.packageName]
@@ -457,6 +584,7 @@ private data class ShortcutAppGroup(
 @Composable
 fun ShortcutPickerDialog(
     title: String = "Add Shortcut",
+    builtInShortcuts: List<LauncherBuiltinShortcutOption> = emptyList(),
     appShortcuts: List<AvailableAppShortcutItem>,
     createActivities: List<CreateShortcutActivityItem>,
     appIconsByPackage: Map<String, ImageBitmap?> = emptyMap(),
@@ -468,7 +596,25 @@ fun ShortcutPickerDialog(
 ) {
     val palette = LocalLauncherPalette.current
     var query by remember { mutableStateOf("") }
-    var expandedPackages by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var expandedPackages by remember {
+        mutableStateOf(
+            if (builtInShortcuts.isNotEmpty()) setOf(LAUNCHER_BUILTIN_GROUP_KEY) else emptySet()
+        )
+    }
+
+    val filteredBuiltIn = remember(builtInShortcuts, query) {
+        val q = query.trim()
+        if (q.isEmpty()) {
+            builtInShortcuts
+        } else {
+            builtInShortcuts.filter {
+                it.label.contains(q, ignoreCase = true) ||
+                    it.subtitle.contains(q, ignoreCase = true) ||
+                    it.searchKeywords.contains(q, ignoreCase = true) ||
+                    "launcher".contains(q, ignoreCase = true)
+            }
+        }
+    }
 
     val groups = remember(appShortcuts, createActivities, query) {
         val q = query.trim()
@@ -515,7 +661,13 @@ fun ShortcutPickerDialog(
     }
 
     val isSearching = query.isNotBlank()
-    val allExpanded = groups.isNotEmpty() && groups.all { it.packageName in expandedPackages }
+    val allGroupKeys = remember(filteredBuiltIn, groups) {
+        buildSet {
+            if (filteredBuiltIn.isNotEmpty()) add(LAUNCHER_BUILTIN_GROUP_KEY)
+            groups.forEach { add(it.packageName) }
+        }
+    }
+    val allExpanded = allGroupKeys.isNotEmpty() && allGroupKeys.all { it in expandedPackages }
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
@@ -535,13 +687,13 @@ fun ShortcutPickerDialog(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                if (!isSearching && groups.size > 1) {
+                if (!isSearching && allGroupKeys.size > 1) {
                     TextButton(
                         onClick = {
                             expandedPackages = if (allExpanded) {
                                 emptySet()
                             } else {
-                                groups.map { it.packageName }.toSet()
+                                allGroupKeys
                             }
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
@@ -585,7 +737,7 @@ fun ShortcutPickerDialog(
             Spacer(modifier = Modifier.height(10.dp))
 
             when {
-                isLoading -> {
+                isLoading && filteredBuiltIn.isEmpty() -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -596,7 +748,7 @@ fun ShortcutPickerDialog(
                     }
                 }
 
-                groups.isEmpty() -> {
+                !isLoading && filteredBuiltIn.isEmpty() && groups.isEmpty() -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -618,6 +770,90 @@ fun ShortcutPickerDialog(
                         contentPadding = PaddingValues(vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        if (filteredBuiltIn.isNotEmpty()) {
+                            val launcherExpanded = isSearching || LAUNCHER_BUILTIN_GROUP_KEY in expandedPackages
+                            val countText = if (filteredBuiltIn.size == 1) "1 shortcut" else "${filteredBuiltIn.size} shortcuts"
+                            item(key = "sgrp_launcher_builtin") {
+                                PickerAppGroupHeader(
+                                    appName = "Launcher",
+                                    countText = countText,
+                                    appIcon = null,
+                                    fallbackIconRes = R.drawable.ic_home,
+                                    expanded = launcherExpanded,
+                                    onToggle = {
+                                        expandedPackages = if (LAUNCHER_BUILTIN_GROUP_KEY in expandedPackages) {
+                                            expandedPackages - LAUNCHER_BUILTIN_GROUP_KEY
+                                        } else {
+                                            expandedPackages + LAUNCHER_BUILTIN_GROUP_KEY
+                                        }
+                                    }
+                                )
+                            }
+                            if (launcherExpanded) {
+                                items(
+                                    items = filteredBuiltIn,
+                                    key = { "sbuiltin_${it.id}" }
+                                ) { option ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 10.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(palette.cardSurfaceSubtle)
+                                            .border(0.75.dp, palette.primary.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                            .clickable { option.onSelect() }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(palette.primaryContainer),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(option.iconRes),
+                                                contentDescription = option.label,
+                                                tint = palette.onPrimaryContainer,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = option.label,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = palette.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (option.subtitle.isNotBlank()) {
+                                                Text(
+                                                    text = option.subtitle,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = palette.textMuted,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (isLoading) {
+                                item(key = "sbuiltin_loading_more") {
+                                    Text(
+                                        text = "Loading app shortcuts…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textMuted,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)
+                                    )
+                                }
+                            }
+                        }
+
                         groups.forEach { group ->
                             val isExpanded = isSearching || group.packageName in expandedPackages
                             val appIcon = appIconsByPackage[group.packageName]

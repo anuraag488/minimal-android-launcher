@@ -437,10 +437,6 @@ class LauncherStateHolder(
     // Settings & Configurable Grid Size
     // -----------------------------------------------------------------------
 
-    fun setShowClockAndDate(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showClockAndDate = show)) }
-    }
-
     fun setShowPageIndicator(show: Boolean) {
         update { it.copy(settings = it.settings.copy(showPageIndicator = show)) }
     }

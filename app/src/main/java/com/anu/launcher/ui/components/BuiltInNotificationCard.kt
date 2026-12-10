@@ -148,6 +148,28 @@ object NotificationUiRuntimeStore {
         }
     }
 
+    private val seenNotificationSignatures = mutableStateMapOf<String, Boolean>()
+
+    fun notificationSeenSignature(item: ActiveNotificationItem): String =
+        "${item.key}|${item.postTime}|${item.messages.size}|${item.title.hashCode()}|${item.text.hashCode()}"
+
+    fun isNotificationSeen(item: ActiveNotificationItem): Boolean =
+        seenNotificationSignatures.containsKey(notificationSeenSignature(item))
+
+    fun markNotificationsSeen(items: List<ActiveNotificationItem>) {
+        items.forEach { item ->
+            seenNotificationSignatures[notificationSeenSignature(item)] = true
+        }
+    }
+
+    fun pruneSeenNotifications(activeItems: List<ActiveNotificationItem>) {
+        if (seenNotificationSignatures.isEmpty()) return
+        val activeSigs = activeItems.mapTo(HashSet()) { notificationSeenSignature(it) }
+        seenNotificationSignatures.keys.toList().forEach { sig ->
+            if (sig !in activeSigs) seenNotificationSignatures.remove(sig)
+        }
+    }
+
     fun pruneInactiveConversations(activeKeys: Set<String>) {
         if (conversationExpandedMap.isEmpty()) return
         val stale = conversationExpandedMap.keys.filter { it !in activeKeys }

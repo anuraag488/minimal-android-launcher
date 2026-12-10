@@ -104,7 +104,6 @@ fun LauncherSettingsDialog(
     hasLockAccessibility: Boolean,
     hasContactsPermission: Boolean,
     onDismiss: () -> Unit,
-    onToggleClockAndDate: (Boolean) -> Unit,
     onTogglePageIndicator: (Boolean) -> Unit,
     onHomeHorizontalMarginChange: (Int) -> Unit,
     onHomeVerticalMarginChange: (Int) -> Unit,
@@ -209,7 +208,6 @@ fun LauncherSettingsDialog(
     val gridSummary = buildString {
         append("${settings.homeColumns}×${settings.homeRows} grid")
         if (settings.subGridPositioning) append(" • 0.5-cell")
-        if (settings.showClockAndDate) append(" • Clock")
     }
 
     val appDrawerSummary = buildString {
@@ -488,15 +486,6 @@ fun LauncherSettingsDialog(
                             subtitle = "Place icons & folders on half-cell steps; widgets always support 0.5-cell sub-grid resizing",
                             checked = settings.subGridPositioning,
                             onCheckedChange = onToggleSubGridPositioning
-                        )
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        SettingToggleRow(
-                            title = "Show clock & date",
-                            subtitle = "Display the time and date header on the first Home page",
-                            checked = settings.showClockAndDate,
-                            onCheckedChange = onToggleClockAndDate
                         )
 
                         Spacer(modifier = Modifier.height(6.dp))

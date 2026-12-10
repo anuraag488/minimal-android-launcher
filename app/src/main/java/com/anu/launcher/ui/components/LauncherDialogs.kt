@@ -653,9 +653,6 @@ fun HomeBackgroundMenuDialog(
     onAddWidget: () -> Unit,
     onAddShortcut: () -> Unit,
     onAddContact: () -> Unit,
-    onAddNotificationCard: () -> Unit,
-    onAddAppDrawerWidget: () -> Unit = {},
-    onAddLockShortcut: () -> Unit,
     onAddMostUsedFolder: () -> Unit,
     onAddFolder: () -> Unit,
     onAddPageLeft: () -> Unit,
@@ -695,18 +692,6 @@ fun HomeBackgroundMenuDialog(
                 ActionMenuRow(R.drawable.ic_person, stringResource(R.string.add_contact)) {
                     onDismiss()
                     onAddContact()
-                }
-                ActionMenuRow(R.drawable.ic_notifications, stringResource(R.string.add_notification_card)) {
-                    onDismiss()
-                    onAddNotificationCard()
-                }
-                ActionMenuRow(R.drawable.ic_apps, "Add App Drawer widget") {
-                    onDismiss()
-                    onAddAppDrawerWidget()
-                }
-                ActionMenuRow(R.drawable.ic_lock, stringResource(R.string.add_lock_shortcut)) {
-                    onDismiss()
-                    onAddLockShortcut()
                 }
                 if (!hasMostUsedFolderOnHome) {
                     ActionMenuRow(R.drawable.ic_star, "Add Most Used folder") {

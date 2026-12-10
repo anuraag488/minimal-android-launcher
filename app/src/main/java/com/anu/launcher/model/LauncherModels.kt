@@ -932,7 +932,6 @@ data class HomePage(
 )
 
 data class LauncherSettings(
-    val showClockAndDate: Boolean = true,
     val showPageIndicator: Boolean = true,
     val homeHorizontalMarginDp: Int = LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP,
     val homeVerticalMarginDp: Int = LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP,

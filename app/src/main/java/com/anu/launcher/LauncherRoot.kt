@@ -86,7 +86,8 @@ import com.anu.launcher.ui.components.LocalAppDrawerWidgetHostBridge
 import com.anu.launcher.ui.components.LocalLauncherFolders
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.ui.components.LocalNotificationCardBehavior
-import com.anu.launcher.ui.components.LocalNotificationCountsByPackage
+import com.anu.launcher.ui.components.LocalNotificationBadgesByPackage
+import com.anu.launcher.ui.components.NotificationBadgeInfo
 import com.anu.launcher.ui.components.LocalWeatherDisplayOptions
 import com.anu.launcher.ui.components.NotificationCardBehaviorConfig
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
@@ -206,7 +207,6 @@ internal class LauncherUiState {
     var isNotificationRulesOpen by mutableStateOf(false)
     var notificationRuleEditorSeed by mutableStateOf<NotificationRuleEditorSeed?>(null)
     var appNotificationDialogTarget by mutableStateOf<AppInfo?>(null)
-    var isClockHideConfirmOpen by mutableStateOf(false)
     var openFolderStack by mutableStateOf<List<FolderContextTarget>>(emptyList())
     var openFolderTarget: FolderContextTarget?
         get() = openFolderStack.lastOrNull()
@@ -857,20 +857,30 @@ internal fun LauncherRoot(
         )
     }
 
-    val notificationCountsByPackage = remember(
-        visibleNotifications,
-        launcherState.settings.showNotificationBadges
-    ) {
-        if (!launcherState.settings.showNotificationBadges || visibleNotifications.isEmpty()) {
-            emptyMap()
-        } else {
-            visibleNotifications.groupingBy { it.packageName }.eachCount()
+    LaunchedEffect(visibleNotifications) {
+        NotificationUiRuntimeStore.pruneSeenNotifications(visibleNotifications)
+    }
+
+    val notificationBadgesByPackage = if (!launcherState.settings.showNotificationBadges || visibleNotifications.isEmpty()) {
+        emptyMap()
+    } else {
+        val grouped = LinkedHashMap<String, NotificationBadgeInfo>()
+        visibleNotifications.forEach { notif ->
+            val unseen = !NotificationUiRuntimeStore.isNotificationSeen(notif)
+            val prev = grouped[notif.packageName]
+            grouped[notif.packageName] = if (prev == null) {
+                NotificationBadgeInfo(count = 1, hasUnseen = unseen)
+            } else {
+                NotificationBadgeInfo(count = prev.count + 1, hasUnseen = prev.hasUnseen || unseen)
+            }
         }
+        grouped
     }
 
     val launchOrPreviewApp: (AppInfo) -> Unit = { app ->
-        val hasAppNotifs = visibleNotifications.any { it.packageName == app.packageName }
-        if (launcherState.settings.openNotificationDialogOnAppTap && hasAppNotifs) {
+        val appNotifs = visibleNotifications.filter { it.packageName == app.packageName }
+        if (launcherState.settings.openNotificationDialogOnAppTap && appNotifs.isNotEmpty()) {
+            NotificationUiRuntimeStore.markNotificationsSeen(appNotifs)
             ui.appNotificationDialogTarget = app
         } else {
             ui.openFolderTarget = null
@@ -1076,7 +1086,7 @@ internal fun LauncherRoot(
         LocalWeatherDisplayOptions provides weatherDisplayOptions,
         LocalLauncherFolders provides launcherState.folders,
         LocalNotificationCardBehavior provides notificationCardBehavior,
-        LocalNotificationCountsByPackage provides notificationCountsByPackage,
+        LocalNotificationBadgesByPackage provides notificationBadgesByPackage,
         LocalAppDrawerWidgetHostBridge provides appDrawerWidgetBridge
     ) {
     Box(
@@ -1129,7 +1139,6 @@ internal fun LauncherRoot(
                 }
             },
             onLongPressEmptySpace = { ui.isHomeMenuOpen = true },
-            onLongPressClock = { ui.isClockHideConfirmOpen = true },
             onSwipeUpHome = {
                 when (launcherState.settings.swipeUpHomeAction) {
                     HomeGestureAction.NONE -> Unit

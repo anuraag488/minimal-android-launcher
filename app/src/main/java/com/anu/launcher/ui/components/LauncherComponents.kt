@@ -1,10 +1,8 @@
 package com.anu.launcher.ui.components
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,11 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,70 +49,31 @@ import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import kotlinx.coroutines.delay
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun ClockHeader(
-    onLongClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val palette = LocalLauncherPalette.current
-    var now by remember { mutableStateOf(LocalDateTime.now()) }
-    val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
-    val dateFormatter = remember { DateTimeFormatter.ofPattern("EEEE, MMM d") }
-    val textShadow = remember(palette.homeTextShadow) {
-        Shadow(color = palette.homeTextShadow, offset = Offset(0f, 1.5f), blurRadius = 5f)
-    }
+data class NotificationBadgeInfo(
+    val count: Int,
+    val hasUnseen: Boolean
+)
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = LocalDateTime.now()
-            val millisToNextMinute = (60 - now.second) * 1000L
-            delay(millisToNextMinute.coerceAtLeast(1000L))
-        }
-    }
+val LocalNotificationBadgesByPackage = compositionLocalOf<Map<String, NotificationBadgeInfo>> { emptyMap() }
 
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .combinedClickable(
-                onClick = {},
-                onLongClick = onLongClick
-            )
-            .padding(horizontal = 4.dp, vertical = 2.dp)
-    ) {
-        Text(
-            text = now.format(timeFormatter),
-            style = MaterialTheme.typography.displaySmall.copy(shadow = textShadow),
-            fontWeight = FontWeight.Light,
-            color = palette.homeTextPrimary
-        )
-        Text(
-            text = now.format(dateFormatter),
-            style = MaterialTheme.typography.labelLarge.copy(shadow = textShadow),
-            color = palette.homeTextSecondary
-        )
-    }
-}
-
-val LocalNotificationCountsByPackage = compositionLocalOf<Map<String, Int>> { emptyMap() }
+private val UnseenNotificationBadgeGreen = Color(0xFF16A34A)
 
 @Composable
 fun NotificationCountBadge(
     count: Int,
+    hasUnseen: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     if (count <= 0) return
     val palette = LocalLauncherPalette.current
+    val badgeBg = if (hasUnseen) UnseenNotificationBadgeGreen else palette.danger
     val badgeText = if (count > 99) "99+" else count.toString()
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
             .clip(CircleShape)
-            .background(palette.danger)
+            .background(badgeBg)
             .border(1.25.dp, Color.White, CircleShape)
             .padding(horizontal = if (badgeText.length > 1) 4.dp else 0.dp),
         contentAlignment = Alignment.Center
@@ -145,10 +100,10 @@ fun AppIconImage(
     modifier: Modifier = Modifier
 ) {
     val fallbackShape = remember(iconShape) { iconComposeShape(iconShape) }
-    val badgeCount = if (showNotificationBadge) {
-        LocalNotificationCountsByPackage.current[app.packageName] ?: 0
+    val badgeInfo = if (showNotificationBadge) {
+        LocalNotificationBadgesByPackage.current[app.packageName]
     } else {
-        0
+        null
     }
     Box(modifier = modifier.size(size)) {
         if (app.icon != null) {
@@ -174,9 +129,10 @@ fun AppIconImage(
                 )
             }
         }
-        if (badgeCount > 0) {
+        if (badgeInfo != null && badgeInfo.count > 0) {
             NotificationCountBadge(
-                count = badgeCount,
+                count = badgeInfo.count,
+                hasUnseen = badgeInfo.hasUnseen,
                 modifier = Modifier.align(Alignment.TopEnd)
             )
         }
@@ -205,17 +161,17 @@ fun FolderPreviewIcon(
     showNotificationBadge: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val notificationCounts = if (showNotificationBadge) LocalNotificationCountsByPackage.current else emptyMap()
-    val folderBadgeCount = remember(
+    val notificationBadges = if (showNotificationBadge) LocalNotificationBadgesByPackage.current else emptyMap()
+    val folderBadgeInfo = remember(
         showNotificationBadge,
-        notificationCounts,
+        notificationBadges,
         folder.id,
         folder.appKeys,
         folder.childFolderIds,
         allFolders
     ) {
-        if (!showNotificationBadge || notificationCounts.isEmpty()) {
-            0
+        if (!showNotificationBadge || notificationBadges.isEmpty()) {
+            null
         } else {
             val packages = HashSet<String>()
             val visited = HashSet<String>()
@@ -234,7 +190,16 @@ fun FolderPreviewIcon(
                     }
                 }
             }
-            packages.sumOf { pkg -> notificationCounts[pkg] ?: 0 }
+            var totalCount = 0
+            var anyUnseen = false
+            packages.forEach { pkg ->
+                val info = notificationBadges[pkg]
+                if (info != null && info.count > 0) {
+                    totalCount += info.count
+                    if (info.hasUnseen) anyUnseen = true
+                }
+            }
+            if (totalCount > 0) NotificationBadgeInfo(totalCount, anyUnseen) else null
         }
     }
     val previewBitmaps = remember(
@@ -325,9 +290,10 @@ fun FolderPreviewIcon(
             }
         }
 
-        if (folderBadgeCount > 0) {
+        if (folderBadgeInfo != null && folderBadgeInfo.count > 0) {
             NotificationCountBadge(
-                count = folderBadgeCount,
+                count = folderBadgeInfo.count,
+                hasUnseen = folderBadgeInfo.hasUnseen,
                 modifier = Modifier.align(if (isLinked) Alignment.TopStart else Alignment.TopEnd)
             )
         }

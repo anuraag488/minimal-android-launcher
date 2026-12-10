@@ -22,11 +22,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -70,7 +68,10 @@ import com.anu.launcher.ui.components.PickExistingFolderDialog
 import com.anu.launcher.ui.components.HomeBackgroundMenuDialog
 import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.LegacyShortcutRequest
+import com.anu.launcher.ui.components.LauncherBuiltinShortcutOption
+import com.anu.launcher.ui.components.LauncherBuiltinWidgetOption
 import com.anu.launcher.ui.components.LauncherSettingsDialog
+import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.NotificationRuleEditorDialog
 import com.anu.launcher.ui.components.NotificationRuleEditorSeed
 import com.anu.launcher.ui.components.NotificationRulesDialog
@@ -1074,18 +1075,6 @@ internal fun LauncherDialogsHost(
             onAddWidget = { ui.widgetPickerDestination = WidgetDestination.HomePageTarget(currentPageIndex) },
             onAddShortcut = { ui.shortcutPickerDestination = PinDestination.HomePageTarget(currentPageIndex) },
             onAddContact = { ui.contactPickerDestination = PinDestination.HomePageTarget(currentPageIndex) },
-            onAddNotificationCard = {
-                stateHolder.addNotificationCardToHome(currentPageIndex)
-                callbacks.onShowToast("Notification widget added")
-            },
-            onAddAppDrawerWidget = {
-                stateHolder.addAppDrawerWidgetToHome(currentPageIndex)
-                callbacks.onShowToast("App Drawer widget added")
-            },
-            onAddLockShortcut = {
-                stateHolder.addLockShortcutToHome(currentPageIndex)
-                callbacks.onShowToast("Lock Screen shortcut added")
-            },
             onAddMostUsedFolder = {
                 if (stateHolder.linkFolderToHome(SmartFolders.MOST_USED_ID, currentPageIndex)) {
                     callbacks.onShowToast("Most Used folder added")
@@ -1126,7 +1115,6 @@ internal fun LauncherDialogsHost(
             hasLockAccessibility = hasLockAccessibility,
             hasContactsPermission = hasContactsPermission,
             onDismiss = { ui.isSettingsOpen = false },
-            onToggleClockAndDate = { stateHolder.setShowClockAndDate(it) },
             onTogglePageIndicator = { stateHolder.setShowPageIndicator(it) },
             onHomeHorizontalMarginChange = { stateHolder.setHomeHorizontalMarginDp(it) },
             onHomeVerticalMarginChange = { stateHolder.setHomeVerticalMarginDp(it) },
@@ -1234,7 +1222,10 @@ internal fun LauncherDialogsHost(
             showCloseButton = launcherState.settings.showNotificationCloseButton,
             closeButtonOnLeft = launcherState.settings.notificationCloseButtonOnLeft,
             cornerRadiusDp = launcherState.settings.notificationCornerRadiusDp,
-            onDismiss = { ui.appNotificationDialogTarget = null },
+            onDismiss = {
+                NotificationUiRuntimeStore.markNotificationsSeen(appNotifications)
+                ui.appNotificationDialogTarget = null
+            },
             onLaunchApp = {
                 ui.appNotificationDialogTarget = null
                 ui.openFolderTarget = null
@@ -1338,25 +1329,6 @@ internal fun LauncherDialogsHost(
                     showSunset = showSunset
                 )
                 ui.weatherRefreshTick++
-            }
-        )
-    }
-
-    if (ui.isClockHideConfirmOpen) {
-        AlertDialog(
-            onDismissRequest = { ui.isClockHideConfirmOpen = false },
-            title = { Text("Hide clock & date?") },
-            text = { Text("You can re-enable it anytime via Long-press Home > Launcher settings.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        ui.isClockHideConfirmOpen = false
-                        stateHolder.setShowClockAndDate(false)
-                    }
-                ) { Text("Hide") }
-            },
-            dismissButton = {
-                TextButton(onClick = { ui.isClockHideConfirmOpen = false }) { Text("Cancel") }
             }
         )
     }
@@ -1590,8 +1562,39 @@ internal fun LauncherDialogsHost(
             is WidgetDestination.RebindHomeWidget -> "Restore Widget"
             is WidgetDestination.RebindFolderWidget -> "Restore Folder Widget"
         }
+        val builtInWidgets = if (dest is WidgetDestination.HomePageTarget) {
+            listOf(
+                LauncherBuiltinWidgetOption(
+                    id = "launcher_notification_card",
+                    label = "Notifications, Weather & Calendar",
+                    subtitle = "4×2 cells • Live notifications, weather & calendar",
+                    iconRes = R.drawable.ic_notifications,
+                    searchKeywords = "notification notifications weather calendar media card",
+                    onSelect = {
+                        ui.widgetPickerDestination = null
+                        stateHolder.addNotificationCardToHome(dest.pageIndex)
+                        callbacks.onShowToast("Notification widget added")
+                    }
+                ),
+                LauncherBuiltinWidgetOption(
+                    id = "launcher_app_drawer_widget",
+                    label = "App Drawer",
+                    subtitle = "4×3 cells • Searchable apps, folders & A–Z rail",
+                    iconRes = R.drawable.ic_apps,
+                    searchKeywords = "app drawer search folders apps grid",
+                    onSelect = {
+                        ui.widgetPickerDestination = null
+                        stateHolder.addAppDrawerWidgetToHome(dest.pageIndex)
+                        callbacks.onShowToast("App Drawer widget added")
+                    }
+                )
+            )
+        } else {
+            emptyList()
+        }
         WidgetPickerDialog(
             title = pickerTitle,
+            builtInWidgets = builtInWidgets,
             widgets = ui.availableWidgets,
             appIconsByPackage = appIconByPackage,
             isLoading = ui.isLoadingWidgets,
@@ -1609,8 +1612,27 @@ internal fun LauncherDialogsHost(
             is PinDestination.FolderTarget -> "Add Shortcut to ${launcherState.folders[dest.folderId]?.name ?: "Folder"}"
             PinDestination.DrawerTarget -> "Add Shortcut to App Drawer"
         }
+        val builtInShortcuts = if (dest is PinDestination.HomePageTarget) {
+            listOf(
+                LauncherBuiltinShortcutOption(
+                    id = "launcher_lock_screen",
+                    label = "Lock Screen",
+                    subtitle = "Lock device screen with one tap",
+                    iconRes = R.drawable.ic_lock,
+                    searchKeywords = "lock screen sleep power",
+                    onSelect = {
+                        ui.shortcutPickerDestination = null
+                        stateHolder.addLockShortcutToHome(dest.pageIndex)
+                        callbacks.onShowToast("Lock Screen shortcut added")
+                    }
+                )
+            )
+        } else {
+            emptyList()
+        }
         ShortcutPickerDialog(
             title = pickerTitle,
+            builtInShortcuts = builtInShortcuts,
             appShortcuts = ui.availableAppShortcuts,
             createActivities = ui.availableCreateShortcuts,
             appIconsByPackage = appIconByPackage,
