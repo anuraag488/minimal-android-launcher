@@ -585,7 +585,7 @@ fun LauncherSettingsDialog(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Scrub along the left or right edge of the App Drawer to filter by letter (starts with & contains)",
+                            text = "Scrub along the left/right edge, or choose Pad for a bottom-center search button (tap to search, swipe up or hold for A–Z grid overlay)",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textMuted
                         )

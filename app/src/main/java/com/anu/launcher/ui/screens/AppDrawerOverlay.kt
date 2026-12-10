@@ -277,16 +277,27 @@ fun AppDrawerOverlay(
     val haptic = LocalHapticFeedback.current
     var overflowMenuExpanded by remember { mutableStateOf(false) }
     var isSearchFocused by remember { mutableStateOf(false) }
+    val isBottomAzPadMode = !isEmbeddedWidget && state.settings.drawerAzRailPosition == DrawerAzRailPosition.PAD
+    var isOverlaySearchBarOpen by remember { mutableStateOf(false) }
+    var isAzPadOverlayVisible by remember { mutableStateOf(false) }
+    var azPadHoveredLabel by remember { mutableStateOf<String?>(null) }
+    val azPadBoundsHolder = remember { DrawerAzPadBoundsHolder() }
     val searchFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val clearSearchFocus: () -> Unit = {
         keyboardController?.hide()
         focusManager.clearFocus()
+        if (isBottomAzPadMode) {
+            isOverlaySearchBarOpen = false
+        }
     }
 
-    LaunchedEffect(autoFocusSearch) {
+    LaunchedEffect(autoFocusSearch, isBottomAzPadMode) {
         if (autoFocusSearch) {
+            if (isBottomAzPadMode) {
+                isOverlaySearchBarOpen = true
+            }
             delay(80)
             runCatching { searchFocusRequester.requestFocus() }
             keyboardController?.show()
@@ -668,6 +679,9 @@ fun AppDrawerOverlay(
         swipeUpAtBottomEnabled,
         isAnyDragActive,
         isEmbeddedWidget,
+        isBottomAzPadMode,
+        isOverlaySearchBarOpen,
+        searchQuery,
         isSearchFocused,
         gridState,
         closeGridDragThresholdPx,
@@ -675,8 +689,12 @@ fun AppDrawerOverlay(
     ) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (isEmbeddedWidget && isSearchFocused && source == NestedScrollSource.UserInput && abs(available.y) > 4f) {
-                    clearSearchFocus()
+                if (source == NestedScrollSource.UserInput && abs(available.y) > 4f) {
+                    if (isEmbeddedWidget && isSearchFocused) {
+                        clearSearchFocus()
+                    } else if (isBottomAzPadMode && isOverlaySearchBarOpen && searchQuery.isEmpty()) {
+                        clearSearchFocus()
+                    }
                 }
                 if (isAnyDragActive) {
                     swipeCloseTracker.invalidate()
@@ -963,10 +981,79 @@ fun AppDrawerOverlay(
         }
     }
 
-    val showAzRail = azRailPosition != DrawerAzRailPosition.OFF &&
+    val showAzRail = (azRailPosition == DrawerAzRailPosition.LEFT || azRailPosition == DrawerAzRailPosition.RIGHT) &&
         !isSearching &&
         !isAnyDragActive &&
         azRailEntries.size >= 2
+
+    val azPadGridRows = remember(azCatalogTiles, isBottomAzPadMode, isSearching) {
+        if (!isBottomAzPadMode || isSearching || azCatalogTiles.isEmpty()) {
+            emptyList()
+        } else {
+            val presentLetters = BooleanArray(26)
+            val presentDigits = BooleanArray(10)
+            var hasLeadingDigit = false
+            var hasLeadingSymbol = false
+            azCatalogTiles.forEach { tile ->
+                val trimmed = tile.sortLabel.trimStart()
+                val first = trimmed.firstOrNull()
+                if (first != null) {
+                    if (first.isDigit()) {
+                        hasLeadingDigit = true
+                    } else if (!first.isLetter()) {
+                        hasLeadingSymbol = true
+                    }
+                }
+                for (ch in trimmed) {
+                    val up = ch.uppercaseChar()
+                    when {
+                        up in 'A'..'Z' -> presentLetters[up - 'A'] = true
+                        ch in '0'..'9' -> presentDigits[ch - '0'] = true
+                    }
+                }
+            }
+            fun letterRow(chars: CharRange): List<DrawerAzPadCell> = chars.map { c ->
+                DrawerAzPadCell(
+                    label = c.toString(),
+                    hasMatches = presentLetters[c - 'A']
+                )
+            }
+            buildList {
+                if (hasLeadingDigit) {
+                    add(
+                        ('0'..'9').map { d ->
+                            DrawerAzPadCell(
+                                label = d.toString(),
+                                hasMatches = presentDigits[d - '0']
+                            )
+                        }
+                    )
+                }
+                add(letterRow('A'..'G'))
+                add(letterRow('H'..'N'))
+                add(letterRow('O'..'U'))
+                val row4 = buildList {
+                    for (c in 'V'..'Z') {
+                        add(DrawerAzPadCell(label = c.toString(), hasMatches = presentLetters[c - 'A']))
+                    }
+                    if (hasLeadingSymbol) {
+                        add(DrawerAzPadCell(label = "#", hasMatches = true, weight = 1f))
+                        add(DrawerAzPadCell(label = "★", hasMatches = true, weight = 1f))
+                    } else {
+                        add(DrawerAzPadCell(label = "★", displayText = "★ All", hasMatches = true, weight = 2f))
+                    }
+                }
+                add(row4)
+            }
+        }
+    }
+
+    LaunchedEffect(isAnyDragActive, isSearching) {
+        if ((isAnyDragActive || isSearching) && isAzPadOverlayVisible) {
+            isAzPadOverlayVisible = false
+            azPadHoveredLabel = null
+        }
+    }
 
     // Kept as a State<String?> (NOT delegated with `by` here) so reading firstVisibleItemIndex
     // only recomposes DrawerAzFastScrollRail and NEVER recomposes AppDrawerOverlay or LazyVerticalGrid.
@@ -1190,7 +1277,7 @@ fun AppDrawerOverlay(
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
-                } else if (!isBottomSearch) {
+                } else if (!isBottomSearch && !isBottomAzPadMode) {
                     DrawerSearchAndOverflowRow(
                         searchQuery = searchQuery,
                         isSearchFocused = isSearchFocused,
@@ -2333,64 +2420,158 @@ fun AppDrawerOverlay(
             }
             }
 
-            // Bottom-docked Search Bar + Overflow Menu for one-handed reach
-            if (isBottomSearch && !isDraggingDrawerAppInDrawer) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .pointerInput(swipeUpActionAtBottom, swipeUpAtBottomEnabled, isAnyDragActive, closeHandleDragThresholdPx) {
-                            if (!swipeUpAtBottomEnabled) return@pointerInput
-                            var pullUp = 0f
-                            var triggered = false
-                            detectVerticalDragGestures(
-                                onDragStart = {
-                                    pullUp = 0f
-                                    triggered = false
-                                },
-                                onVerticalDrag = { _, dragAmount ->
-                                    if (triggered || isAnyDragActive) return@detectVerticalDragGestures
-                                    if (dragAmount < 0f) {
-                                        pullUp += -dragAmount
-                                        if (pullUp >= closeHandleDragThresholdPx) {
-                                            triggered = true
-                                            keyboardController?.hide()
-                                            swipeUpActionAtBottom?.invoke()
-                                        }
-                                    } else {
-                                        pullUp = 0f
-                                    }
+            // Bottom-docked Search Bar or Bottom-Center Dual-Gesture Search/A–Z Button
+            if (!isDraggingDrawerAppInDrawer) {
+                if (isBottomAzPadMode) {
+                    HorizontalDivider(
+                        color = palette.divider,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
+                    )
+                    if (isOverlaySearchBarOpen || isSearching) {
+                        DrawerSearchAndOverflowRow(
+                            searchQuery = searchQuery,
+                            isSearchFocused = isSearchFocused,
+                            searchFocusRequester = searchFocusRequester,
+                            overflowMenuExpanded = overflowMenuExpanded,
+                            onSearchQueryChange = onSearchQueryChange,
+                            onSearchFocusChanged = { focused ->
+                                isSearchFocused = focused
+                                onSearchFocusChange?.invoke(focused)
+                            },
+                            onClearSearchFocus = clearSearchFocus,
+                            alwaysShowClearWhenEmpty = true,
+                            onSearchSubmit = onSearchSubmit,
+                            onOverflowExpandedChange = { overflowMenuExpanded = it },
+                            onCreateDrawerFolder = onCreateDrawerFolder,
+                            onAddDrawerShortcut = onAddDrawerShortcut,
+                            onAddDrawerContact = onAddDrawerContact,
+                            onCreateContact = onCreateContact,
+                            onOpenSettings = onOpenSettings,
+                            onBackupLayout = onBackupLayout,
+                            onRestoreLayout = onRestoreLayout,
+                            modifier = Modifier.padding(bottom = 10.dp)
+                        )
+                    } else {
+                        DrawerBottomSearchPadBar(
+                            activeAzLetter = azFilterResult?.letter,
+                            isPadOpen = isAzPadOverlayVisible,
+                            overflowMenuExpanded = overflowMenuExpanded,
+                            onTapSearch = {
+                                isAzPadOverlayVisible = false
+                                azPadHoveredLabel = null
+                                isOverlaySearchBarOpen = true
+                                scope.launch {
+                                    delay(60)
+                                    runCatching { searchFocusRequester.requestFocus() }
+                                    keyboardController?.show()
                                 }
-                            )
-                        }
-                ) {
-                HorizontalDivider(
-                    color = palette.divider,
-                    modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
-                )
-                DrawerSearchAndOverflowRow(
-                    searchQuery = searchQuery,
-                    isSearchFocused = isSearchFocused,
-                    searchFocusRequester = searchFocusRequester,
-                    overflowMenuExpanded = overflowMenuExpanded,
-                    onSearchQueryChange = onSearchQueryChange,
-                    onSearchFocusChanged = { focused ->
-                        isSearchFocused = focused
-                        onSearchFocusChange?.invoke(focused)
-                    },
-                    onClearSearchFocus = if (isEmbeddedWidget) clearSearchFocus else null,
-                    onSearchSubmit = onSearchSubmit,
-                    onOverflowExpandedChange = { overflowMenuExpanded = it },
-                    onCreateDrawerFolder = onCreateDrawerFolder,
-                    onAddDrawerShortcut = onAddDrawerShortcut,
-                    onAddDrawerContact = onAddDrawerContact,
-                    onCreateContact = onCreateContact,
-                    onOpenSettings = onOpenSettings,
-                    onBackupLayout = onBackupLayout,
-                    onRestoreLayout = onRestoreLayout,
-                    modifier = Modifier.padding(bottom = if (isEmbeddedWidget) 2.dp else 10.dp)
-                )
+                            },
+                            onClearAzFilter = {
+                                onSelectAzLetter(null)
+                                scope.launch { gridState.scrollToItem(0) }
+                            },
+                            onPadOpen = {
+                                if (azPadGridRows.isNotEmpty()) {
+                                    keyboardController?.hide()
+                                    isAzPadOverlayVisible = true
+                                    azPadHoveredLabel = null
+                                }
+                            },
+                            onPadMove = { rootPos ->
+                                val hit = azPadBoundsHolder.hitTest(rootPos, azPadGridRows)
+                                if (hit != null && hit.hasMatches) {
+                                    if (azPadHoveredLabel != hit.label) {
+                                        azPadHoveredLabel = hit.label
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelectAzLetter(if (hit.label == "★") null else hit.label)
+                                        scope.launch { gridState.scrollToItem(0) }
+                                    }
+                                } else if (hit == null && azPadHoveredLabel != null) {
+                                    azPadHoveredLabel = null
+                                }
+                            },
+                            onPadClose = {
+                                isAzPadOverlayVisible = false
+                                azPadHoveredLabel = null
+                            },
+                            onOverflowExpandedChange = { overflowMenuExpanded = it },
+                            onCreateDrawerFolder = onCreateDrawerFolder,
+                            onAddDrawerShortcut = onAddDrawerShortcut,
+                            onAddDrawerContact = onAddDrawerContact,
+                            onCreateContact = onCreateContact,
+                            onOpenSettings = onOpenSettings,
+                            onBackupLayout = onBackupLayout,
+                            onRestoreLayout = onRestoreLayout
+                        )
+                    }
+                } else if (isBottomSearch) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pointerInput(swipeUpActionAtBottom, swipeUpAtBottomEnabled, isAnyDragActive, closeHandleDragThresholdPx) {
+                                if (!swipeUpAtBottomEnabled) return@pointerInput
+                                var pullUp = 0f
+                                var triggered = false
+                                detectVerticalDragGestures(
+                                    onDragStart = {
+                                        pullUp = 0f
+                                        triggered = false
+                                    },
+                                    onVerticalDrag = { _, dragAmount ->
+                                        if (triggered || isAnyDragActive) return@detectVerticalDragGestures
+                                        if (dragAmount < 0f) {
+                                            pullUp += -dragAmount
+                                            if (pullUp >= closeHandleDragThresholdPx) {
+                                                triggered = true
+                                                keyboardController?.hide()
+                                                swipeUpActionAtBottom?.invoke()
+                                            }
+                                        } else {
+                                            pullUp = 0f
+                                        }
+                                    }
+                                )
+                            }
+                    ) {
+                        HorizontalDivider(
+                            color = palette.divider,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+                        )
+                        DrawerSearchAndOverflowRow(
+                            searchQuery = searchQuery,
+                            isSearchFocused = isSearchFocused,
+                            searchFocusRequester = searchFocusRequester,
+                            overflowMenuExpanded = overflowMenuExpanded,
+                            onSearchQueryChange = onSearchQueryChange,
+                            onSearchFocusChanged = { focused ->
+                                isSearchFocused = focused
+                                onSearchFocusChange?.invoke(focused)
+                            },
+                            onClearSearchFocus = if (isEmbeddedWidget) clearSearchFocus else null,
+                            onSearchSubmit = onSearchSubmit,
+                            onOverflowExpandedChange = { overflowMenuExpanded = it },
+                            onCreateDrawerFolder = onCreateDrawerFolder,
+                            onAddDrawerShortcut = onAddDrawerShortcut,
+                            onAddDrawerContact = onAddDrawerContact,
+                            onCreateContact = onCreateContact,
+                            onOpenSettings = onOpenSettings,
+                            onBackupLayout = onBackupLayout,
+                            onRestoreLayout = onRestoreLayout,
+                            modifier = Modifier.padding(bottom = if (isEmbeddedWidget) 2.dp else 10.dp)
+                        )
+                    }
                 }
             }
+            }
+
+            if (isBottomAzPadMode && isAzPadOverlayVisible && azPadGridRows.isNotEmpty()) {
+                DrawerAzPadOverlay(
+                    rows = azPadGridRows,
+                    hoveredLabel = azPadHoveredLabel,
+                    activeAzLetter = azFilterResult?.letter,
+                    boundsHolder = azPadBoundsHolder,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
             }
         }
     }

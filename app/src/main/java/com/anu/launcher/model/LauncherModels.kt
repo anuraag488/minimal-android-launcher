@@ -242,7 +242,8 @@ enum class DrawerAzRailPosition(
 ) {
     OFF("off", "Off"),
     LEFT("left", "Left"),
-    RIGHT("right", "Right");
+    RIGHT("right", "Right"),
+    PAD("pad", "Pad");
 
     companion object {
         fun fromStorageKey(key: String?): DrawerAzRailPosition {

@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.screens
 
+import android.os.SystemClock
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -14,13 +15,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -53,10 +57,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -66,6 +72,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -271,6 +278,7 @@ internal fun DrawerSearchAndOverflowRow(
     onSearchQueryChange: (String) -> Unit,
     onSearchFocusChanged: (Boolean) -> Unit,
     onClearSearchFocus: (() -> Unit)? = null,
+    alwaysShowClearWhenEmpty: Boolean = false,
     onSearchSubmit: () -> Unit,
     onOverflowExpandedChange: (Boolean) -> Unit,
     onCreateDrawerFolder: () -> Unit,
@@ -336,7 +344,7 @@ internal fun DrawerSearchAndOverflowRow(
                         .onFocusChanged { onSearchFocusChanged(it.isFocused) }
                 )
             }
-            if (searchQuery.isNotEmpty() || (isSearchFocused && onClearSearchFocus != null)) {
+            if (searchQuery.isNotEmpty() || (onClearSearchFocus != null && (isSearchFocused || alwaysShowClearWhenEmpty))) {
                 IconButton(
                     onClick = {
                         if (searchQuery.isNotEmpty()) {
@@ -369,125 +377,524 @@ internal fun DrawerSearchAndOverflowRow(
             }
         }
 
-        Box {
-            IconButton(
-                onClick = { onOverflowExpandedChange(true) },
+        DrawerOverflowMenuButton(
+            overflowMenuExpanded = overflowMenuExpanded,
+            onOverflowExpandedChange = onOverflowExpandedChange,
+            onCreateDrawerFolder = onCreateDrawerFolder,
+            onAddDrawerShortcut = onAddDrawerShortcut,
+            onAddDrawerContact = onAddDrawerContact,
+            onCreateContact = onCreateContact,
+            onOpenSettings = onOpenSettings,
+            onBackupLayout = onBackupLayout,
+            onRestoreLayout = onRestoreLayout
+        )
+    }
+}
+
+@Composable
+internal fun DrawerOverflowMenuButton(
+    overflowMenuExpanded: Boolean,
+    onOverflowExpandedChange: (Boolean) -> Unit,
+    onCreateDrawerFolder: () -> Unit,
+    onAddDrawerShortcut: () -> Unit,
+    onAddDrawerContact: () -> Unit,
+    onCreateContact: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onBackupLayout: () -> Unit,
+    onRestoreLayout: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    Box(modifier = modifier) {
+        IconButton(
+            onClick = { onOverflowExpandedChange(true) },
+            modifier = Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(palette.cardSurfaceSubtle)
+                .border(1.dp, palette.borderSubtle, CircleShape)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_more_vert),
+                contentDescription = stringResource(R.string.more_options),
+                tint = palette.textPrimary
+            )
+        }
+
+        DropdownMenu(
+            expanded = overflowMenuExpanded,
+            onDismissRequest = { onOverflowExpandedChange(false) }
+        ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.new_folder)) },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_folder_add),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                onClick = {
+                    onOverflowExpandedChange(false)
+                    onCreateDrawerFolder()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.add_shortcut)) },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_shortcut),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                onClick = {
+                    onOverflowExpandedChange(false)
+                    onAddDrawerShortcut()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.add_contact)) },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_person),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                onClick = {
+                    onOverflowExpandedChange(false)
+                    onAddDrawerContact()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.create_contact)) },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_add),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                onClick = {
+                    onOverflowExpandedChange(false)
+                    onCreateContact()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.settings)) },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_settings),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                onClick = {
+                    onOverflowExpandedChange(false)
+                    onOpenSettings()
+                }
+            )
+            HorizontalDivider(color = palette.divider)
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.backup_layout)) },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_backup),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                onClick = {
+                    onOverflowExpandedChange(false)
+                    onBackupLayout()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.restore_layout)) },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_restore),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                onClick = {
+                    onOverflowExpandedChange(false)
+                    onRestoreLayout()
+                }
+            )
+        }
+    }
+}
+
+internal data class DrawerAzPadCell(
+    val label: String,
+    val displayText: String = label,
+    val hasMatches: Boolean,
+    val weight: Float = 1f
+)
+
+internal class DrawerAzPadBoundsHolder {
+    var gridRect: Rect? = null
+
+    fun hitTest(rootPos: Offset, rows: List<List<DrawerAzPadCell>>): DrawerAzPadCell? {
+        val rect = gridRect ?: return null
+        if (rows.isEmpty() || rect.width <= 0f || rect.height <= 0f) return null
+        if (!rect.contains(rootPos)) return null
+        val yRatio = ((rootPos.y - rect.top) / rect.height).coerceIn(0f, 0.9999f)
+        val rowIdx = (yRatio * rows.size).toInt().coerceIn(0, rows.lastIndex)
+        val row = rows[rowIdx]
+        if (row.isEmpty()) return null
+        val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat().coerceAtLeast(1f)
+        val xWeight = (((rootPos.x - rect.left) / rect.width).coerceIn(0f, 0.9999f)) * totalWeight
+        var acc = 0f
+        for (cell in row) {
+            acc += cell.weight
+            if (xWeight < acc) return cell
+        }
+        return row.last()
+    }
+}
+
+private class AzPadButtonCoordsHolder {
+    var coords: LayoutCoordinates? = null
+}
+
+/**
+ * Single bottom-center Search button with dual gesture:
+ *  - Tap: opens the text search bar and keyboard
+ *  - Long-press or swipe up: opens the fixed 4–5 row A–Z overlay pad; glide across letters
+ *    without lifting and release to auto-hide while keeping the selected letter filter active.
+ */
+@Composable
+internal fun DrawerBottomSearchPadBar(
+    activeAzLetter: String?,
+    isPadOpen: Boolean,
+    overflowMenuExpanded: Boolean,
+    onTapSearch: () -> Unit,
+    onClearAzFilter: () -> Unit,
+    onPadOpen: () -> Unit,
+    onPadMove: (Offset) -> Unit,
+    onPadClose: () -> Unit,
+    onOverflowExpandedChange: (Boolean) -> Unit,
+    onCreateDrawerFolder: () -> Unit,
+    onAddDrawerShortcut: () -> Unit,
+    onAddDrawerContact: () -> Unit,
+    onCreateContact: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onBackupLayout: () -> Unit,
+    onRestoreLayout: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val swipeUpTriggerPx = with(density) { 14.dp.toPx() }
+    val dragTriggerPx = with(density) { 18.dp.toPx() }
+    val buttonCoordsHolder = remember { AzPadButtonCoordsHolder() }
+
+    val latestOnTapSearch by rememberUpdatedState(onTapSearch)
+    val latestOnPadOpen by rememberUpdatedState(onPadOpen)
+    val latestOnPadMove by rememberUpdatedState(onPadMove)
+    val latestOnPadClose by rememberUpdatedState(onPadClose)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 10.dp)
+    ) {
+        if (activeAzLetter != null && !isPadOpen) {
+            Row(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(palette.cardSurfaceSubtle)
-                    .border(1.dp, palette.borderSubtle, CircleShape)
+                    .align(Alignment.CenterStart)
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(palette.primaryContainer)
+                    .border(1.dp, palette.primary.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
+                    .clickable(onClick = onClearAzFilter)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_more_vert),
-                    contentDescription = stringResource(R.string.more_options),
-                    tint = palette.textPrimary
+                    painter = painterResource(R.drawable.ic_close),
+                    contentDescription = "Clear filter",
+                    tint = palette.onPrimaryContainer,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "All",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.onPrimaryContainer
                 )
             }
+        }
 
-            DropdownMenu(
-                expanded = overflowMenuExpanded,
-                onDismissRequest = { onOverflowExpandedChange(false) }
+        // Single bottom-center dual-gesture Search + A–Z button
+        Surface(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .height(50.dp)
+                .widthIn(min = 136.dp)
+                .onGloballyPositioned { coords -> buttonCoordsHolder.coords = coords }
+                .pointerInput(swipeUpTriggerPx, dragTriggerPx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        val startPos = down.position
+                        val startTime = SystemClock.uptimeMillis()
+                        val longPressMs = 260L
+                        var padOpened = false
+                        var pointerDown = true
+
+                        try {
+                            while (pointerDown && !padOpened) {
+                                val elapsed = SystemClock.uptimeMillis() - startTime
+                                val remaining = (longPressMs - elapsed).coerceAtLeast(1L)
+                                val event = withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                                if (event == null) {
+                                    padOpened = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    latestOnPadOpen()
+                                    break
+                                }
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                if (change == null || !change.pressed) {
+                                    change?.consume()
+                                    pointerDown = false
+                                    break
+                                }
+                                val dyUp = startPos.y - change.position.y
+                                val dist = (change.position - startPos).getDistance()
+                                if (dyUp >= swipeUpTriggerPx || dist >= dragTriggerPx) {
+                                    change.consume()
+                                    padOpened = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    latestOnPadOpen()
+                                    val coords = buttonCoordsHolder.coords
+                                    if (coords != null && coords.isAttached) {
+                                        latestOnPadMove(coords.localToRoot(change.position))
+                                    }
+                                    break
+                                }
+                            }
+
+                            if (!padOpened) {
+                                latestOnTapSearch()
+                                return@awaitEachGesture
+                            }
+
+                            while (pointerDown) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                if (change == null || !change.pressed) {
+                                    change?.consume()
+                                    pointerDown = false
+                                    break
+                                }
+                                change.consume()
+                                val coords = buttonCoordsHolder.coords
+                                if (coords != null && coords.isAttached) {
+                                    latestOnPadMove(coords.localToRoot(change.position))
+                                }
+                            }
+                        } finally {
+                            if (padOpened) {
+                                latestOnPadClose()
+                            }
+                        }
+                    }
+                },
+            shape = RoundedCornerShape(25.dp),
+            color = if (isPadOpen) palette.primaryContainer else palette.cardSurfaceElevated,
+            shadowElevation = if (isPadOpen) 10.dp else 4.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .border(
+                        width = if (isPadOpen) 1.5.dp else 1.dp,
+                        color = if (isPadOpen) palette.primary else palette.borderStrong,
+                        shape = RoundedCornerShape(25.dp)
+                    )
+                    .padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.new_folder)) },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_folder_add),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    onClick = {
-                        onOverflowExpandedChange(false)
-                        onCreateDrawerFolder()
-                    }
+                Icon(
+                    painter = painterResource(R.drawable.ic_search),
+                    contentDescription = stringResource(R.string.search_apps_placeholder),
+                    tint = if (isPadOpen || activeAzLetter != null) palette.primary else palette.textPrimary,
+                    modifier = Modifier.size(19.dp)
                 )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.add_shortcut)) },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_shortcut),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = when {
+                        isPadOpen -> "A–Z"
+                        activeAzLetter != null -> "Search • $activeAzLetter"
+                        else -> "Search"
                     },
-                    onClick = {
-                        onOverflowExpandedChange(false)
-                        onAddDrawerShortcut()
-                    }
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isPadOpen) palette.onPrimaryContainer else palette.textPrimary,
+                    maxLines = 1
                 )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.add_contact)) },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_person),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
+            }
+        }
+
+        DrawerOverflowMenuButton(
+            overflowMenuExpanded = overflowMenuExpanded,
+            onOverflowExpandedChange = onOverflowExpandedChange,
+            onCreateDrawerFolder = onCreateDrawerFolder,
+            onAddDrawerShortcut = onAddDrawerShortcut,
+            onAddDrawerContact = onAddDrawerContact,
+            onCreateContact = onCreateContact,
+            onOpenSettings = onOpenSettings,
+            onBackupLayout = onBackupLayout,
+            onRestoreLayout = onRestoreLayout,
+            modifier = Modifier.align(Alignment.CenterEnd)
+        )
+    }
+}
+
+/**
+ * Floating 4–5 row fixed A–Z overlay pad displayed above the bottom-center search button
+ * while the user is sliding across letters; auto-hides on finger lift.
+ */
+@Composable
+internal fun DrawerAzPadOverlay(
+    rows: List<List<DrawerAzPadCell>>,
+    hoveredLabel: String?,
+    activeAzLetter: String?,
+    boundsHolder: DrawerAzPadBoundsHolder,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val padShape = RoundedCornerShape(24.dp)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = 10.dp, end = 10.dp, bottom = 70.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Magnified floating indicator above the pad so the thumb never blocks the active letter
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = if (hoveredLabel != null) palette.primaryContainer else palette.dialogSurface,
+            shadowElevation = 8.dp
+        ) {
+            Box(
+                modifier = Modifier
+                    .border(
+                        width = if (hoveredLabel != null) 1.5.dp else 1.dp,
+                        color = if (hoveredLabel != null) palette.primary else palette.borderSubtle,
+                        shape = RoundedCornerShape(999.dp)
+                    )
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = when {
+                        hoveredLabel == "★" -> "★  All apps"
+                        hoveredLabel != null -> hoveredLabel
+                        else -> "Slide across letters • Lift to close"
                     },
-                    onClick = {
-                        onOverflowExpandedChange(false)
-                        onAddDrawerContact()
-                    }
+                    style = if (hoveredLabel != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
+                    fontWeight = if (hoveredLabel != null) FontWeight.Bold else FontWeight.Medium,
+                    color = if (hoveredLabel != null) palette.onPrimaryContainer else palette.textSecondary,
+                    maxLines = 1
                 )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.create_contact)) },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_add),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = padShape,
+            color = palette.dialogSurface,
+            shadowElevation = 16.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, palette.primary.copy(alpha = 0.45f), padShape)
+                    .padding(8.dp)
+                    .onGloballyPositioned { coords ->
+                        boundsHolder.gridRect = coords.boundsInRoot()
                     },
-                    onClick = {
-                        onOverflowExpandedChange(false)
-                        onCreateContact()
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                rows.forEach { row ->
+                    val isDigitRow = row.size >= 10
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (isDigitRow) 38.dp else 44.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        row.forEach { cell ->
+                            val isHovered = hoveredLabel == cell.label
+                            val isSelected = !isHovered && (
+                                (cell.label == "★" && activeAzLetter == null) ||
+                                    (cell.label != "★" && activeAzLetter == cell.label)
+                                )
+                            val cellShape = RoundedCornerShape(12.dp)
+                            val bgColor = when {
+                                isHovered -> palette.primary
+                                isSelected -> palette.primaryContainer
+                                cell.hasMatches -> palette.cardSurfaceSubtle
+                                else -> Color.Transparent
+                            }
+                            val textColor = when {
+                                isHovered -> palette.onPrimary
+                                isSelected -> palette.onPrimaryContainer
+                                cell.hasMatches -> palette.textPrimary
+                                else -> palette.textHint.copy(alpha = 0.32f)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(cell.weight)
+                                    .fillMaxHeight()
+                                    .clip(cellShape)
+                                    .background(bgColor)
+                                    .then(
+                                        if (isSelected || isHovered) {
+                                            Modifier.border(
+                                                width = if (isHovered) 1.5.dp else 1.dp,
+                                                color = palette.primary,
+                                                shape = cellShape
+                                            )
+                                        } else {
+                                            Modifier
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = cell.displayText,
+                                    fontSize = when {
+                                        isHovered -> 17.sp
+                                        isDigitRow -> 13.sp
+                                        cell.displayText.length > 2 -> 13.sp
+                                        else -> 15.sp
+                                    },
+                                    fontWeight = when {
+                                        isHovered || isSelected -> FontWeight.Bold
+                                        cell.hasMatches -> FontWeight.SemiBold
+                                        else -> FontWeight.Normal
+                                    },
+                                    color = textColor,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.settings)) },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_settings),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    onClick = {
-                        onOverflowExpandedChange(false)
-                        onOpenSettings()
-                    }
-                )
-                HorizontalDivider(color = palette.divider)
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.backup_layout)) },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_backup),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    onClick = {
-                        onOverflowExpandedChange(false)
-                        onBackupLayout()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.restore_layout)) },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_restore),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    onClick = {
-                        onOverflowExpandedChange(false)
-                        onRestoreLayout()
-                    }
-                )
+                }
             }
         }
     }
