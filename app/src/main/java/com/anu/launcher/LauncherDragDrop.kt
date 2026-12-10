@@ -322,6 +322,33 @@ internal fun handleLauncherDragEnd(
             }
         }
 
+        is DragPayload.HomeAppDrawerWidget -> {
+            when (finalHover) {
+                HoverTarget.TopRemoveZone -> {
+                    if (ui.resizingWidgetId == payload.itemId) ui.resizingWidgetId = null
+                    stateHolder.removeHomeItem(payload.itemId)
+                    callbacks.onShowToast("App Drawer widget removed")
+                }
+                is HoverTarget.HomeGridSlot -> {
+                    val moved = stateHolder.moveHomeItemToCell(
+                        itemId = payload.itemId,
+                        targetPageIndex = livePageIndex,
+                        targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
+                    )
+                    if (!moved) {
+                        callbacks.onShowToast("Not enough space there")
+                    }
+                }
+                else -> {
+                    if (payload.sourcePageIndex != livePageIndex) {
+                        if (!stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)) {
+                            callbacks.onShowToast("Not enough space on Page ${livePageIndex + 1}")
+                        }
+                    }
+                }
+            }
+        }
+
 
         is DragPayload.HomeLockShortcut -> {
             when (finalHover) {
@@ -886,40 +913,40 @@ internal fun computeHoverTarget(
         return null
     }
 
-    // 2. Dragging over Home Screen canvas
-    if (
-        p is DragPayload.DrawerFolder ||
-        p is DragPayload.DrawerApp ||
-        p is DragPayload.DrawerShortcut ||
-        p is DragPayload.DrawerContact ||
-        p is DragPayload.FolderApp ||
-        p is DragPayload.FolderShortcut ||
-        p is DragPayload.FolderContact ||
-        p is DragPayload.FolderSubfolder
-    ) {
-        if (rootSize.height > 0 && pos.y > rootSize.height * 0.84f) {
-            return HoverTarget.BottomCancelZone
-        }
-    }
-
-    if (
-        p is DragPayload.HomeApp ||
-        p is DragPayload.HomeFolder ||
-        p is DragPayload.HomeWidget ||
-        p is DragPayload.HomeNotificationCard ||
-        p is DragPayload.HomeLockShortcut ||
-        p is DragPayload.HomePinnedShortcut ||
-        p is DragPayload.HomeContact ||
-        p is DragPayload.FolderApp ||
-        p is DragPayload.FolderShortcut ||
-        p is DragPayload.FolderContact ||
-        p is DragPayload.FolderSubfolder
-    ) {
-        if (pos.y < topZoneHeightPx) {
-            return if (p is DragPayload.HomeApp && rootSize.width > 0 && pos.x > rootSize.width * 0.5f) {
-                HoverTarget.TopUninstallZone
-            } else {
-                HoverTarget.TopRemoveZone
+    // 2. Top drop-bar zones when dragging over Home Screen canvas (keeps the bottom row completely unblocked)
+    if (pos.y < topZoneHeightPx) {
+        when (p) {
+            is DragPayload.DrawerFolder,
+            is DragPayload.DrawerApp,
+            is DragPayload.DrawerShortcut,
+            is DragPayload.DrawerContact -> {
+                return HoverTarget.BottomCancelZone
+            }
+            is DragPayload.FolderApp,
+            is DragPayload.FolderShortcut,
+            is DragPayload.FolderContact,
+            is DragPayload.FolderSubfolder -> {
+                return if (rootSize.width > 0 && pos.x > rootSize.width * 0.5f) {
+                    HoverTarget.BottomCancelZone
+                } else {
+                    HoverTarget.TopRemoveZone
+                }
+            }
+            is DragPayload.HomeApp -> {
+                return if (rootSize.width > 0 && pos.x > rootSize.width * 0.5f) {
+                    HoverTarget.TopUninstallZone
+                } else {
+                    HoverTarget.TopRemoveZone
+                }
+            }
+            is DragPayload.HomeFolder,
+            is DragPayload.HomeWidget,
+            is DragPayload.HomeNotificationCard,
+            is DragPayload.HomeAppDrawerWidget,
+            is DragPayload.HomeLockShortcut,
+            is DragPayload.HomePinnedShortcut,
+            is DragPayload.HomeContact -> {
+                return HoverTarget.TopRemoveZone
             }
         }
     }
@@ -930,6 +957,7 @@ internal fun computeHoverTarget(
         is DragPayload.HomeFolder -> p.itemId
         is DragPayload.HomeWidget -> p.itemId
         is DragPayload.HomeNotificationCard -> p.itemId
+        is DragPayload.HomeAppDrawerWidget -> p.itemId
         is DragPayload.HomeLockShortcut -> p.itemId
         is DragPayload.HomePinnedShortcut -> p.itemId
         is DragPayload.HomeContact -> p.itemId
@@ -937,7 +965,7 @@ internal fun computeHoverTarget(
     }
 
     // 3. Hit-test existing Home apps/folders for merging, swapping, or dropping into folders
-    if (p !is DragPayload.DrawerFolder && p !is DragPayload.HomeNotificationCard) {
+    if (p !is DragPayload.DrawerFolder && p !is DragPayload.HomeNotificationCard && p !is DragPayload.HomeAppDrawerWidget) {
         for (item in page.items) {
             if (item.id == excludedItemId) continue
             val rect = homeTileBounds["$currentPageIndex:${item.id}"] ?: continue
@@ -965,6 +993,7 @@ internal fun computeHoverTarget(
                     }
                     is HomeItem.Widget,
                     is HomeItem.NotificationCard,
+                    is HomeItem.AppDrawerWidget,
                     is HomeItem.LockScreenShortcut,
                     is HomeItem.PinnedShortcutRef,
                     is HomeItem.ContactRef -> Unit
@@ -981,6 +1010,7 @@ internal fun computeHoverTarget(
         val (colSpan, rowSpan) = when (val pl = drag.payload) {
             is DragPayload.HomeWidget -> pl.colSpan to pl.rowSpan
             is DragPayload.HomeNotificationCard -> pl.colSpan to pl.rowSpan
+            is DragPayload.HomeAppDrawerWidget -> pl.colSpan to pl.rowSpan
             else -> iconSpan to iconSpan
         }
         val subCellW = gridBounds.width / subCols
@@ -990,7 +1020,8 @@ internal fun computeHoverTarget(
 
         val useSubSnap = state.settings.subGridPositioning ||
             drag.payload is DragPayload.HomeWidget ||
-            drag.payload is DragPayload.HomeNotificationCard
+            drag.payload is DragPayload.HomeNotificationCard ||
+            drag.payload is DragPayload.HomeAppDrawerWidget
 
         val centeredCol = rawSubCol - (colSpan / 2)
         val centeredRow = rawSubRow - (rowSpan / 2)

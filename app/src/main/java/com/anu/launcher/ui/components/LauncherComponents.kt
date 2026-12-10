@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.CachedContact
@@ -102,34 +104,80 @@ fun ClockHeader(
     }
 }
 
+val LocalNotificationCountsByPackage = compositionLocalOf<Map<String, Int>> { emptyMap() }
+
+@Composable
+fun NotificationCountBadge(
+    count: Int,
+    modifier: Modifier = Modifier
+) {
+    if (count <= 0) return
+    val palette = LocalLauncherPalette.current
+    val badgeText = if (count > 99) "99+" else count.toString()
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+            .clip(CircleShape)
+            .background(palette.danger)
+            .border(1.25.dp, Color.White, CircleShape)
+            .padding(horizontal = if (badgeText.length > 1) 4.dp else 0.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = badgeText,
+            color = Color.White,
+            fontSize = 10.sp,
+            lineHeight = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
 @Composable
 fun AppIconImage(
     app: AppInfo,
     size: Dp = 50.dp,
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    showNotificationBadge: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val fallbackShape = remember(iconShape) { iconComposeShape(iconShape) }
-    if (app.icon != null) {
-        Image(
-            bitmap = app.icon,
-            contentDescription = app.label,
-            modifier = modifier.size(size)
-        )
+    val badgeCount = if (showNotificationBadge) {
+        LocalNotificationCountsByPackage.current[app.packageName] ?: 0
     } else {
-        val palette = LocalLauncherPalette.current
-        Box(
-            modifier = modifier
-                .size(size)
-                .clip(fallbackShape)
-                .background(palette.cardSurfaceSubtle),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = app.label.take(1).uppercase(),
-                color = palette.textPrimary,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+        0
+    }
+    Box(modifier = modifier.size(size)) {
+        if (app.icon != null) {
+            Image(
+                bitmap = app.icon,
+                contentDescription = app.label,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            val palette = LocalLauncherPalette.current
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(fallbackShape)
+                    .background(palette.cardSurfaceSubtle),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = app.label.take(1).uppercase(),
+                    color = palette.textPrimary,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        if (badgeCount > 0) {
+            NotificationCountBadge(
+                count = badgeCount,
+                modifier = Modifier.align(Alignment.TopEnd)
             )
         }
     }
@@ -154,8 +202,41 @@ fun FolderPreviewIcon(
     cachedContacts: Map<String, CachedContact> = emptyMap(),
     cachedContactPhotos: Map<String, ImageBitmap?> = emptyMap(),
     allFolders: Map<String, LauncherFolder> = LocalLauncherFolders.current,
+    showNotificationBadge: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val notificationCounts = if (showNotificationBadge) LocalNotificationCountsByPackage.current else emptyMap()
+    val folderBadgeCount = remember(
+        showNotificationBadge,
+        notificationCounts,
+        folder.id,
+        folder.appKeys,
+        folder.childFolderIds,
+        allFolders
+    ) {
+        if (!showNotificationBadge || notificationCounts.isEmpty()) {
+            0
+        } else {
+            val packages = HashSet<String>()
+            val visited = HashSet<String>()
+            val queue = ArrayDeque<LauncherFolder>()
+            queue.add(folder)
+            visited.add(folder.id)
+            while (queue.isNotEmpty()) {
+                val cur = queue.removeFirst()
+                cur.appKeys.forEach { key ->
+                    val pkg = key.substringBefore('/')
+                    if (pkg.isNotBlank()) packages.add(pkg)
+                }
+                cur.childFolderIds.forEach { cid ->
+                    if (visited.add(cid)) {
+                        allFolders[cid]?.let { queue.addLast(it) }
+                    }
+                }
+            }
+            packages.sumOf { pkg -> notificationCounts[pkg] ?: 0 }
+        }
+    }
     val previewBitmaps = remember(
         folder.childFolderIds,
         folder.appKeys,
@@ -242,6 +323,13 @@ fun FolderPreviewIcon(
                     }
                 }
             }
+        }
+
+        if (folderBadgeCount > 0) {
+            NotificationCountBadge(
+                count = folderBadgeCount,
+                modifier = Modifier.align(if (isLinked) Alignment.TopStart else Alignment.TopEnd)
+            )
         }
 
         if (isLinked) {
@@ -608,6 +696,7 @@ fun DragFloatingPreview(
             is DragPayload.HomeFolder -> "Drop anywhere on grid, or top to remove"
             is DragPayload.HomeWidget -> "Drop on grid, onto a folder, or top to remove"
             is DragPayload.HomeNotificationCard -> "Drop on grid, or top to remove"
+            is DragPayload.HomeAppDrawerWidget -> "Drop on grid, or top to remove"
             is DragPayload.HomeLockShortcut -> "Drop on grid, or top to remove"
             is DragPayload.HomePinnedShortcut -> "Drop on grid, onto a folder, or top to remove"
             is DragPayload.DrawerContact -> "Drop on folder, or drag up for Home"
@@ -723,6 +812,24 @@ fun DragFloatingPreview(
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     DragPreviewLabels("Notifications (${HomeGridConfig.formatSubSpan(payload.colSpan)}×${HomeGridConfig.formatSubSpan(payload.rowSpan)})", subtitle, accentColor)
+                }
+                is DragPayload.HomeAppDrawerWidget -> {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0x442563EB)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_apps),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    DragPreviewLabels("App Drawer (${HomeGridConfig.formatSubSpan(payload.colSpan)}×${HomeGridConfig.formatSubSpan(payload.rowSpan)})", subtitle, accentColor)
                 }
                 is DragPayload.HomeLockShortcut -> {
                     LockScreenShortcutIcon(size = 38.dp, iconShape = iconShape)

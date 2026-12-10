@@ -49,6 +49,7 @@ data class NotificationActionItem(
     val title: String,
     val actionIntent: PendingIntent,
     val icon: ImageBitmap?,
+    val isIconMonochrome: Boolean = true,
     val remoteInputs: List<RemoteInput>,
     val replyPlaceholder: String?,
     val replyChoices: List<String>
@@ -175,6 +176,13 @@ object NotificationHub {
         } else {
             _notifications.value = _notifications.value.filterNot { it.key == key }
         }
+    }
+
+    fun snooze(key: String, durationMs: Long): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        val service = activeService ?: return false
+        service.snoozeWithCleanup(key, durationMs)
+        return true
     }
 
     fun clearAllClearable() {
@@ -454,6 +462,20 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         return bigText.isNotEmpty() || normalText.isNotEmpty()
     }
 
+    internal fun snoozeWithCleanup(key: String, durationMs: Long) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val safeDurationMs = durationMs.coerceIn(60_000L, 24L * 60L * 60L * 1000L)
+        pendingCancelKeys[key] = System.currentTimeMillis()
+        NotificationHub.removeKeys(setOf(key))
+        ensureSyncHandler().post {
+            runCatching { snoozeNotification(key, safeDurationMs) }.onFailure { err ->
+                LauncherLogger.e(TAG, "Failed to snooze notification $key", err)
+                pendingCancelKeys.remove(key)
+                scheduleSync(150L)
+            }
+        }
+    }
+
     internal fun dismissWithGroupCleanup(key: String) {
         pendingCancelKeys[key] = System.currentTimeMillis()
         NotificationHub.removeKeys(setOf(key))
@@ -658,6 +680,10 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                                 return@mapNotNull null
                             }
 
+                            val iconIsMonochrome = actionIcon?.let { bmp ->
+                                runCatching { isActionBitmapMonochrome(bmp.asAndroidBitmap()) }.getOrDefault(true)
+                            } ?: true
+
                             val remoteInputs = action.remoteInputs?.toList().orEmpty()
                             val primaryInput = remoteInputs.firstOrNull()
                             val placeholder = primaryInput?.label?.toString()?.trim()?.takeIf { it.isNotEmpty() }
@@ -669,6 +695,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                                 title = actionTitle,
                                 actionIntent = pending,
                                 icon = actionIcon,
+                                isIconMonochrome = iconIsMonochrome,
                                 remoteInputs = remoteInputs,
                                 replyPlaceholder = placeholder,
                                 replyChoices = choices
@@ -1329,4 +1356,39 @@ private fun extractDominantColorFromBitmap(bitmap: Bitmap): Int? {
     }
 
     return null
+}
+
+/**
+ * Detects whether a notification action icon bitmap is effectively monochrome/grayscale
+ * (such as standard white Material action vectors) versus a multicolored icon.
+ * Only monochrome icons should be tinted to match light/dark theme foreground colors;
+ * multicolored icons keep their original colors untouched.
+ */
+private fun isActionBitmapMonochrome(bitmap: Bitmap): Boolean {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 0 || h <= 0) return true
+    val pixels = IntArray(w * h)
+    runCatching { bitmap.getPixels(pixels, 0, w, 0, 0, w, h) }.onFailure { return true }
+
+    var opaqueCount = 0
+    var coloredCount = 0
+    val step = if (pixels.size > 1024) 2 else 1
+    var i = 0
+    while (i < pixels.size) {
+        val px = pixels[i]
+        i += step
+        if (AndroidColor.alpha(px) < 64) continue
+        opaqueCount++
+        val r = AndroidColor.red(px)
+        val g = AndroidColor.green(px)
+        val b = AndroidColor.blue(px)
+        val maxC = maxOf(r, g, b)
+        val minC = minOf(r, g, b)
+        if ((maxC - minC) > 28) {
+            coloredCount++
+        }
+    }
+    if (opaqueCount == 0) return true
+    return (coloredCount.toFloat() / opaqueCount.toFloat()) < 0.12f
 }

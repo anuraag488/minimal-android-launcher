@@ -29,6 +29,7 @@ import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.NotificationRule
+import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchConfig
@@ -525,8 +526,67 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(notificationMaxHeightDp = clamped)) }
     }
 
+    fun setShowNotificationsInNotificationCard(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showNotificationsInNotificationCard = show)) }
+    }
+
+    fun setPinWeatherCalendarInNotificationCard(pin: Boolean) {
+        update { it.copy(settings = it.settings.copy(pinWeatherCalendarInNotificationCard = pin)) }
+    }
+
+    fun setShowNotificationBadges(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showNotificationBadges = show)) }
+    }
+
+    fun setOpenNotificationDialogOnAppTap(enabled: Boolean) {
+        update { it.copy(settings = it.settings.copy(openNotificationDialogOnAppTap = enabled)) }
+    }
+
     fun setNotificationSwipeToCancel(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(notificationSwipeToCancel = enabled)) }
+        val action = if (enabled) NotificationSwipeAction.DISMISS else NotificationSwipeAction.OFF
+        update {
+            it.copy(
+                settings = it.settings.copy(
+                    notificationSwipeToCancel = enabled,
+                    notificationSwipeLeftAction = action,
+                    notificationSwipeRightAction = action
+                )
+            )
+        }
+    }
+
+    fun setNotificationSwipeLeftAction(action: NotificationSwipeAction) {
+        update {
+            val anySwipe = action != NotificationSwipeAction.OFF ||
+                it.settings.notificationSwipeRightAction != NotificationSwipeAction.OFF
+            it.copy(
+                settings = it.settings.copy(
+                    notificationSwipeLeftAction = action,
+                    notificationSwipeToCancel = anySwipe
+                )
+            )
+        }
+    }
+
+    fun setNotificationSwipeRightAction(action: NotificationSwipeAction) {
+        update {
+            val anySwipe = action != NotificationSwipeAction.OFF ||
+                it.settings.notificationSwipeLeftAction != NotificationSwipeAction.OFF
+            it.copy(
+                settings = it.settings.copy(
+                    notificationSwipeRightAction = action,
+                    notificationSwipeToCancel = anySwipe
+                )
+            )
+        }
+    }
+
+    fun setNotificationSnoozeMinutes(minutes: Int) {
+        val clamped = minutes.coerceIn(
+            NotificationWidgetConfig.MIN_SNOOZE_MINUTES,
+            NotificationWidgetConfig.MAX_SNOOZE_MINUTES
+        )
+        update { it.copy(settings = it.settings.copy(notificationSnoozeMinutes = clamped)) }
     }
 
     fun setNotificationCloseButtonMode(show: Boolean, onLeft: Boolean) {
@@ -1313,8 +1373,21 @@ class LauncherStateHolder(
         sortMode: FolderSortMode?,
         showSections: Boolean?
     ) {
-        val existing = state.folders[folderId] ?: return
         val safeCols = gridColumns?.coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
+        if (folderId == SmartFolders.MOST_USED_ID) {
+            val safeSmartSort = sortMode?.takeIf { it == FolderSortMode.NAME || it == FolderSortMode.USAGE }
+            update { current ->
+                current.copy(
+                    settings = current.settings.copy(
+                        mostUsedFolderGridColumns = safeCols,
+                        mostUsedFolderSortMode = safeSmartSort,
+                        showMostUsedFolderSections = showSections ?: current.settings.showMostUsedFolderSections
+                    )
+                )
+            }
+            return
+        }
+        if (folderId !in state.folders) return
         update { current ->
             val cur = current.folders[folderId] ?: return@update current
             current.copy(
@@ -2533,6 +2606,7 @@ class LauncherStateHolder(
             }
             is HomeItem.AppShortcut,
             is HomeItem.NotificationCard,
+            is HomeItem.AppDrawerWidget,
             is HomeItem.LockScreenShortcut,
             is HomeItem.ContactRef -> {
                 update { current ->
@@ -2635,6 +2709,27 @@ class LauncherStateHolder(
         }
     }
 
+    fun addAppDrawerWidgetToHome(pageIndex: Int) {
+        update { current ->
+            val defaultRowSpan = (3 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subRows)
+            placeItemWithOverflowPage(
+                current = current,
+                targetPageIndex = pageIndex,
+                colSpan = current.subColumns,
+                rowSpan = defaultRowSpan,
+                preferred = null
+            ) { rect ->
+                HomeItem.AppDrawerWidget(
+                    id = UUID.randomUUID().toString(),
+                    col = rect.col,
+                    row = rect.row,
+                    colSpan = rect.colSpan,
+                    rowSpan = rect.rowSpan
+                )
+            }
+        }
+    }
+
     fun addLockShortcutToHome(pageIndex: Int, preferredCell: GridCell? = null) {
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
         update { current ->
@@ -2672,7 +2767,7 @@ class LauncherStateHolder(
 
         val (minColSpan, minRowSpan) = when (existing) {
             is HomeItem.Widget -> 1 to 1 // 0.5 x 0.5 cell minimum
-            is HomeItem.NotificationCard -> 3 to 2 // 1.5 x 1.0 cell minimum
+            is HomeItem.NotificationCard, is HomeItem.AppDrawerWidget -> 3 to 2 // 1.5 x 1.0 cell minimum
             else -> return false
         }
 
@@ -2710,6 +2805,12 @@ class LauncherStateHolder(
                                     colSpan = candidate.colSpan,
                                     rowSpan = candidate.rowSpan
                                 )
+                                item is HomeItem.AppDrawerWidget -> item.copy(
+                                    col = candidate.col,
+                                    row = candidate.row,
+                                    colSpan = candidate.colSpan,
+                                    rowSpan = candidate.rowSpan
+                                )
                                 else -> item
                             }
                         }
@@ -2740,7 +2841,7 @@ class LauncherStateHolder(
 
         val (minColSpan, minRowSpan) = when (existing) {
             is HomeItem.Widget -> 1 to 1 // 0.5 x 0.5 cell minimum
-            is HomeItem.NotificationCard -> 3 to 2 // 1.5 x 1.0 cell minimum
+            is HomeItem.NotificationCard, is HomeItem.AppDrawerWidget -> 3 to 2 // 1.5 x 1.0 cell minimum
             else -> return false
         }
 
@@ -2787,6 +2888,12 @@ class LauncherStateHolder(
                                     heightDp = (candidate.rowSpan * 48).coerceIn(90, 560)
                                 )
                                 item is HomeItem.NotificationCard -> item.copy(
+                                    col = candidate.col,
+                                    row = candidate.row,
+                                    colSpan = candidate.colSpan,
+                                    rowSpan = candidate.rowSpan
+                                )
+                                item is HomeItem.AppDrawerWidget -> item.copy(
                                     col = candidate.col,
                                     row = candidate.row,
                                     colSpan = candidate.colSpan,
@@ -2916,6 +3023,12 @@ class LauncherStateHolder(
             rowSpan = rect.rowSpan
         )
         is HomeItem.NotificationCard -> item.copy(
+            col = rect.col,
+            row = rect.row,
+            colSpan = rect.colSpan,
+            rowSpan = rect.rowSpan
+        )
+        is HomeItem.AppDrawerWidget -> item.copy(
             col = rect.col,
             row = rect.row,
             colSpan = rect.colSpan,

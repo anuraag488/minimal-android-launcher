@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
+import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.AvailableAppShortcutItem
@@ -203,6 +204,7 @@ fun AppDrawerOverlay(
     appShortcutSearchResults: List<AvailableAppShortcutItem> = emptyList(),
     contactSearchResults: List<ContactInfo>,
     hasContactsPermission: Boolean,
+    notifications: List<ActiveNotificationItem> = emptyList(),
     searchQuery: String,
     selectedAzLetter: String? = null,
     autoFocusSearch: Boolean,
@@ -281,6 +283,35 @@ fun AppDrawerOverlay(
         System.currentTimeMillis()
     }
 
+    // Apps with active notifications (shown right after Folders and before Most Used when badges are enabled).
+    // Includes apps placed inside folders or on Home so active notifications are always immediately reachable.
+    val notifiedDrawerApps = remember(
+        state.settings.showNotificationBadges,
+        notifications,
+        allApps,
+        searchQuery
+    ) {
+        if (!state.settings.showNotificationBadges || searchQuery.isNotBlank() || notifications.isEmpty()) {
+            emptyList()
+        } else {
+            val latestByPkg = HashMap<String, Long>()
+            notifications.forEach { n ->
+                val prev = latestByPkg[n.packageName] ?: 0L
+                if (n.postTime > prev) latestByPkg[n.packageName] = n.postTime
+            }
+            allApps
+                .filter { it.packageName in latestByPkg }
+                .distinctBy { it.packageName }
+                .sortedWith(
+                    compareByDescending<AppInfo> { latestByPkg[it.packageName] ?: 0L }
+                        .thenBy { it.label.lowercase() }
+                )
+        }
+    }
+    val notifiedDrawerAppKeys = remember(notifiedDrawerApps) {
+        notifiedDrawerApps.mapTo(HashSet()) { it.key }
+    }
+
     // Most Used section: up to 2 rows, caching Apps, Shortcuts, and Contacts together
     val mostUsedTiles = remember(
         state.appUsageStats,
@@ -292,6 +323,7 @@ fun AppDrawerOverlay(
         state.settings.mostUsedIncludeContacts,
         hideHiddenAppsInHighlights,
         hiddenAppsInDrawer,
+        notifiedDrawerAppKeys,
         appsByKey,
         drawerCols,
         searchQuery,
@@ -301,11 +333,11 @@ fun AppDrawerOverlay(
             emptyList()
         } else {
             val maxItems = drawerCols * MostUsedConfig.DRAWER_MAX_ROWS
-            val eligibleAppKeys = if (hideHiddenAppsInHighlights) {
+            val eligibleAppKeys = (if (hideHiddenAppsInHighlights) {
                 appsByKey.keys - hiddenAppsInDrawer
             } else {
                 appsByKey.keys
-            }
+            }) - notifiedDrawerAppKeys
             state.topMostUsedEntries(
                 limit = maxItems,
                 availableAppKeys = eligibleAppKeys,
@@ -464,7 +496,7 @@ fun AppDrawerOverlay(
             state.recentSearchItems.mapNotNull { item ->
                 when (item) {
                     is RecentSearchItem.App -> {
-                        if (item.appKey in muApps || (hideHiddenAppsInHighlights && item.appKey in hiddenAppsInDrawer)) null
+                        if (item.appKey in muApps || item.appKey in notifiedDrawerAppKeys || (hideHiddenAppsInHighlights && item.appKey in hiddenAppsInDrawer)) null
                         else appsByKey[item.appKey]?.let { ResolvedRecentSearch.AppItem(item, it) }
                     }
                     is RecentSearchItem.Shortcut -> {
@@ -488,11 +520,12 @@ fun AppDrawerOverlay(
 
     // Exclude items already shown in Most Used or Recently Searched so
     // Folders -> Most Used -> Recently Searched -> Rest of Apps has zero duplicates
-    val restUnifiedTiles = remember(unifiedTiles, mostUsedTiles, resolvedRecentSearches, isSearching) {
-        if (isSearching || (mostUsedTiles.isEmpty() && resolvedRecentSearches.isEmpty())) {
+    val restUnifiedTiles = remember(unifiedTiles, notifiedDrawerAppKeys, mostUsedTiles, resolvedRecentSearches, isSearching) {
+        if (isSearching || (notifiedDrawerAppKeys.isEmpty() && mostUsedTiles.isEmpty() && resolvedRecentSearches.isEmpty())) {
             unifiedTiles
         } else {
             val shownApps = HashSet<String>().apply {
+                addAll(notifiedDrawerAppKeys)
                 mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.AppTile>().forEach { add(it.app.key) }
                 resolvedRecentSearches.filterIsInstance<ResolvedRecentSearch.AppItem>().forEach { add(it.app.key) }
             }
@@ -643,6 +676,7 @@ fun AppDrawerOverlay(
         resolvedRecentSearches.size,
         state.settings.recentSearchStyle,
         drawerFolders.size,
+        notifiedDrawerApps.size,
         mostUsedTiles.size,
         restUnifiedTiles.size,
         showSections
@@ -651,8 +685,15 @@ fun AppDrawerOverlay(
         if (drawerFolders.isNotEmpty()) {
             if (showSections) idx += 1 // header_folders
             idx += drawerFolders.size
-            if (showSections && (mostUsedTiles.isNotEmpty() || resolvedRecentSearches.isNotEmpty() || restUnifiedTiles.isNotEmpty())) {
+            if (showSections && (notifiedDrawerApps.isNotEmpty() || mostUsedTiles.isNotEmpty() || resolvedRecentSearches.isNotEmpty() || restUnifiedTiles.isNotEmpty())) {
                 idx += 1 // divider_folders
+            }
+        }
+        if (notifiedDrawerApps.isNotEmpty()) {
+            if (showSections) idx += 1 // header_notified_apps
+            idx += notifiedDrawerApps.size
+            if (showSections && (mostUsedTiles.isNotEmpty() || resolvedRecentSearches.isNotEmpty() || restUnifiedTiles.isNotEmpty())) {
+                idx += 1 // divider_notified_apps
             }
         }
         if (mostUsedTiles.isNotEmpty()) {
@@ -1378,14 +1419,15 @@ fun AppDrawerOverlay(
                                         pinnedShortcuts = state.pinnedShortcuts,
                                         shortcutIcons = shortcutIcons,
                                         cachedContacts = state.cachedContacts,
-                                        cachedContactPhotos = cachedContactPhotos
+                                        cachedContactPhotos = cachedContactPhotos,
+                                        showNotificationBadge = true
                                     )
                                     Spacer(modifier = Modifier.height(drawerLabelGap))
                                     GridTileLabel(folder.name)
                                 }
                             }
 
-                            if (showSections && (mostUsedTiles.isNotEmpty() || resolvedRecentSearches.isNotEmpty() || restUnifiedTiles.isNotEmpty())) {
+                            if (showSections && (notifiedDrawerApps.isNotEmpty() || mostUsedTiles.isNotEmpty() || resolvedRecentSearches.isNotEmpty() || restUnifiedTiles.isNotEmpty())) {
                                 item(span = { GridItemSpan(drawerCols) }, key = "divider_folders", contentType = "divider") {
                                     HorizontalDivider(
                                         color = palette.divider,
@@ -1395,7 +1437,69 @@ fun AppDrawerOverlay(
                             }
                         }
 
-                        // 2. Most Used (merged right after Folders)
+                        // 1b. Apps with Active Notifications (after Folders, before Most Used; includes folder apps)
+                        if (notifiedDrawerApps.isNotEmpty()) {
+                            if (showSections) {
+                                item(span = { GridItemSpan(drawerCols) }, key = "header_notified_apps", contentType = "section_header") {
+                                    Text(
+                                        text = "Notifications",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = palette.danger,
+                                        modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                                    )
+                                }
+                            }
+
+                            items(
+                                items = notifiedDrawerApps,
+                                key = { "notified_app_${it.key}" },
+                                contentType = { "app" }
+                            ) { app ->
+                                val isHighlighted =
+                                    hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key
+                                DraggableDrawerTile(
+                                    payload = DragPayload.DrawerApp(app.key),
+                                    isBeingDragged = draggedAppKey == app.key,
+                                    isMergeHighlighted = isHighlighted,
+                                    tilePadding = drawerTilePadding,
+                                    boundsKey = "notified_app:${app.key}",
+                                    onBoundsChanged = { rect ->
+                                        onRegisterDrawerBounds("notified_app:${app.key}", rect)
+                                    },
+                                    onDisposeBounds = {
+                                        onUnregisterDrawerBounds("notified_app:${app.key}")
+                                    },
+                                    onClick = {
+                                        keyboardController?.hide()
+                                        onLaunchApp(app)
+                                    },
+                                    onStartDrag = onStartDrag,
+                                    onDragDelta = onDragDelta,
+                                    onEndDrag = onEndDrag,
+                                    onCancelDrag = onCancelDrag
+                                ) {
+                                    AppIconImage(
+                                        app = app,
+                                        size = drawerIconSize,
+                                        iconShape = iconShape,
+                                        showNotificationBadge = true
+                                    )
+                                    Spacer(modifier = Modifier.height(drawerLabelGap))
+                                    GridTileLabel(app.label)
+                                }
+                            }
+
+                            if (showSections && (mostUsedTiles.isNotEmpty() || resolvedRecentSearches.isNotEmpty() || restUnifiedTiles.isNotEmpty())) {
+                                item(span = { GridItemSpan(drawerCols) }, key = "divider_notified_apps", contentType = "divider") {
+                                    HorizontalDivider(
+                                        color = palette.divider,
+                                        modifier = Modifier.padding(vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // 2. Most Used (merged right after Folders & Notifications)
                         if (mostUsedTiles.isNotEmpty()) {
                             if (showSections) {
                                 item(span = { GridItemSpan(drawerCols) }, key = "header_most_used", contentType = "section_header") {
@@ -1445,7 +1549,7 @@ fun AppDrawerOverlay(
                                             onEndDrag = onEndDrag,
                                             onCancelDrag = onCancelDrag
                                         ) {
-                                            AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape)
+                                            AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape, showNotificationBadge = true)
                                             Spacer(modifier = Modifier.height(drawerLabelGap))
                                             GridTileLabel(app.label)
                                         }
@@ -1607,7 +1711,7 @@ fun AppDrawerOverlay(
                                                 onEndDrag = onEndDrag,
                                                 onCancelDrag = onCancelDrag
                                             ) {
-                                                AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape)
+                                                AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape, showNotificationBadge = true)
                                                 Spacer(modifier = Modifier.height(drawerLabelGap))
                                                 GridTileLabel(app.label)
                                             }
@@ -2180,7 +2284,7 @@ private fun DrawerUnifiedTileCell(
                 onEndDrag = onEndDrag,
                 onCancelDrag = onCancelDrag
             ) {
-                AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape)
+                AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape, showNotificationBadge = true)
                 Spacer(modifier = Modifier.height(drawerLabelGap))
                 GridTileLabel(app.label)
             }

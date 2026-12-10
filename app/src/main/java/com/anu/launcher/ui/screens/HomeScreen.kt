@@ -73,6 +73,7 @@ import com.anu.launcher.R
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.ui.components.AppIconImage
+import com.anu.launcher.ui.components.BuiltInAppDrawerCard
 import com.anu.launcher.ui.components.BuiltInNotificationCard
 import com.anu.launcher.ui.components.LockScreenShortcutIcon
 import com.anu.launcher.ui.components.PinnedShortcutIcon
@@ -88,6 +89,7 @@ import com.anu.launcher.widget.LauncherAppWidgetHost
 fun HomeScreen(
     state: LauncherState,
     pagerState: PagerState,
+    allApps: List<AppInfo> = emptyList(),
     appsByKey: Map<String, AppInfo>,
     shortcutIcons: Map<String, ImageBitmap?>,
     cachedContactPhotos: Map<String, ImageBitmap?>,
@@ -143,6 +145,10 @@ fun HomeScreen(
     onDismissNotification: (String) -> Unit,
     onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit = {},
     onClearAllClearableNotifications: () -> Unit,
+    onOpenDrawer: () -> Unit = {},
+    onLongPressAppInWidget: (AppInfo, Rect?) -> Unit = { _, _ -> },
+    onClickFolderInWidget: (LauncherFolder, Rect?) -> Unit = { folder, _ -> },
+    onLongPressFolderInWidget: (LauncherFolder, Rect?) -> Unit = { _, _ -> },
     onLockScreenClick: () -> Unit
 ) {
     val density = LocalDensity.current
@@ -474,7 +480,7 @@ fun HomeScreen(
                                                     onEndDrag = onEndHomeDrag,
                                                     onCancelDrag = onCancelHomeDrag
                                                 ) {
-                                                    AppIconImage(app = app, size = adaptiveIconSize, iconShape = iconShape)
+                                                    AppIconImage(app = app, size = adaptiveIconSize, iconShape = iconShape, showNotificationBadge = true)
                                                     Spacer(modifier = Modifier.height(tileLabelGap))
                                                     GridTileLabel(app.label, onWallpaper = true)
                                                 }
@@ -528,7 +534,8 @@ fun HomeScreen(
                                                         pinnedShortcuts = state.pinnedShortcuts,
                                                         shortcutIcons = shortcutIcons,
                                                         cachedContacts = state.cachedContacts,
-                                                        cachedContactPhotos = cachedContactPhotos
+                                                        cachedContactPhotos = cachedContactPhotos,
+                                                        showNotificationBadge = true
                                                     )
                                                     Spacer(modifier = Modifier.height(tileLabelGap))
                                                     GridTileLabel(folder.name, onWallpaper = true)
@@ -595,6 +602,59 @@ fun HomeScreen(
                                                 onDismissNotification = onDismissNotification,
                                                 onCreateRuleFromNotification = onCreateRuleFromNotification,
                                                 onClearAllClearable = onClearAllClearableNotifications,
+                                                onLongPressCard = { onLongPressWidget(item.id) },
+                                                onFinishResize = onFinishResizeWidget,
+                                                onResizeSpan = { newC, newR ->
+                                                    onResizeWidgetSpan(item.id, newC, newR)
+                                                },
+                                                onResizeRect = { newRect ->
+                                                    onResizeWidgetRect(item.id, newRect)
+                                                },
+                                                onRemoveCard = { onRemoveHomeItem(item.id) },
+                                                onStartDrag = { payload, startPos ->
+                                                    onStartHomeDrag(payload, startPos)
+                                                },
+                                                onDragDelta = onHomeDragDelta,
+                                                onEndDrag = { onEndHomeDrag(false) },
+                                                onCancelDrag = onCancelHomeDrag
+                                            )
+                                        }
+                                    }
+
+                                    is HomeItem.AppDrawerWidget -> {
+                                        val isDrawerCardResizing = resizingWidgetId == item.id
+                                        Box(
+                                            modifier = itemModifier
+                                                .zIndex(if (isDrawerCardResizing) 10f else 0f)
+                                                .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
+                                        ) {
+                                            BuiltInAppDrawerCard(
+                                                item = item,
+                                                pageIndex = pageIndex,
+                                                state = state,
+                                                allApps = allApps,
+                                                appsByKey = appsByKey,
+                                                shortcutIcons = shortcutIcons,
+                                                cachedContactPhotos = cachedContactPhotos,
+                                                notifications = notifications,
+                                                isResizing = isDrawerCardResizing,
+                                                cornerRadiusDp = state.settings.notificationCornerRadiusDp,
+                                                removeOuterPadding = state.settings.removeWidgetPadding,
+                                                maxSubColumns = state.subColumns,
+                                                maxSubRows = state.subRows,
+                                                subCellWidthPx = subCellWidthPx,
+                                                subCellHeightPx = subCellHeightPx,
+                                                onLaunchApp = { app ->
+                                                    if (resizingWidgetId != null) {
+                                                        onFinishResizeWidget()
+                                                    } else {
+                                                        onLaunchApp(app)
+                                                    }
+                                                },
+                                                onLongPressApp = onLongPressAppInWidget,
+                                                onFolderClick = onClickFolderInWidget,
+                                                onLongPressFolder = onLongPressFolderInWidget,
+                                                onOpenFullDrawer = onOpenDrawer,
                                                 onLongPressCard = { onLongPressWidget(item.id) },
                                                 onFinishResize = onFinishResizeWidget,
                                                 onResizeSpan = { newC, newR ->

@@ -79,7 +79,11 @@ import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.NotificationRuleEngine
 import com.anu.launcher.ui.components.LocalLauncherFolders
+import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.ui.components.LocalNotificationCardBehavior
+import com.anu.launcher.ui.components.LocalNotificationCountsByPackage
 import com.anu.launcher.ui.components.LocalWeatherDisplayOptions
+import com.anu.launcher.ui.components.NotificationCardBehaviorConfig
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.WeatherDisplayOptions
 import com.anu.launcher.ui.components.NotificationRuleEditorSeed
@@ -194,6 +198,7 @@ internal class LauncherUiState {
     var isWeatherConfigOpen by mutableStateOf(false)
     var isNotificationRulesOpen by mutableStateOf(false)
     var notificationRuleEditorSeed by mutableStateOf<NotificationRuleEditorSeed?>(null)
+    var appNotificationDialogTarget by mutableStateOf<AppInfo?>(null)
     var isClockHideConfirmOpen by mutableStateOf(false)
     var openFolderStack by mutableStateOf<List<FolderContextTarget>>(emptyList())
     var openFolderTarget: FolderContextTarget?
@@ -299,6 +304,7 @@ internal class LauncherUiState {
             )
             is DragPayload.DrawerApp -> closestDrawerRect(
                 listOf(
+                    drawerTileBounds["notified_app:${payload.appKey}"],
                     drawerTileBounds["most_used_app:${payload.appKey}"],
                     drawerTileBounds["recent_app:${payload.appKey}"],
                     drawerTileBounds["app:${payload.appKey}"]
@@ -325,7 +331,7 @@ internal class LauncherUiState {
             is DragPayload.FolderShortcut,
             is DragPayload.FolderContact,
             is DragPayload.FolderSubfolder -> touchFallback
-            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> touchFallback
+            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard, is DragPayload.HomeAppDrawerWidget -> touchFallback
         }
     }
 
@@ -461,7 +467,7 @@ internal class LauncherUiState {
                     parentFolderId = payload.parentFolderId
                 )
             }
-            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> Unit
+            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard, is DragPayload.HomeAppDrawerWidget -> Unit
         }
     }
 }
@@ -578,7 +584,7 @@ internal fun LauncherRoot(
     val widgetDragThresholdPx = with(density) { 4.dp.toPx() }
     val resolveDragThresholdPx: (DragPayload) -> Float = { payload ->
         when (payload) {
-            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> widgetDragThresholdPx
+            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard, is DragPayload.HomeAppDrawerWidget -> widgetDragThresholdPx
             is DragPayload.FolderApp, is DragPayload.FolderShortcut, is DragPayload.FolderContact, is DragPayload.FolderSubfolder -> folderDragThresholdPx
             else -> tileDragThresholdPx
         }
@@ -652,6 +658,7 @@ internal fun LauncherRoot(
                         is DragPayload.HomeFolder -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
                         is DragPayload.HomeWidget -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
                         is DragPayload.HomeNotificationCard -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
+                        is DragPayload.HomeAppDrawerWidget -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
                         is DragPayload.HomeLockShortcut -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
                         is DragPayload.HomePinnedShortcut -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
                         is DragPayload.HomeContact -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
@@ -699,6 +706,7 @@ internal fun LauncherRoot(
         is DragPayload.HomeFolder -> payload.itemId
         is DragPayload.HomeWidget -> payload.itemId
         is DragPayload.HomeNotificationCard -> payload.itemId
+        is DragPayload.HomeAppDrawerWidget -> payload.itemId
         is DragPayload.HomeLockShortcut -> payload.itemId
         is DragPayload.HomePinnedShortcut -> payload.itemId
         is DragPayload.HomeContact -> payload.itemId
@@ -742,9 +750,60 @@ internal fun LauncherRoot(
         )
     }
 
+    val notificationCardBehavior = remember(
+        launcherState.settings.showNotificationsInNotificationCard,
+        launcherState.settings.pinWeatherCalendarInNotificationCard,
+        launcherState.settings.notificationSwipeLeftAction,
+        launcherState.settings.notificationSwipeRightAction,
+        launcherState.settings.notificationSnoozeMinutes
+    ) {
+        NotificationCardBehaviorConfig(
+            showNotifications = launcherState.settings.showNotificationsInNotificationCard,
+            pinWeatherCalendarAtTop = launcherState.settings.pinWeatherCalendarInNotificationCard,
+            swipeLeftAction = launcherState.settings.notificationSwipeLeftAction,
+            swipeRightAction = launcherState.settings.notificationSwipeRightAction,
+            defaultSnoozeMinutes = launcherState.settings.notificationSnoozeMinutes,
+            onSnoozeNotification = { key, mins ->
+                val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
+                if (ok) {
+                    callbacks.onShowToast("Snoozed for ${NotificationWidgetConfig.formatSnoozeLabel(mins)}")
+                } else {
+                    callbacks.onShowToast("Unable to snooze notification")
+                }
+            }
+        )
+    }
+
+    val notificationCountsByPackage = remember(
+        visibleNotifications,
+        launcherState.settings.showNotificationBadges
+    ) {
+        if (!launcherState.settings.showNotificationBadges || visibleNotifications.isEmpty()) {
+            emptyMap()
+        } else {
+            visibleNotifications.groupingBy { it.packageName }.eachCount()
+        }
+    }
+
+    val launchOrPreviewApp: (AppInfo) -> Unit = { app ->
+        val hasAppNotifs = visibleNotifications.any { it.packageName == app.packageName }
+        if (launcherState.settings.openNotificationDialogOnAppTap && hasAppNotifs) {
+            ui.appNotificationDialogTarget = app
+        } else {
+            ui.openFolderTarget = null
+            ui.isDrawerOpen = false
+            ui.drawerAutoFocusSearch = false
+            ui.drawerSearchQuery = ""
+            stateHolder.recordAppLaunch(app.key)
+            callbacks.onLaunchApp(app)
+        }
+    }
+
     CompositionLocalProvider(
         LocalWeatherDisplayOptions provides weatherDisplayOptions,
-        LocalLauncherFolders provides launcherState.folders
+        LocalLauncherFolders provides launcherState.folders,
+        LocalNotificationCardBehavior provides notificationCardBehavior,
+        LocalNotificationCountsByPackage provides notificationCountsByPackage
     ) {
     Box(
         modifier = Modifier
@@ -754,6 +813,7 @@ internal fun LauncherRoot(
         HomeScreen(
             state = launcherState,
             pagerState = pagerState,
+            allApps = ui.allApps,
             appsByKey = appsByKey,
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
@@ -839,8 +899,7 @@ internal fun LauncherRoot(
                 }
             },
             onLaunchApp = { app ->
-                stateHolder.recordAppLaunch(app.key)
-                callbacks.onLaunchApp(app)
+                launchOrPreviewApp(app)
             },
             onLaunchPinnedShortcut = { sc ->
                 stateHolder.recordShortcutLaunch(sc.id)
@@ -855,7 +914,7 @@ internal fun LauncherRoot(
                 ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.HOME, anchor)
             },
             onStartHomeDrag = { payload, startPos ->
-                if (payload !is DragPayload.HomeWidget && payload !is DragPayload.HomeNotificationCard) {
+                if (payload !is DragPayload.HomeWidget && payload !is DragPayload.HomeNotificationCard && payload !is DragPayload.HomeAppDrawerWidget) {
                     ui.resizingWidgetId = null
                 }
                 ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))
@@ -923,6 +982,20 @@ internal fun LauncherRoot(
                 ui.notificationRuleEditorSeed = NotificationRuleEditorSeed(fromNotification = notif)
             },
             onClearAllClearableNotifications = { NotificationHub.clearAllClearable() },
+            onOpenDrawer = {
+                ui.resizingWidgetId = null
+                ui.drawerAutoFocusSearch = false
+                ui.isDrawerOpen = true
+            },
+            onLongPressAppInWidget = { app, anchor ->
+                ui.appMenuTarget = AppMenuTarget(app = app, homeItemId = null, anchorRect = anchor)
+            },
+            onClickFolderInWidget = { folder, anchor ->
+                ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER, anchor)
+            },
+            onLongPressFolderInWidget = { folder, anchor ->
+                ui.folderOptionsTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER, anchor)
+            },
             onLockScreenClick = callbacks.onLockScreen
         )
 
@@ -950,6 +1023,7 @@ internal fun LauncherRoot(
                 appShortcutSearchResults = ui.appShortcutSearchResults,
                 contactSearchResults = ui.contactSearchResults,
                 hasContactsPermission = hasContactsPermission,
+                notifications = visibleNotifications,
                 searchQuery = ui.drawerSearchQuery,
                 selectedAzLetter = ui.drawerAzFilterLetter,
                 autoFocusSearch = ui.drawerAutoFocusSearch,
@@ -986,11 +1060,7 @@ internal fun LauncherRoot(
                     if (ui.drawerSearchQuery.isNotBlank()) {
                         stateHolder.recordRecentSearchItem(RecentSearchItem.App(app.key))
                     }
-                    ui.isDrawerOpen = false
-                    ui.drawerAutoFocusSearch = false
-                    ui.drawerSearchQuery = ""
-                    stateHolder.recordAppLaunch(app.key)
-                    callbacks.onLaunchApp(app)
+                    launchOrPreviewApp(app)
                 },
                 onLaunchPinnedShortcut = { sc ->
                     if (ui.drawerSearchQuery.isNotBlank()) {
@@ -1188,6 +1258,7 @@ internal fun LauncherRoot(
             hasLockAccessibility = hasLockAccessibility,
             resumeTick = resumeTick,
             callbacks = callbacks,
+            onLaunchOrPreviewApp = launchOrPreviewApp,
             onEndDrag = onEndDragAction
         )
     }
@@ -1206,6 +1277,7 @@ internal fun LauncherRoot(
         hasLockAccessibility = hasLockAccessibility,
         hasLocationPermission = hasLocationPermission,
         hasContactsPermission = hasContactsPermission,
+        visibleNotifications = visibleNotifications,
         callbacks = callbacks
     )
 }

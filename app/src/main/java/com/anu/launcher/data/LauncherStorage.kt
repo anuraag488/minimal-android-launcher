@@ -28,6 +28,7 @@ import com.anu.launcher.model.NotificationFlagFilter
 import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationRuleDefaults
 import com.anu.launcher.model.NotificationTextMatchMode
+import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchConfig
@@ -186,6 +187,10 @@ class LauncherStorage(context: Context) {
                 settingsObj?.optString("drawerAzRailPosition")
             ),
             subGridPositioning = settingsObj?.optBoolean("subGridPositioning", true) ?: true,
+            showNotificationsInNotificationCard = settingsObj?.optBoolean("showNotificationsInNotificationCard", true) ?: true,
+            pinWeatherCalendarInNotificationCard = settingsObj?.optBoolean("pinWeatherCalendarInNotificationCard", false) ?: false,
+            showNotificationBadges = settingsObj?.optBoolean("showNotificationBadges", true) ?: true,
+            openNotificationDialogOnAppTap = settingsObj?.optBoolean("openNotificationDialogOnAppTap", false) ?: false,
             hideOngoingNotifications = settingsObj?.optBoolean("hideOngoingNotifications", false) ?: false,
             notificationDynamicHeight = settingsObj?.optBoolean("notificationDynamicHeight", false) ?: false,
             notificationMaxHeightDp = (
@@ -193,6 +198,26 @@ class LauncherStorage(context: Context) {
                     ?: NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP
                 ).coerceIn(NotificationWidgetConfig.MIN_MAX_HEIGHT_DP, NotificationWidgetConfig.MAX_MAX_HEIGHT_DP),
             notificationSwipeToCancel = settingsObj?.optBoolean("notificationSwipeToCancel", true) ?: true,
+            notificationSwipeLeftAction = NotificationSwipeAction.fromStorageKey(
+                settingsObj?.optString("notificationSwipeLeftAction"),
+                if (settingsObj?.optBoolean("notificationSwipeToCancel", true) != false) {
+                    NotificationSwipeAction.DISMISS
+                } else {
+                    NotificationSwipeAction.OFF
+                }
+            ),
+            notificationSwipeRightAction = NotificationSwipeAction.fromStorageKey(
+                settingsObj?.optString("notificationSwipeRightAction"),
+                if (settingsObj?.optBoolean("notificationSwipeToCancel", true) != false) {
+                    NotificationSwipeAction.DISMISS
+                } else {
+                    NotificationSwipeAction.OFF
+                }
+            ),
+            notificationSnoozeMinutes = (
+                settingsObj?.optInt("notificationSnoozeMinutes", NotificationWidgetConfig.DEFAULT_SNOOZE_MINUTES)
+                    ?: NotificationWidgetConfig.DEFAULT_SNOOZE_MINUTES
+                ).coerceIn(NotificationWidgetConfig.MIN_SNOOZE_MINUTES, NotificationWidgetConfig.MAX_SNOOZE_MINUTES),
             showNotificationCloseButton = settingsObj?.optBoolean("showNotificationCloseButton", true) ?: true,
             notificationCloseButtonOnLeft = settingsObj?.optBoolean("notificationCloseButtonOnLeft", false) ?: false,
             notificationCornerRadiusDp = (
@@ -203,6 +228,18 @@ class LauncherStorage(context: Context) {
             showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
             showDrawerSections = settingsObj?.optBoolean("showDrawerSections", false) ?: false,
             showMostUsedFolderSections = settingsObj?.optBoolean("showMostUsedFolderSections", false) ?: false,
+            mostUsedFolderSortMode = if (settingsObj != null && settingsObj.has("mostUsedFolderSortMode") && !settingsObj.isNull("mostUsedFolderSortMode")) {
+                FolderSortMode.fromStorageKeyOrNull(settingsObj.optString("mostUsedFolderSortMode"))
+                    ?.takeIf { it == FolderSortMode.NAME || it == FolderSortMode.USAGE }
+            } else {
+                null
+            },
+            mostUsedFolderGridColumns = if (settingsObj != null && settingsObj.has("mostUsedFolderGridColumns") && !settingsObj.isNull("mostUsedFolderGridColumns")) {
+                settingsObj.optInt("mostUsedFolderGridColumns", FolderGridConfig.DEFAULT_COLUMNS)
+                    .coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
+            } else {
+                null
+            },
             mostUsedIncludeApps = settingsObj?.optBoolean("mostUsedIncludeApps", true) ?: true,
             mostUsedIncludeShortcuts = settingsObj?.optBoolean("mostUsedIncludeShortcuts", true) ?: true,
             mostUsedIncludeContacts = settingsObj?.optBoolean("mostUsedIncludeContacts", true) ?: true,
@@ -743,6 +780,20 @@ class LauncherStorage(context: Context) {
                         )
                     )
                 }
+                "app_drawer_widget" -> {
+                    val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
+                    val rowSpan = obj.optInt("rowSpan", 3 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, subRows)
+                    val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
+                    placed.add(
+                        HomeItem.AppDrawerWidget(
+                            id = id,
+                            col = rect.col,
+                            row = rect.row,
+                            colSpan = rect.colSpan,
+                            rowSpan = rect.rowSpan
+                        )
+                    )
+                }
                 "lock_shortcut" -> {
                     val rect = allocateRect(reqCol, reqRow, iconSpan, iconSpan)
                     placed.add(
@@ -811,10 +862,17 @@ class LauncherStorage(context: Context) {
             put("drawerSearchBarPosition", state.settings.drawerSearchBarPosition.storageKey)
             put("drawerAzRailPosition", state.settings.drawerAzRailPosition.storageKey)
             put("subGridPositioning", state.settings.subGridPositioning)
+            put("showNotificationsInNotificationCard", state.settings.showNotificationsInNotificationCard)
+            put("pinWeatherCalendarInNotificationCard", state.settings.pinWeatherCalendarInNotificationCard)
+            put("showNotificationBadges", state.settings.showNotificationBadges)
+            put("openNotificationDialogOnAppTap", state.settings.openNotificationDialogOnAppTap)
             put("hideOngoingNotifications", state.settings.hideOngoingNotifications)
             put("notificationDynamicHeight", state.settings.notificationDynamicHeight)
             put("notificationMaxHeightDp", state.settings.notificationMaxHeightDp)
             put("notificationSwipeToCancel", state.settings.notificationSwipeToCancel)
+            put("notificationSwipeLeftAction", state.settings.notificationSwipeLeftAction.storageKey)
+            put("notificationSwipeRightAction", state.settings.notificationSwipeRightAction.storageKey)
+            put("notificationSnoozeMinutes", state.settings.notificationSnoozeMinutes)
             put("showNotificationCloseButton", state.settings.showNotificationCloseButton)
             put("notificationCloseButtonOnLeft", state.settings.notificationCloseButtonOnLeft)
             put("notificationCornerRadiusDp", state.settings.notificationCornerRadiusDp)
@@ -822,6 +880,12 @@ class LauncherStorage(context: Context) {
             put("showMostUsedFolderInDrawer", state.settings.showMostUsedFolderInDrawer)
             put("showDrawerSections", state.settings.showDrawerSections)
             put("showMostUsedFolderSections", state.settings.showMostUsedFolderSections)
+            if (state.settings.mostUsedFolderSortMode != null) {
+                put("mostUsedFolderSortMode", state.settings.mostUsedFolderSortMode.storageKey)
+            }
+            if (state.settings.mostUsedFolderGridColumns != null) {
+                put("mostUsedFolderGridColumns", state.settings.mostUsedFolderGridColumns)
+            }
             put("mostUsedIncludeApps", state.settings.mostUsedIncludeApps)
             put("mostUsedIncludeShortcuts", state.settings.mostUsedIncludeShortcuts)
             put("mostUsedIncludeContacts", state.settings.mostUsedIncludeContacts)
@@ -943,6 +1007,11 @@ class LauncherStorage(context: Context) {
                     }
                     is HomeItem.NotificationCard -> {
                         obj.put("type", "notification_card")
+                        obj.put("colSpan", item.colSpan)
+                        obj.put("rowSpan", item.rowSpan)
+                    }
+                    is HomeItem.AppDrawerWidget -> {
+                        obj.put("type", "app_drawer_widget")
                         obj.put("colSpan", item.colSpan)
                         obj.put("rowSpan", item.rowSpan)
                     }

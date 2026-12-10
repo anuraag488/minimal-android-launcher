@@ -333,7 +333,7 @@ fun FolderSettingsDialog(
                     selected = gridCols == null,
                     onClick = {
                         gridCols = null
-                        if (!isSmart) onUpdateFolderSettings(null, sortMode, showSections)
+                        onUpdateFolderSettings(null, sortMode, showSections)
                     }
                 )
                 for (c in FolderGridConfig.MIN_COLUMNS..FolderGridConfig.MAX_COLUMNS) {
@@ -342,7 +342,7 @@ fun FolderSettingsDialog(
                         selected = gridCols == c,
                         onClick = {
                             gridCols = c
-                            if (!isSmart) onUpdateFolderSettings(c, sortMode, showSections)
+                            onUpdateFolderSettings(c, sortMode, showSections)
                         }
                     )
                 }
@@ -505,12 +505,48 @@ fun FolderSettingsDialog(
                     }
                 }
             } else {
-                Spacer(modifier = Modifier.height(10.dp))
+                val effectiveDefaultSmartSort = if (defaultFolderSortMode == FolderSortMode.NAME) {
+                    FolderSortMode.NAME
+                } else {
+                    FolderSortMode.USAGE
+                }
+                Spacer(modifier = Modifier.height(14.dp))
                 Text(
-                    text = "Most Used is a smart folder sorted automatically by recency-weighted usage.",
+                    text = "Sort Most Used items by",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = "Follow global folder sort (A–Z or Usage), or pin a specific order for Most Used",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textMuted
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FolderSettingPill(
+                        label = "Default (${effectiveDefaultSmartSort.label})",
+                        selected = sortMode == null,
+                        onClick = {
+                            sortMode = null
+                            onUpdateFolderSettings(gridCols, null, showSections)
+                        }
+                    )
+                    listOf(FolderSortMode.USAGE, FolderSortMode.NAME).forEach { mode ->
+                        FolderSettingPill(
+                            label = mode.label,
+                            selected = sortMode == mode,
+                            onClick = {
+                                sortMode = mode
+                                onUpdateFolderSettings(gridCols, mode, showSections)
+                            }
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -636,7 +672,33 @@ fun FolderOpenOverlay(
     val isSmart = SmartFolders.isSmartFolder(folder.id)
     val effectiveColumns = (folder.gridColumns ?: defaultFolderColumns)
         .coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
-    val effectiveSortMode = if (isSmart) FolderSortMode.USAGE else (folder.sortMode ?: defaultFolderSortMode)
+    val effectiveSortMode = if (isSmart) {
+        when (folder.sortMode ?: defaultFolderSortMode) {
+            FolderSortMode.NAME -> FolderSortMode.NAME
+            else -> FolderSortMode.USAGE
+        }
+    } else {
+        folder.sortMode ?: defaultFolderSortMode
+    }
+    val orderedSmartEntries = remember(
+        isSmart,
+        smartMostUsedEntries,
+        effectiveSortMode,
+        appsByKey,
+        pinnedShortcuts
+    ) {
+        if (!isSmart || effectiveSortMode != FolderSortMode.NAME) {
+            smartMostUsedEntries
+        } else {
+            smartMostUsedEntries.sortedBy { entry ->
+                when (entry) {
+                    is MostUsedEntry.App -> appsByKey[entry.appKey]?.label.orEmpty().lowercase()
+                    is MostUsedEntry.Shortcut -> pinnedShortcuts[entry.shortcutId]?.label.orEmpty().lowercase()
+                    is MostUsedEntry.Contact -> entry.contact.displayName.lowercase()
+                }
+            }
+        }
+    }
     val effectiveShowSections = if (isSmart) showSmartFolderSections else (folder.showSections ?: showFolderSections)
 
     val resolvedAppIconByPackage = remember(appIconByPackage, appsByKey) {
@@ -1270,14 +1332,14 @@ fun FolderOpenOverlay(
                     ) {
                         if (isSmart) {
                             if (effectiveShowSections) {
-                                val smartApps = remember(smartMostUsedEntries) {
-                                    smartMostUsedEntries.filterIsInstance<MostUsedEntry.App>()
+                                val smartApps = remember(orderedSmartEntries) {
+                                    orderedSmartEntries.filterIsInstance<MostUsedEntry.App>()
                                 }
-                                val smartShortcuts = remember(smartMostUsedEntries) {
-                                    smartMostUsedEntries.filterIsInstance<MostUsedEntry.Shortcut>()
+                                val smartShortcuts = remember(orderedSmartEntries) {
+                                    orderedSmartEntries.filterIsInstance<MostUsedEntry.Shortcut>()
                                 }
-                                val smartContacts = remember(smartMostUsedEntries) {
-                                    smartMostUsedEntries.filterIsInstance<MostUsedEntry.Contact>()
+                                val smartContacts = remember(orderedSmartEntries) {
+                                    orderedSmartEntries.filterIsInstance<MostUsedEntry.Contact>()
                                 }
                                 val sections = buildList<Triple<String, Color, List<MostUsedEntry>>> {
                                     if (smartApps.isNotEmpty()) add(Triple("Apps", overlayPalette.primary, smartApps))
@@ -1321,7 +1383,7 @@ fun FolderOpenOverlay(
                                 }
                             } else {
                                 SmartFolderEntriesGrid(
-                                    entries = smartMostUsedEntries,
+                                    entries = orderedSmartEntries,
                                     columns = effectiveColumns,
                                     folderId = folder.id,
                                     location = location,
@@ -1644,7 +1706,8 @@ private fun RegularFolderTilesGrid(
                                     shortcutIcons = shortcutIcons,
                                     cachedContacts = cachedContacts,
                                     cachedContactPhotos = cachedContactPhotos,
-                                    allFolders = launcherState.folders
+                                    allFolders = launcherState.folders,
+                                    showNotificationBadge = true
                                 )
                                 Spacer(modifier = Modifier.height(5.dp))
                                 GridTileLabel(sub.name)
@@ -1678,7 +1741,7 @@ private fun RegularFolderTilesGrid(
                                 onCancelDrag = onCancelFolderDrag,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                AppIconImage(app = app, size = folderIconSize, iconShape = iconShape)
+                                AppIconImage(app = app, size = folderIconSize, iconShape = iconShape, showNotificationBadge = true)
                                 Spacer(modifier = Modifier.height(5.dp))
                                 GridTileLabel(app.label)
                             }
@@ -1828,7 +1891,7 @@ private fun SmartFolderEntriesGrid(
                                     onCancelDrag = onCancelFolderDrag,
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    AppIconImage(app = app, size = folderIconSize, iconShape = iconShape)
+                                    AppIconImage(app = app, size = folderIconSize, iconShape = iconShape, showNotificationBadge = true)
                                     Spacer(modifier = Modifier.height(5.dp))
                                     GridTileLabel(app.label)
                                 }

@@ -1,4 +1,4 @@
-name: Build Release APK
+name: Build Debug APK (Release Key)
 
 on:
   push:
@@ -49,34 +49,15 @@ jobs:
             echo "RELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD" >> "$GITHUB_ENV"
             keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$RELEASE_KEYSTORE_PASSWORD" -alias "$RELEASE_KEY_ALIAS" | grep SHA256
           else
-            echo "::warning::RELEASE_KEYSTORE_BASE64 secret is not set; building unsigned release APK."
+            echo "::warning::RELEASE_KEYSTORE_BASE64 secret is not set; Gradle will use the default debug keystore."
           fi
 
-      - name: Build Release APK
-        run: gradle assembleRelease --stacktrace
+      - name: Build Debug APK
+        run: gradle assembleDebug --stacktrace
 
-      - name: Select Release APK output
-        run: |
-          if [ -f "app/build/outputs/apk/release/app-release.apk" ]; then
-            echo "APK_PATH=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_ENV"
-          elif [ -f "app/build/outputs/apk/release/app-release-unsigned.apk" ]; then
-            echo "APK_PATH=app/build/outputs/apk/release/app-release-unsigned.apk" >> "$GITHUB_ENV"
-          else
-            echo "::error::No release APK found in app/build/outputs/apk/release/"
-            ls -la app/build/outputs/apk/release/ || true
-            exit 1
-          fi
-
-      - name: Upload Release APK artifact
+      - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: anu-launcher-release-apk
-          path: ${{ env.APK_PATH }}
+          name: anu-launcher-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
-      - name: Upload R8 mapping file
-        uses: actions/upload-artifact@v7
-        with:
-          name: anu-launcher-release-mapping
-          path: app/build/outputs/mapping/release/mapping.txt
-          if-no-files-found: ignore

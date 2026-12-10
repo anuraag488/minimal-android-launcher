@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -65,9 +66,11 @@ import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
+import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
+import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -147,6 +150,19 @@ object NotificationUiRuntimeStore {
         stale.forEach { conversationExpandedMap.remove(it) }
     }
 }
+
+data class NotificationCardBehaviorConfig(
+    val showNotifications: Boolean = true,
+    val pinWeatherCalendarAtTop: Boolean = false,
+    val swipeLeftAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
+    val swipeRightAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
+    val defaultSnoozeMinutes: Int = NotificationWidgetConfig.DEFAULT_SNOOZE_MINUTES,
+    val onSnoozeNotification: (key: String, durationMinutes: Int) -> Unit = { key, mins ->
+        NotificationHub.snooze(key, mins.toLong() * 60_000L)
+    }
+)
+
+val LocalNotificationCardBehavior = compositionLocalOf { NotificationCardBehaviorConfig() }
 
 /**
  * Built-in Home Screen Notification Widget component.
@@ -254,6 +270,9 @@ fun BuiltInNotificationCard(
                 )
         ) {
             val cardContext = LocalContext.current
+            val behavior = LocalNotificationCardBehavior.current
+            val showNotificationsSection = behavior.showNotifications
+            val pinWeatherCalendar = behavior.pinWeatherCalendarAtTop
             val notificationsExpanded = NotificationUiRuntimeStore.isCardExpanded(cardContext, item.id)
             LaunchedEffect(notifications) {
                 NotificationUiRuntimeStore.pruneInactiveConversations(notifications.mapTo(HashSet()) { it.key })
@@ -339,15 +358,17 @@ fun BuiltInNotificationCard(
                 Spacer(modifier = Modifier.height(6.dp))
             }
 
-            // Unified scrollable body: Weather (Google Weather API) + Upcoming Calendar Events + Collapsible Active Notifications
-            if (useDynamicSizing) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (hasTopSections) {
+            val headerBgColor = if (isResizing) palette.dialogSurface else palette.cardSurface
+            val pinNotifHeaderAboveList = showNotificationsSection &&
+                notifications.isNotEmpty() &&
+                (pinWeatherCalendar || !hasTopSections)
+
+            if (!showNotificationsSection) {
+                if (hasTopSections) {
+                    Column(
+                        modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth())
+                            .verticalScroll(rememberScrollState())
+                    ) {
                         WeatherCalendarCombinedCard(
                             showWeather = showWeather,
                             weatherState = weatherState,
@@ -365,7 +386,45 @@ fun BuiltInNotificationCard(
                             onLongPress = onLongPressCard
                         )
                     }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .combinedClickable(onClick = {}, onLongClick = onLongPressCard)
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Enable Weather, Calendar, or Notifications in Launcher Settings",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                    }
+                }
+            } else {
+                // Pinned Weather + Calendar card stays fixed at top when pinWeatherCalendar is enabled
+                if (hasTopSections && pinWeatherCalendar) {
+                    WeatherCalendarCombinedCard(
+                        showWeather = showWeather,
+                        weatherState = weatherState,
+                        showCalendar = showCalendar,
+                        hasCalendarPermission = hasCalendarPermission,
+                        upcomingEvents = upcomingEvents,
+                        onRefreshWeather = onRefreshWeather,
+                        onConfigureWeather = onConfigureWeather,
+                        onRequestLocationPermission = onRequestLocationPermission,
+                        onOpenWeatherDetails = onOpenWeatherDetails,
+                        onRequestCalendarPermission = onRequestCalendarPermission,
+                        onOpenCalendarEvent = onOpenCalendarEvent,
+                        onOpenCalendarApp = onOpenCalendarApp,
+                        cardCornerRadius = innerRadius,
+                        onLongPress = onLongPressCard
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
 
+                // Pinned "Notifications (N)" + "Clear all" header when Weather+Calendar is pinned (or absent) and notifications aren't empty
+                if (pinNotifHeaderAboveList) {
                     NotificationsSectionHeader(
                         count = notifications.size,
                         clearableCount = clearableCount,
@@ -376,57 +435,27 @@ fun BuiltInNotificationCard(
                         onClearAll = onClearAllClearable,
                         onLongPress = onLongPressCard
                     )
-
                     if (notificationsExpanded) {
-                        when {
-                            !hasNotificationAccess -> {
-                                NotificationAccessPromptRow(
-                                    compact = hasTopSections,
-                                    cardCornerRadius = innerRadius,
-                                    onRequestAccess = onRequestNotificationAccess,
-                                    onLongPress = onLongPressCard
-                                )
-                            }
-                            notifications.isEmpty() -> {
-                                EmptyNotificationsRow(
-                                    hiddenOngoingCount = hiddenOngoingCount,
-                                    onLongPress = onLongPressCard
-                                )
-                            }
-                            else -> {
-                                notifications.forEach { notif ->
-                                    key(notif.key) {
-                                        SwipeableNotificationRow(
-                                            notification = notif,
-                                            swipeToCancelEnabled = swipeToCancelEnabled,
-                                            showCloseButton = showCloseButton,
-                                            closeButtonOnLeft = closeButtonOnLeft,
-                                            cardCornerRadius = innerRadius,
-                                            onOpen = { onOpenNotification(notif) },
-                                            onTriggerAction = { action -> onTriggerAction(notif, action) },
-                                            onSendDirectReply = { action, replyText, fromChoice ->
-                                                onSendDirectReply(notif, action, replyText, fromChoice)
-                                            },
-                                            onDismiss = { onDismissNotification(notif.key) },
-                                            onLongPress = { menuNotification = notif }
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        Spacer(modifier = Modifier.height(6.dp))
                     }
-
-                    Spacer(modifier = Modifier.height(2.dp))
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
+
+                val listModifier = if (useDynamicSizing) {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                } else {
+                    Modifier
+                        .fillMaxWidth()
                         .weight(1f)
-                        .fillMaxWidth(),
+                }
+
+                LazyColumn(
+                    modifier = listModifier,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     contentPadding = PaddingValues(bottom = 4.dp)
                 ) {
-                    if (hasTopSections) {
+                    if (hasTopSections && !pinWeatherCalendar) {
                         item(key = "weather_calendar_combined") {
                             WeatherCalendarCombinedCard(
                                 showWeather = showWeather,
@@ -447,17 +476,41 @@ fun BuiltInNotificationCard(
                         }
                     }
 
-                    item(key = "notifications_divider") {
-                        NotificationsSectionHeader(
-                            count = notifications.size,
-                            clearableCount = clearableCount,
-                            hasAccess = hasNotificationAccess,
-                            expanded = notificationsExpanded,
-                            onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
-                            badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
-                            onClearAll = onClearAllClearable,
-                            onLongPress = onLongPressCard
-                        )
+                    if (!pinNotifHeaderAboveList) {
+                        if (notifications.isNotEmpty()) {
+                            stickyHeader(key = "notifications_divider") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(headerBgColor)
+                                        .padding(vertical = 2.dp)
+                                ) {
+                                    NotificationsSectionHeader(
+                                        count = notifications.size,
+                                        clearableCount = clearableCount,
+                                        hasAccess = hasNotificationAccess,
+                                        expanded = notificationsExpanded,
+                                        onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
+                                        badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
+                                        onClearAll = onClearAllClearable,
+                                        onLongPress = onLongPressCard
+                                    )
+                                }
+                            }
+                        } else {
+                            item(key = "notifications_divider") {
+                                NotificationsSectionHeader(
+                                    count = notifications.size,
+                                    clearableCount = clearableCount,
+                                    hasAccess = hasNotificationAccess,
+                                    expanded = notificationsExpanded,
+                                    onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
+                                    badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
+                                    onClearAll = onClearAllClearable,
+                                    onLongPress = onLongPressCard
+                                )
+                            }
+                        }
                     }
 
                     if (notificationsExpanded) {
@@ -488,6 +541,9 @@ fun BuiltInNotificationCard(
                                     SwipeableNotificationRow(
                                         notification = notif,
                                         swipeToCancelEnabled = swipeToCancelEnabled,
+                                        swipeLeftAction = behavior.swipeLeftAction,
+                                        swipeRightAction = behavior.swipeRightAction,
+                                        defaultSnoozeMinutes = behavior.defaultSnoozeMinutes,
                                         showCloseButton = showCloseButton,
                                         closeButtonOnLeft = closeButtonOnLeft,
                                         cardCornerRadius = innerRadius,
@@ -497,6 +553,7 @@ fun BuiltInNotificationCard(
                                             onSendDirectReply(notif, action, replyText, fromChoice)
                                         },
                                         onDismiss = { onDismissNotification(notif.key) },
+                                        onSnooze = { mins -> behavior.onSnoozeNotification(notif.key, mins) },
                                         onLongPress = { menuNotification = notif }
                                     )
                                 }

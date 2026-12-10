@@ -348,6 +348,22 @@ object LayoutSpacingConfig {
     const val MAX_ICON_TILE_PADDING_DP = 16
 }
 
+enum class NotificationSwipeAction(
+    val storageKey: String,
+    val label: String
+) {
+    OFF("off", "Off"),
+    DISMISS("dismiss", "Dismiss"),
+    SNOOZE("snooze", "Snooze");
+
+    companion object {
+        fun fromStorageKey(key: String?, fallback: NotificationSwipeAction): NotificationSwipeAction {
+            if (key.isNullOrBlank()) return fallback
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: fallback
+        }
+    }
+}
+
 object NotificationWidgetConfig {
     const val DEFAULT_MAX_HEIGHT_DP = 360
     const val MIN_MAX_HEIGHT_DP = 160
@@ -359,6 +375,16 @@ object NotificationWidgetConfig {
     const val MAX_CORNER_RADIUS_DP = 32
     const val CORNER_RADIUS_STEP_DP = 2
 
+    const val DEFAULT_SNOOZE_MINUTES = 30
+    const val MIN_SNOOZE_MINUTES = 5
+    const val MAX_SNOOZE_MINUTES = 240
+    val SNOOZE_PRESETS_MINUTES = listOf(15, 30, 60, 120)
+
+    fun formatSnoozeLabel(minutes: Int): String = when {
+        minutes < 60 -> "${minutes}m"
+        minutes % 60 == 0 -> "${minutes / 60}h"
+        else -> "${minutes / 60}h ${minutes % 60}m"
+    }
 }
 
 object WeatherConfig {
@@ -821,6 +847,14 @@ sealed interface HomeItem {
         override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE
     ) : HomeItem
 
+    data class AppDrawerWidget(
+        override val id: String,
+        override val col: Int = 0,
+        override val row: Int = 0,
+        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
+        override val rowSpan: Int = 3 * HomeGridConfig.SUBGRID_SCALE
+    ) : HomeItem
+
 
     data class LockScreenShortcut(
         override val id: String,
@@ -876,10 +910,17 @@ data class LauncherSettings(
     val drawerSearchBarPosition: DrawerSearchBarPosition = DrawerSearchBarPosition.TOP,
     val drawerAzRailPosition: DrawerAzRailPosition = DrawerAzRailPosition.OFF,
     val subGridPositioning: Boolean = true,
+    val showNotificationsInNotificationCard: Boolean = true,
+    val pinWeatherCalendarInNotificationCard: Boolean = false,
+    val showNotificationBadges: Boolean = true,
+    val openNotificationDialogOnAppTap: Boolean = false,
     val hideOngoingNotifications: Boolean = false,
     val notificationDynamicHeight: Boolean = false,
     val notificationMaxHeightDp: Int = NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP,
     val notificationSwipeToCancel: Boolean = true,
+    val notificationSwipeLeftAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
+    val notificationSwipeRightAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
+    val notificationSnoozeMinutes: Int = NotificationWidgetConfig.DEFAULT_SNOOZE_MINUTES,
     val showNotificationCloseButton: Boolean = true,
     val notificationCloseButtonOnLeft: Boolean = false,
     val notificationCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
@@ -887,6 +928,8 @@ data class LauncherSettings(
     val showMostUsedFolderInDrawer: Boolean = true,
     val showDrawerSections: Boolean = false,
     val showMostUsedFolderSections: Boolean = false,
+    val mostUsedFolderSortMode: FolderSortMode? = null,
+    val mostUsedFolderGridColumns: Int? = null,
     val mostUsedIncludeApps: Boolean = true,
     val mostUsedIncludeShortcuts: Boolean = true,
     val mostUsedIncludeContacts: Boolean = true,
@@ -1034,7 +1077,10 @@ data class LauncherState(
                 appKeys = appKeys,
                 widgets = emptyList(),
                 shortcutIds = shortcutIds,
-                contactLookupKeys = contactKeys
+                contactLookupKeys = contactKeys,
+                sortMode = settings.mostUsedFolderSortMode,
+                gridColumns = settings.mostUsedFolderGridColumns,
+                showSections = settings.showMostUsedFolderSections
             )
         }
         return folders[folderId]
@@ -1185,6 +1231,12 @@ sealed interface DragPayload {
         val rowSpan: Int,
         val sourcePageIndex: Int
     ) : DragPayload
+    data class HomeAppDrawerWidget(
+        val itemId: String,
+        val colSpan: Int,
+        val rowSpan: Int,
+        val sourcePageIndex: Int
+    ) : DragPayload
     data class HomeLockShortcut(
         val itemId: String,
         val sourcePageIndex: Int
@@ -1248,7 +1300,7 @@ data class ActiveDrag(
     val totalDistancePx: Float = 0f,
     val promotedToHome: Boolean = false,
     val dragThresholdPx: Float = when (payload) {
-        is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> 10f
+        is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard, is DragPayload.HomeAppDrawerWidget -> 10f
         is DragPayload.FolderApp, is DragPayload.FolderShortcut, is DragPayload.FolderContact, is DragPayload.FolderSubfolder -> 18f
         else -> 28f
     }
@@ -1270,6 +1322,7 @@ data class ActiveDrag(
             is DragPayload.HomeFolder,
             is DragPayload.HomeWidget,
             is DragPayload.HomeNotificationCard,
+            is DragPayload.HomeAppDrawerWidget,
             is DragPayload.HomeLockShortcut,
             is DragPayload.HomePinnedShortcut,
             is DragPayload.HomeContact -> hasEnteredDragMode

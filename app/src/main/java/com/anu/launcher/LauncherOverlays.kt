@@ -53,7 +53,11 @@ import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.WidgetDestination
+import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.service.ActiveNotificationItem
+import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.components.AppLongPressMenuOverlay
+import com.anu.launcher.ui.components.AppNotificationsPreviewDialog
 import com.anu.launcher.ui.components.ConfirmExternalPinDialog
 import com.anu.launcher.ui.components.ContactOptionsOverlay
 import com.anu.launcher.ui.components.ContactPickerDialog
@@ -94,17 +98,23 @@ internal fun BoxScope.LauncherDragChromeOverlay(
     val palette = LocalLauncherPalette.current
     val drag = ui.activeDrag ?: return
 
-    val isHomeDrag = drag.payload is DragPayload.HomeApp ||
+    val isDrawerToHomeDrag = drag.isOverHomeCanvas && (
+        drag.payload is DragPayload.DrawerFolder ||
+            drag.payload is DragPayload.DrawerApp ||
+            drag.payload is DragPayload.DrawerShortcut ||
+            drag.payload is DragPayload.DrawerContact
+        )
+    val isFolderToHomeDrag = drag.isDraggingOutOfFolder && drag.isOverHomeCanvas
+    val isHomeItemDrag = drag.payload is DragPayload.HomeApp ||
         drag.payload is DragPayload.HomeFolder ||
         drag.payload is DragPayload.HomeWidget ||
         drag.payload is DragPayload.HomeNotificationCard ||
+        drag.payload is DragPayload.HomeAppDrawerWidget ||
         drag.payload is DragPayload.HomeLockShortcut ||
         drag.payload is DragPayload.HomePinnedShortcut ||
-        drag.payload is DragPayload.HomeContact ||
-        (drag.isDraggingOutOfFolder && drag.isOverHomeCanvas)
+        drag.payload is DragPayload.HomeContact
 
-    if (drag.hasEnteredDragMode && isHomeDrag) {
-        val showUninstall = drag.payload is DragPayload.HomeApp
+    if (drag.hasEnteredDragMode && (isHomeItemDrag || isFolderToHomeDrag || isDrawerToHomeDrag)) {
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -113,53 +123,53 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
         ) {
-            TopDropZonePill(
-                iconRes = R.drawable.ic_close,
-                label = "Remove",
-                isActive = hoverTarget == HoverTarget.TopRemoveZone,
-                activeColor = Color(0xDDDC2626),
-                modifier = Modifier.weight(1f)
-            )
-            if (showUninstall) {
-                TopDropZonePill(
-                    iconRes = R.drawable.ic_delete,
-                    label = "Uninstall",
-                    isActive = hoverTarget == HoverTarget.TopUninstallZone,
-                    activeColor = Color(0xDDB91C1C),
-                    modifier = Modifier.weight(1f)
-                )
+            when {
+                isDrawerToHomeDrag -> {
+                    val isCancelling = hoverTarget == HoverTarget.BottomCancelZone
+                    TopDropZonePill(
+                        iconRes = R.drawable.ic_close,
+                        label = if (isCancelling) "Release to cancel" else "Cancel",
+                        isActive = isCancelling,
+                        activeColor = palette.dangerContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                isFolderToHomeDrag -> {
+                    val isCancelling = hoverTarget == HoverTarget.BottomCancelZone
+                    TopDropZonePill(
+                        iconRes = R.drawable.ic_delete,
+                        label = "Remove",
+                        isActive = hoverTarget == HoverTarget.TopRemoveZone,
+                        activeColor = Color(0xDDDC2626),
+                        modifier = Modifier.weight(1f)
+                    )
+                    TopDropZonePill(
+                        iconRes = R.drawable.ic_close,
+                        label = if (isCancelling) "Release to cancel" else "Cancel",
+                        isActive = isCancelling,
+                        activeColor = palette.dangerContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                else -> {
+                    TopDropZonePill(
+                        iconRes = R.drawable.ic_close,
+                        label = "Remove",
+                        isActive = hoverTarget == HoverTarget.TopRemoveZone,
+                        activeColor = Color(0xDDDC2626),
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (drag.payload is DragPayload.HomeApp) {
+                        TopDropZonePill(
+                            iconRes = R.drawable.ic_delete,
+                            label = "Uninstall",
+                            isActive = hoverTarget == HoverTarget.TopUninstallZone,
+                            activeColor = Color(0xDDB91C1C),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
-        }
-    }
-
-    if (drag.isOverHomeCanvas && (
-            drag.payload is DragPayload.DrawerFolder ||
-                drag.payload is DragPayload.DrawerApp ||
-                drag.payload is DragPayload.DrawerShortcut ||
-                drag.payload is DragPayload.DrawerContact ||
-                drag.isDraggingOutOfFolder
-            )
-    ) {
-        val isCancelling = hoverTarget == HoverTarget.BottomCancelZone
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 24.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(if (isCancelling) palette.dangerContainer else palette.dialogSurface)
-                .border(
-                    width = 1.5.dp,
-                    color = if (isCancelling) Color.White else palette.borderStrong,
-                    shape = RoundedCornerShape(999.dp)
-                )
-                .padding(horizontal = 24.dp, vertical = 12.dp)
-        ) {
-            Text(
-                text = if (isCancelling) "Release to cancel" else "Drag here to cancel",
-                style = MaterialTheme.typography.labelLarge,
-                color = if (isCancelling) Color.White else palette.textPrimary
-            )
         }
     }
 
@@ -202,6 +212,7 @@ internal fun LauncherInWindowOverlays(
     hasLockAccessibility: Boolean,
     resumeTick: Int,
     callbacks: LauncherActivityCallbacks,
+    onLaunchOrPreviewApp: (AppInfo) -> Unit,
     onEndDrag: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -287,10 +298,7 @@ internal fun LauncherInWindowOverlays(
                 },
                 onDismiss = { ui.openFolderTarget = null },
                 onLaunchApp = { app ->
-                    ui.isDrawerOpen = false
-                    ui.drawerAutoFocusSearch = false
-                    stateHolder.recordAppLaunch(app.key)
-                    callbacks.onLaunchApp(app)
+                    onLaunchOrPreviewApp(app)
                 },
                 onLaunchPinnedShortcut = { sc ->
                     ui.isDrawerOpen = false
@@ -899,6 +907,7 @@ internal fun LauncherDialogsHost(
     hasLockAccessibility: Boolean,
     hasLocationPermission: Boolean,
     hasContactsPermission: Boolean,
+    visibleNotifications: List<ActiveNotificationItem>,
     callbacks: LauncherActivityCallbacks
 ) {
     val context = LocalContext.current
@@ -1068,6 +1077,10 @@ internal fun LauncherDialogsHost(
                 stateHolder.addNotificationCardToHome(currentPageIndex)
                 callbacks.onShowToast("Notification widget added")
             },
+            onAddAppDrawerWidget = {
+                stateHolder.addAppDrawerWidgetToHome(currentPageIndex)
+                callbacks.onShowToast("App Drawer widget added")
+            },
             onAddLockShortcut = {
                 stateHolder.addLockShortcutToHome(currentPageIndex)
                 callbacks.onShowToast("Lock Screen shortcut added")
@@ -1159,10 +1172,17 @@ internal fun LauncherDialogsHost(
             onWallpaperColorSourceChange = { stateHolder.setWallpaperColorSource(it) },
             onThemeAccentChange = { stateHolder.setThemeAccent(it) },
             onSurfaceOpacityChange = { stateHolder.setSurfaceOpacityPercent(it) },
+            onToggleShowNotificationsInCard = { stateHolder.setShowNotificationsInNotificationCard(it) },
+            onTogglePinWeatherCalendarInCard = { stateHolder.setPinWeatherCalendarInNotificationCard(it) },
+            onToggleShowNotificationBadges = { stateHolder.setShowNotificationBadges(it) },
+            onToggleOpenNotificationDialogOnAppTap = { stateHolder.setOpenNotificationDialogOnAppTap(it) },
             onToggleHideOngoingNotifications = { stateHolder.setHideOngoingNotifications(it) },
             onToggleNotificationDynamicHeight = { stateHolder.setNotificationDynamicHeight(it) },
             onNotificationMaxHeightChange = { stateHolder.setNotificationMaxHeightDp(it) },
             onToggleNotificationSwipeToCancel = { stateHolder.setNotificationSwipeToCancel(it) },
+            onNotificationSwipeLeftActionChange = { stateHolder.setNotificationSwipeLeftAction(it) },
+            onNotificationSwipeRightActionChange = { stateHolder.setNotificationSwipeRightAction(it) },
+            onNotificationSnoozeMinutesChange = { stateHolder.setNotificationSnoozeMinutes(it) },
             onSetNotificationCloseButtonMode = { show, onLeft ->
                 stateHolder.setNotificationCloseButtonMode(show, onLeft)
             },
@@ -1195,6 +1215,60 @@ internal fun LauncherDialogsHost(
             onClearCrashLog = callbacks.onClearCrashLog,
             onOpenDefaultHomeSettings = callbacks.onOpenDefaultHomeSettings,
             onRestartLauncher = callbacks.onRestartLauncher
+        )
+    }
+
+    ui.appNotificationDialogTarget?.let { targetApp ->
+        val appNotifications = remember(visibleNotifications, targetApp.packageName) {
+            visibleNotifications.filter { it.packageName == targetApp.packageName }
+        }
+        AppNotificationsPreviewDialog(
+            app = targetApp,
+            notifications = appNotifications,
+            iconShape = launcherState.settings.iconShape,
+            swipeLeftAction = launcherState.settings.notificationSwipeLeftAction,
+            swipeRightAction = launcherState.settings.notificationSwipeRightAction,
+            defaultSnoozeMinutes = launcherState.settings.notificationSnoozeMinutes,
+            showCloseButton = launcherState.settings.showNotificationCloseButton,
+            closeButtonOnLeft = launcherState.settings.notificationCloseButtonOnLeft,
+            cornerRadiusDp = launcherState.settings.notificationCornerRadiusDp,
+            onDismiss = { ui.appNotificationDialogTarget = null },
+            onLaunchApp = {
+                ui.appNotificationDialogTarget = null
+                ui.openFolderTarget = null
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                ui.drawerSearchQuery = ""
+                stateHolder.recordAppLaunch(targetApp.key)
+                callbacks.onLaunchApp(targetApp)
+            },
+            onOpenNotification = { notif ->
+                ui.appNotificationDialogTarget = null
+                ui.openFolderTarget = null
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                callbacks.onOpenNotification(notif)
+            },
+            onTriggerAction = callbacks.onTriggerNotificationAction,
+            onSendDirectReply = callbacks.onSendDirectReply,
+            onDismissNotification = { key -> NotificationHub.dismiss(key) },
+            onSnoozeNotification = { key, mins ->
+                val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
+                if (ok) {
+                    callbacks.onShowToast("Snoozed for ${NotificationWidgetConfig.formatSnoozeLabel(mins)}")
+                } else {
+                    callbacks.onShowToast("Unable to snooze notification")
+                }
+            },
+            onClearAllForApp = {
+                appNotifications
+                    .filter { it.isClearable && !it.isMedia && !it.isOngoing }
+                    .forEach { NotificationHub.dismiss(it.key) }
+            },
+            onCreateRuleFromNotification = { notif ->
+                ui.appNotificationDialogTarget = null
+                ui.notificationRuleEditorSeed = NotificationRuleEditorSeed(fromNotification = notif)
+            }
         )
     }
 

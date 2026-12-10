@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import android.os.Build
 import android.os.SystemClock
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -34,6 +35,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -77,6 +80,8 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.anu.launcher.R
+import com.anu.launcher.model.NotificationSwipeAction
+import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.MediaProgressInfo
 import com.anu.launcher.service.NotificationHub
@@ -109,6 +114,9 @@ private val ConsumeHorizontalNestedScroll = object : NestedScrollConnection {
 internal fun SwipeableNotificationRow(
     notification: ActiveNotificationItem,
     swipeToCancelEnabled: Boolean,
+    swipeLeftAction: NotificationSwipeAction = if (swipeToCancelEnabled) NotificationSwipeAction.DISMISS else NotificationSwipeAction.OFF,
+    swipeRightAction: NotificationSwipeAction = if (swipeToCancelEnabled) NotificationSwipeAction.DISMISS else NotificationSwipeAction.OFF,
+    defaultSnoozeMinutes: Int = NotificationWidgetConfig.DEFAULT_SNOOZE_MINUTES,
     showCloseButton: Boolean = true,
     closeButtonOnLeft: Boolean,
     cardCornerRadius: Dp = 14.dp,
@@ -116,6 +124,9 @@ internal fun SwipeableNotificationRow(
     onTriggerAction: (NotificationActionItem) -> Unit,
     onSendDirectReply: (NotificationActionItem, String, Boolean) -> Unit,
     onDismiss: () -> Unit,
+    onSnooze: (durationMinutes: Int) -> Unit = { mins ->
+        NotificationHub.snooze(notification.key, mins.toLong() * 60_000L)
+    },
     onLongPress: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -124,15 +135,37 @@ internal fun SwipeableNotificationRow(
     val offsetX = remember(notification.key) { Animatable(0f) }
     var rowWidthPx by remember { mutableFloatStateOf(300f) }
     val latestOnDismiss by rememberUpdatedState(onDismiss)
+    val latestOnSnooze by rememberUpdatedState(onSnooze)
+    val latestDefaultSnooze by rememberUpdatedState(defaultSnoozeMinutes)
 
     var activeReplyActionIndex by remember(notification.key) { mutableStateOf<Int?>(null) }
     var replyDraft by remember(notification.key) { mutableStateOf("") }
+    var snoozeMenuExpanded by remember(notification.key) { mutableStateOf(false) }
 
     val timeLabel = remember(notification.postTime) {
         SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(notification.postTime))
     }
 
-    val allowSwipe = swipeToCancelEnabled && notification.isClearable
+    val canSnooze = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && notification.isClearable && !notification.isOngoing
+    val effectiveLeftAction = when (swipeLeftAction) {
+        NotificationSwipeAction.DISMISS -> if (notification.isClearable) NotificationSwipeAction.DISMISS else NotificationSwipeAction.OFF
+        NotificationSwipeAction.SNOOZE -> if (canSnooze) NotificationSwipeAction.SNOOZE else NotificationSwipeAction.OFF
+        NotificationSwipeAction.OFF -> NotificationSwipeAction.OFF
+    }
+    val effectiveRightAction = when (swipeRightAction) {
+        NotificationSwipeAction.DISMISS -> if (notification.isClearable) NotificationSwipeAction.DISMISS else NotificationSwipeAction.OFF
+        NotificationSwipeAction.SNOOZE -> if (canSnooze) NotificationSwipeAction.SNOOZE else NotificationSwipeAction.OFF
+        NotificationSwipeAction.OFF -> NotificationSwipeAction.OFF
+    }
+    val latestLeftAction by rememberUpdatedState(effectiveLeftAction)
+    val latestRightAction by rememberUpdatedState(effectiveRightAction)
+
+    val allowSwipe = effectiveLeftAction != NotificationSwipeAction.OFF || effectiveRightAction != NotificationSwipeAction.OFF
+    val activeSwipeAction = when {
+        offsetX.value > 0f -> effectiveRightAction
+        offsetX.value < 0f -> effectiveLeftAction
+        else -> NotificationSwipeAction.OFF
+    }
     val swipeProgress = if (allowSwipe) {
         (abs(offsetX.value) / (rowWidthPx * 0.45f).coerceAtLeast(1f)).coerceIn(0f, 1f)
     } else {
@@ -169,20 +202,26 @@ internal fun SwipeableNotificationRow(
         else -> 0.75.dp
     }
 
+    val swipeBgBaseColor = when (activeSwipeAction) {
+        NotificationSwipeAction.SNOOZE -> Color(0xCCD97706)
+        NotificationSwipeAction.DISMISS -> Color(0xCCDC2626)
+        NotificationSwipeAction.OFF -> Color.Transparent
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .onSizeChanged { rowWidthPx = it.width.toFloat().coerceAtLeast(1f) }
             .clip(cardShape)
             .background(
-                if (allowSwipe && abs(offsetX.value) > 4f) {
-                    Color(0xCCDC2626).copy(alpha = 0.25f + 0.65f * swipeProgress)
+                if (allowSwipe && activeSwipeAction != NotificationSwipeAction.OFF && abs(offsetX.value) > 4f) {
+                    swipeBgBaseColor.copy(alpha = 0.25f + 0.65f * swipeProgress)
                 } else {
                     Color.Transparent
                 }
             )
     ) {
-        if (allowSwipe && abs(offsetX.value) > 12f) {
+        if (allowSwipe && activeSwipeAction != NotificationSwipeAction.OFF && abs(offsetX.value) > 12f) {
             Row(
                 modifier = Modifier
                     .matchParentSize()
@@ -191,10 +230,23 @@ internal fun SwipeableNotificationRow(
                 horizontalArrangement = if (offsetX.value > 0f) Arrangement.Start else Arrangement.End
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_delete),
-                    contentDescription = "Dismiss",
+                    painter = painterResource(
+                        if (activeSwipeAction == NotificationSwipeAction.SNOOZE) R.drawable.ic_snooze else R.drawable.ic_delete
+                    ),
+                    contentDescription = activeSwipeAction.label,
                     tint = Color.White,
                     modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (activeSwipeAction == NotificationSwipeAction.SNOOZE) {
+                        "Snooze ${NotificationWidgetConfig.formatSnoozeLabel(defaultSnoozeMinutes)}"
+                    } else {
+                        "Dismiss"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }
@@ -216,21 +268,36 @@ internal fun SwipeableNotificationRow(
                 .border(rowBorderWidth, rowBorder, cardShape)
                 .then(
                     if (allowSwipe) {
-                        Modifier.pointerInput(notification.key, allowSwipe) {
+                        Modifier.pointerInput(notification.key, effectiveLeftAction, effectiveRightAction) {
                             detectHorizontalDragGestures(
                                 onHorizontalDrag = { change, dragAmount ->
-                                    change.consume()
-                                    scope.launch {
-                                        offsetX.snapTo(offsetX.value + dragAmount)
+                                    val candidate = offsetX.value + dragAmount
+                                    val minX = if (latestLeftAction != NotificationSwipeAction.OFF) -rowWidthPx else 0f
+                                    val maxX = if (latestRightAction != NotificationSwipeAction.OFF) rowWidthPx else 0f
+                                    val clamped = candidate.coerceIn(minX, maxX)
+                                    if (clamped != offsetX.value || abs(offsetX.value) > 1f) {
+                                        change.consume()
+                                        scope.launch {
+                                            offsetX.snapTo(clamped)
+                                        }
                                     }
                                 },
                                 onDragEnd = {
                                     val threshold = (rowWidthPx * 0.32f).coerceAtLeast(90f)
-                                    if (abs(offsetX.value) >= threshold) {
+                                    val triggeredAction = when {
+                                        offsetX.value >= threshold -> latestRightAction
+                                        offsetX.value <= -threshold -> latestLeftAction
+                                        else -> NotificationSwipeAction.OFF
+                                    }
+                                    if (triggeredAction != NotificationSwipeAction.OFF) {
                                         scope.launch {
                                             val target = if (offsetX.value > 0f) rowWidthPx else -rowWidthPx
                                             offsetX.animateTo(target, tween(140))
-                                            latestOnDismiss()
+                                            when (triggeredAction) {
+                                                NotificationSwipeAction.DISMISS -> latestOnDismiss()
+                                                NotificationSwipeAction.SNOOZE -> latestOnSnooze(latestDefaultSnooze)
+                                                NotificationSwipeAction.OFF -> Unit
+                                            }
                                         }
                                     } else {
                                         scope.launch {
@@ -270,6 +337,17 @@ internal fun SwipeableNotificationRow(
                             contentDescription = "Cancel notification",
                             tint = palette.danger,
                             modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    if (canSnooze) {
+                        NotificationSnoozeIconButton(
+                            expanded = snoozeMenuExpanded,
+                            defaultMinutes = defaultSnoozeMinutes,
+                            onExpandedChange = { snoozeMenuExpanded = it },
+                            onSelectMinutes = { mins ->
+                                snoozeMenuExpanded = false
+                                onSnooze(mins)
+                            }
                         )
                     }
                     Spacer(modifier = Modifier.width(6.dp))
@@ -399,6 +477,17 @@ internal fun SwipeableNotificationRow(
 
                 if (showCloseButton && notification.isClearable && !closeButtonOnLeft) {
                     Spacer(modifier = Modifier.width(4.dp))
+                    if (canSnooze) {
+                        NotificationSnoozeIconButton(
+                            expanded = snoozeMenuExpanded,
+                            defaultMinutes = defaultSnoozeMinutes,
+                            onExpandedChange = { snoozeMenuExpanded = it },
+                            onSelectMinutes = { mins ->
+                                snoozeMenuExpanded = false
+                                onSnooze(mins)
+                            }
+                        )
+                    }
                     IconButton(
                         onClick = onDismiss,
                         modifier = Modifier.size(22.dp)
@@ -532,7 +621,7 @@ internal fun SwipeableNotificationRow(
                                         Image(
                                             bitmap = action.icon,
                                             contentDescription = action.title.ifEmpty { "Media action" },
-                                            colorFilter = ColorFilter.tint(fgColor),
+                                            colorFilter = if (action.isIconMonochrome) ColorFilter.tint(fgColor) else null,
                                             modifier = Modifier.size(19.dp)
                                         )
                                     }
@@ -599,7 +688,7 @@ internal fun SwipeableNotificationRow(
                                     Image(
                                         bitmap = action.icon,
                                         contentDescription = action.title.ifEmpty { "Action" },
-                                        colorFilter = ColorFilter.tint(actionFg),
+                                        colorFilter = if (action.isIconMonochrome) ColorFilter.tint(actionFg) else null,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -731,6 +820,63 @@ internal fun SwipeableNotificationRow(
         }
     }
 }
+@Composable
+private fun NotificationSnoozeIconButton(
+    expanded: Boolean,
+    defaultMinutes: Int,
+    onExpandedChange: (Boolean) -> Unit,
+    onSelectMinutes: (Int) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val presets = remember(defaultMinutes) {
+        (listOf(defaultMinutes) + NotificationWidgetConfig.SNOOZE_PRESETS_MINUTES).distinct().sorted()
+    }
+    Box {
+        IconButton(
+            onClick = { onExpandedChange(true) },
+            modifier = Modifier.size(22.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_snooze),
+                contentDescription = "Snooze notification",
+                tint = palette.warning,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) }
+        ) {
+            presets.forEach { mins ->
+                val isDefault = mins == defaultMinutes
+                val label = when {
+                    mins < 60 -> "Snooze $mins min"
+                    mins == 60 -> "Snooze 1 hour"
+                    mins % 60 == 0 -> "Snooze ${mins / 60} hours"
+                    else -> "Snooze ${mins / 60}h ${mins % 60}m"
+                }
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = if (isDefault) "$label (default)" else label,
+                            fontWeight = if (isDefault) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_snooze),
+                            contentDescription = null,
+                            tint = if (isDefault) palette.primary else palette.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = { onSelectMinutes(mins) }
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun NotificationRemoteViewsHost(
     notificationKey: String,

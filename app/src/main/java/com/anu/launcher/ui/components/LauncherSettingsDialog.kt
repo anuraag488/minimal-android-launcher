@@ -69,6 +69,7 @@ import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherSettings
+import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.ThemeAccentOption
@@ -141,10 +142,17 @@ fun LauncherSettingsDialog(
     onWallpaperColorSourceChange: (WallpaperColorSource) -> Unit,
     onThemeAccentChange: (ThemeAccentOption) -> Unit,
     onSurfaceOpacityChange: (Int) -> Unit,
+    onToggleShowNotificationsInCard: (Boolean) -> Unit = {},
+    onTogglePinWeatherCalendarInCard: (Boolean) -> Unit = {},
+    onToggleShowNotificationBadges: (Boolean) -> Unit = {},
+    onToggleOpenNotificationDialogOnAppTap: (Boolean) -> Unit = {},
     onToggleHideOngoingNotifications: (Boolean) -> Unit,
     onToggleNotificationDynamicHeight: (Boolean) -> Unit,
     onNotificationMaxHeightChange: (Int) -> Unit,
     onToggleNotificationSwipeToCancel: (Boolean) -> Unit,
+    onNotificationSwipeLeftActionChange: (NotificationSwipeAction) -> Unit = {},
+    onNotificationSwipeRightActionChange: (NotificationSwipeAction) -> Unit = {},
+    onNotificationSnoozeMinutesChange: (Int) -> Unit = {},
     onSetNotificationCloseButtonMode: (show: Boolean, onLeft: Boolean) -> Unit,
     onNotificationCornerRadiusChange: (Int) -> Unit,
     onOpenNotificationRules: () -> Unit,
@@ -1207,6 +1215,43 @@ fun LauncherSettingsDialog(
                         onToggle = { toggleSection(SettingsSectionId.NOTIFICATIONS) }
                     ) {
                         SettingToggleRow(
+                            title = "Show notifications in widget",
+                            subtitle = "Turn off to use the card purely as a Weather & Calendar widget",
+                            checked = settings.showNotificationsInNotificationCard,
+                            onCheckedChange = onToggleShowNotificationsInCard
+                        )
+
+                        if (settings.showNotificationsInNotificationCard && (settings.showWeatherInNotificationCard || settings.showCalendarInNotificationCard)) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            SettingToggleRow(
+                                title = "Pin Weather & Calendar at top",
+                                subtitle = "Keep the Weather & Calendar header fixed while scrolling notifications",
+                                checked = settings.pinWeatherCalendarInNotificationCard,
+                                onCheckedChange = onTogglePinWeatherCalendarInCard
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Show notification count badges",
+                            subtitle = "Show numeric counts on app & folder icons (obeys rules) and show notified apps in App Drawer",
+                            checked = settings.showNotificationBadges,
+                            onCheckedChange = onToggleShowNotificationBadges
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Show notification dialog on app tap",
+                            subtitle = "Tapping an app with active notifications opens its notifications with swipe actions & a Launch button",
+                            checked = settings.openNotificationDialogOnAppTap,
+                            onCheckedChange = onToggleOpenNotificationDialogOnAppTap
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
                             title = "Hide ongoing & non-clearable notifications",
                             subtitle = "Hide persistent & foreground items (media notifications always stay visible at the top)",
                             checked = settings.hideOngoingNotifications,
@@ -1235,14 +1280,75 @@ fun LauncherSettingsDialog(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                        SettingToggleRow(
-                            title = "Swipe to cancel notification",
-                            subtitle = "Swipe left or right on clearable notifications to dismiss them",
-                            checked = settings.notificationSwipeToCancel,
-                            onCheckedChange = onToggleNotificationSwipeToCancel
+                        Text(
+                            text = "Swipe left action",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
                         )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        NotificationSwipeActionRow(
+                            selected = settings.notificationSwipeLeftAction,
+                            onSelect = onNotificationSwipeLeftActionChange
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = "Swipe right action",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        NotificationSwipeActionRow(
+                            selected = settings.notificationSwipeRightAction,
+                            onSelect = onNotificationSwipeRightActionChange
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = "Default snooze duration",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Used when swiping to snooze (and highlighted in the snooze button menu)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            NotificationWidgetConfig.SNOOZE_PRESETS_MINUTES.forEach { mins ->
+                                val isSelected = settings.notificationSnoozeMinutes == mins
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                        .border(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { onNotificationSnoozeMinutesChange(mins) }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = NotificationWidgetConfig.formatSnoozeLabel(mins),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
 
                         Spacer(modifier = Modifier.height(6.dp))
 
@@ -2441,6 +2547,44 @@ private fun GestureActionPickerSection(
                         maxLines = 1
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationSwipeActionRow(
+    selected: NotificationSwipeAction,
+    onSelect: (NotificationSwipeAction) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        NotificationSwipeAction.entries.forEach { action ->
+            val isSelected = action == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                    .border(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) palette.primary else palette.borderSubtle,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onSelect(action) }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = action.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                    maxLines = 1
+                )
             }
         }
     }
