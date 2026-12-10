@@ -83,6 +83,8 @@ class AppDrawerWidgetHostBridge(
     val onWidgetSearchQueryChange: (widgetId: String, query: String) -> Unit,
     val getWidgetAzLetter: (widgetId: String) -> String?,
     val onWidgetAzLetterChange: (widgetId: String, letter: String?) -> Unit,
+    val getWidgetShowHidden: (widgetId: String) -> Boolean = { false },
+    val onWidgetToggleShowHidden: (widgetId: String) -> Unit = {},
     val isDraggingOverHome: Boolean,
     val isDraggingDrawerAppInDrawer: Boolean,
     val draggedAppKey: String?,
@@ -193,13 +195,18 @@ fun BuiltInAppDrawerCard(
 
     var fallbackSearchQuery by remember(item.id) { mutableStateOf("") }
     var fallbackAzLetter by remember(item.id) { mutableStateOf<String?>(null) }
+    var fallbackShowHidden by remember(item.id) { mutableStateOf(false) }
     val widgetSearchQuery = bridge?.getWidgetSearchQuery?.invoke(item.id) ?: fallbackSearchQuery
     val widgetAzLetter = bridge?.getWidgetAzLetter?.invoke(item.id) ?: fallbackAzLetter
+    val widgetShowHidden = bridge?.getWidgetShowHidden?.invoke(item.id) ?: fallbackShowHidden
     val setWidgetSearchQuery: (String) -> Unit = { q ->
         if (bridge != null) bridge.onWidgetSearchQueryChange(item.id, q) else fallbackSearchQuery = q
     }
     val setWidgetAzLetter: (String?) -> Unit = { letter ->
         if (bridge != null) bridge.onWidgetAzLetterChange(item.id, letter) else fallbackAzLetter = letter
+    }
+    val toggleWidgetShowHidden: () -> Unit = {
+        if (bridge != null) bridge.onWidgetToggleShowHidden(item.id) else fallbackShowHidden = !fallbackShowHidden
     }
     var widgetAppShortcuts by remember(item.id) { mutableStateOf<List<AvailableAppShortcutItem>>(emptyList()) }
     var widgetContacts by remember(item.id) { mutableStateOf<List<ContactInfo>>(emptyList()) }
@@ -434,6 +441,8 @@ fun BuiltInAppDrawerCard(
                     notifications = notifications,
                     searchQuery = widgetSearchQuery,
                     selectedAzLetter = widgetAzLetter,
+                    showHiddenItems = widgetShowHidden,
+                    onToggleShowHiddenItems = toggleWidgetShowHidden,
                     autoFocusSearch = false,
                     refreshKey = refreshKey,
                     isDraggingOverHome = bridge?.isDraggingOverHome == true,

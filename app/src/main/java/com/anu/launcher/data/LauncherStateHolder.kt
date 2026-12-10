@@ -9,6 +9,7 @@ import com.anu.launcher.model.AppUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.CalendarWidgetConfig
 import com.anu.launcher.model.DrawerAzPadPosition
+import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerSearchBarPosition
@@ -180,12 +181,31 @@ class LauncherStateHolder(
             current.cachedContacts
         }
 
-        if (nextPinned === current.pinnedShortcuts && nextContacts === current.cachedContacts) {
+        val nextHidden = if (current.hiddenDrawerItemKeys.isNotEmpty()) {
+            current.hiddenDrawerItemKeys.filterTo(LinkedHashSet()) { token ->
+                val sid = DrawerHiddenItemKeys.shortcutIdFrom(token)
+                val lk = DrawerHiddenItemKeys.contactLookupKeyFrom(token)
+                when {
+                    sid != null -> sid in nextPinned
+                    lk != null -> lk in nextContacts
+                    else -> true
+                }
+            }
+        } else {
+            current.hiddenDrawerItemKeys
+        }
+
+        if (
+            nextPinned === current.pinnedShortcuts &&
+            nextContacts === current.cachedContacts &&
+            nextHidden.size == current.hiddenDrawerItemKeys.size
+        ) {
             return current
         }
         return current.copy(
             pinnedShortcuts = nextPinned,
-            cachedContacts = nextContacts
+            cachedContacts = nextContacts,
+            hiddenDrawerItemKeys = nextHidden
         )
     }
 
@@ -964,6 +984,40 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(drawerAzPadPosition = position)) }
     }
 
+    fun togglePinAppInDrawer(appKey: String): Boolean {
+        if (appKey.isBlank()) return false
+        var nowPinned = false
+        update { current ->
+            if (appKey in current.pinnedDrawerAppKeys) {
+                nowPinned = false
+                current.copy(pinnedDrawerAppKeys = current.pinnedDrawerAppKeys.filterNot { it == appKey })
+            } else {
+                nowPinned = true
+                val hiddenToken = DrawerHiddenItemKeys.forApp(appKey)
+                current.copy(
+                    pinnedDrawerAppKeys = current.pinnedDrawerAppKeys + appKey,
+                    hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken
+                )
+            }
+        }
+        return nowPinned
+    }
+
+    fun toggleHideDrawerItem(hiddenKey: String): Boolean {
+        if (hiddenKey.isBlank()) return false
+        var nowHidden = false
+        update { current ->
+            if (hiddenKey in current.hiddenDrawerItemKeys) {
+                nowHidden = false
+                current.copy(hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenKey)
+            } else {
+                nowHidden = true
+                current.copy(hiddenDrawerItemKeys = current.hiddenDrawerItemKeys + hiddenKey)
+            }
+        }
+        return nowHidden
+    }
+
     fun setDoubleTapHomeAction(action: HomeGestureAction) {
         update { it.copy(settings = it.settings.copy(doubleTapHomeAction = action)) }
     }
@@ -1684,14 +1738,49 @@ class LauncherStateHolder(
             }
         }
 
+        var pinnedChanged = false
+        val updatedPinnedApps = state.pinnedDrawerAppKeys.map { storedKey ->
+            if (storedKey in installedByKey) {
+                storedKey
+            } else {
+                val pkg = storedKey.substringBefore('/')
+                val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
+                if (replacement != null && replacement.key != storedKey) {
+                    pinnedChanged = true
+                    replacement.key
+                } else {
+                    storedKey
+                }
+            }
+        }.distinct()
+
+        var hiddenChanged = false
+        val updatedHiddenKeys = state.hiddenDrawerItemKeys.mapTo(LinkedHashSet()) { token ->
+            val storedAppKey = DrawerHiddenItemKeys.appKeyFrom(token)
+            if (storedAppKey == null || storedAppKey in installedByKey) {
+                token
+            } else {
+                val pkg = storedAppKey.substringBefore('/')
+                val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
+                if (replacement != null && replacement.key != storedAppKey) {
+                    hiddenChanged = true
+                    DrawerHiddenItemKeys.forApp(replacement.key)
+                } else {
+                    token
+                }
+            }
+        }
+
         val labelsChanged = nextRemembered != state.rememberedAppLabels
-        if (!pagesChanged && !foldersChanged && !labelsChanged) return
+        if (!pagesChanged && !foldersChanged && !labelsChanged && !pinnedChanged && !hiddenChanged) return
 
         update { current ->
             current.copy(
                 pages = if (pagesChanged) updatedPages else current.pages,
                 folders = if (foldersChanged) updatedFolders else current.folders,
-                rememberedAppLabels = nextRemembered
+                rememberedAppLabels = nextRemembered,
+                pinnedDrawerAppKeys = if (pinnedChanged) updatedPinnedApps else current.pinnedDrawerAppKeys,
+                hiddenDrawerItemKeys = if (hiddenChanged) updatedHiddenKeys else current.hiddenDrawerItemKeys
             )
         }
     }
@@ -1740,9 +1829,11 @@ class LauncherStateHolder(
             if (toDelete.isEmpty()) {
                 current.copy(pages = nextPages)
             } else {
+                val deletedFolderHiddenTokens = toDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
                 current.copy(
                     folders = current.folders - toDelete,
                     pages = nextPages,
+                    hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
                     recentSearchItems = current.recentSearchItems.filterNot {
                         it is RecentSearchItem.Folder && it.folderId in toDelete
                     }
@@ -1770,9 +1861,11 @@ class LauncherStateHolder(
             if (toDelete.isEmpty()) {
                 current.copy(drawerFolderIds = nextDrawer)
             } else {
+                val deletedFolderHiddenTokens = toDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
                 current.copy(
                     folders = current.folders - toDelete,
                     drawerFolderIds = nextDrawer,
+                    hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
                     recentSearchItems = current.recentSearchItems.filterNot {
                         it is RecentSearchItem.Folder && it.folderId in toDelete
                     }
@@ -1807,10 +1900,12 @@ class LauncherStateHolder(
                     f
                 }
             }
+            val deletedFolderHiddenTokens = toDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
             current.copy(
                 folders = cleanedFolders,
                 drawerFolderIds = current.drawerFolderIds.filterNot { it in toDelete },
                 pages = nextPages,
+                hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
                 recentSearchItems = current.recentSearchItems.filterNot {
                     it is RecentSearchItem.Folder && it.folderId in toDelete
                 }

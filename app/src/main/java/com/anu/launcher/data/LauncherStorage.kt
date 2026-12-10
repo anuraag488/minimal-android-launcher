@@ -528,6 +528,22 @@ class LauncherStorage(context: Context) {
             }
         }
 
+        val pinnedDrawerAppKeys = buildList {
+            val arr = root.optJSONArray("pinnedDrawerAppKeys") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val key = arr.optString(i)
+                if (key.isNotBlank()) add(key)
+            }
+        }.distinct()
+
+        val hiddenDrawerItemKeys = buildSet {
+            val arr = root.optJSONArray("hiddenDrawerItemKeys") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val token = arr.optString(i)
+                if (token.isNotBlank()) add(token)
+            }
+        }
+
         val pagesArray = root.optJSONArray("pages")
         val pages = if (pagesArray != null && pagesArray.length() > 0) {
             buildList {
@@ -672,6 +688,8 @@ class LauncherStorage(context: Context) {
             drawerFolderIds = drawerFolderIds,
             drawerShortcutIds = drawerShortcutIds,
             drawerContactLookupKeys = drawerContactLookupKeys,
+            pinnedDrawerAppKeys = pinnedDrawerAppKeys,
+            hiddenDrawerItemKeys = hiddenDrawerItemKeys,
             pages = pages,
             primaryPageIndex = root.optInt("primaryPageIndex", 0).coerceIn(0, (pages.size - 1).coerceAtLeast(0)),
             settings = settings,
@@ -1000,6 +1018,12 @@ class LauncherStorage(context: Context) {
         root.put("drawerFolderIds", JSONArray(state.drawerFolderIds))
         root.put("drawerShortcutIds", JSONArray(state.drawerShortcutIds))
         root.put("drawerContactLookupKeys", JSONArray(state.drawerContactLookupKeys))
+        if (state.pinnedDrawerAppKeys.isNotEmpty()) {
+            root.put("pinnedDrawerAppKeys", JSONArray(state.pinnedDrawerAppKeys))
+        }
+        if (state.hiddenDrawerItemKeys.isNotEmpty()) {
+            root.put("hiddenDrawerItemKeys", JSONArray(state.hiddenDrawerItemKeys.toList()))
+        }
 
         val pagesArray = JSONArray()
         state.pages.forEach { page ->

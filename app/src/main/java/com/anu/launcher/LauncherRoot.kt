@@ -199,8 +199,10 @@ internal class LauncherUiState {
     var drawerAutoFocusSearch by mutableStateOf(false)
     var drawerSearchQuery by mutableStateOf("")
     var drawerAzFilterLetter by mutableStateOf<String?>(null)
+    var drawerShowHiddenItems by mutableStateOf(false)
     val widgetSearchQueries = mutableStateMapOf<String, String>()
     val widgetAzFilterLetters = mutableStateMapOf<String, String>()
+    val widgetShowHiddenItems = mutableStateMapOf<String, Boolean>()
     var focusedDrawerWidgetId by mutableStateOf<String?>(null)
     var activeWidgetAzPadOverlay by mutableStateOf<ActiveAzPadOverlayState?>(null)
     var resizingWidgetId by mutableStateOf<String?>(null)
@@ -316,11 +318,16 @@ internal class LauncherUiState {
             is DragPayload.HomePinnedShortcut -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
             is DragPayload.HomeContact -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
             is DragPayload.DrawerFolder -> closestDrawerRect(
-                listOf(drawerTileBounds["folder:${payload.folderId}"], drawerTileBounds["recent_folder:${payload.folderId}"]),
+                listOf(
+                    drawerTileBounds["hidden_folder:${payload.folderId}"],
+                    drawerTileBounds["folder:${payload.folderId}"],
+                    drawerTileBounds["recent_folder:${payload.folderId}"]
+                ),
                 touchPos
             )
             is DragPayload.DrawerApp -> closestDrawerRect(
                 listOf(
+                    drawerTileBounds["pinned_app:${payload.appKey}"],
                     drawerTileBounds["notified_app:${payload.appKey}"],
                     drawerTileBounds["most_used_app:${payload.appKey}"],
                     drawerTileBounds["recent_app:${payload.appKey}"],
@@ -534,6 +541,7 @@ internal fun LauncherRoot(
             ui.activeWidgetAzPadOverlay = null
         } else {
             ui.drawerAzFilterLetter = null
+            ui.drawerShowHiddenItems = false
         }
     }
 
@@ -643,6 +651,9 @@ internal fun LauncherRoot(
         ui.widgetAzFilterLetters.keys.toList().forEach { id ->
             if (id !in activeWidgetIds) ui.widgetAzFilterLetters.remove(id)
         }
+        ui.widgetShowHiddenItems.keys.toList().forEach { id ->
+            if (id !in activeWidgetIds) ui.widgetShowHiddenItems.remove(id)
+        }
     }
 
     BackHandler(enabled = true) {
@@ -656,6 +667,9 @@ internal fun LauncherRoot(
         }?.id
         val activeAzWidgetId = currentPageDrawerWidgets.firstOrNull {
             !ui.widgetAzFilterLetters[it.id].isNullOrEmpty()
+        }?.id
+        val activeHiddenWidgetId = currentPageDrawerWidgets.firstOrNull {
+            ui.widgetShowHiddenItems[it.id] == true
         }?.id
 
         when {
@@ -673,6 +687,7 @@ internal fun LauncherRoot(
             ui.resizingWidgetId != null -> ui.resizingWidgetId = null
             ui.drawerSearchQuery.isNotEmpty() -> ui.drawerSearchQuery = ""
             ui.drawerAzFilterLetter != null -> ui.drawerAzFilterLetter = null
+            ui.drawerShowHiddenItems -> ui.drawerShowHiddenItems = false
             ui.isDrawerOpen -> {
                 ui.drawerAutoFocusSearch = false
                 ui.isDrawerOpen = false
@@ -690,6 +705,9 @@ internal fun LauncherRoot(
             }
             activeAzWidgetId != null -> {
                 ui.widgetAzFilterLetters.remove(activeAzWidgetId)
+            }
+            activeHiddenWidgetId != null -> {
+                ui.widgetShowHiddenItems.remove(activeHiddenWidgetId)
             }
             pagerState.currentPage != launcherState.safePrimaryPageIndex -> scope.launch { pagerState.animateScrollToPage(launcherState.safePrimaryPageIndex) }
         }
@@ -945,6 +963,16 @@ internal fun LauncherRoot(
         getWidgetAzLetter = { id -> ui.widgetAzFilterLetters[id] },
         onWidgetAzLetterChange = { id, letter ->
             if (letter.isNullOrEmpty()) ui.widgetAzFilterLetters.remove(id) else ui.widgetAzFilterLetters[id] = letter
+        },
+        getWidgetShowHidden = { id -> ui.widgetShowHiddenItems[id] == true },
+        onWidgetToggleShowHidden = { id ->
+            val next = ui.widgetShowHiddenItems[id] != true
+            if (next) {
+                ui.widgetAzFilterLetters.remove(id)
+                ui.widgetShowHiddenItems[id] = true
+            } else {
+                ui.widgetShowHiddenItems.remove(id)
+            }
         },
         isDraggingOverHome = isDraggingOverHomeGlobal,
         isDraggingDrawerAppInDrawer = isDraggingDrawerAppInDrawerGlobal,
@@ -1368,6 +1396,12 @@ internal fun LauncherRoot(
                 notifications = visibleNotifications,
                 searchQuery = ui.drawerSearchQuery,
                 selectedAzLetter = ui.drawerAzFilterLetter,
+                showHiddenItems = ui.drawerShowHiddenItems,
+                onToggleShowHiddenItems = {
+                    val next = !ui.drawerShowHiddenItems
+                    ui.drawerShowHiddenItems = next
+                    if (next) ui.drawerAzFilterLetter = null
+                },
                 autoFocusSearch = ui.drawerAutoFocusSearch,
                 refreshKey = resumeTick,
                 isDraggingOverHome = isDraggingOverHome,

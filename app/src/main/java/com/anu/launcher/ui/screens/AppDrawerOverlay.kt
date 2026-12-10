@@ -86,6 +86,7 @@ import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.DragPayload
+import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerSearchBarPosition
@@ -231,6 +232,8 @@ fun AppDrawerOverlay(
     notifications: List<ActiveNotificationItem> = emptyList(),
     searchQuery: String,
     selectedAzLetter: String? = null,
+    showHiddenItems: Boolean = false,
+    onToggleShowHiddenItems: () -> Unit = {},
     autoFocusSearch: Boolean,
     refreshKey: Int = 0,
     isDraggingOverHome: Boolean,
@@ -314,6 +317,100 @@ fun AppDrawerOverlay(
         allApps.associate { it.packageName to it.icon }
     }
 
+    val manuallyHiddenAppKeys = remember(state.hiddenDrawerItemKeys) {
+        state.hiddenDrawerItemKeys.mapNotNullTo(HashSet()) { DrawerHiddenItemKeys.appKeyFrom(it) }
+    }
+    val manuallyHiddenFolderIds = remember(state.hiddenDrawerItemKeys) {
+        state.hiddenDrawerItemKeys.mapNotNullTo(HashSet()) { DrawerHiddenItemKeys.folderIdFrom(it) }
+    }
+    val manuallyHiddenShortcutIds = remember(state.hiddenDrawerItemKeys) {
+        state.hiddenDrawerItemKeys.mapNotNullTo(HashSet()) { DrawerHiddenItemKeys.shortcutIdFrom(it) }
+    }
+    val manuallyHiddenContactKeys = remember(state.hiddenDrawerItemKeys) {
+        state.hiddenDrawerItemKeys.mapNotNullTo(HashSet()) { DrawerHiddenItemKeys.contactLookupKeyFrom(it) }
+    }
+
+    val allHiddenDrawerFolders = remember(state.drawerFolderIds, state.folders, manuallyHiddenFolderIds) {
+        if (manuallyHiddenFolderIds.isEmpty()) emptyList()
+        else state.drawerFolderIds
+            .filter { it in manuallyHiddenFolderIds }
+            .mapNotNull { state.folders[it] }
+            .sortedBy { it.name.lowercase() }
+    }
+    val allHiddenDrawerTiles = remember(
+        allApps,
+        state.drawerShortcutIds,
+        state.pinnedShortcuts,
+        state.drawerContactLookupKeys,
+        state.cachedContacts,
+        manuallyHiddenAppKeys,
+        manuallyHiddenShortcutIds,
+        manuallyHiddenContactKeys
+    ) {
+        if (manuallyHiddenAppKeys.isEmpty() && manuallyHiddenShortcutIds.isEmpty() && manuallyHiddenContactKeys.isEmpty()) {
+            emptyList()
+        } else {
+            val hApps = allApps
+                .filter { it.key in manuallyHiddenAppKeys }
+                .map { DrawerUnifiedTile.AppTile(it) }
+            val hShortcuts = state.drawerShortcutIds
+                .filter { it in manuallyHiddenShortcutIds }
+                .mapNotNull { state.pinnedShortcuts[it] }
+                .map { DrawerUnifiedTile.ShortcutTile(it) }
+            val hContacts = state.drawerContactLookupKeys
+                .filter { it in manuallyHiddenContactKeys }
+                .mapNotNull { state.cachedContacts[it] }
+                .map { DrawerUnifiedTile.ContactTile(it) }
+            (hShortcuts + hContacts + hApps).sortedBy { it.sortLabel.lowercase() }
+        }
+    }
+    val totalHiddenItemsCount = allHiddenDrawerFolders.size + allHiddenDrawerTiles.size
+
+    val filteredHiddenFolders = remember(allHiddenDrawerFolders, searchQuery, showHiddenItems) {
+        if (!showHiddenItems) emptyList()
+        else {
+            val q = searchQuery.trim()
+            if (q.isEmpty()) allHiddenDrawerFolders
+            else allHiddenDrawerFolders.filter { it.name.contains(q, ignoreCase = true) }
+        }
+    }
+    val filteredHiddenTiles = remember(allHiddenDrawerTiles, searchQuery, showHiddenItems) {
+        if (!showHiddenItems) emptyList()
+        else {
+            val q = searchQuery.trim()
+            if (q.isEmpty()) allHiddenDrawerTiles
+            else allHiddenDrawerTiles.filter { tile ->
+                when (tile) {
+                    is DrawerUnifiedTile.AppTile ->
+                        AppSearchMatcher.labelOrPackageMatchRank(tile.app.label, tile.app.packageName, q) >= 0
+                    is DrawerUnifiedTile.ShortcutTile ->
+                        AppSearchMatcher.labelOrPackageMatchRank(tile.shortcut.label, tile.shortcut.packageName, q) >= 0
+                    is DrawerUnifiedTile.ContactTile ->
+                        AppSearchMatcher.labelOrPackageMatchRank(tile.contact.displayName, "", q) >= 0 ||
+                            tile.contact.primaryPhone?.contains(q, ignoreCase = true) == true
+                }
+            }
+        }
+    }
+
+    val pinnedDrawerApps = remember(
+        state.pinnedDrawerAppKeys,
+        appsByKey,
+        manuallyHiddenAppKeys,
+        searchQuery
+    ) {
+        if (searchQuery.isNotBlank() || state.pinnedDrawerAppKeys.isEmpty()) {
+            emptyList()
+        } else {
+            state.pinnedDrawerAppKeys
+                .filterNot { it in manuallyHiddenAppKeys }
+                .mapNotNull { appsByKey[it] }
+        }
+    }
+    val pinnedDrawerAppKeySet = remember(pinnedDrawerApps) {
+        pinnedDrawerApps.mapTo(HashSet()) { it.key }
+    }
+
     val hiddenHomeAppsInDrawer = remember(
         state.pages,
         state.folders,
@@ -328,21 +425,25 @@ fun AppDrawerOverlay(
     ) {
         state.folderAppsHiddenInDrawer()
     }
-    val hiddenAppsInDrawer = remember(hiddenHomeAppsInDrawer, hiddenFolderAppsInDrawer) {
-        if (hiddenHomeAppsInDrawer.isEmpty()) hiddenFolderAppsInDrawer
-        else if (hiddenFolderAppsInDrawer.isEmpty()) hiddenHomeAppsInDrawer
-        else hiddenHomeAppsInDrawer + hiddenFolderAppsInDrawer
+    val hiddenAppsInDrawer = remember(hiddenHomeAppsInDrawer, hiddenFolderAppsInDrawer, manuallyHiddenAppKeys) {
+        buildSet {
+            addAll(hiddenHomeAppsInDrawer)
+            addAll(hiddenFolderAppsInDrawer)
+            addAll(manuallyHiddenAppKeys)
+        }
     }
     val hiddenAppsInHighlights = remember(
         hiddenHomeAppsInDrawer,
         hiddenFolderAppsInDrawer,
+        manuallyHiddenAppKeys,
         state.settings.hideFolderAppsInDrawerHighlights
     ) {
-        if (state.settings.hideFolderAppsInDrawerHighlights) {
-            hiddenAppsInDrawer
-        } else {
-            // Hide Home screen apps always applies to Drawer Most Used & Recent as well
-            hiddenHomeAppsInDrawer
+        buildSet {
+            addAll(manuallyHiddenAppKeys)
+            addAll(hiddenHomeAppsInDrawer)
+            if (state.settings.hideFolderAppsInDrawerHighlights) {
+                addAll(hiddenFolderAppsInDrawer)
+            }
         }
     }
 
@@ -356,6 +457,8 @@ fun AppDrawerOverlay(
         state.settings.showNotificationBadges,
         notifications,
         allApps,
+        manuallyHiddenAppKeys,
+        pinnedDrawerAppKeySet,
         searchQuery
     ) {
         if (!state.settings.showNotificationBadges || searchQuery.isNotBlank() || notifications.isEmpty()) {
@@ -367,7 +470,11 @@ fun AppDrawerOverlay(
                 if (n.postTime > prev) latestByPkg[n.packageName] = n.postTime
             }
             allApps
-                .filter { it.packageName in latestByPkg }
+                .filter {
+                    it.packageName in latestByPkg &&
+                        it.key !in manuallyHiddenAppKeys &&
+                        it.key !in pinnedDrawerAppKeySet
+                }
                 .distinctBy { it.packageName }
                 .sortedWith(
                     compareByDescending<AppInfo> { latestByPkg[it.packageName] ?: 0L }
@@ -389,7 +496,10 @@ fun AppDrawerOverlay(
         state.settings.mostUsedIncludeShortcuts,
         state.settings.mostUsedIncludeContacts,
         hiddenAppsInHighlights,
+        pinnedDrawerAppKeySet,
         notifiedDrawerAppKeys,
+        manuallyHiddenShortcutIds,
+        manuallyHiddenContactKeys,
         appsByKey,
         drawerCols,
         searchQuery,
@@ -399,24 +509,24 @@ fun AppDrawerOverlay(
             emptyList()
         } else {
             val maxItems = drawerCols * MostUsedConfig.DRAWER_MAX_ROWS
-            val eligibleAppKeys = (if (hiddenAppsInHighlights.isNotEmpty()) {
-                appsByKey.keys - hiddenAppsInHighlights
-            } else {
-                appsByKey.keys
-            }) - notifiedDrawerAppKeys
+            val eligibleAppKeys = appsByKey.keys - hiddenAppsInHighlights - pinnedDrawerAppKeySet - notifiedDrawerAppKeys
             state.topMostUsedEntries(
-                limit = maxItems,
+                limit = maxItems + manuallyHiddenShortcutIds.size + manuallyHiddenContactKeys.size,
                 availableAppKeys = eligibleAppKeys,
                 nowMillis = nowMillis
             ).mapNotNull { entry ->
                 when (entry) {
                     is MostUsedEntry.App -> appsByKey[entry.appKey]?.let { ResolvedMostUsedTile.AppTile(it) }
-                    is MostUsedEntry.Shortcut -> state.pinnedShortcuts[entry.shortcutId]?.let {
-                        ResolvedMostUsedTile.ShortcutTile(it)
+                    is MostUsedEntry.Shortcut -> {
+                        if (entry.shortcutId in manuallyHiddenShortcutIds) null
+                        else state.pinnedShortcuts[entry.shortcutId]?.let { ResolvedMostUsedTile.ShortcutTile(it) }
                     }
-                    is MostUsedEntry.Contact -> ResolvedMostUsedTile.ContactTile(entry.contact)
+                    is MostUsedEntry.Contact -> {
+                        if (entry.contact.lookupKey in manuallyHiddenContactKeys) null
+                        else ResolvedMostUsedTile.ContactTile(entry.contact)
+                    }
                 }
-            }
+            }.take(maxItems)
         }
     }
 
@@ -432,6 +542,7 @@ fun AppDrawerOverlay(
         state.appUsageStats,
         state.pinnedShortcuts,
         state.cachedContacts,
+        manuallyHiddenFolderIds,
         appsByKey,
         searchQuery,
         nowMillis
@@ -446,6 +557,7 @@ fun AppDrawerOverlay(
                 }
             }
             state.drawerFolderIds
+                .filterNot { it in manuallyHiddenFolderIds }
                 .mapNotNull { state.folders[it] }
                 .filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
                 .sortedBy { it.name.lowercase() }
@@ -458,6 +570,9 @@ fun AppDrawerOverlay(
         allApps,
         appsByKey,
         hiddenAppsInDrawer,
+        manuallyHiddenAppKeys,
+        manuallyHiddenShortcutIds,
+        manuallyHiddenContactKeys,
         state.drawerShortcutIds,
         state.pinnedShortcuts,
         state.drawerContactLookupKeys,
@@ -467,9 +582,11 @@ fun AppDrawerOverlay(
         val q = searchQuery.trim()
         if (q.isEmpty()) {
             val shortcuts = state.drawerShortcutIds
+                .filterNot { it in manuallyHiddenShortcutIds }
                 .mapNotNull { state.pinnedShortcuts[it] }
                 .map { DrawerUnifiedTile.ShortcutTile(it) }
             val contacts = state.drawerContactLookupKeys
+                .filterNot { it in manuallyHiddenContactKeys }
                 .mapNotNull { state.cachedContacts[it] }
                 .map { DrawerUnifiedTile.ContactTile(it) }
             val apps = allApps
@@ -481,6 +598,7 @@ fun AppDrawerOverlay(
             val ranked = mutableListOf<Pair<Int, DrawerUnifiedTile>>()
 
             state.pinnedShortcuts.values
+                .filterNot { it.id in manuallyHiddenShortcutIds }
                 .distinctBy { sc ->
                     if (!sc.shortcutId.isNullOrBlank()) "${sc.packageName}/${sc.shortcutId}" else sc.id
                 }
@@ -504,6 +622,7 @@ fun AppDrawerOverlay(
                 }
 
             state.drawerContactLookupKeys
+                .filterNot { it in manuallyHiddenContactKeys }
                 .mapNotNull { state.cachedContacts[it] }
                 .forEach { c ->
                     val nameRank = AppSearchMatcher.labelOrPackageMatchRank(c.displayName, "", q)
@@ -514,7 +633,9 @@ fun AppDrawerOverlay(
                     }
                 }
 
-            allApps.forEach { app ->
+            allApps
+                .filterNot { it.key in manuallyHiddenAppKeys }
+                .forEach { app ->
                 val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
                 if (rank >= 0) {
                     ranked.add(rank to DrawerUnifiedTile.AppTile(app))
@@ -541,9 +662,13 @@ fun AppDrawerOverlay(
         state.pinnedShortcuts,
         state.cachedContacts,
         drawerFolders,
+        pinnedDrawerAppKeySet,
         mostUsedTiles,
         notifiedDrawerAppKeys,
         hiddenAppsInHighlights,
+        manuallyHiddenFolderIds,
+        manuallyHiddenShortcutIds,
+        manuallyHiddenContactKeys,
         appsByKey,
         isSearching,
         nowMillis
@@ -562,21 +687,21 @@ fun AppDrawerOverlay(
             state.recentSearchItems.mapNotNull { item ->
                 when (item) {
                     is RecentSearchItem.App -> {
-                        if (item.appKey in muApps || item.appKey in notifiedDrawerAppKeys || item.appKey in hiddenAppsInHighlights) null
+                        if (item.appKey in pinnedDrawerAppKeySet || item.appKey in muApps || item.appKey in notifiedDrawerAppKeys || item.appKey in hiddenAppsInHighlights) null
                         else appsByKey[item.appKey]?.let { ResolvedRecentSearch.AppItem(item, it) }
                     }
                     is RecentSearchItem.Shortcut -> {
-                        if (item.shortcutId in muShortcuts) null
+                        if (item.shortcutId in muShortcuts || item.shortcutId in manuallyHiddenShortcutIds) null
                         else state.pinnedShortcuts[item.shortcutId]?.let { ResolvedRecentSearch.ShortcutItem(item, it) }
                     }
                     is RecentSearchItem.Folder -> {
-                        if (item.folderId in shownFolderIds) null
+                        if (item.folderId in shownFolderIds || item.folderId in manuallyHiddenFolderIds) null
                         else state.resolveFolder(item.folderId, appsByKey.keys, nowMillis)?.let {
                             ResolvedRecentSearch.FolderItem(item, it)
                         }
                     }
                     is RecentSearchItem.Contact -> {
-                        if (item.lookupKey in muContacts) null
+                        if (item.lookupKey in muContacts || item.lookupKey in manuallyHiddenContactKeys) null
                         else state.cachedContacts[item.lookupKey]?.let { ResolvedRecentSearch.ContactItem(item, it) }
                     }
                 }
@@ -586,11 +711,12 @@ fun AppDrawerOverlay(
 
     // Exclude items already shown in Most Used or Recently Searched so
     // Folders -> Most Used -> Recently Searched -> Rest of Apps has zero duplicates
-    val restUnifiedTiles = remember(unifiedTiles, notifiedDrawerAppKeys, mostUsedTiles, resolvedRecentSearches, isSearching) {
-        if (isSearching || (notifiedDrawerAppKeys.isEmpty() && mostUsedTiles.isEmpty() && resolvedRecentSearches.isEmpty())) {
+    val restUnifiedTiles = remember(unifiedTiles, pinnedDrawerAppKeySet, notifiedDrawerAppKeys, mostUsedTiles, resolvedRecentSearches, isSearching) {
+        if (isSearching || (pinnedDrawerAppKeySet.isEmpty() && notifiedDrawerAppKeys.isEmpty() && mostUsedTiles.isEmpty() && resolvedRecentSearches.isEmpty())) {
             unifiedTiles
         } else {
             val shownApps = HashSet<String>().apply {
+                addAll(pinnedDrawerAppKeySet)
                 addAll(notifiedDrawerAppKeys)
                 mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.AppTile>().forEach { add(it.app.key) }
                 resolvedRecentSearches.filterIsInstance<ResolvedRecentSearch.AppItem>().forEach { add(it.app.key) }
@@ -829,6 +955,7 @@ fun AppDrawerOverlay(
 
     // Compute exact flat LazyVerticalGrid index where restUnifiedTiles starts
     val restStartIndex = remember(
+        pinnedDrawerApps.size,
         resolvedRecentSearches.size,
         state.settings.recentSearchStyle,
         drawerFolders.size,
@@ -838,6 +965,13 @@ fun AppDrawerOverlay(
         showSections
     ) {
         var idx = 0
+        if (pinnedDrawerApps.isNotEmpty()) {
+            if (showSections) idx += 1 // header_pinned_apps
+            idx += pinnedDrawerApps.size
+            if (showSections && (drawerFolders.isNotEmpty() || notifiedDrawerApps.isNotEmpty() || mostUsedTiles.isNotEmpty() || resolvedRecentSearches.isNotEmpty() || restUnifiedTiles.isNotEmpty())) {
+                idx += 1 // divider_pinned_apps
+            }
+        }
         if (drawerFolders.isNotEmpty()) {
             if (showSections) idx += 1 // header_folders
             idx += drawerFolders.size
@@ -885,10 +1019,14 @@ fun AppDrawerOverlay(
         state.pinnedShortcuts,
         state.drawerContactLookupKeys,
         state.cachedContacts,
+        manuallyHiddenAppKeys,
+        manuallyHiddenShortcutIds,
+        manuallyHiddenContactKeys,
         isSearching,
+        showHiddenItems,
         azRailPosition
     ) {
-        if (azRailPosition == DrawerAzRailPosition.OFF || isSearching) {
+        if (azRailPosition == DrawerAzRailPosition.OFF || isSearching || showHiddenItems) {
             emptyList()
         } else {
             val shortcutIds = LinkedHashSet<String>().apply {
@@ -899,11 +1037,17 @@ fun AppDrawerOverlay(
                 addAll(state.drawerContactLookupKeys)
                 state.folders.values.forEach { addAll(it.contactLookupKeys) }
             }
-            val shortcuts = shortcutIds.mapNotNull { state.pinnedShortcuts[it] }
+            val shortcuts = shortcutIds
+                .filterNot { it in manuallyHiddenShortcutIds }
+                .mapNotNull { state.pinnedShortcuts[it] }
                 .map { DrawerUnifiedTile.ShortcutTile(it) }
-            val contacts = contactKeys.mapNotNull { state.cachedContacts[it] }
+            val contacts = contactKeys
+                .filterNot { it in manuallyHiddenContactKeys }
+                .mapNotNull { state.cachedContacts[it] }
                 .map { DrawerUnifiedTile.ContactTile(it) }
-            val apps = allApps.map { DrawerUnifiedTile.AppTile(it) }
+            val apps = allApps
+                .filterNot { it.key in manuallyHiddenAppKeys }
+                .map { DrawerUnifiedTile.AppTile(it) }
             (shortcuts + contacts + apps)
                 .distinctBy { it.stableKey }
                 .sortedBy { it.sortLabel.lowercase() }
@@ -987,6 +1131,7 @@ fun AppDrawerOverlay(
 
     val showAzRail = (azRailPosition == DrawerAzRailPosition.LEFT || azRailPosition == DrawerAzRailPosition.RIGHT) &&
         !isSearching &&
+        !showHiddenItems &&
         !isAnyDragActive &&
         azRailEntries.size >= 2
 
@@ -1115,6 +1260,7 @@ fun AppDrawerOverlay(
         else -> null
     }
     val hintText = when {
+        showHiddenItems -> "Showing hidden items • Long-press any item to unhide"
         isSearching && topResultLabel != null -> "Tap Search on keyboard to open $topResultLabel"
         azFilterResult != null -> if (isBottomAzPadMode) "Filter \"${azFilterResult.letter}\" • Swipe outside pad or tap Show all" else "Letter \"${azFilterResult.letter}\" • Tap ★ or Show all for full drawer"
         else -> if (swipeDownToCloseEnabled) "Swipe down to close • Drag apps together for folders • Drag folders to Home to link" else "Drag apps together for folders • Drag folders to Home to link"
@@ -1324,6 +1470,9 @@ fun AppDrawerOverlay(
                         },
                         onClearSearchFocus = if (isEmbeddedWidget) clearSearchFocus else null,
                         onSearchSubmit = onSearchSubmit,
+                        showHiddenItems = showHiddenItems,
+                        hiddenItemsCount = totalHiddenItemsCount,
+                        onToggleShowHiddenItems = onToggleShowHiddenItems,
                         onOverflowExpandedChange = { overflowMenuExpanded = it },
                         onCreateDrawerFolder = onCreateDrawerFolder,
                         onAddDrawerShortcut = onAddDrawerShortcut,
@@ -1362,6 +1511,8 @@ fun AppDrawerOverlay(
                     .fillMaxWidth()
             ) {
             if (
+                !showHiddenItems &&
+                pinnedDrawerApps.isEmpty() &&
                 drawerFolders.isEmpty() &&
                 unifiedTiles.isEmpty() &&
                 visibleAppShortcuts.isEmpty() &&
@@ -1490,7 +1641,168 @@ fun AppDrawerOverlay(
                         verticalArrangement = Arrangement.spacedBy((drawerTilePadding * 1.5f + 6.dp).coerceIn(4.dp, 26.dp)),
                         horizontalArrangement = Arrangement.spacedBy(drawerHorizontalSpacing)
                     ) {
-                        if (azFilterResult != null) {
+                        if (showHiddenItems) {
+                            item(span = { GridItemSpan(drawerCols) }, key = "hidden_filter_banner", contentType = "az_banner") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(palette.primaryContainer.copy(alpha = 0.72f))
+                                        .border(0.75.dp, palette.primary.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_visibility_off),
+                                            contentDescription = null,
+                                            tint = palette.onPrimaryContainer,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        val countShown = filteredHiddenFolders.size + filteredHiddenTiles.size
+                                        Text(
+                                            text = "Hidden items ($countShown)",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.onPrimaryContainer,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Show normal",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.primary,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(palette.dialogSurface)
+                                            .clickable(onClick = onToggleShowHiddenItems)
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            if (filteredHiddenFolders.isEmpty() && filteredHiddenTiles.isEmpty()) {
+                                item(span = { GridItemSpan(drawerCols) }, key = "hidden_empty_state", contentType = "section_header") {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 36.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_visibility_off),
+                                            contentDescription = null,
+                                            tint = palette.textHint,
+                                            modifier = Modifier.size(32.dp)
+                                        )
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Text(
+                                            text = if (isSearching) "No matching hidden items" else "No hidden items",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = palette.textPrimary
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "Long-press any app, folder, shortcut, or contact in App Drawer to hide it",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textMuted
+                                        )
+                                    }
+                                }
+                            } else {
+                                if (filteredHiddenFolders.isNotEmpty()) {
+                                    items(
+                                        items = filteredHiddenFolders,
+                                        key = { "hidden_folder_${it.id}" },
+                                        contentType = { "folder" }
+                                    ) { folder ->
+                                        DraggableDrawerTile(
+                                            payload = DragPayload.DrawerFolder(folder.id),
+                                            isBeingDragged = false,
+                                            isMergeHighlighted = false,
+                                            tilePadding = drawerTilePadding,
+                                            boundsKey = "hidden_folder:${folder.id}",
+                                            onBoundsChanged = { rect ->
+                                                onRegisterDrawerBounds("hidden_folder:${folder.id}", rect)
+                                            },
+                                            onDisposeBounds = {
+                                                onUnregisterDrawerBounds("hidden_folder:${folder.id}")
+                                            },
+                                            onClick = {
+                                                keyboardController?.hide()
+                                                onFolderClick(folder)
+                                            },
+                                            onStartDrag = onStartDrag,
+                                            onDragDelta = onDragDelta,
+                                            onEndDrag = onEndDrag,
+                                            onCancelDrag = onCancelDrag
+                                        ) {
+                                            FolderPreviewIcon(
+                                                folder = folder,
+                                                appsByKey = appsByKey,
+                                                isLinked = state.isFolderLinked(folder.id),
+                                                size = drawerIconSize,
+                                                iconShape = iconShape,
+                                                pinnedShortcuts = state.pinnedShortcuts,
+                                                shortcutIcons = shortcutIcons,
+                                                cachedContacts = state.cachedContacts,
+                                                cachedContactPhotos = cachedContactPhotos,
+                                                showNotificationBadge = true
+                                            )
+                                            Spacer(modifier = Modifier.height(drawerLabelGap))
+                                            GridTileLabel(folder.name)
+                                        }
+                                    }
+                                }
+
+                                items(
+                                    items = filteredHiddenTiles,
+                                    key = { "hidden_${it.stableKey}" },
+                                    contentType = { drawerUnifiedContentType(it) }
+                                ) { tile ->
+                                    DrawerUnifiedTileCell(
+                                        tile = tile,
+                                        appIconByPackage = appIconByPackage,
+                                        shortcutIcons = shortcutIcons,
+                                        cachedContactPhotos = cachedContactPhotos,
+                                        draggedAppKey = draggedAppKey,
+                                        draggedShortcutId = draggedShortcutId,
+                                        draggedContactLookupKey = draggedContactLookupKey,
+                                        hoverTarget = hoverTarget,
+                                        drawerIconSize = drawerIconSize,
+                                        drawerTilePadding = drawerTilePadding,
+                                        drawerLabelGap = drawerLabelGap,
+                                        iconShape = iconShape,
+                                        onRegisterDrawerBounds = onRegisterDrawerBounds,
+                                        onUnregisterDrawerBounds = onUnregisterDrawerBounds,
+                                        onLaunchApp = { app ->
+                                            keyboardController?.hide()
+                                            onLaunchApp(app)
+                                        },
+                                        onLaunchPinnedShortcut = { sc ->
+                                            keyboardController?.hide()
+                                            onLaunchPinnedShortcut(sc)
+                                        },
+                                        onOpenContact = { contact ->
+                                            keyboardController?.hide()
+                                            onOpenContact(contact)
+                                        },
+                                        onStartDrag = onStartDrag,
+                                        onDragDelta = onDragDelta,
+                                        onEndDrag = onEndDrag,
+                                        onCancelDrag = onCancelDrag
+                                    )
+                                }
+                            }
+                        } else if (azFilterResult != null) {
                             item(span = { GridItemSpan(drawerCols) }, key = "az_filter_banner", contentType = "az_banner") {
                                 Row(
                                     modifier = Modifier
@@ -1664,7 +1976,70 @@ fun AppDrawerOverlay(
                                 }
                             }
                         } else {
-                        // 1. Folders first
+                        // 0. Pinned Apps first
+                        if (pinnedDrawerApps.isNotEmpty()) {
+                            if (showSections) {
+                                item(span = { GridItemSpan(drawerCols) }, key = "header_pinned_apps", contentType = "section_header") {
+                                    Text(
+                                        text = "Pinned",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = palette.primary,
+                                        modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                                    )
+                                }
+                            }
+
+                            items(
+                                items = pinnedDrawerApps,
+                                key = { "pinned_app_${it.key}" },
+                                contentType = { "app" }
+                            ) { app ->
+                                val isHighlighted =
+                                    hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key
+                                DraggableDrawerTile(
+                                    payload = DragPayload.DrawerApp(app.key),
+                                    isBeingDragged = draggedAppKey == app.key,
+                                    isMergeHighlighted = isHighlighted,
+                                    tilePadding = drawerTilePadding,
+                                    boundsKey = "pinned_app:${app.key}",
+                                    onBoundsChanged = { rect ->
+                                        onRegisterDrawerBounds("pinned_app:${app.key}", rect)
+                                    },
+                                    onDisposeBounds = {
+                                        onUnregisterDrawerBounds("pinned_app:${app.key}")
+                                    },
+                                    onClick = {
+                                        keyboardController?.hide()
+                                        onLaunchApp(app)
+                                    },
+                                    onStartDrag = onStartDrag,
+                                    onDragDelta = onDragDelta,
+                                    onEndDrag = onEndDrag,
+                                    onCancelDrag = onCancelDrag
+                                ) {
+                                    AppIconImage(
+                                        app = app,
+                                        size = drawerIconSize,
+                                        iconShape = iconShape,
+                                        showNotificationBadge = true,
+                                        isPinnedBadge = true
+                                    )
+                                    Spacer(modifier = Modifier.height(drawerLabelGap))
+                                    GridTileLabel(app.label)
+                                }
+                            }
+
+                            if (showSections && (drawerFolders.isNotEmpty() || notifiedDrawerApps.isNotEmpty() || mostUsedTiles.isNotEmpty() || resolvedRecentSearches.isNotEmpty() || restUnifiedTiles.isNotEmpty())) {
+                                item(span = { GridItemSpan(drawerCols) }, key = "divider_pinned_apps", contentType = "divider") {
+                                    HorizontalDivider(
+                                        color = palette.divider,
+                                        modifier = Modifier.padding(vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // 1. Folders
                         if (drawerFolders.isNotEmpty()) {
                             if (showSections) {
                                 item(span = { GridItemSpan(drawerCols) }, key = "header_folders", contentType = "section_header") {
@@ -2479,6 +2854,9 @@ fun AppDrawerOverlay(
                             onClearSearchFocus = clearSearchFocus,
                             alwaysShowClearWhenEmpty = true,
                             onSearchSubmit = onSearchSubmit,
+                            showHiddenItems = showHiddenItems,
+                            hiddenItemsCount = totalHiddenItemsCount,
+                            onToggleShowHiddenItems = onToggleShowHiddenItems,
                             onOverflowExpandedChange = { overflowMenuExpanded = it },
                             onCreateDrawerFolder = onCreateDrawerFolder,
                             onAddDrawerShortcut = onAddDrawerShortcut,
@@ -2494,6 +2872,9 @@ fun AppDrawerOverlay(
                             activeAzLetter = azFilterResult?.letter,
                             isPadOpen = isAzPadOverlayVisible,
                             overflowMenuExpanded = overflowMenuExpanded,
+                            showHiddenItems = showHiddenItems,
+                            hiddenItemsCount = totalHiddenItemsCount,
+                            onToggleShowHiddenItems = onToggleShowHiddenItems,
                             padPosition = state.settings.drawerAzPadPosition,
                             compact = isEmbeddedWidget,
                             onTapSearch = {
@@ -2619,6 +3000,9 @@ fun AppDrawerOverlay(
                             },
                             onClearSearchFocus = if (isEmbeddedWidget) clearSearchFocus else null,
                             onSearchSubmit = onSearchSubmit,
+                            showHiddenItems = showHiddenItems,
+                            hiddenItemsCount = totalHiddenItemsCount,
+                            onToggleShowHiddenItems = onToggleShowHiddenItems,
                             onOverflowExpandedChange = { overflowMenuExpanded = it },
                             onCreateDrawerFolder = onCreateDrawerFolder,
                             onAddDrawerShortcut = onAddDrawerShortcut,

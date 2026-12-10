@@ -41,6 +41,7 @@ import com.anu.launcher.data.toShapedIconBitmap
 import com.anu.launcher.model.ActiveDrag
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
+import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherBuiltinShortcuts
@@ -524,6 +525,30 @@ internal fun LauncherInWindowOverlays(
             currentPageIndex = currentPageIndex,
             onAppInfo = { callbacks.onOpenAppInfo(target.app) },
             onUninstall = { callbacks.onUninstallApp(target.app) },
+            isPinnedInDrawer = launcherState.isAppPinnedInDrawer(target.app.key),
+            onTogglePinInDrawer = if (target.homeItemId == null && currentFolder == null) {
+                {
+                    val pinned = stateHolder.togglePinAppInDrawer(target.app.key)
+                    callbacks.onShowToast(
+                        if (pinned) "Pinned '${target.app.label}' in App Drawer"
+                        else "Unpinned '${target.app.label}' from App Drawer"
+                    )
+                }
+            } else {
+                null
+            },
+            isHiddenInDrawer = launcherState.isAppHiddenInDrawer(target.app.key),
+            onToggleHideInDrawer = if (target.homeItemId == null && currentFolder == null) {
+                {
+                    val hidden = stateHolder.toggleHideDrawerItem(DrawerHiddenItemKeys.forApp(target.app.key))
+                    callbacks.onShowToast(
+                        if (hidden) "Hidden '${target.app.label}' from App Drawer"
+                        else "Unhidden '${target.app.label}' in App Drawer"
+                    )
+                }
+            } else {
+                null
+            },
             onRemoveFromRecentSearches = target.recentSearchItemId?.let { recentId ->
                 {
                     stateHolder.removeRecentSearchItem(recentId)
@@ -608,6 +633,18 @@ internal fun LauncherInWindowOverlays(
                     {
                         stateHolder.clearAppLaunchCounts()
                         callbacks.onShowToast("Most-used history cleared")
+                    }
+                } else {
+                    null
+                },
+                isHiddenInDrawer = launcherState.isFolderHiddenInDrawer(folder.id),
+                onToggleHideInDrawer = if (target.location == FolderLocation.DRAWER && parentFolder == null && !isSmart) {
+                    {
+                        val hidden = stateHolder.toggleHideDrawerItem(DrawerHiddenItemKeys.forFolder(folder.id))
+                        callbacks.onShowToast(
+                            if (hidden) "Hidden '${folder.name}' from App Drawer"
+                            else "Unhidden '${folder.name}' in App Drawer"
+                        )
                     }
                 } else {
                     null
@@ -733,6 +770,18 @@ internal fun LauncherInWindowOverlays(
                         }
                     }
                     syncPinnedShortcutsForPkg(context, stateHolder, pkg)
+                },
+                isHiddenInDrawer = launcherState.isShortcutHiddenInDrawer(sc.id),
+                onToggleHideInDrawer = if (target.homeItemId == null && target.folderId == null) {
+                    {
+                        val hidden = stateHolder.toggleHideDrawerItem(DrawerHiddenItemKeys.forShortcut(sc.id))
+                        callbacks.onShowToast(
+                            if (hidden) "Hidden '${sc.label}' from App Drawer"
+                            else "Unhidden '${sc.label}' in App Drawer"
+                        )
+                    }
+                } else {
+                    null
                 },
                 onRemoveFromRecentSearches = target.recentSearchItemId?.let { recentId ->
                     {
@@ -876,6 +925,18 @@ internal fun LauncherInWindowOverlays(
                             callbacks.onShowToast("Removed '${contact.displayName}' from Most Used")
                         }
                     }
+                }
+            } else {
+                null
+            },
+            isHiddenInDrawer = launcherState.isContactHiddenInDrawer(contact.lookupKey),
+            onToggleHideInDrawer = if (target.homeItemId == null && target.folderId == null) {
+                {
+                    val hidden = stateHolder.toggleHideDrawerItem(DrawerHiddenItemKeys.forContact(contact.lookupKey))
+                    callbacks.onShowToast(
+                        if (hidden) "Hidden '${contact.displayName}' from App Drawer"
+                        else "Unhidden '${contact.displayName}' in App Drawer"
+                    )
                 }
             } else {
                 null

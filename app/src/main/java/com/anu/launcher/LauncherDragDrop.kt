@@ -870,6 +870,7 @@ internal fun computeHoverTarget(
             for ((key, rect) in drawerTileBounds) {
                 val appKey = when {
                     key.startsWith("app:") -> key.removePrefix("app:")
+                    key.startsWith("pinned_app:") -> key.removePrefix("pinned_app:")
                     key.startsWith("notified_app:") -> key.removePrefix("notified_app:")
                     key.startsWith("recent_app:") -> key.removePrefix("recent_app:")
                     else -> continue

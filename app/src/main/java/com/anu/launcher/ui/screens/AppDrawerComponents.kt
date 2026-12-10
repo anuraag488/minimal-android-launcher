@@ -286,6 +286,9 @@ internal fun DrawerSearchAndOverflowRow(
     onClearSearchFocus: (() -> Unit)? = null,
     alwaysShowClearWhenEmpty: Boolean = false,
     onSearchSubmit: () -> Unit,
+    showHiddenItems: Boolean = false,
+    hiddenItemsCount: Int = 0,
+    onToggleShowHiddenItems: () -> Unit = {},
     onOverflowExpandedChange: (Boolean) -> Unit,
     onCreateDrawerFolder: () -> Unit,
     onAddDrawerShortcut: () -> Unit,
@@ -300,7 +303,7 @@ internal fun DrawerSearchAndOverflowRow(
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
             modifier = Modifier
@@ -383,6 +386,12 @@ internal fun DrawerSearchAndOverflowRow(
             }
         }
 
+        DrawerHiddenFilterButton(
+            showHiddenItems = showHiddenItems,
+            hiddenItemsCount = hiddenItemsCount,
+            onClick = onToggleShowHiddenItems
+        )
+
         DrawerOverflowMenuButton(
             overflowMenuExpanded = overflowMenuExpanded,
             onOverflowExpandedChange = onOverflowExpandedChange,
@@ -394,6 +403,49 @@ internal fun DrawerSearchAndOverflowRow(
             onBackupLayout = onBackupLayout,
             onRestoreLayout = onRestoreLayout
         )
+    }
+}
+
+@Composable
+internal fun DrawerHiddenFilterButton(
+    showHiddenItems: Boolean,
+    hiddenItemsCount: Int,
+    compact: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val btnSize = if (compact) 42.dp else 46.dp
+    Box(modifier = modifier.size(btnSize)) {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .background(if (showHiddenItems) palette.primaryContainer else palette.cardSurfaceSubtle)
+                .border(
+                    width = if (showHiddenItems) 1.5.dp else 1.dp,
+                    color = if (showHiddenItems) palette.primary else palette.borderSubtle,
+                    shape = CircleShape
+                )
+        ) {
+            Icon(
+                painter = painterResource(if (showHiddenItems) R.drawable.ic_visibility else R.drawable.ic_filter_list),
+                contentDescription = if (showHiddenItems) "Show normal apps" else "Show hidden items",
+                tint = if (showHiddenItems) palette.onPrimaryContainer else palette.textPrimary,
+                modifier = Modifier.size(if (compact) 19.dp else 21.dp)
+            )
+        }
+        if (hiddenItemsCount > 0 && !showHiddenItems) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 6.dp, end = 6.dp)
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(palette.primary)
+            )
+        }
     }
 }
 
@@ -616,6 +668,9 @@ internal fun DrawerBottomSearchPadBar(
     activeAzLetter: String?,
     isPadOpen: Boolean,
     overflowMenuExpanded: Boolean,
+    showHiddenItems: Boolean = false,
+    hiddenItemsCount: Int = 0,
+    onToggleShowHiddenItems: () -> Unit = {},
     padPosition: DrawerAzPadPosition = DrawerAzPadPosition.BOTTOM_CENTER,
     compact: Boolean = false,
     onTapSearch: () -> Unit,
@@ -800,18 +855,29 @@ internal fun DrawerBottomSearchPadBar(
                         ClearFilterPill()
                     }
                 }
-                DrawerOverflowMenuButton(
-                    overflowMenuExpanded = overflowMenuExpanded,
-                    onOverflowExpandedChange = onOverflowExpandedChange,
-                    onCreateDrawerFolder = onCreateDrawerFolder,
-                    onAddDrawerShortcut = onAddDrawerShortcut,
-                    onAddDrawerContact = onAddDrawerContact,
-                    onCreateContact = onCreateContact,
-                    onOpenSettings = onOpenSettings,
-                    onBackupLayout = onBackupLayout,
-                    onRestoreLayout = onRestoreLayout,
-                    modifier = Modifier.align(Alignment.CenterEnd)
-                )
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DrawerHiddenFilterButton(
+                        showHiddenItems = showHiddenItems,
+                        hiddenItemsCount = hiddenItemsCount,
+                        compact = compact,
+                        onClick = onToggleShowHiddenItems
+                    )
+                    DrawerOverflowMenuButton(
+                        overflowMenuExpanded = overflowMenuExpanded,
+                        onOverflowExpandedChange = onOverflowExpandedChange,
+                        onCreateDrawerFolder = onCreateDrawerFolder,
+                        onAddDrawerShortcut = onAddDrawerShortcut,
+                        onAddDrawerContact = onAddDrawerContact,
+                        onCreateContact = onCreateContact,
+                        onOpenSettings = onOpenSettings,
+                        onBackupLayout = onBackupLayout,
+                        onRestoreLayout = onRestoreLayout
+                    )
+                }
             }
 
             DrawerAzPadPosition.BOTTOM_CENTER -> {
@@ -821,33 +887,55 @@ internal fun DrawerBottomSearchPadBar(
                     }
                 }
                 SearchPadCircleButton(btnModifier = Modifier.align(Alignment.Center))
-                DrawerOverflowMenuButton(
-                    overflowMenuExpanded = overflowMenuExpanded,
-                    onOverflowExpandedChange = onOverflowExpandedChange,
-                    onCreateDrawerFolder = onCreateDrawerFolder,
-                    onAddDrawerShortcut = onAddDrawerShortcut,
-                    onAddDrawerContact = onAddDrawerContact,
-                    onCreateContact = onCreateContact,
-                    onOpenSettings = onOpenSettings,
-                    onBackupLayout = onBackupLayout,
-                    onRestoreLayout = onRestoreLayout,
-                    modifier = Modifier.align(Alignment.CenterEnd)
-                )
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DrawerHiddenFilterButton(
+                        showHiddenItems = showHiddenItems,
+                        hiddenItemsCount = hiddenItemsCount,
+                        compact = compact,
+                        onClick = onToggleShowHiddenItems
+                    )
+                    DrawerOverflowMenuButton(
+                        overflowMenuExpanded = overflowMenuExpanded,
+                        onOverflowExpandedChange = onOverflowExpandedChange,
+                        onCreateDrawerFolder = onCreateDrawerFolder,
+                        onAddDrawerShortcut = onAddDrawerShortcut,
+                        onAddDrawerContact = onAddDrawerContact,
+                        onCreateContact = onCreateContact,
+                        onOpenSettings = onOpenSettings,
+                        onBackupLayout = onBackupLayout,
+                        onRestoreLayout = onRestoreLayout
+                    )
+                }
             }
 
             DrawerAzPadPosition.BOTTOM_RIGHT -> {
-                DrawerOverflowMenuButton(
-                    overflowMenuExpanded = overflowMenuExpanded,
-                    onOverflowExpandedChange = onOverflowExpandedChange,
-                    onCreateDrawerFolder = onCreateDrawerFolder,
-                    onAddDrawerShortcut = onAddDrawerShortcut,
-                    onAddDrawerContact = onAddDrawerContact,
-                    onCreateContact = onCreateContact,
-                    onOpenSettings = onOpenSettings,
-                    onBackupLayout = onBackupLayout,
-                    onRestoreLayout = onRestoreLayout,
-                    modifier = Modifier.align(Alignment.CenterStart)
-                )
+                Row(
+                    modifier = Modifier.align(Alignment.CenterStart),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DrawerHiddenFilterButton(
+                        showHiddenItems = showHiddenItems,
+                        hiddenItemsCount = hiddenItemsCount,
+                        compact = compact,
+                        onClick = onToggleShowHiddenItems
+                    )
+                    DrawerOverflowMenuButton(
+                        overflowMenuExpanded = overflowMenuExpanded,
+                        onOverflowExpandedChange = onOverflowExpandedChange,
+                        onCreateDrawerFolder = onCreateDrawerFolder,
+                        onAddDrawerShortcut = onAddDrawerShortcut,
+                        onAddDrawerContact = onAddDrawerContact,
+                        onCreateContact = onCreateContact,
+                        onOpenSettings = onOpenSettings,
+                        onBackupLayout = onBackupLayout,
+                        onRestoreLayout = onRestoreLayout
+                    )
+                }
                 Row(
                     modifier = Modifier.align(Alignment.CenterEnd),
                     verticalAlignment = Alignment.CenterVertically,

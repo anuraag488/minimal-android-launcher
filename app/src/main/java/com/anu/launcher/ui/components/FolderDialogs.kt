@@ -2486,6 +2486,8 @@ fun FolderOptionsOverlay(
     onUnlinkCurrent: () -> Unit,
     onDeleteEverywhere: () -> Unit,
     onResetMostUsed: (() -> Unit)? = null,
+    isHiddenInDrawer: Boolean = false,
+    onToggleHideInDrawer: (() -> Unit)? = null,
     onRemoveFromRecentSearches: (() -> Unit)? = null
 ) {
     val isSmart = SmartFolders.isSmartFolder(folder.id)
@@ -2633,6 +2635,16 @@ fun FolderOptionsOverlay(
                             if (isSmart) "Hide in App Drawer" else "Unlink from Drawer (keep on Home)"
                         }
                         ActionMenuRow(R.drawable.ic_close, unlinkLabel) { onDismiss(); onUnlinkCurrent() }
+                    }
+                    if (onToggleHideInDrawer != null) {
+                        ActionMenuRow(
+                            iconRes = if (isHiddenInDrawer) R.drawable.ic_visibility else R.drawable.ic_visibility_off,
+                            label = if (isHiddenInDrawer) "Unhide in App Drawer" else "Hide from App Drawer",
+                            tint = if (isHiddenInDrawer) palette.primary else palette.warning
+                        ) {
+                            onDismiss()
+                            onToggleHideInDrawer()
+                        }
                     }
                 }
                 if (isSmart && onResetMostUsed != null) {

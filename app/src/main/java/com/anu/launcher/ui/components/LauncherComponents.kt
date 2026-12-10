@@ -98,6 +98,7 @@ fun AppIconImage(
     size: Dp = 50.dp,
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     showNotificationBadge: Boolean = false,
+    isPinnedBadge: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val fallbackShape = remember(iconShape) { iconComposeShape(iconShape) }
@@ -136,6 +137,25 @@ fun AppIconImage(
                 hasUnseen = badgeInfo.hasUnseen,
                 modifier = Modifier.align(Alignment.TopEnd)
             )
+        }
+        if (isPinnedBadge) {
+            val palette = LocalLauncherPalette.current
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(17.dp)
+                    .clip(CircleShape)
+                    .background(palette.primary)
+                    .border(1.dp, palette.onPrimary, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_pin),
+                    contentDescription = "Pinned app",
+                    tint = palette.onPrimary,
+                    modifier = Modifier.size(10.dp)
+                )
+            }
         }
     }
 }

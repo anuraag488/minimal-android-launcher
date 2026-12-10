@@ -91,6 +91,10 @@ fun AppLongPressMenuOverlay(
     onAddToFolder: (String) -> Unit,
     onAppInfo: () -> Unit,
     onUninstall: () -> Unit,
+    isPinnedInDrawer: Boolean = false,
+    onTogglePinInDrawer: (() -> Unit)? = null,
+    isHiddenInDrawer: Boolean = false,
+    onToggleHideInDrawer: (() -> Unit)? = null,
     onRemoveFromRecentSearches: (() -> Unit)? = null
 ) {
     var pickingFolder by remember(app.key) { mutableStateOf(false) }
@@ -392,6 +396,30 @@ fun AppLongPressMenuOverlay(
                                 onDismiss()
                             }
                         )
+                    }
+
+                    if (onTogglePinInDrawer != null || onToggleHideInDrawer != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        if (onTogglePinInDrawer != null) {
+                            ActionMenuRow(
+                                iconRes = R.drawable.ic_pin,
+                                label = if (isPinnedInDrawer) "Unpin from App Drawer" else "Pin in App Drawer",
+                                tint = if (isPinnedInDrawer) palette.primary else palette.textPrimary
+                            ) {
+                                onDismiss()
+                                onTogglePinInDrawer()
+                            }
+                        }
+                        if (onToggleHideInDrawer != null) {
+                            ActionMenuRow(
+                                iconRes = if (isHiddenInDrawer) R.drawable.ic_visibility else R.drawable.ic_visibility_off,
+                                label = if (isHiddenInDrawer) "Unhide in App Drawer" else "Hide from App Drawer",
+                                tint = if (isHiddenInDrawer) palette.primary else palette.warning
+                            ) {
+                                onDismiss()
+                                onToggleHideInDrawer()
+                            }
+                        }
                     }
 
                     if (shortcuts.isNotEmpty() || createShortcuts.isNotEmpty()) {
@@ -800,6 +828,8 @@ fun PinnedShortcutOptionsOverlay(
     onAddToDrawer: (() -> Unit)? = null,
     onMoveToFolder: (String) -> Unit,
     onRemove: () -> Unit,
+    isHiddenInDrawer: Boolean = false,
+    onToggleHideInDrawer: (() -> Unit)? = null,
     onRemoveFromRecentSearches: (() -> Unit)? = null,
     onOpenAccessibilitySettings: (() -> Unit)? = null
 ) {
@@ -937,6 +967,16 @@ fun PinnedShortcutOptionsOverlay(
                             pickingFolder = true
                         }
                     }
+                    if (onToggleHideInDrawer != null) {
+                        ActionMenuRow(
+                            iconRes = if (isHiddenInDrawer) R.drawable.ic_visibility else R.drawable.ic_visibility_off,
+                            label = if (isHiddenInDrawer) "Unhide in App Drawer" else "Hide from App Drawer",
+                            tint = if (isHiddenInDrawer) palette.primary else palette.warning
+                        ) {
+                            onDismiss()
+                            onToggleHideInDrawer()
+                        }
+                    }
                     if (onRemoveFromRecentSearches != null) {
                         ActionMenuRow(
                             iconRes = R.drawable.ic_close,
@@ -990,6 +1030,8 @@ fun ContactOptionsOverlay(
     onAddToDrawer: (() -> Unit)? = null,
     onMoveToFolder: ((String) -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
+    isHiddenInDrawer: Boolean = false,
+    onToggleHideInDrawer: (() -> Unit)? = null,
     onRemoveFromRecentSearches: (() -> Unit)? = null
 ) {
     val palette = LocalLauncherPalette.current
@@ -1148,6 +1190,16 @@ fun ContactOptionsOverlay(
                             label = if (isOnHomeContext || isInFolderContext) "Move to folder" else "Add to folder"
                         ) {
                             pickingFolder = true
+                        }
+                    }
+                    if (onToggleHideInDrawer != null) {
+                        ActionMenuRow(
+                            iconRes = if (isHiddenInDrawer) R.drawable.ic_visibility else R.drawable.ic_visibility_off,
+                            label = if (isHiddenInDrawer) "Unhide in App Drawer" else "Hide from App Drawer",
+                            tint = if (isHiddenInDrawer) palette.primary else palette.warning
+                        ) {
+                            onDismiss()
+                            onToggleHideInDrawer()
                         }
                     }
 

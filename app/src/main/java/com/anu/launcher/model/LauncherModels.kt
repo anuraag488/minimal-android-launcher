@@ -236,6 +236,30 @@ object FolderItemOrderKeys {
     fun forContact(lookupKey: String): String = "contact:$lookupKey"
 }
 
+object DrawerHiddenItemKeys {
+    const val APP_PREFIX = "app:"
+    const val FOLDER_PREFIX = "folder:"
+    const val SHORTCUT_PREFIX = "shortcut:"
+    const val CONTACT_PREFIX = "contact:"
+
+    fun forApp(appKey: String): String = "$APP_PREFIX$appKey"
+    fun forFolder(folderId: String): String = "$FOLDER_PREFIX$folderId"
+    fun forShortcut(shortcutId: String): String = "$SHORTCUT_PREFIX$shortcutId"
+    fun forContact(lookupKey: String): String = "$CONTACT_PREFIX$lookupKey"
+
+    fun appKeyFrom(token: String): String? =
+        if (token.startsWith(APP_PREFIX)) token.removePrefix(APP_PREFIX).takeIf { it.isNotBlank() } else null
+
+    fun folderIdFrom(token: String): String? =
+        if (token.startsWith(FOLDER_PREFIX)) token.removePrefix(FOLDER_PREFIX).takeIf { it.isNotBlank() } else null
+
+    fun shortcutIdFrom(token: String): String? =
+        if (token.startsWith(SHORTCUT_PREFIX)) token.removePrefix(SHORTCUT_PREFIX).takeIf { it.isNotBlank() } else null
+
+    fun contactLookupKeyFrom(token: String): String? =
+        if (token.startsWith(CONTACT_PREFIX)) token.removePrefix(CONTACT_PREFIX).takeIf { it.isNotBlank() } else null
+}
+
 enum class DrawerAzRailPosition(
     val storageKey: String,
     val label: String
@@ -1042,6 +1066,8 @@ data class LauncherState(
     val drawerFolderIds: List<String> = emptyList(),
     val drawerShortcutIds: List<String> = emptyList(),
     val drawerContactLookupKeys: List<String> = emptyList(),
+    val pinnedDrawerAppKeys: List<String> = emptyList(),
+    val hiddenDrawerItemKeys: Set<String> = emptySet(),
     val pages: List<HomePage> = listOf(HomePage(id = "page_default")),
     val primaryPageIndex: Int = 0,
     val settings: LauncherSettings = LauncherSettings(),
@@ -1139,6 +1165,20 @@ data class LauncherState(
     fun isShortcutInDrawer(shortcutId: String): Boolean = shortcutId in drawerShortcutIds
 
     fun isContactInDrawer(lookupKey: String): Boolean = lookupKey in drawerContactLookupKeys
+
+    fun isAppPinnedInDrawer(appKey: String): Boolean = appKey in pinnedDrawerAppKeys
+
+    fun isAppHiddenInDrawer(appKey: String): Boolean =
+        DrawerHiddenItemKeys.forApp(appKey) in hiddenDrawerItemKeys
+
+    fun isFolderHiddenInDrawer(folderId: String): Boolean =
+        DrawerHiddenItemKeys.forFolder(folderId) in hiddenDrawerItemKeys
+
+    fun isShortcutHiddenInDrawer(shortcutId: String): Boolean =
+        DrawerHiddenItemKeys.forShortcut(shortcutId) in hiddenDrawerItemKeys
+
+    fun isContactHiddenInDrawer(lookupKey: String): Boolean =
+        DrawerHiddenItemKeys.forContact(lookupKey) in hiddenDrawerItemKeys
 
     fun isFolderLinked(folderId: String): Boolean =
         isFolderInDrawer(folderId) && isFolderOnHome(folderId)
