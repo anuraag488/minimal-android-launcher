@@ -620,11 +620,6 @@ internal fun LauncherInWindowOverlays(
                         stateHolder.removeRecentSearchItem(recentId)
                         callbacks.onShowToast("Removed from recent searches")
                     }
-                },
-                onOpenAccessibilitySettings = if (LauncherBuiltinShortcuts.isLockScreen(sc) && !hasLockAccessibility) {
-                    callbacks.onOpenAccessibilitySettings
-                } else {
-                    null
                 }
             )
         }
@@ -763,6 +758,11 @@ internal fun LauncherInWindowOverlays(
                         stateHolder.removeRecentSearchItem(recentId)
                         callbacks.onShowToast("Removed from recent searches")
                     }
+                },
+                onOpenAccessibilitySettings = if (LauncherBuiltinShortcuts.isLockScreen(sc) && !hasLockAccessibility) {
+                    callbacks.onOpenAccessibilitySettings
+                } else {
+                    null
                 }
             )
         }
