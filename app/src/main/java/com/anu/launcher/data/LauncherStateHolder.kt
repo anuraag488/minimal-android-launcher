@@ -502,6 +502,11 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(folderColumns = clamped)) }
     }
 
+    fun setFolderRows(rows: Int) {
+        val sanitized = FolderGridConfig.sanitizeRows(rows)
+        update { it.copy(settings = it.settings.copy(folderRows = sanitized)) }
+    }
+
     fun setFolderSortMode(mode: FolderSortMode) {
         update { it.copy(settings = it.settings.copy(folderSortMode = mode)) }
     }
@@ -1370,16 +1375,19 @@ class LauncherStateHolder(
     fun updateFolderSettings(
         folderId: String,
         gridColumns: Int?,
+        gridRows: Int?,
         sortMode: FolderSortMode?,
         showSections: Boolean?
     ) {
         val safeCols = gridColumns?.coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
+        val safeRows = gridRows?.let { FolderGridConfig.sanitizeRows(it) }
         if (folderId == SmartFolders.MOST_USED_ID) {
             val safeSmartSort = sortMode?.takeIf { it == FolderSortMode.NAME || it == FolderSortMode.USAGE }
             update { current ->
                 current.copy(
                     settings = current.settings.copy(
                         mostUsedFolderGridColumns = safeCols,
+                        mostUsedFolderGridRows = safeRows,
                         mostUsedFolderSortMode = safeSmartSort,
                         showMostUsedFolderSections = showSections ?: current.settings.showMostUsedFolderSections
                     )
@@ -1394,6 +1402,7 @@ class LauncherStateHolder(
                 folders = current.folders + (
                     folderId to cur.copy(
                         gridColumns = safeCols,
+                        gridRows = safeRows,
                         sortMode = sortMode,
                         showSections = showSections
                     )
@@ -1624,9 +1633,34 @@ class LauncherStateHolder(
      * the app's launcher activity class name changed on reinstall.
      */
     fun reconcileInstalledApps(installedApps: List<AppInfo>) {
-        if (installedApps.isEmpty() || state.folders.isEmpty()) return
+        if (installedApps.isEmpty()) return
         val installedByKey = installedApps.associateBy { it.key }
         val installedByPkg = installedApps.groupBy { it.packageName }
+
+        var pagesChanged = false
+        val updatedPages = state.pages.map { page ->
+            var pageModified = false
+            val nextItems = page.items.map { item ->
+                if (item is HomeItem.AppShortcut && item.appKey !in installedByKey) {
+                    val pkg = item.appKey.substringBefore('/')
+                    val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
+                    if (replacement != null && replacement.key != item.appKey) {
+                        pageModified = true
+                        item.copy(appKey = replacement.key)
+                    } else {
+                        item
+                    }
+                } else {
+                    item
+                }
+            }
+            if (pageModified) {
+                pagesChanged = true
+                page.copy(items = nextItems)
+            } else {
+                page
+            }
+        }
 
         var foldersChanged = false
         val updatedFolders = LinkedHashMap<String, LauncherFolder>(state.folders.size)
@@ -1677,10 +1711,11 @@ class LauncherStateHolder(
         }
 
         val labelsChanged = nextRemembered != state.rememberedAppLabels
-        if (!foldersChanged && !labelsChanged) return
+        if (!pagesChanged && !foldersChanged && !labelsChanged) return
 
         update { current ->
             current.copy(
+                pages = if (pagesChanged) updatedPages else current.pages,
                 folders = if (foldersChanged) updatedFolders else current.folders,
                 rememberedAppLabels = nextRemembered
             )

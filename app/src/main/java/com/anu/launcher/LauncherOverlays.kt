@@ -281,6 +281,7 @@ internal fun LauncherInWindowOverlays(
                 showFolderSections = launcherState.settings.showFolderSections,
                 showSmartFolderSections = launcherState.settings.showMostUsedFolderSections,
                 defaultFolderColumns = launcherState.settings.folderColumns,
+                defaultFolderRows = launcherState.settings.folderRows,
                 defaultFolderSortMode = launcherState.settings.folderSortMode,
                 iconSizePercent = launcherState.settings.iconSizePercent,
                 iconShape = launcherState.settings.iconShape,
@@ -1139,6 +1140,7 @@ internal fun LauncherDialogsHost(
             onToggleHideFolderAppsInDrawerHighlights = { stateHolder.setHideFolderAppsInDrawerHighlights(it) },
             onToggleShowFolderSections = { stateHolder.setShowFolderSections(it) },
             onFolderColumnsChange = { stateHolder.setFolderColumns(it) },
+            onFolderRowsChange = { stateHolder.setFolderRows(it) },
             onFolderSortModeChange = { stateHolder.setFolderSortMode(it) },
             onToggleSubGridPositioning = { stateHolder.setSubGridPositioning(it) },
             onToggleShowMostUsedAppsInDrawer = { stateHolder.setShowMostUsedAppsInDrawer(it) },
@@ -1533,12 +1535,13 @@ internal fun LauncherDialogsHost(
                 folder = folder,
                 isSmart = isSmart,
                 defaultFolderColumns = launcherState.settings.folderColumns,
+                defaultFolderRows = launcherState.settings.folderRows,
                 defaultFolderSortMode = launcherState.settings.folderSortMode,
                 defaultShowFolderSections = launcherState.settings.showFolderSections,
                 uninstalledRememberedApps = uninstalledPairs,
                 onDismiss = { ui.folderSettingsFolderId = null },
-                onUpdateFolderSettings = { cols, sort, sections ->
-                    stateHolder.updateFolderSettings(folder.id, cols, sort, sections)
+                onUpdateFolderSettings = { cols, rows, sort, sections ->
+                    stateHolder.updateFolderSettings(folder.id, cols, rows, sort, sections)
                 },
                 onStartReorder = if (!isSmart) {
                     {

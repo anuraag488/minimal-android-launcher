@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -108,7 +110,8 @@ class AppDrawerWidgetHostBridge(
     val onStartDrag: (DragPayload, Offset) -> Unit,
     val onDragDelta: (Offset) -> Unit,
     val onEndDrag: (wasShortLongPress: Boolean) -> Unit,
-    val onCancelDrag: () -> Unit
+    val onCancelDrag: () -> Unit,
+    val onSwipeDownAtTop: (() -> Unit)? = null
 )
 
 val LocalAppDrawerWidgetHostBridge = compositionLocalOf<AppDrawerWidgetHostBridge?> { null }
@@ -326,11 +329,36 @@ fun BuiltInAppDrawerCard(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
             } else {
-                // Sleek App Drawer-style top handle strip: long-press or tap resize icon to resize/move
+                // Sleek App Drawer-style top handle strip: long-press or tap resize icon to resize/move; swipe down triggers Home swipe-down
+                val handleSwipeAction = bridge?.onSwipeDownAtTop
+                val handleSwipeThresholdPx = with(LocalDensity.current) { 44.dp.toPx() }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(20.dp)
+                        .pointerInput(handleSwipeAction, handleSwipeThresholdPx) {
+                            if (handleSwipeAction == null) return@pointerInput
+                            var pullDown = 0f
+                            var triggered = false
+                            detectVerticalDragGestures(
+                                onDragStart = {
+                                    pullDown = 0f
+                                    triggered = false
+                                },
+                                onVerticalDrag = { _, dragAmount ->
+                                    if (triggered) return@detectVerticalDragGestures
+                                    if (dragAmount > 0f) {
+                                        pullDown += dragAmount
+                                        if (pullDown >= handleSwipeThresholdPx) {
+                                            triggered = true
+                                            handleSwipeAction()
+                                        }
+                                    } else {
+                                        pullDown = 0f
+                                    }
+                                }
+                            )
+                        }
                         .combinedClickable(
                             onClick = {},
                             onLongClick = {
@@ -513,7 +541,8 @@ fun BuiltInAppDrawerCard(
                     onCancelDrag = {
                         bridge?.onCancelDrag?.invoke()
                     },
-                    isEmbeddedWidget = true
+                    isEmbeddedWidget = true,
+                    onEmbeddedSwipeDownAtTop = if (!isResizing) bridge?.onSwipeDownAtTop else null
                 )
             }
         }

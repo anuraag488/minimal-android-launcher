@@ -232,17 +232,19 @@ fun FolderSettingsDialog(
     folder: LauncherFolder,
     isSmart: Boolean,
     defaultFolderColumns: Int,
+    defaultFolderRows: Int = FolderGridConfig.DEFAULT_ROWS,
     defaultFolderSortMode: FolderSortMode,
     defaultShowFolderSections: Boolean,
     uninstalledRememberedApps: List<Pair<String, String>>,
     onDismiss: () -> Unit,
-    onUpdateFolderSettings: (gridColumns: Int?, sortMode: FolderSortMode?, showSections: Boolean?) -> Unit,
+    onUpdateFolderSettings: (gridColumns: Int?, gridRows: Int?, sortMode: FolderSortMode?, showSections: Boolean?) -> Unit,
     onStartReorder: (() -> Unit)? = null,
     onForgetUninstalledApp: (appKey: String) -> Unit = {},
     onOpenGlobalSettings: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     var gridCols by remember(folder.id, folder.gridColumns) { mutableStateOf(folder.gridColumns) }
+    var gridRows by remember(folder.id, folder.gridRows) { mutableStateOf(folder.gridRows) }
     var sortMode by remember(folder.id, folder.sortMode) { mutableStateOf(folder.sortMode) }
     var showSections by remember(folder.id, folder.showSections) { mutableStateOf(folder.showSections) }
 
@@ -333,7 +335,7 @@ fun FolderSettingsDialog(
                     selected = gridCols == null,
                     onClick = {
                         gridCols = null
-                        onUpdateFolderSettings(null, sortMode, showSections)
+                        onUpdateFolderSettings(null, gridRows, sortMode, showSections)
                     }
                 )
                 for (c in FolderGridConfig.MIN_COLUMNS..FolderGridConfig.MAX_COLUMNS) {
@@ -342,7 +344,55 @@ fun FolderSettingsDialog(
                         selected = gridCols == c,
                         onClick = {
                             gridCols = c
-                            onUpdateFolderSettings(c, sortMode, showSections)
+                            onUpdateFolderSettings(c, gridRows, sortMode, showSections)
+                        }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 1b. Folder Grid Rows
+            Text(
+                text = "Folder grid rows",
+                style = MaterialTheme.typography.titleSmall,
+                color = palette.textPrimary
+            )
+            Text(
+                text = "Visible icon rows before scrolling vertically inside this folder (Auto fits up to screen height)",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FolderSettingPill(
+                    label = "Default (${FolderGridConfig.formatRowsLabel(defaultFolderRows)})",
+                    selected = gridRows == null,
+                    onClick = {
+                        gridRows = null
+                        onUpdateFolderSettings(gridCols, null, sortMode, showSections)
+                    }
+                )
+                FolderSettingPill(
+                    label = "Auto",
+                    selected = gridRows == FolderGridConfig.AUTO_ROWS,
+                    onClick = {
+                        gridRows = FolderGridConfig.AUTO_ROWS
+                        onUpdateFolderSettings(gridCols, FolderGridConfig.AUTO_ROWS, sortMode, showSections)
+                    }
+                )
+                for (r in FolderGridConfig.MIN_ROWS..FolderGridConfig.MAX_ROWS) {
+                    FolderSettingPill(
+                        label = "$r rows",
+                        selected = gridRows == r,
+                        onClick = {
+                            gridRows = r
+                            onUpdateFolderSettings(gridCols, r, sortMode, showSections)
                         }
                     )
                 }
@@ -372,7 +422,7 @@ fun FolderSettingsDialog(
                         selected = sortMode == null,
                         onClick = {
                             sortMode = null
-                            onUpdateFolderSettings(gridCols, null, showSections)
+                            onUpdateFolderSettings(gridCols, gridRows, null, showSections)
                         }
                     )
                     FolderSortMode.entries.forEach { mode ->
@@ -381,7 +431,7 @@ fun FolderSettingsDialog(
                             selected = sortMode == mode,
                             onClick = {
                                 sortMode = mode
-                                onUpdateFolderSettings(gridCols, mode, showSections)
+                                onUpdateFolderSettings(gridCols, gridRows, mode, showSections)
                             }
                         )
                     }
@@ -421,7 +471,7 @@ fun FolderSettingsDialog(
                         selected = showSections == null,
                         onClick = {
                             showSections = null
-                            onUpdateFolderSettings(gridCols, sortMode, null)
+                            onUpdateFolderSettings(gridCols, gridRows, sortMode, null)
                         },
                         modifier = Modifier.weight(1f)
                     )
@@ -430,7 +480,7 @@ fun FolderSettingsDialog(
                         selected = showSections == true,
                         onClick = {
                             showSections = true
-                            onUpdateFolderSettings(gridCols, sortMode, true)
+                            onUpdateFolderSettings(gridCols, gridRows, sortMode, true)
                         },
                         modifier = Modifier.weight(1f)
                     )
@@ -439,7 +489,7 @@ fun FolderSettingsDialog(
                         selected = showSections == false,
                         onClick = {
                             showSections = false
-                            onUpdateFolderSettings(gridCols, sortMode, false)
+                            onUpdateFolderSettings(gridCols, gridRows, sortMode, false)
                         },
                         modifier = Modifier.weight(1f)
                     )
@@ -533,7 +583,7 @@ fun FolderSettingsDialog(
                         selected = sortMode == null,
                         onClick = {
                             sortMode = null
-                            onUpdateFolderSettings(gridCols, null, showSections)
+                            onUpdateFolderSettings(gridCols, gridRows, null, showSections)
                         }
                     )
                     listOf(FolderSortMode.USAGE, FolderSortMode.NAME).forEach { mode ->
@@ -542,7 +592,7 @@ fun FolderSettingsDialog(
                             selected = sortMode == mode,
                             onClick = {
                                 sortMode = mode
-                                onUpdateFolderSettings(gridCols, mode, showSections)
+                                onUpdateFolderSettings(gridCols, gridRows, mode, showSections)
                             }
                         )
                     }
@@ -626,6 +676,7 @@ fun FolderOpenOverlay(
     showFolderSections: Boolean = false,
     showSmartFolderSections: Boolean = false,
     defaultFolderColumns: Int = FolderGridConfig.DEFAULT_COLUMNS,
+    defaultFolderRows: Int = FolderGridConfig.DEFAULT_ROWS,
     defaultFolderSortMode: FolderSortMode = FolderSortMode.USER_DEFINED,
     iconSizePercent: Int,
     iconShape: IconShapeOption,
@@ -672,6 +723,7 @@ fun FolderOpenOverlay(
     val isSmart = SmartFolders.isSmartFolder(folder.id)
     val effectiveColumns = (folder.gridColumns ?: defaultFolderColumns)
         .coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
+    val effectiveRows = FolderGridConfig.sanitizeRows(folder.gridRows ?: defaultFolderRows)
     val effectiveSortMode = if (isSmart) {
         when (folder.sortMode ?: defaultFolderSortMode) {
             FolderSortMode.NAME -> FolderSortMode.NAME
@@ -835,6 +887,19 @@ fun FolderOpenOverlay(
 
     // Keep modifier node structure constant across drag states so active pointerInput is never cancelled
     val overlayPalette = LocalLauncherPalette.current
+    val estimatedRowHeightDp = folderIconSize + 36.dp
+    val folderContentMaxHeightDp = if (effectiveRows in FolderGridConfig.MIN_ROWS..FolderGridConfig.MAX_ROWS) {
+        (estimatedRowHeightDp * effectiveRows + 10.dp * (effectiveRows - 1) + 6.dp).coerceIn(156.dp, 620.dp)
+    } else {
+        500.dp
+    }
+    val folderPopupMaxHeightDp = if (effectiveRows in FolderGridConfig.MIN_ROWS..FolderGridConfig.MAX_ROWS) {
+        (folderContentMaxHeightDp + 132.dp).coerceIn(280.dp, 740.dp)
+    } else {
+        620.dp
+    }
+    val folderPopupHeightFraction = if (effectiveRows >= 6) 0.84f else 0.74f
+
     val folderPopupShape = RoundedCornerShape(24.dp)
     AnchoredOverlayBox(
         anchorRect = anchorRect,
@@ -842,13 +907,13 @@ fun FolderOpenOverlay(
         preferFolderZonePlacement = true,
         isHiddenForDrag = isDraggingOutOfFolder,
         maxPopupWidth = 396.dp,
-        maxPopupHeightFraction = 0.74f,
+        maxPopupHeightFraction = folderPopupHeightFraction,
         onDismiss = onDismiss
     ) { popupModifier ->
         Surface(
             modifier = popupModifier
                 .fillMaxWidth()
-                .heightIn(max = 620.dp),
+                .heightIn(max = folderPopupMaxHeightDp),
             shape = folderPopupShape,
             color = Color.Transparent,
             shadowElevation = 16.dp
@@ -1326,7 +1391,7 @@ fun FolderOpenOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
-                            .heightIn(max = 500.dp)
+                            .heightIn(max = folderContentMaxHeightDp)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {

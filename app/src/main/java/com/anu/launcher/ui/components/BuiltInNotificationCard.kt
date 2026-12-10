@@ -50,10 +50,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -159,7 +163,9 @@ data class NotificationCardBehaviorConfig(
     val defaultSnoozeMinutes: Int = NotificationWidgetConfig.DEFAULT_SNOOZE_MINUTES,
     val onSnoozeNotification: (key: String, durationMinutes: Int) -> Unit = { key, mins ->
         NotificationHub.snooze(key, mins.toLong() * 60_000L)
-    }
+    },
+    val onSwipeUpHome: (() -> Unit)? = null,
+    val onSwipeDownHome: (() -> Unit)? = null
 )
 
 val LocalNotificationCardBehavior = compositionLocalOf { NotificationCardBehaviorConfig() }
@@ -365,9 +371,57 @@ fun BuiltInNotificationCard(
 
             if (!showNotificationsSection) {
                 if (hasTopSections) {
+                    val topOnlyScrollState = rememberScrollState()
+                    val swipeThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
+                    val latestSwipeUp by rememberUpdatedState(behavior.onSwipeUpHome)
+                    val latestSwipeDown by rememberUpdatedState(behavior.onSwipeDownHome)
+                    val boundarySwipeConnection = remember(topOnlyScrollState, isResizing, swipeThresholdPx) {
+                        var accUp = 0f
+                        var accDown = 0f
+                        object : NestedScrollConnection {
+                            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                                if (source == NestedScrollSource.UserInput) {
+                                    if (available.y < 0f) accDown = 0f else if (available.y > 0f) accUp = 0f
+                                }
+                                return Offset.Zero
+                            }
+
+                            override fun onPostScroll(
+                                consumed: Offset,
+                                available: Offset,
+                                source: NestedScrollSource
+                            ): Offset {
+                                if (isResizing || source != NestedScrollSource.UserInput) return Offset.Zero
+                                if (consumed.y != 0f) {
+                                    accUp = 0f
+                                    accDown = 0f
+                                    return Offset.Zero
+                                }
+                                if (available.y > 0f && topOnlyScrollState.value == 0) {
+                                    accDown += available.y
+                                    if (accDown >= swipeThresholdPx) {
+                                        accDown = 0f
+                                        latestSwipeDown?.invoke()
+                                    }
+                                } else if (available.y < 0f && topOnlyScrollState.value >= topOnlyScrollState.maxValue) {
+                                    accUp += -available.y
+                                    if (accUp >= swipeThresholdPx) {
+                                        accUp = 0f
+                                        latestSwipeUp?.invoke()
+                                    }
+                                }
+                                return Offset.Zero
+                            }
+                        }
+                    }
+                    // Only intercept vertical scroll when content actually overflows; otherwise let HomeScreen swipe up/down gestures fire directly.
                     Column(
                         modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth())
-                            .verticalScroll(rememberScrollState())
+                            .nestedScroll(boundarySwipeConnection)
+                            .verticalScroll(
+                                state = topOnlyScrollState,
+                                enabled = !isResizing && topOnlyScrollState.maxValue > 0
+                            )
                     ) {
                         WeatherCalendarCombinedCard(
                             showWeather = showWeather,

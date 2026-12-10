@@ -168,6 +168,17 @@ object FolderGridConfig {
     const val DEFAULT_COLUMNS = 4
     const val MIN_COLUMNS = 3
     const val MAX_COLUMNS = 6
+
+    const val AUTO_ROWS = 0
+    const val DEFAULT_ROWS = AUTO_ROWS
+    const val MIN_ROWS = 2
+    const val MAX_ROWS = 8
+
+    fun sanitizeRows(rows: Int): Int =
+        if (rows <= AUTO_ROWS) AUTO_ROWS else rows.coerceIn(MIN_ROWS, MAX_ROWS)
+
+    fun formatRowsLabel(rows: Int): String =
+        if (rows <= AUTO_ROWS) "Auto" else "$rows rows"
 }
 
 enum class FolderSortMode(
@@ -790,6 +801,7 @@ data class LauncherFolder(
     val childFolderIds: List<String> = emptyList(),
     val sortMode: FolderSortMode? = null,
     val gridColumns: Int? = null,
+    val gridRows: Int? = null,
     val showSections: Boolean? = null,
     val customItemOrder: List<String> = emptyList()
 )
@@ -902,6 +914,7 @@ data class LauncherSettings(
     val hideFolderAppsInDrawerHighlights: Boolean = true,
     val showFolderSections: Boolean = false,
     val folderColumns: Int = FolderGridConfig.DEFAULT_COLUMNS,
+    val folderRows: Int = FolderGridConfig.DEFAULT_ROWS,
     val folderSortMode: FolderSortMode = FolderSortMode.USER_DEFINED,
     val homeColumns: Int = HomeGridConfig.DEFAULT_COLUMNS,
     val homeRows: Int = HomeGridConfig.DEFAULT_ROWS,
@@ -930,6 +943,7 @@ data class LauncherSettings(
     val showMostUsedFolderSections: Boolean = false,
     val mostUsedFolderSortMode: FolderSortMode? = null,
     val mostUsedFolderGridColumns: Int? = null,
+    val mostUsedFolderGridRows: Int? = null,
     val mostUsedIncludeApps: Boolean = true,
     val mostUsedIncludeShortcuts: Boolean = true,
     val mostUsedIncludeContacts: Boolean = true,
@@ -1080,6 +1094,7 @@ data class LauncherState(
                 contactLookupKeys = contactKeys,
                 sortMode = settings.mostUsedFolderSortMode,
                 gridColumns = settings.mostUsedFolderGridColumns,
+                gridRows = settings.mostUsedFolderGridRows,
                 showSections = settings.showMostUsedFolderSections
             )
         }
@@ -1172,7 +1187,23 @@ data class LauncherState(
         return best
     }
 
-    fun appsHiddenInDrawer(): Set<String> = buildSet {
+    fun homeScreenAppKeys(): Set<String> = buildSet {
+        pages.forEach { page ->
+            page.items.forEach { item ->
+                when (item) {
+                    is HomeItem.AppShortcut -> add(item.appKey)
+                    is HomeItem.FolderRef -> {
+                        if (!SmartFolders.isSmartFolder(item.folderId)) {
+                            addAll(collectFolderAppKeysRecursive(item.folderId))
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    fun folderAppsHiddenInDrawer(): Set<String> = buildSet {
         when (settings.hideFolderAppsMode) {
             HideFolderAppsMode.OFF -> Unit
             HideFolderAppsMode.DRAWER_FOLDERS -> drawerFolderIds
@@ -1180,11 +1211,12 @@ data class LauncherState(
             HideFolderAppsMode.ALL_FOLDERS -> folders.values
                 .forEach { addAll(it.appKeys) }
         }
+    }
+
+    fun appsHiddenInDrawer(): Set<String> = buildSet {
+        addAll(folderAppsHiddenInDrawer())
         if (settings.hideHomeAppsInDrawer) {
-            pages.forEach { page ->
-                page.items.filterIsInstance<HomeItem.AppShortcut>()
-                    .forEach { add(it.appKey) }
-            }
+            addAll(homeScreenAppKeys())
         }
     }
 }

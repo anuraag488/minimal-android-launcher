@@ -165,6 +165,10 @@ class LauncherStorage(context: Context) {
                 settingsObj?.optInt("folderColumns", FolderGridConfig.DEFAULT_COLUMNS)
                     ?: FolderGridConfig.DEFAULT_COLUMNS
                 ).coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS),
+            folderRows = FolderGridConfig.sanitizeRows(
+                settingsObj?.optInt("folderRows", FolderGridConfig.DEFAULT_ROWS)
+                    ?: FolderGridConfig.DEFAULT_ROWS
+            ),
             folderSortMode = FolderSortMode.fromStorageKey(settingsObj?.optString("folderSortMode")),
             homeColumns = (settingsObj?.optInt("homeColumns", HomeGridConfig.DEFAULT_COLUMNS)
                 ?: HomeGridConfig.DEFAULT_COLUMNS).coerceIn(HomeGridConfig.MIN_COLUMNS, HomeGridConfig.MAX_COLUMNS),
@@ -237,6 +241,13 @@ class LauncherStorage(context: Context) {
             mostUsedFolderGridColumns = if (settingsObj != null && settingsObj.has("mostUsedFolderGridColumns") && !settingsObj.isNull("mostUsedFolderGridColumns")) {
                 settingsObj.optInt("mostUsedFolderGridColumns", FolderGridConfig.DEFAULT_COLUMNS)
                     .coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
+            } else {
+                null
+            },
+            mostUsedFolderGridRows = if (settingsObj != null && settingsObj.has("mostUsedFolderGridRows") && !settingsObj.isNull("mostUsedFolderGridRows")) {
+                FolderGridConfig.sanitizeRows(
+                    settingsObj.optInt("mostUsedFolderGridRows", FolderGridConfig.DEFAULT_ROWS)
+                )
             } else {
                 null
             },
@@ -428,6 +439,11 @@ class LauncherStorage(context: Context) {
             } else {
                 null
             }
+            val folderGridRows = if (obj.has("gridRows") && !obj.isNull("gridRows")) {
+                FolderGridConfig.sanitizeRows(obj.optInt("gridRows", FolderGridConfig.DEFAULT_ROWS))
+            } else {
+                null
+            }
             val folderShowSections = if (obj.has("showSections") && !obj.isNull("showSections")) {
                 obj.optBoolean("showSections")
             } else {
@@ -450,6 +466,7 @@ class LauncherStorage(context: Context) {
                 childFolderIds = emptyList(),
                 sortMode = folderSortMode,
                 gridColumns = folderGridCols,
+                gridRows = folderGridRows,
                 showSections = folderShowSections,
                 customItemOrder = customOrder
             )
@@ -854,6 +871,7 @@ class LauncherStorage(context: Context) {
             put("hideFolderAppsInDrawerHighlights", state.settings.hideFolderAppsInDrawerHighlights)
             put("showFolderSections", state.settings.showFolderSections)
             put("folderColumns", state.settings.folderColumns)
+            put("folderRows", state.settings.folderRows)
             put("folderSortMode", state.settings.folderSortMode.storageKey)
             put("homeColumns", state.settings.homeColumns)
             put("homeRows", state.settings.homeRows)
@@ -885,6 +903,9 @@ class LauncherStorage(context: Context) {
             }
             if (state.settings.mostUsedFolderGridColumns != null) {
                 put("mostUsedFolderGridColumns", state.settings.mostUsedFolderGridColumns)
+            }
+            if (state.settings.mostUsedFolderGridRows != null) {
+                put("mostUsedFolderGridRows", state.settings.mostUsedFolderGridRows)
             }
             put("mostUsedIncludeApps", state.settings.mostUsedIncludeApps)
             put("mostUsedIncludeShortcuts", state.settings.mostUsedIncludeShortcuts)
@@ -958,6 +979,9 @@ class LauncherStorage(context: Context) {
             }
             if (folder.gridColumns != null) {
                 obj.put("gridColumns", folder.gridColumns)
+            }
+            if (folder.gridRows != null) {
+                obj.put("gridRows", folder.gridRows)
             }
             if (folder.showSections != null) {
                 obj.put("showSections", folder.showSections)

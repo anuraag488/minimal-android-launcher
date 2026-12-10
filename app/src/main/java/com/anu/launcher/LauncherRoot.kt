@@ -794,12 +794,49 @@ internal fun LauncherRoot(
         )
     }
 
+    val triggerHomeGestureAction: (HomeGestureAction) -> Unit = { action ->
+        when (action) {
+            HomeGestureAction.NONE -> Unit
+            HomeGestureAction.LOCK_SCREEN -> callbacks.onLockScreen()
+            HomeGestureAction.OPEN_DRAWER -> {
+                ui.resizingWidgetId = null
+                ui.drawerAutoFocusSearch = false
+                ui.isDrawerOpen = true
+            }
+            HomeGestureAction.OPEN_SEARCH -> {
+                ui.resizingWidgetId = null
+                ui.drawerSearchQuery = ""
+                ui.drawerAutoFocusSearch = true
+                ui.isDrawerOpen = true
+            }
+            HomeGestureAction.OPEN_SETTINGS -> {
+                ui.resizingWidgetId = null
+                ui.isSettingsOpen = true
+            }
+        }
+    }
+
+    val homeSwipeUpCallback: (() -> Unit)? =
+        if (launcherState.settings.swipeUpHomeAction != HomeGestureAction.NONE) {
+            { triggerHomeGestureAction(launcherState.settings.swipeUpHomeAction) }
+        } else {
+            null
+        }
+    val homeSwipeDownCallback: (() -> Unit)? =
+        if (launcherState.settings.swipeDownHomeAction != HomeGestureAction.NONE) {
+            { triggerHomeGestureAction(launcherState.settings.swipeDownHomeAction) }
+        } else {
+            null
+        }
+
     val notificationCardBehavior = remember(
         launcherState.settings.showNotificationsInNotificationCard,
         launcherState.settings.pinWeatherCalendarInNotificationCard,
         launcherState.settings.notificationSwipeLeftAction,
         launcherState.settings.notificationSwipeRightAction,
-        launcherState.settings.notificationSnoozeMinutes
+        launcherState.settings.notificationSnoozeMinutes,
+        launcherState.settings.swipeUpHomeAction,
+        launcherState.settings.swipeDownHomeAction
     ) {
         NotificationCardBehaviorConfig(
             showNotifications = launcherState.settings.showNotificationsInNotificationCard,
@@ -814,7 +851,9 @@ internal fun LauncherRoot(
                 } else {
                     callbacks.onShowToast("Unable to snooze notification")
                 }
-            }
+            },
+            onSwipeUpHome = homeSwipeUpCallback,
+            onSwipeDownHome = homeSwipeDownCallback
         )
     }
 
@@ -1028,7 +1067,8 @@ internal fun LauncherRoot(
             val wasDragging = ui.activeDrag?.hasEnteredDragMode == true
             ui.activeDrag = null
             if (wasDragging) ui.dismissImmediateOverlays()
-        }
+        },
+        onSwipeDownAtTop = homeSwipeDownCallback
     )
 
     CompositionLocalProvider(

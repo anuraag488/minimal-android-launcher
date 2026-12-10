@@ -245,7 +245,8 @@ fun AppDrawerOverlay(
     onDragDelta: (Offset) -> Unit,
     onEndDrag: (wasShortLongPress: Boolean) -> Unit,
     onCancelDrag: () -> Unit,
-    isEmbeddedWidget: Boolean = false
+    isEmbeddedWidget: Boolean = false,
+    onEmbeddedSwipeDownAtTop: (() -> Unit)? = null
 ) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
@@ -268,17 +269,37 @@ fun AppDrawerOverlay(
         allApps.associate { it.packageName to it.icon }
     }
 
-    val hiddenAppsInDrawer = remember(
-        state.drawerFolderIds,
-        state.folders,
+    val hiddenHomeAppsInDrawer = remember(
         state.pages,
-        state.settings.hideFolderAppsMode,
+        state.folders,
         state.settings.hideHomeAppsInDrawer
     ) {
-        state.appsHiddenInDrawer()
+        if (state.settings.hideHomeAppsInDrawer) state.homeScreenAppKeys() else emptySet()
     }
-    val hideHiddenAppsInHighlights = state.settings.hideFolderAppsInDrawerHighlights &&
-        hiddenAppsInDrawer.isNotEmpty()
+    val hiddenFolderAppsInDrawer = remember(
+        state.drawerFolderIds,
+        state.folders,
+        state.settings.hideFolderAppsMode
+    ) {
+        state.folderAppsHiddenInDrawer()
+    }
+    val hiddenAppsInDrawer = remember(hiddenHomeAppsInDrawer, hiddenFolderAppsInDrawer) {
+        if (hiddenHomeAppsInDrawer.isEmpty()) hiddenFolderAppsInDrawer
+        else if (hiddenFolderAppsInDrawer.isEmpty()) hiddenHomeAppsInDrawer
+        else hiddenHomeAppsInDrawer + hiddenFolderAppsInDrawer
+    }
+    val hiddenAppsInHighlights = remember(
+        hiddenHomeAppsInDrawer,
+        hiddenFolderAppsInDrawer,
+        state.settings.hideFolderAppsInDrawerHighlights
+    ) {
+        if (state.settings.hideFolderAppsInDrawerHighlights) {
+            hiddenAppsInDrawer
+        } else {
+            // Hide Home screen apps always applies to Drawer Most Used & Recent as well
+            hiddenHomeAppsInDrawer
+        }
+    }
 
     val nowMillis = remember(state.appUsageStats, refreshKey, searchQuery) {
         System.currentTimeMillis()
@@ -322,8 +343,7 @@ fun AppDrawerOverlay(
         state.settings.mostUsedIncludeApps,
         state.settings.mostUsedIncludeShortcuts,
         state.settings.mostUsedIncludeContacts,
-        hideHiddenAppsInHighlights,
-        hiddenAppsInDrawer,
+        hiddenAppsInHighlights,
         notifiedDrawerAppKeys,
         appsByKey,
         drawerCols,
@@ -334,8 +354,8 @@ fun AppDrawerOverlay(
             emptyList()
         } else {
             val maxItems = drawerCols * MostUsedConfig.DRAWER_MAX_ROWS
-            val eligibleAppKeys = (if (hideHiddenAppsInHighlights) {
-                appsByKey.keys - hiddenAppsInDrawer
+            val eligibleAppKeys = (if (hiddenAppsInHighlights.isNotEmpty()) {
+                appsByKey.keys - hiddenAppsInHighlights
             } else {
                 appsByKey.keys
             }) - notifiedDrawerAppKeys
@@ -477,8 +497,8 @@ fun AppDrawerOverlay(
         state.cachedContacts,
         drawerFolders,
         mostUsedTiles,
-        hideHiddenAppsInHighlights,
-        hiddenAppsInDrawer,
+        notifiedDrawerAppKeys,
+        hiddenAppsInHighlights,
         appsByKey,
         isSearching,
         nowMillis
@@ -497,7 +517,7 @@ fun AppDrawerOverlay(
             state.recentSearchItems.mapNotNull { item ->
                 when (item) {
                     is RecentSearchItem.App -> {
-                        if (item.appKey in muApps || item.appKey in notifiedDrawerAppKeys || (hideHiddenAppsInHighlights && item.appKey in hiddenAppsInDrawer)) null
+                        if (item.appKey in muApps || item.appKey in notifiedDrawerAppKeys || item.appKey in hiddenAppsInHighlights) null
                         else appsByKey[item.appKey]?.let { ResolvedRecentSearch.AppItem(item, it) }
                     }
                     is RecentSearchItem.Shortcut -> {
@@ -586,6 +606,14 @@ fun AppDrawerOverlay(
     val closeHandleDragThresholdPx = with(density) { 56.dp.toPx() }
 
     val swipeDownToCloseEnabled = !isEmbeddedWidget && state.settings.drawerSwipeDownToClose
+    val swipeDownActionAtTop: (() -> Unit)? = if (isEmbeddedWidget) {
+        onEmbeddedSwipeDownAtTop
+    } else if (swipeDownToCloseEnabled) {
+        onClose
+    } else {
+        null
+    }
+    val swipeDownAtTopEnabled = swipeDownActionAtTop != null
     val widgetHorizScrollBlocker = remember {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
@@ -597,19 +625,19 @@ fun AppDrawerOverlay(
     }
     val swipeCloseTracker = remember { DrawerSwipeCloseTracker() }
 
-    // Swipe down at the top of the app grid to close the drawer — only when enabled and the gesture
-    // started cleanly at rest at row 0, never scrolled the grid, and never reversed upward.
+    // Swipe down at the top of the app grid (closes full drawer, or triggers Home swipe-down inside widget) —
+    // only when enabled and the gesture started cleanly at rest at row 0, never scrolled the grid, and never reversed upward.
     val swipeDownToCloseConnection = remember(
-        onClose,
+        swipeDownActionAtTop,
         isAnyDragActive,
-        swipeDownToCloseEnabled,
+        swipeDownAtTopEnabled,
         gridState,
         closeGridDragThresholdPx,
         closeGridFlingThresholdPx
     ) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (!swipeDownToCloseEnabled || isAnyDragActive) {
+                if (!swipeDownAtTopEnabled || isAnyDragActive) {
                     swipeCloseTracker.invalidate()
                     return Offset.Zero
                 }
@@ -625,7 +653,7 @@ fun AppDrawerOverlay(
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                if (!swipeDownToCloseEnabled || isAnyDragActive) {
+                if (!swipeDownAtTopEnabled || isAnyDragActive) {
                     swipeCloseTracker.invalidate()
                     return Offset.Zero
                 }
@@ -646,7 +674,7 @@ fun AppDrawerOverlay(
                         if (swipeCloseTracker.accumulatedDownPx >= closeGridDragThresholdPx) {
                             swipeCloseTracker.invalidate()
                             keyboardController?.hide()
-                            onClose()
+                            swipeDownActionAtTop?.invoke()
                         }
                     }
                 }
@@ -662,7 +690,7 @@ fun AppDrawerOverlay(
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                val shouldClose = swipeDownToCloseEnabled &&
+                val shouldTrigger = swipeDownAtTopEnabled &&
                     !isAnyDragActive &&
                     swipeCloseTracker.canTrigger() &&
                     consumed.y == 0f &&
@@ -670,9 +698,9 @@ fun AppDrawerOverlay(
                     gridState.firstVisibleItemScrollOffset == 0 &&
                     available.y > closeGridFlingThresholdPx
                 swipeCloseTracker.invalidate()
-                if (shouldClose) {
+                if (shouldTrigger) {
                     keyboardController?.hide()
-                    onClose()
+                    swipeDownActionAtTop?.invoke()
                 }
                 return Velocity.Zero
             }
@@ -999,8 +1027,8 @@ fun AppDrawerOverlay(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(onClose, isAnyDragActive, swipeDownToCloseEnabled, closeHandleDragThresholdPx) {
-                        if (!swipeDownToCloseEnabled) return@pointerInput
+                    .pointerInput(swipeDownActionAtTop, isAnyDragActive, swipeDownAtTopEnabled, closeHandleDragThresholdPx) {
+                        if (!swipeDownAtTopEnabled) return@pointerInput
                         var pullDown = 0f
                         var reversedUp = false
                         detectVerticalDragGestures(
@@ -1019,7 +1047,7 @@ fun AppDrawerOverlay(
                                         pullDown = 0f
                                         reversedUp = true
                                         keyboardController?.hide()
-                                        onClose()
+                                        swipeDownActionAtTop?.invoke()
                                     }
                                 }
                             }
@@ -1129,8 +1157,8 @@ fun AppDrawerOverlay(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(onClose, swipeDownToCloseEnabled, closeHandleDragThresholdPx) {
-                            if (!swipeDownToCloseEnabled) return@pointerInput
+                        .pointerInput(swipeDownActionAtTop, swipeDownAtTopEnabled, closeHandleDragThresholdPx) {
+                            if (!swipeDownAtTopEnabled) return@pointerInput
                             var pullDown = 0f
                             var reversedUp = false
                             detectVerticalDragGestures(
@@ -1148,7 +1176,7 @@ fun AppDrawerOverlay(
                                             pullDown = 0f
                                             reversedUp = true
                                             keyboardController?.hide()
-                                            onClose()
+                                            swipeDownActionAtTop?.invoke()
                                         }
                                     }
                                 }

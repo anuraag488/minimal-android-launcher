@@ -115,6 +115,7 @@ fun LauncherSettingsDialog(
     onToggleHideFolderAppsInDrawerHighlights: (Boolean) -> Unit,
     onToggleShowFolderSections: (Boolean) -> Unit,
     onFolderColumnsChange: (Int) -> Unit = {},
+    onFolderRowsChange: (Int) -> Unit = {},
     onFolderSortModeChange: (FolderSortMode) -> Unit = {},
     onToggleSubGridPositioning: (Boolean) -> Unit,
     onToggleShowMostUsedAppsInDrawer: (Boolean) -> Unit,
@@ -221,7 +222,8 @@ fun LauncherSettingsDialog(
     }
 
     val foldersSummary = buildList {
-        add("${settings.folderColumns} cols")
+        val rowsShort = if (settings.folderRows <= FolderGridConfig.AUTO_ROWS) "Auto" else "${settings.folderRows}"
+        add("${settings.folderColumns}×$rowsShort")
         add(settings.folderSortMode.label)
         add(if (settings.showFolderSections) "Sections on" else "Unified grid")
         add(
@@ -636,20 +638,10 @@ fun LauncherSettingsDialog(
 
                         SettingToggleRow(
                             title = "Hide Home screen apps",
-                            subtitle = "Hide apps placed on Home pages from the App Drawer grid (they remain searchable)",
+                            subtitle = "Hide apps placed on Home pages (and Home folders) from App Drawer, Most Used, and Recent Searches (they remain searchable)",
                             checked = settings.hideHomeAppsInDrawer,
                             onCheckedChange = onToggleHideHomeAppsInDrawer
                         )
-
-                        if (settings.hideHomeAppsInDrawer && settings.hideFolderAppsMode == HideFolderAppsMode.OFF) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            SettingToggleRow(
-                                title = "Also hide in Drawer Most Used & Recent",
-                                subtitle = "Prevent hidden apps from appearing in the App Drawer's Most Used and Recently Searched rows",
-                                checked = settings.hideFolderAppsInDrawerHighlights,
-                                onCheckedChange = onToggleHideFolderAppsInDrawerHighlights
-                            )
-                        }
 
                         Spacer(modifier = Modifier.height(6.dp))
 
@@ -785,7 +777,55 @@ fun LauncherSettingsDialog(
                             onChange = onFolderColumnsChange
                         )
 
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = "Folder grid rows",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Visible icon rows before scrolling vertically inside folders (can also be overridden per folder)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
                         Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val rowChoices = listOf(FolderGridConfig.AUTO_ROWS) +
+                                (FolderGridConfig.MIN_ROWS..FolderGridConfig.MAX_ROWS).toList()
+                            rowChoices.forEach { r ->
+                                val isSelected = settings.folderRows == r
+                                val label = if (r == FolderGridConfig.AUTO_ROWS) "Auto" else "$r"
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                        .border(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { onFolderRowsChange(r) }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         Text(
                             text = "Default folder sort order",
