@@ -1180,6 +1180,7 @@ internal fun LauncherDialogsHost(
             onDrawerHeightPercentChange = { pct -> stateHolder.setDrawerHeightPercent(pct) },
             onDrawerSearchBarPositionChange = { pos -> stateHolder.setDrawerSearchBarPosition(pos) },
             onDrawerAzRailPositionChange = { pos -> stateHolder.setDrawerAzRailPosition(pos) },
+            onDrawerAzPadPositionChange = { pos -> stateHolder.setDrawerAzPadPosition(pos) },
             onDoubleTapHomeActionChange = { action -> stateHolder.setDoubleTapHomeAction(action) },
             onSwipeUpHomeActionChange = { action -> stateHolder.setSwipeUpHomeAction(action) },
             onSwipeDownHomeActionChange = { action -> stateHolder.setSwipeDownHomeAction(action) },

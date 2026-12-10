@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.DebugLogExporter
 import com.anu.launcher.model.CalendarWidgetConfig
+import com.anu.launcher.model.DrawerAzPadPosition
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerSearchBarPosition
@@ -164,6 +165,7 @@ fun LauncherSettingsDialog(
     onDrawerHeightPercentChange: (Int) -> Unit,
     onDrawerSearchBarPositionChange: (DrawerSearchBarPosition) -> Unit,
     onDrawerAzRailPositionChange: (DrawerAzRailPosition) -> Unit,
+    onDrawerAzPadPositionChange: (DrawerAzPadPosition) -> Unit = {},
     onDoubleTapHomeActionChange: (HomeGestureAction) -> Unit,
     onSwipeUpHomeActionChange: (HomeGestureAction) -> Unit,
     onSwipeDownHomeActionChange: (HomeGestureAction) -> Unit,
@@ -213,7 +215,7 @@ fun LauncherSettingsDialog(
         append("${settings.drawerColumns} cols")
         if (settings.drawerHeightPercent < 100) append(" • ${settings.drawerHeightPercent}% height")
         if (settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM) append(" • Bottom search")
-        if (settings.drawerAzRailPosition != DrawerAzRailPosition.OFF) append(" • A–Z ${settings.drawerAzRailPosition.label}")
+        if (settings.drawerAzRailPosition == DrawerAzRailPosition.PAD) append(" • A–Z Pad (${settings.drawerAzPadPosition.label})") else if (settings.drawerAzRailPosition != DrawerAzRailPosition.OFF) append(" • A–Z ${settings.drawerAzRailPosition.label}")
         if (settings.showDrawerSections) append(" • Sections")
         if (settings.hideHomeAppsInDrawer) append(" • Hide Home apps")
     }
@@ -585,7 +587,7 @@ fun LauncherSettingsDialog(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Scrub along the left/right edge, or choose Pad for a bottom-center search button in App Drawer & widget (tap to search, swipe up/hold for A–Z pad, swipe outside pad for all apps)",
+                            text = "Scrub along the left/right edge, or choose Pad for a floating search button in App Drawer & widget (tap to search, swipe up/hold for A–Z pad, swipe outside pad for all apps)",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textMuted
                         )
@@ -617,6 +619,52 @@ fun LauncherSettingsDialog(
                                         color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
                                         maxLines = 1
                                     )
+                                }
+                            }
+                        }
+
+                        if (settings.drawerAzRailPosition == DrawerAzRailPosition.PAD) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Pad button position",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "Place the Search / A–Z pad button at the bottom-left, center, or bottom-right",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                DrawerAzPadPosition.entries.forEach { padPos ->
+                                    val isSelected = padPos == settings.drawerAzPadPosition
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                            .border(
+                                                width = if (isSelected) 1.5.dp else 1.dp,
+                                                color = if (isSelected) palette.primary else palette.borderSubtle,
+                                                shape = RoundedCornerShape(12.dp)
+                                            )
+                                            .clickable { onDrawerAzPadPositionChange(padPos) }
+                                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = padPos.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }

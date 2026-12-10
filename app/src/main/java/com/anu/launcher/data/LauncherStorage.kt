@@ -5,6 +5,7 @@ import android.content.Context
 import com.anu.launcher.model.AppUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.CalendarWidgetConfig
+import com.anu.launcher.model.DrawerAzPadPosition
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerSearchBarPosition
@@ -189,6 +190,9 @@ class LauncherStorage(context: Context) {
             ),
             drawerAzRailPosition = DrawerAzRailPosition.fromStorageKey(
                 settingsObj?.optString("drawerAzRailPosition")
+            ),
+            drawerAzPadPosition = DrawerAzPadPosition.fromStorageKey(
+                settingsObj?.optString("drawerAzPadPosition")
             ),
             subGridPositioning = settingsObj?.optBoolean("subGridPositioning", true) ?: true,
             showNotificationsInNotificationCard = settingsObj?.optBoolean("showNotificationsInNotificationCard", true) ?: true,
@@ -880,6 +884,7 @@ class LauncherStorage(context: Context) {
             put("drawerHeightPercent", state.settings.drawerHeightPercent)
             put("drawerSearchBarPosition", state.settings.drawerSearchBarPosition.storageKey)
             put("drawerAzRailPosition", state.settings.drawerAzRailPosition.storageKey)
+            put("drawerAzPadPosition", state.settings.drawerAzPadPosition.storageKey)
             put("subGridPositioning", state.settings.subGridPositioning)
             put("showNotificationsInNotificationCard", state.settings.showNotificationsInNotificationCard)
             put("pinWeatherCalendarInNotificationCard", state.settings.pinWeatherCalendarInNotificationCard)

@@ -8,6 +8,7 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.CalendarWidgetConfig
+import com.anu.launcher.model.DrawerAzPadPosition
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerSearchBarPosition
@@ -957,6 +958,10 @@ class LauncherStateHolder(
 
     fun setDrawerAzRailPosition(position: DrawerAzRailPosition) {
         update { it.copy(settings = it.settings.copy(drawerAzRailPosition = position)) }
+    }
+
+    fun setDrawerAzPadPosition(position: DrawerAzPadPosition) {
+        update { it.copy(settings = it.settings.copy(drawerAzPadPosition = position)) }
     }
 
     fun setDoubleTapHomeAction(action: HomeGestureAction) {

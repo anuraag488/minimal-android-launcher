@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -88,6 +87,7 @@ import com.anu.launcher.R
 import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.DragPayload
+import com.anu.launcher.model.DrawerAzPadPosition
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.ui.components.ContactAvatarIcon
 import com.anu.launcher.ui.components.iconComposeShape
@@ -536,20 +536,20 @@ internal fun DrawerOverflowMenuButton(
 
 internal const val AZ_PAD_ALL_SENTINEL = "__ALL__"
 
-internal data class DrawerAzPadCell(
+data class DrawerAzPadCell(
     val label: String,
     val displayText: String = label,
     val hasMatches: Boolean
 )
 
-internal sealed interface AzPadHitResult {
+sealed interface AzPadHitResult {
     data object NotLaidOut : AzPadHitResult
     data object OutsidePad : AzPadHitResult
     data object InsideEmpty : AzPadHitResult
     data class Cell(val cell: DrawerAzPadCell) : AzPadHitResult
 }
 
-internal class DrawerAzPadBoundsHolder {
+class DrawerAzPadBoundsHolder {
     var padRect: Rect? = null
     val cellRects = HashMap<String, Rect>()
 
@@ -592,7 +592,7 @@ internal class DrawerAzPadBoundsHolder {
     }
 }
 
-internal data class ActiveAzPadOverlayState(
+data class ActiveAzPadOverlayState(
     val rows: List<List<DrawerAzPadCell>>,
     val hoveredLabel: String?,
     val activeAzLetter: String?,
@@ -616,6 +616,7 @@ internal fun DrawerBottomSearchPadBar(
     activeAzLetter: String?,
     isPadOpen: Boolean,
     overflowMenuExpanded: Boolean,
+    padPosition: DrawerAzPadPosition = DrawerAzPadPosition.BOTTOM_CENTER,
     compact: Boolean = false,
     onTapSearch: () -> Unit,
     onClearAzFilter: () -> Unit,
@@ -644,49 +645,42 @@ internal fun DrawerBottomSearchPadBar(
     val latestOnPadMove by rememberUpdatedState(onPadMove)
     val latestOnPadClose by rememberUpdatedState(onPadClose)
 
-    val buttonHeight = if (compact) 42.dp else 50.dp
-    val buttonRadius = if (compact) 21.dp else 25.dp
-    val buttonMinWidth = if (compact) 104.dp else 136.dp
+    val buttonSize = if (compact) 44.dp else 52.dp
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = if (compact) 2.dp else 4.dp, bottom = if (compact) 2.dp else 10.dp)
-    ) {
-        if (activeAzLetter != null && !isPadOpen) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .height(if (compact) 34.dp else 40.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(palette.primaryContainer)
-                    .border(1.dp, palette.primary.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
-                    .clickable(onClick = onClearAzFilter)
-                    .padding(horizontal = if (compact) 9.dp else 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_close),
-                    contentDescription = "Clear filter",
-                    tint = palette.onPrimaryContainer,
-                    modifier = Modifier.size(13.dp)
-                )
-                Text(
-                    text = "All",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.onPrimaryContainer
-                )
-            }
-        }
-
-        // Single bottom-center dual-gesture Search + A–Z button
-        Surface(
+    @Composable
+    fun ClearFilterPill() {
+        val letter = activeAzLetter ?: return
+        Row(
             modifier = Modifier
-                .align(Alignment.Center)
-                .height(buttonHeight)
-                .widthIn(min = buttonMinWidth)
+                .height(if (compact) 34.dp else 38.dp)
+                .clip(RoundedCornerShape(19.dp))
+                .background(palette.primaryContainer)
+                .border(1.dp, palette.primary.copy(alpha = 0.6f), RoundedCornerShape(19.dp))
+                .clickable(onClick = onClearAzFilter)
+                .padding(horizontal = if (compact) 9.dp else 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_close),
+                contentDescription = "Clear filter",
+                tint = palette.onPrimaryContainer,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = letter,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = palette.onPrimaryContainer
+            )
+        }
+    }
+
+    @Composable
+    fun SearchPadCircleButton(btnModifier: Modifier = Modifier) {
+        Surface(
+            modifier = btnModifier
+                .size(buttonSize)
                 .onGloballyPositioned { coords ->
                     buttonCoordsHolder.coords = coords
                     buttonCoordsHolder.lastRect = coords.boundsInRoot()
@@ -765,54 +759,107 @@ internal fun DrawerBottomSearchPadBar(
                         }
                     }
                 },
-            shape = RoundedCornerShape(buttonRadius),
+            shape = CircleShape,
             color = if (isPadOpen) palette.primaryContainer else palette.cardSurfaceElevated,
             shadowElevation = if (isPadOpen) 10.dp else 4.dp
         ) {
-            Row(
+            Box(
                 modifier = Modifier
+                    .fillMaxSize()
                     .border(
                         width = if (isPadOpen) 1.5.dp else 1.dp,
-                        color = if (isPadOpen) palette.primary else palette.borderStrong,
-                        shape = RoundedCornerShape(buttonRadius)
-                    )
-                    .padding(horizontal = if (compact) 14.dp else 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+                        color = if (isPadOpen || activeAzLetter != null) palette.primary else palette.borderStrong,
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_search),
                     contentDescription = stringResource(R.string.search_apps_placeholder),
                     tint = if (isPadOpen || activeAzLetter != null) palette.primary else palette.textPrimary,
-                    modifier = Modifier.size(if (compact) 17.dp else 19.dp)
-                )
-                Spacer(modifier = Modifier.width(if (compact) 6.dp else 8.dp))
-                Text(
-                    text = when {
-                        isPadOpen -> "A–Z"
-                        activeAzLetter != null -> "Search • $activeAzLetter"
-                        else -> "Search"
-                    },
-                    style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isPadOpen) palette.onPrimaryContainer else palette.textPrimary,
-                    maxLines = 1
+                    modifier = Modifier.size(if (compact) 20.dp else 22.dp)
                 )
             }
         }
+    }
 
-        DrawerOverflowMenuButton(
-            overflowMenuExpanded = overflowMenuExpanded,
-            onOverflowExpandedChange = onOverflowExpandedChange,
-            onCreateDrawerFolder = onCreateDrawerFolder,
-            onAddDrawerShortcut = onAddDrawerShortcut,
-            onAddDrawerContact = onAddDrawerContact,
-            onCreateContact = onCreateContact,
-            onOpenSettings = onOpenSettings,
-            onBackupLayout = onBackupLayout,
-            onRestoreLayout = onRestoreLayout,
-            modifier = Modifier.align(Alignment.CenterEnd)
-        )
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = if (compact) 2.dp else 4.dp, bottom = if (compact) 2.dp else 10.dp)
+    ) {
+        when (padPosition) {
+            DrawerAzPadPosition.BOTTOM_LEFT -> {
+                Row(
+                    modifier = Modifier.align(Alignment.CenterStart),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SearchPadCircleButton()
+                    if (activeAzLetter != null && !isPadOpen) {
+                        ClearFilterPill()
+                    }
+                }
+                DrawerOverflowMenuButton(
+                    overflowMenuExpanded = overflowMenuExpanded,
+                    onOverflowExpandedChange = onOverflowExpandedChange,
+                    onCreateDrawerFolder = onCreateDrawerFolder,
+                    onAddDrawerShortcut = onAddDrawerShortcut,
+                    onAddDrawerContact = onAddDrawerContact,
+                    onCreateContact = onCreateContact,
+                    onOpenSettings = onOpenSettings,
+                    onBackupLayout = onBackupLayout,
+                    onRestoreLayout = onRestoreLayout,
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                )
+            }
+
+            DrawerAzPadPosition.BOTTOM_CENTER -> {
+                if (activeAzLetter != null && !isPadOpen) {
+                    Box(modifier = Modifier.align(Alignment.CenterStart)) {
+                        ClearFilterPill()
+                    }
+                }
+                SearchPadCircleButton(btnModifier = Modifier.align(Alignment.Center))
+                DrawerOverflowMenuButton(
+                    overflowMenuExpanded = overflowMenuExpanded,
+                    onOverflowExpandedChange = onOverflowExpandedChange,
+                    onCreateDrawerFolder = onCreateDrawerFolder,
+                    onAddDrawerShortcut = onAddDrawerShortcut,
+                    onAddDrawerContact = onAddDrawerContact,
+                    onCreateContact = onCreateContact,
+                    onOpenSettings = onOpenSettings,
+                    onBackupLayout = onBackupLayout,
+                    onRestoreLayout = onRestoreLayout,
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                )
+            }
+
+            DrawerAzPadPosition.BOTTOM_RIGHT -> {
+                DrawerOverflowMenuButton(
+                    overflowMenuExpanded = overflowMenuExpanded,
+                    onOverflowExpandedChange = onOverflowExpandedChange,
+                    onCreateDrawerFolder = onCreateDrawerFolder,
+                    onAddDrawerShortcut = onAddDrawerShortcut,
+                    onAddDrawerContact = onAddDrawerContact,
+                    onCreateContact = onCreateContact,
+                    onOpenSettings = onOpenSettings,
+                    onBackupLayout = onBackupLayout,
+                    onRestoreLayout = onRestoreLayout,
+                    modifier = Modifier.align(Alignment.CenterStart)
+                )
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (activeAzLetter != null && !isPadOpen) {
+                        ClearFilterPill()
+                    }
+                    SearchPadCircleButton()
+                }
+            }
+        }
     }
 }
 
@@ -904,8 +951,9 @@ internal fun DrawerAzPadOverlay(
                             }
                             .padding(8.dp)
                     ) {
+                        val padInnerWidth = maxWidth
                         val cellGap = 4.dp
-                        val fixedCellWidth = ((maxWidth - cellGap * 6) / 7f).coerceAtLeast(30.dp)
+                        val fixedCellWidth = ((padInnerWidth - cellGap * 6) / 7f).coerceAtLeast(30.dp)
 
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -914,7 +962,7 @@ internal fun DrawerAzPadOverlay(
                             rows.forEach { row ->
                                 val isWideDigitRow = row.size > 7
                                 val rowCellWidth = if (isWideDigitRow) {
-                                    ((maxWidth - cellGap * (row.size - 1)) / row.size.toFloat()).coerceAtLeast(24.dp)
+                                    ((padInnerWidth - cellGap * (row.size - 1)) / row.size.toFloat()).coerceAtLeast(24.dp)
                                 } else {
                                     fixedCellWidth
                                 }

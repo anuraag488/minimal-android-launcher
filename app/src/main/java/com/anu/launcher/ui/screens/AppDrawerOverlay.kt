@@ -2494,6 +2494,7 @@ fun AppDrawerOverlay(
                             activeAzLetter = azFilterResult?.letter,
                             isPadOpen = isAzPadOverlayVisible,
                             overflowMenuExpanded = overflowMenuExpanded,
+                            padPosition = state.settings.drawerAzPadPosition,
                             compact = isEmbeddedWidget,
                             onTapSearch = {
                                 isAzPadOverlayVisible = false

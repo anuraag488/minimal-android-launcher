@@ -252,6 +252,21 @@ enum class DrawerAzRailPosition(
     }
 }
 
+enum class DrawerAzPadPosition(
+    val storageKey: String,
+    val label: String
+) {
+    BOTTOM_LEFT("bottom_left", "Bottom left"),
+    BOTTOM_CENTER("bottom_center", "Center"),
+    BOTTOM_RIGHT("bottom_right", "Bottom right");
+
+    companion object {
+        fun fromStorageKey(key: String?): DrawerAzPadPosition {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: BOTTOM_CENTER
+        }
+    }
+}
+
 sealed interface RecentSearchItem {
     val id: String
 
@@ -958,6 +973,7 @@ data class LauncherSettings(
     val drawerHeightPercent: Int = DrawerLayoutConfig.DEFAULT_HEIGHT_PERCENT,
     val drawerSearchBarPosition: DrawerSearchBarPosition = DrawerSearchBarPosition.TOP,
     val drawerAzRailPosition: DrawerAzRailPosition = DrawerAzRailPosition.OFF,
+    val drawerAzPadPosition: DrawerAzPadPosition = DrawerAzPadPosition.BOTTOM_CENTER,
     val subGridPositioning: Boolean = true,
     val showNotificationsInNotificationCard: Boolean = true,
     val pinWeatherCalendarInNotificationCard: Boolean = false,
