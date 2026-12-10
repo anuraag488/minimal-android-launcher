@@ -111,7 +111,8 @@ class AppDrawerWidgetHostBridge(
     val onDragDelta: (Offset) -> Unit,
     val onEndDrag: (wasShortLongPress: Boolean) -> Unit,
     val onCancelDrag: () -> Unit,
-    val onSwipeDownAtTop: (() -> Unit)? = null
+    val onSwipeDownAtTop: (() -> Unit)? = null,
+    val onSwipeUpAtBottom: (() -> Unit)? = null
 )
 
 val LocalAppDrawerWidgetHostBridge = compositionLocalOf<AppDrawerWidgetHostBridge?> { null }
@@ -542,7 +543,8 @@ fun BuiltInAppDrawerCard(
                         bridge?.onCancelDrag?.invoke()
                     },
                     isEmbeddedWidget = true,
-                    onEmbeddedSwipeDownAtTop = if (!isResizing) bridge?.onSwipeDownAtTop else null
+                    onEmbeddedSwipeDownAtTop = if (!isResizing) bridge?.onSwipeDownAtTop else null,
+                    onEmbeddedSwipeUpAtBottom = if (!isResizing) bridge?.onSwipeUpAtBottom else null
                 )
             }
         }

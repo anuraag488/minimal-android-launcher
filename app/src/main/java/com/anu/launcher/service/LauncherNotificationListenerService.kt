@@ -12,7 +12,10 @@ import android.content.Context
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -104,6 +107,8 @@ data class ActiveNotificationItem(
     val actions: List<NotificationActionItem>,
     val isGroupConversation: Boolean = false,
     val conversationAvatar: ImageBitmap? = null,
+    val bigPicture: ImageBitmap? = null,
+    val bigPictureDescription: String? = null,
     val messages: List<NotificationMessageItem> = emptyList(),
     val mediaProgress: MediaProgressInfo? = null,
     val accentColorArgb: Int? = null,
@@ -459,7 +464,9 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         if (hasTextLines) return true
         val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
         val normalText = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-        return bigText.isNotEmpty() || normalText.isNotEmpty()
+        if (bigText.isNotEmpty() || normalText.isNotEmpty()) return true
+        return extras.containsKey(Notification.EXTRA_PICTURE) ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && extras.containsKey(Notification.EXTRA_PICTURE_ICON))
     }
 
     internal fun snoozeWithCleanup(key: String, durationMs: Long) {
@@ -644,7 +651,18 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         return@mapNotNull null
                     }
 
-                    if (resolvedTitle.isEmpty() && text.isEmpty() && messages.isEmpty() && !isMedia && !hasCustomView) {
+                    val hasBigPictureExtra = extras != null && (
+                        extras.containsKey(Notification.EXTRA_PICTURE) ||
+                            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && extras.containsKey(Notification.EXTRA_PICTURE_ICON))
+                        )
+                    if (
+                        resolvedTitle.isEmpty() &&
+                        text.isEmpty() &&
+                        messages.isEmpty() &&
+                        !isMedia &&
+                        !hasCustomView &&
+                        !hasBigPictureExtra
+                    ) {
                         return@mapNotNull null
                     }
 
@@ -662,6 +680,22 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                     val conversationAvatar = if (messages.isNotEmpty()) {
                         loadNotificationIconBitmap(notification.getLargeIcon(), sbn.packageName, avatarPx)
                             ?: messages.lastOrNull { !it.isFromSelf && it.senderAvatar != null }?.senderAvatar
+                    } else {
+                        null
+                    }
+
+                    val bigPicture = if (!isMedia && !hasCustomView && hasBigPictureExtra) {
+                        extractNotificationBigPicture(
+                            extras = extras,
+                            sourcePackageName = sbn.packageName,
+                            maxDimPx = (720f * density).toInt().coerceIn(512, 1080)
+                        )
+                    } else {
+                        null
+                    }
+                    val bigPictureDescription = if (bigPicture != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        extras?.getCharSequence(Notification.EXTRA_PICTURE_CONTENT_DESCRIPTION)
+                            ?.toString()?.trim()?.takeIf { it.isNotEmpty() }
                     } else {
                         null
                     }
@@ -834,6 +868,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         actions = actions,
                         isGroupConversation = parsedConversation.isGroupConversation,
                         conversationAvatar = conversationAvatar,
+                        bigPicture = bigPicture,
+                        bigPictureDescription = bigPictureDescription,
                         messages = messages,
                         mediaProgress = mediaProgress,
                         accentColorArgb = accentColorArgb,
@@ -1209,6 +1245,132 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             lower.isNotEmpty() || uri != null -> "Attachment"
             else -> null
         }
+    }
+
+    private fun extractNotificationBigPicture(
+        extras: Bundle?,
+        sourcePackageName: String,
+        maxDimPx: Int
+    ): ImageBitmap? {
+        if (extras == null) return null
+
+        // 1. Android 12+ EXTRA_PICTURE_ICON (Icon: URI, Bitmap, Data, or Resource)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val pictureIcon: Icon? = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    extras.getParcelable(Notification.EXTRA_PICTURE_ICON, Icon::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    extras.getParcelable(Notification.EXTRA_PICTURE_ICON) as? Icon
+                }
+            }.getOrNull()
+            if (pictureIcon != null) {
+                loadIconPreservingAspect(pictureIcon, sourcePackageName, maxDimPx)?.let { return it }
+            }
+        }
+
+        // 2. Classic EXTRA_PICTURE (Bitmap, or occasionally Icon/Uri on third-party apps)
+        val rawPicture: Any? = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                extras.getParcelable(Notification.EXTRA_PICTURE, Bitmap::class.java)
+                    ?: extras.getParcelable(Notification.EXTRA_PICTURE, Icon::class.java)
+                    ?: extras.getParcelable(Notification.EXTRA_PICTURE, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                extras.get(Notification.EXTRA_PICTURE)
+            }
+        }.getOrNull()
+
+        return when (rawPicture) {
+            is Bitmap -> scaleBitmapPreservingAspect(rawPicture, maxDimPx)
+            is Icon -> loadIconPreservingAspect(rawPicture, sourcePackageName, maxDimPx)
+            is Uri -> decodeSafeUriPreview(rawPicture, maxDimPx)
+            else -> null
+        }
+    }
+
+    private fun loadIconPreservingAspect(
+        icon: Icon,
+        sourcePackageName: String,
+        maxDimPx: Int
+    ): ImageBitmap? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val type = runCatching { icon.type }.getOrDefault(-1)
+            if (type == Icon.TYPE_URI || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && type == Icon.TYPE_URI_ADAPTIVE_BITMAP)) {
+                val uri = runCatching { icon.uri }.getOrNull()
+                if (uri != null) {
+                    decodeSafeUriPreview(uri, maxDimPx)?.let { return it }
+                }
+            }
+            if (type == Icon.TYPE_RESOURCE) {
+                val resId = runCatching { icon.resId }.getOrDefault(0)
+                val resPkg = runCatching { icon.resPackage }.getOrNull().orEmpty().ifBlank { sourcePackageName }
+                if (resId != 0 && resPkg.isNotBlank()) {
+                    val res = getCachedPackageResources(resPkg)
+                    val drawable = runCatching { res?.getDrawable(resId, null) }.getOrNull()
+                    if (drawable != null) {
+                        drawableToImageBitmapPreservingAspect(drawable, maxDimPx)?.let { return it }
+                    }
+                }
+            }
+        }
+        val drawable = runCatching {
+            icon.loadDrawable(this@LauncherNotificationListenerService)
+        }.getOrNull() ?: return null
+        return drawableToImageBitmapPreservingAspect(drawable, maxDimPx)
+    }
+
+    private fun drawableToImageBitmapPreservingAspect(
+        drawable: Drawable,
+        maxDimPx: Int
+    ): ImageBitmap? {
+        if (drawable is BitmapDrawable) {
+            val bmp = drawable.bitmap
+            if (bmp != null && !bmp.isRecycled) {
+                return scaleBitmapPreservingAspect(bmp, maxDimPx)
+            }
+        }
+        val rawW = drawable.intrinsicWidth.takeIf { it > 0 } ?: maxDimPx
+        val rawH = drawable.intrinsicHeight.takeIf { it > 0 } ?: (maxDimPx * 9 / 16)
+        val scale = if (rawW > maxDimPx || rawH > maxDimPx) {
+            maxDimPx.toFloat() / maxOf(rawW, rawH).toFloat()
+        } else {
+            1f
+        }
+        val dstW = (rawW * scale).toInt().coerceAtLeast(1)
+        val dstH = (rawH * scale).toInt().coerceAtLeast(1)
+        return runCatching {
+            val bmp = Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            drawable.setBounds(0, 0, dstW, dstH)
+            drawable.draw(canvas)
+            bmp.asImageBitmap()
+        }.getOrNull()
+    }
+
+    private fun scaleBitmapPreservingAspect(
+        bitmap: Bitmap,
+        maxDimPx: Int
+    ): ImageBitmap? {
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
+        return runCatching {
+            val src = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bitmap.config == Bitmap.Config.HARDWARE) {
+                bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return@runCatching null
+            } else {
+                bitmap
+            }
+            val w = src.width
+            val h = src.height
+            val finalBmp = if (w > maxDimPx || h > maxDimPx) {
+                val scale = maxDimPx.toFloat() / maxOf(w, h).toFloat()
+                val dstW = (w * scale).toInt().coerceAtLeast(1)
+                val dstH = (h * scale).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(src, dstW, dstH, true)
+            } else {
+                src
+            }
+            finalBmp.asImageBitmap()
+        }.getOrNull()
     }
 
     private fun decodeSafeUriPreview(uri: Uri, maxDimPx: Int): ImageBitmap? {

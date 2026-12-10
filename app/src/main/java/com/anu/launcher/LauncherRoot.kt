@@ -1068,7 +1068,8 @@ internal fun LauncherRoot(
             ui.activeDrag = null
             if (wasDragging) ui.dismissImmediateOverlays()
         },
-        onSwipeDownAtTop = homeSwipeDownCallback
+        onSwipeDownAtTop = homeSwipeDownCallback,
+        onSwipeUpAtBottom = homeSwipeUpCallback
     )
 
     CompositionLocalProvider(

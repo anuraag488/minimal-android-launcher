@@ -222,8 +222,9 @@ fun LauncherSettingsDialog(
     }
 
     val foldersSummary = buildList {
-        val rowsShort = if (settings.folderRows <= FolderGridConfig.AUTO_ROWS) "Auto" else "${settings.folderRows}"
-        add("${settings.folderColumns}×$rowsShort")
+        val colsShort = FolderGridConfig.formatColumnsShort(settings.folderColumns)
+        val rowsShort = FolderGridConfig.formatRowsLabel(settings.folderRows)
+        add("$colsShort×$rowsShort")
         add(settings.folderSortMode.label)
         add(if (settings.showFolderSections) "Sections on" else "Unified grid")
         add(
@@ -772,58 +773,44 @@ fun LauncherSettingsDialog(
                         GridStepperRow(
                             title = "Folder grid columns",
                             value = settings.folderColumns,
-                            min = FolderGridConfig.MIN_COLUMNS,
+                            min = FolderGridConfig.AUTO_COLUMNS,
                             max = FolderGridConfig.MAX_COLUMNS,
+                            displayValue = FolderGridConfig.formatColumnsValue(settings.folderColumns),
+                            onDecrease = {
+                                onFolderColumnsChange(FolderGridConfig.stepColumns(settings.folderColumns, -1))
+                            },
+                            onIncrease = {
+                                onFolderColumnsChange(FolderGridConfig.stepColumns(settings.folderColumns, +1))
+                            },
                             onChange = onFolderColumnsChange
                         )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
                         Text(
-                            text = "Folder grid rows",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = "Visible icon rows before scrolling vertically inside folders (can also be overridden per folder)",
+                            text = "0 = Auto (matches App Drawer columns)",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textMuted
                         )
+
                         Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            val rowChoices = listOf(FolderGridConfig.AUTO_ROWS) +
-                                (FolderGridConfig.MIN_ROWS..FolderGridConfig.MAX_ROWS).toList()
-                            rowChoices.forEach { r ->
-                                val isSelected = settings.folderRows == r
-                                val label = if (r == FolderGridConfig.AUTO_ROWS) "Auto" else "$r"
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                                        .border(
-                                            width = if (isSelected) 1.5.dp else 1.dp,
-                                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        .clickable { onFolderRowsChange(r) }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
+
+                        GridStepperRow(
+                            title = "Folder grid rows",
+                            value = settings.folderRows,
+                            min = FolderGridConfig.AUTO_ROWS,
+                            max = FolderGridConfig.MAX_ROWS,
+                            displayValue = FolderGridConfig.formatRowsValue(settings.folderRows),
+                            onDecrease = {
+                                onFolderRowsChange(FolderGridConfig.stepRows(settings.folderRows, -1))
+                            },
+                            onIncrease = {
+                                onFolderRowsChange(FolderGridConfig.stepRows(settings.folderRows, +1))
+                            },
+                            onChange = onFolderRowsChange
+                        )
+                        Text(
+                            text = "0 = Auto (fits up to screen height); otherwise scrolls vertically",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
 
                         Spacer(modifier = Modifier.height(10.dp))
 
@@ -1804,6 +1791,9 @@ private fun GridStepperRow(
     max: Int,
     step: Int = 1,
     valueSuffix: String = "",
+    displayValue: String? = null,
+    onDecrease: (() -> Unit)? = null,
+    onIncrease: (() -> Unit)? = null,
     onChange: (Int) -> Unit
 ) {
     Row(
@@ -1820,7 +1810,11 @@ private fun GridStepperRow(
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
-                onClick = { if (value > min) onChange((value - step).coerceAtLeast(min)) },
+                onClick = {
+                    if (value > min) {
+                        if (onDecrease != null) onDecrease() else onChange((value - step).coerceAtLeast(min))
+                    }
+                },
                 enabled = value > min,
                 modifier = Modifier.size(34.dp)
             ) {
@@ -1832,14 +1826,18 @@ private fun GridStepperRow(
                 )
             }
             Text(
-                text = "$value$valueSuffix",
+                text = displayValue ?: "$value$valueSuffix",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = LocalLauncherPalette.current.primary,
                 modifier = Modifier.padding(horizontal = 10.dp)
             )
             IconButton(
-                onClick = { if (value < max) onChange((value + step).coerceAtMost(max)) },
+                onClick = {
+                    if (value < max) {
+                        if (onIncrease != null) onIncrease() else onChange((value + step).coerceAtMost(max))
+                    }
+                },
                 enabled = value < max,
                 modifier = Modifier.size(34.dp)
             ) {

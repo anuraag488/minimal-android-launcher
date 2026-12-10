@@ -161,10 +161,10 @@ class LauncherStorage(context: Context) {
             hideHomeAppsInDrawer = settingsObj?.optBoolean("hideHomeAppsInDrawer", false) ?: false,
             hideFolderAppsInDrawerHighlights = settingsObj?.optBoolean("hideFolderAppsInDrawerHighlights", true) ?: true,
             showFolderSections = settingsObj?.optBoolean("showFolderSections", false) ?: false,
-            folderColumns = (
+            folderColumns = FolderGridConfig.sanitizeColumns(
                 settingsObj?.optInt("folderColumns", FolderGridConfig.DEFAULT_COLUMNS)
                     ?: FolderGridConfig.DEFAULT_COLUMNS
-                ).coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS),
+            ),
             folderRows = FolderGridConfig.sanitizeRows(
                 settingsObj?.optInt("folderRows", FolderGridConfig.DEFAULT_ROWS)
                     ?: FolderGridConfig.DEFAULT_ROWS
@@ -239,8 +239,9 @@ class LauncherStorage(context: Context) {
                 null
             },
             mostUsedFolderGridColumns = if (settingsObj != null && settingsObj.has("mostUsedFolderGridColumns") && !settingsObj.isNull("mostUsedFolderGridColumns")) {
-                settingsObj.optInt("mostUsedFolderGridColumns", FolderGridConfig.DEFAULT_COLUMNS)
-                    .coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
+                FolderGridConfig.sanitizeColumns(
+                    settingsObj.optInt("mostUsedFolderGridColumns", FolderGridConfig.DEFAULT_COLUMNS)
+                )
             } else {
                 null
             },
@@ -434,8 +435,7 @@ class LauncherStorage(context: Context) {
                 null
             }
             val folderGridCols = if (obj.has("gridColumns") && !obj.isNull("gridColumns")) {
-                obj.optInt("gridColumns", FolderGridConfig.DEFAULT_COLUMNS)
-                    .coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
+                FolderGridConfig.sanitizeColumns(obj.optInt("gridColumns", FolderGridConfig.DEFAULT_COLUMNS))
             } else {
                 null
             }

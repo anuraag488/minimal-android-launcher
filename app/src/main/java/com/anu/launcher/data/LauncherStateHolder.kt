@@ -498,8 +498,8 @@ class LauncherStateHolder(
     }
 
     fun setFolderColumns(columns: Int) {
-        val clamped = columns.coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
-        update { it.copy(settings = it.settings.copy(folderColumns = clamped)) }
+        val sanitized = FolderGridConfig.sanitizeColumns(columns)
+        update { it.copy(settings = it.settings.copy(folderColumns = sanitized)) }
     }
 
     fun setFolderRows(rows: Int) {
@@ -1379,7 +1379,7 @@ class LauncherStateHolder(
         sortMode: FolderSortMode?,
         showSections: Boolean?
     ) {
-        val safeCols = gridColumns?.coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
+        val safeCols = gridColumns?.let { FolderGridConfig.sanitizeColumns(it) }
         val safeRows = gridRows?.let { FolderGridConfig.sanitizeRows(it) }
         if (folderId == SmartFolders.MOST_USED_ID) {
             val safeSmartSort = sortMode?.takeIf { it == FolderSortMode.NAME || it == FolderSortMode.USAGE }

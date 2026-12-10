@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -529,6 +530,24 @@ internal fun SwipeableNotificationRow(
                         text = notification.text,
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary
+                    )
+                }
+
+                val bigPic = notification.bigPicture
+                if (bigPic != null && bigPic.width > 0 && bigPic.height > 0) {
+                    val picShape = RoundedCornerShape((cardCornerRadius * 0.72f).coerceAtLeast(0.dp))
+                    val aspect = (bigPic.width.toFloat() / bigPic.height.toFloat()).coerceIn(1.1f, 2.5f)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Image(
+                        bitmap = bigPic,
+                        contentDescription = notification.bigPictureDescription ?: notification.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(aspect)
+                            .heightIn(min = 96.dp, max = 210.dp)
+                            .clip(picShape)
+                            .border(0.75.dp, palette.borderSubtle, picShape)
                     )
                 }
             }

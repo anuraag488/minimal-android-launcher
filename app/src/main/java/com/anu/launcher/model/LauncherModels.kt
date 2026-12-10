@@ -165,20 +165,48 @@ enum class HideFolderAppsMode(
 }
 
 object FolderGridConfig {
+    const val AUTO_COLUMNS = 0
     const val DEFAULT_COLUMNS = 4
     const val MIN_COLUMNS = 3
     const val MAX_COLUMNS = 6
 
     const val AUTO_ROWS = 0
     const val DEFAULT_ROWS = AUTO_ROWS
-    const val MIN_ROWS = 2
+    const val MIN_ROWS = 1
     const val MAX_ROWS = 8
+
+    val COLUMN_STEPS: List<Int> = listOf(AUTO_COLUMNS) + (MIN_COLUMNS..MAX_COLUMNS).toList()
+    val ROW_STEPS: List<Int> = listOf(AUTO_ROWS) + (MIN_ROWS..MAX_ROWS).toList()
+
+    fun sanitizeColumns(columns: Int): Int =
+        if (columns <= AUTO_COLUMNS) AUTO_COLUMNS else columns.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
 
     fun sanitizeRows(rows: Int): Int =
         if (rows <= AUTO_ROWS) AUTO_ROWS else rows.coerceIn(MIN_ROWS, MAX_ROWS)
 
+    fun stepColumns(current: Int, delta: Int): Int {
+        val safe = sanitizeColumns(current)
+        val idx = COLUMN_STEPS.indexOf(safe).coerceAtLeast(0)
+        return COLUMN_STEPS[(idx + delta).coerceIn(0, COLUMN_STEPS.lastIndex)]
+    }
+
+    fun stepRows(current: Int, delta: Int): Int {
+        val safe = sanitizeRows(current)
+        val idx = ROW_STEPS.indexOf(safe).coerceAtLeast(0)
+        return ROW_STEPS[(idx + delta).coerceIn(0, ROW_STEPS.lastIndex)]
+    }
+
+    fun formatColumnsValue(columns: Int): String =
+        if (columns <= AUTO_COLUMNS) "0 (Auto)" else "$columns"
+
+    fun formatColumnsShort(columns: Int): String =
+        if (columns <= AUTO_COLUMNS) "Auto" else "$columns"
+
+    fun formatRowsValue(rows: Int): String =
+        if (rows <= AUTO_ROWS) "0 (Auto)" else "$rows"
+
     fun formatRowsLabel(rows: Int): String =
-        if (rows <= AUTO_ROWS) "Auto" else "$rows rows"
+        if (rows <= AUTO_ROWS) "Auto" else "$rows"
 }
 
 enum class FolderSortMode(

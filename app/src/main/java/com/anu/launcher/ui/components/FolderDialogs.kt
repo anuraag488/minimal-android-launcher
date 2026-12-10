@@ -312,91 +312,73 @@ fun FolderSettingsDialog(
             HorizontalDivider(color = palette.divider)
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 1. Folder Grid Columns
-            Text(
-                text = "Folder grid columns",
-                style = MaterialTheme.typography.titleSmall,
-                color = palette.textPrimary
-            )
-            Text(
-                text = "Override how many icons appear per row inside this folder",
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textMuted
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                FolderSettingPill(
-                    label = "Default ($defaultFolderColumns)",
-                    selected = gridCols == null,
-                    onClick = {
-                        gridCols = null
-                        onUpdateFolderSettings(null, gridRows, sortMode, showSections)
-                    }
-                )
-                for (c in FolderGridConfig.MIN_COLUMNS..FolderGridConfig.MAX_COLUMNS) {
-                    FolderSettingPill(
-                        label = "$c cols",
-                        selected = gridCols == c,
-                        onClick = {
-                            gridCols = c
-                            onUpdateFolderSettings(c, gridRows, sortMode, showSections)
-                        }
-                    )
+            // 1. Folder Grid Columns (+/- stepper, 0 = Auto)
+            val currentColsForStep = FolderGridConfig.sanitizeColumns(gridCols ?: defaultFolderColumns)
+            FolderGridStepperRow(
+                title = "Folder grid columns",
+                subtitle = if (gridCols == null) {
+                    "Following global default (${FolderGridConfig.formatColumnsShort(defaultFolderColumns)}) • 0 = Auto"
+                } else {
+                    "Per-folder override • 0 = Auto (matches drawer columns)"
+                },
+                displayValue = if (gridCols == null) {
+                    FolderGridConfig.formatColumnsValue(defaultFolderColumns)
+                } else {
+                    FolderGridConfig.formatColumnsValue(gridCols!!)
+                },
+                isOverridden = gridCols != null,
+                canDecrease = currentColsForStep > FolderGridConfig.AUTO_COLUMNS,
+                canIncrease = currentColsForStep < FolderGridConfig.MAX_COLUMNS,
+                onDecrease = {
+                    val next = FolderGridConfig.stepColumns(currentColsForStep, -1)
+                    gridCols = next
+                    onUpdateFolderSettings(next, gridRows, sortMode, showSections)
+                },
+                onIncrease = {
+                    val next = FolderGridConfig.stepColumns(currentColsForStep, +1)
+                    gridCols = next
+                    onUpdateFolderSettings(next, gridRows, sortMode, showSections)
+                },
+                onResetDefault = {
+                    gridCols = null
+                    onUpdateFolderSettings(null, gridRows, sortMode, showSections)
                 }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 1b. Folder Grid Rows
-            Text(
-                text = "Folder grid rows",
-                style = MaterialTheme.typography.titleSmall,
-                color = palette.textPrimary
             )
-            Text(
-                text = "Visible icon rows before scrolling vertically inside this folder (Auto fits up to screen height)",
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textMuted
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                FolderSettingPill(
-                    label = "Default (${FolderGridConfig.formatRowsLabel(defaultFolderRows)})",
-                    selected = gridRows == null,
-                    onClick = {
-                        gridRows = null
-                        onUpdateFolderSettings(gridCols, null, sortMode, showSections)
-                    }
-                )
-                FolderSettingPill(
-                    label = "Auto",
-                    selected = gridRows == FolderGridConfig.AUTO_ROWS,
-                    onClick = {
-                        gridRows = FolderGridConfig.AUTO_ROWS
-                        onUpdateFolderSettings(gridCols, FolderGridConfig.AUTO_ROWS, sortMode, showSections)
-                    }
-                )
-                for (r in FolderGridConfig.MIN_ROWS..FolderGridConfig.MAX_ROWS) {
-                    FolderSettingPill(
-                        label = "$r rows",
-                        selected = gridRows == r,
-                        onClick = {
-                            gridRows = r
-                            onUpdateFolderSettings(gridCols, r, sortMode, showSections)
-                        }
-                    )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 1b. Folder Grid Rows (+/- stepper, 0 = Auto)
+            val currentRowsForStep = FolderGridConfig.sanitizeRows(gridRows ?: defaultFolderRows)
+            FolderGridStepperRow(
+                title = "Folder grid rows",
+                subtitle = if (gridRows == null) {
+                    "Following global default (${FolderGridConfig.formatRowsLabel(defaultFolderRows)}) • 0 = Auto"
+                } else {
+                    "Per-folder override • 0 = Auto (fits screen height)"
+                },
+                displayValue = if (gridRows == null) {
+                    FolderGridConfig.formatRowsValue(defaultFolderRows)
+                } else {
+                    FolderGridConfig.formatRowsValue(gridRows!!)
+                },
+                isOverridden = gridRows != null,
+                canDecrease = currentRowsForStep > FolderGridConfig.AUTO_ROWS,
+                canIncrease = currentRowsForStep < FolderGridConfig.MAX_ROWS,
+                onDecrease = {
+                    val next = FolderGridConfig.stepRows(currentRowsForStep, -1)
+                    gridRows = next
+                    onUpdateFolderSettings(gridCols, next, sortMode, showSections)
+                },
+                onIncrease = {
+                    val next = FolderGridConfig.stepRows(currentRowsForStep, +1)
+                    gridRows = next
+                    onUpdateFolderSettings(gridCols, next, sortMode, showSections)
+                },
+                onResetDefault = {
+                    gridRows = null
+                    onUpdateFolderSettings(gridCols, null, sortMode, showSections)
                 }
-            }
+            )
 
             if (!isSmart) {
                 Spacer(modifier = Modifier.height(14.dp))
@@ -625,6 +607,90 @@ fun FolderSettingsDialog(
 }
 
 @Composable
+private fun FolderGridStepperRow(
+    title: String,
+    subtitle: String,
+    displayValue: String,
+    isOverridden: Boolean,
+    canDecrease: Boolean,
+    canIncrease: Boolean,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
+    onResetDefault: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textPrimary
+                )
+                if (isOverridden) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Reset",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(palette.primaryContainer)
+                            .clickable(onClick = onResetDefault)
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onDecrease,
+                    enabled = canDecrease,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_remove),
+                        contentDescription = "Decrease $title",
+                        tint = if (canDecrease) palette.textPrimary else palette.borderSubtle,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Text(
+                    text = displayValue,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.primary,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+                IconButton(
+                    onClick = onIncrease,
+                    enabled = canIncrease,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_add),
+                        contentDescription = "Increase $title",
+                        tint = if (canIncrease) palette.textPrimary else palette.borderSubtle,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted
+        )
+    }
+}
+
+@Composable
 private fun FolderSettingPill(
     label: String,
     selected: Boolean,
@@ -721,8 +787,12 @@ fun FolderOpenOverlay(
     onResetMostUsedClick: (() -> Unit)? = null
 ) {
     val isSmart = SmartFolders.isSmartFolder(folder.id)
-    val effectiveColumns = (folder.gridColumns ?: defaultFolderColumns)
-        .coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
+    val rawColumns = FolderGridConfig.sanitizeColumns(folder.gridColumns ?: defaultFolderColumns)
+    val effectiveColumns = if (rawColumns == FolderGridConfig.AUTO_COLUMNS) {
+        launcherState.settings.drawerColumns.coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
+    } else {
+        rawColumns
+    }
     val effectiveRows = FolderGridConfig.sanitizeRows(folder.gridRows ?: defaultFolderRows)
     val effectiveSortMode = if (isSmart) {
         when (folder.sortMode ?: defaultFolderSortMode) {
@@ -889,12 +959,12 @@ fun FolderOpenOverlay(
     val overlayPalette = LocalLauncherPalette.current
     val estimatedRowHeightDp = folderIconSize + 36.dp
     val folderContentMaxHeightDp = if (effectiveRows in FolderGridConfig.MIN_ROWS..FolderGridConfig.MAX_ROWS) {
-        (estimatedRowHeightDp * effectiveRows + 10.dp * (effectiveRows - 1) + 6.dp).coerceIn(156.dp, 620.dp)
+        (estimatedRowHeightDp * effectiveRows + 10.dp * (effectiveRows - 1) + 6.dp).coerceIn(88.dp, 620.dp)
     } else {
         500.dp
     }
     val folderPopupMaxHeightDp = if (effectiveRows in FolderGridConfig.MIN_ROWS..FolderGridConfig.MAX_ROWS) {
-        (folderContentMaxHeightDp + 132.dp).coerceIn(280.dp, 740.dp)
+        (folderContentMaxHeightDp + 132.dp).coerceIn(210.dp, 740.dp)
     } else {
         620.dp
     }
