@@ -836,6 +836,8 @@ fun PinnedShortcutOptionsOverlay(
     onAddToDrawer: (() -> Unit)? = null,
     onMoveToFolder: (String) -> Unit,
     onRemove: () -> Unit,
+    isPinnedInDrawer: Boolean = false,
+    onTogglePinInDrawer: (() -> Unit)? = null,
     isHiddenInDrawer: Boolean = false,
     onToggleHideInDrawer: (() -> Unit)? = null,
     onRemoveFromRecentSearches: (() -> Unit)? = null,
@@ -989,6 +991,16 @@ fun PinnedShortcutOptionsOverlay(
                     if ((isOnHomeContext || isInDrawerContext || isMostUsedOnly) && (folders.isNotEmpty() || onCreateFolder != null)) {
                         ActionMenuRow(R.drawable.ic_folder_add, "Move to folder") {
                             pickingFolder = true
+                        }
+                    }
+                    if (onTogglePinInDrawer != null) {
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_pin,
+                            label = if (isPinnedInDrawer) "Unpin from App Drawer" else "Pin in App Drawer",
+                            tint = if (isPinnedInDrawer) palette.primary else palette.textPrimary
+                        ) {
+                            onDismiss()
+                            onTogglePinInDrawer()
                         }
                     }
                     if (onToggleHideInDrawer != null) {

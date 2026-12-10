@@ -298,6 +298,41 @@ enum class DrawerAzPadPosition(
     }
 }
 
+enum class DrawerSectionOption(
+    val storageKey: String,
+    val label: String
+) {
+    PINNED("pinned", "Pinned"),
+    FOLDERS("folders", "Folders"),
+    NOTIFICATIONS("notifications", "Notifications"),
+    MOST_USED("most_used", "Most Used"),
+    RECENT_SEARCHES("recent_searches", "Recently Searched"),
+    OTHER_APPS("other_apps", "Other Apps");
+
+    companion object {
+        val DEFAULT_ORDER: List<DrawerSectionOption> = listOf(
+            PINNED,
+            FOLDERS,
+            NOTIFICATIONS,
+            MOST_USED,
+            RECENT_SEARCHES,
+            OTHER_APPS
+        )
+
+        fun fromStorageKeyOrNull(key: String?): DrawerSectionOption? {
+            if (key.isNullOrBlank()) return null
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
+        }
+
+        fun sanitizeOrder(raw: List<DrawerSectionOption>?): List<DrawerSectionOption> {
+            val result = LinkedHashSet<DrawerSectionOption>()
+            raw?.forEach { result.add(it) }
+            DEFAULT_ORDER.forEach { result.add(it) }
+            return result.toList()
+        }
+    }
+}
+
 sealed interface RecentSearchItem {
     val id: String
 
@@ -1038,6 +1073,7 @@ data class LauncherSettings(
     val notificationsFolderGridColumns: Int? = null,
     val notificationsFolderGridRows: Int? = null,
     val showDrawerSections: Boolean = false,
+    val drawerSectionOrder: List<DrawerSectionOption> = DrawerSectionOption.DEFAULT_ORDER,
     val showMostUsedFolderSections: Boolean = false,
     val mostUsedFolderSortMode: FolderSortMode? = null,
     val mostUsedFolderGridColumns: Int? = null,
@@ -1090,6 +1126,7 @@ data class LauncherState(
     val drawerShortcutIds: List<String> = emptyList(),
     val drawerContactLookupKeys: List<String> = emptyList(),
     val pinnedDrawerAppKeys: List<String> = emptyList(),
+    val pinnedDrawerShortcutIds: List<String> = emptyList(),
     val hiddenDrawerItemKeys: Set<String> = emptySet(),
     val pages: List<HomePage> = listOf(HomePage(id = "page_default")),
     val primaryPageIndex: Int = 0,
@@ -1211,6 +1248,8 @@ data class LauncherState(
     fun isContactInDrawer(lookupKey: String): Boolean = lookupKey in drawerContactLookupKeys
 
     fun isAppPinnedInDrawer(appKey: String): Boolean = appKey in pinnedDrawerAppKeys
+
+    fun isShortcutPinnedInDrawer(shortcutId: String): Boolean = shortcutId in pinnedDrawerShortcutIds
 
     fun isAppHiddenInDrawer(appKey: String): Boolean =
         DrawerHiddenItemKeys.forApp(appKey) in hiddenDrawerItemKeys

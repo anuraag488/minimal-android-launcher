@@ -13,6 +13,7 @@ import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerSearchBarPosition
+import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.FolderItemOrderKeys
 import com.anu.launcher.model.FolderSortMode
@@ -142,6 +143,7 @@ class LauncherStateHolder(
                 folder.shortcutIds.forEach { add(it) }
             }
             current.drawerShortcutIds.forEach { add(it) }
+            current.pinnedDrawerShortcutIds.forEach { add(it) }
             current.appUsageStats.keys.forEach { key ->
                 MostUsedKeys.shortcutIdFromKey(key)?.let { add(it) }
             }
@@ -211,6 +213,7 @@ class LauncherStateHolder(
 
     private fun isShortcutPinnedAnywhere(current: LauncherState, shortcutId: String): Boolean {
         if (shortcutId in current.drawerShortcutIds) return true
+        if (shortcutId in current.pinnedDrawerShortcutIds) return true
         if (current.folders.values.any { shortcutId in it.shortcutIds }) return true
         return current.pages.any { page ->
             page.items.any { it is HomeItem.PinnedShortcutRef && it.shortcutId == shortcutId }
@@ -649,6 +652,25 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(showDrawerSections = show)) }
     }
 
+    fun setDrawerSectionOrder(order: List<DrawerSectionOption>) {
+        val sanitized = DrawerSectionOption.sanitizeOrder(order)
+        update { it.copy(settings = it.settings.copy(drawerSectionOrder = sanitized)) }
+    }
+
+    fun moveDrawerSection(section: DrawerSectionOption, delta: Int) {
+        val currentOrder = DrawerSectionOption.sanitizeOrder(state.settings.drawerSectionOrder).toMutableList()
+        val idx = currentOrder.indexOf(section)
+        val targetIdx = (idx + delta).coerceIn(0, currentOrder.lastIndex)
+        if (idx < 0 || idx == targetIdx) return
+        val moved = currentOrder.removeAt(idx)
+        currentOrder.add(targetIdx, moved)
+        setDrawerSectionOrder(currentOrder)
+    }
+
+    fun resetDrawerSectionOrder() {
+        setDrawerSectionOrder(DrawerSectionOption.DEFAULT_ORDER)
+    }
+
     fun setShowMostUsedFolderSections(show: Boolean) {
         update { it.copy(settings = it.settings.copy(showMostUsedFolderSections = show)) }
     }
@@ -1000,6 +1022,33 @@ class LauncherStateHolder(
                 val hiddenToken = DrawerHiddenItemKeys.forApp(appKey)
                 current.copy(
                     pinnedDrawerAppKeys = current.pinnedDrawerAppKeys + appKey,
+                    hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken
+                )
+            }
+        }
+        return nowPinned
+    }
+
+    fun togglePinShortcutInDrawer(shortcutId: String): Boolean {
+        if (shortcutId.isBlank() || shortcutId !in state.pinnedShortcuts) return false
+        var nowPinned = false
+        update { current ->
+            if (shortcutId in current.pinnedDrawerShortcutIds) {
+                nowPinned = false
+                current.copy(
+                    pinnedDrawerShortcutIds = current.pinnedDrawerShortcutIds.filterNot { it == shortcutId }
+                )
+            } else {
+                nowPinned = true
+                val hiddenToken = DrawerHiddenItemKeys.forShortcut(shortcutId)
+                val nextDrawer = if (shortcutId in current.drawerShortcutIds) {
+                    current.drawerShortcutIds
+                } else {
+                    current.drawerShortcutIds + shortcutId
+                }
+                current.copy(
+                    drawerShortcutIds = nextDrawer,
+                    pinnedDrawerShortcutIds = current.pinnedDrawerShortcutIds + shortcutId,
                     hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken
                 )
             }
@@ -2285,9 +2334,12 @@ class LauncherStateHolder(
     }
 
     fun removeShortcutFromDrawer(shortcutId: String) {
-        if (shortcutId !in state.drawerShortcutIds) return
+        if (shortcutId !in state.drawerShortcutIds && shortcutId !in state.pinnedDrawerShortcutIds) return
         update { current ->
-            val next = current.copy(drawerShortcutIds = current.drawerShortcutIds.filterNot { it == shortcutId })
+            val next = current.copy(
+                drawerShortcutIds = current.drawerShortcutIds.filterNot { it == shortcutId },
+                pinnedDrawerShortcutIds = current.pinnedDrawerShortcutIds.filterNot { it == shortcutId }
+            )
             if (isShortcutPinnedAnywhere(next, shortcutId)) {
                 next
             } else {
@@ -2350,9 +2402,15 @@ class LauncherStateHolder(
             } else {
                 current.drawerShortcutIds
             }
+            val nextPinnedDrawer = if (removeFromDrawer) {
+                current.pinnedDrawerShortcutIds.filterNot { it == shortcutId }
+            } else {
+                current.pinnedDrawerShortcutIds
+            }
             current.copy(
                 folders = current.folders + (folderId to folder.copy(shortcutIds = nextIds)),
                 drawerShortcutIds = nextDrawer,
+                pinnedDrawerShortcutIds = nextPinnedDrawer,
                 pages = nextPages
             )
         }

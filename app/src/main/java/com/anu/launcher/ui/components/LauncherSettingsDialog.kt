@@ -61,6 +61,7 @@ import com.anu.launcher.model.DrawerAzPadPosition
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerSearchBarPosition
+import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.HideFolderAppsMode
@@ -122,6 +123,8 @@ fun LauncherSettingsDialog(
     onToggleShowMostUsedFolderInDrawer: (Boolean) -> Unit,
     onToggleShowNotificationsFolderInDrawer: (Boolean) -> Unit = {},
     onToggleShowDrawerSections: (Boolean) -> Unit,
+    onMoveDrawerSection: (DrawerSectionOption, Int) -> Unit = { _, _ -> },
+    onResetDrawerSectionOrder: () -> Unit = {},
     onToggleShowMostUsedFolderSections: (Boolean) -> Unit,
     onToggleMostUsedIncludeApps: (Boolean) -> Unit,
     onToggleMostUsedIncludeShortcuts: (Boolean) -> Unit,
@@ -218,6 +221,7 @@ fun LauncherSettingsDialog(
         if (settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM) append(" • Bottom search")
         if (settings.drawerAzRailPosition == DrawerAzRailPosition.PAD) append(" • A–Z Pad (${settings.drawerAzPadPosition.label})") else if (settings.drawerAzRailPosition != DrawerAzRailPosition.OFF) append(" • A–Z ${settings.drawerAzRailPosition.label}")
         if (settings.showDrawerSections) append(" • Sections")
+        if (DrawerSectionOption.sanitizeOrder(settings.drawerSectionOrder) != DrawerSectionOption.DEFAULT_ORDER) append(" • Custom order")
         if (settings.hideHomeAppsInDrawer) append(" • Hide Home apps")
     }
 
@@ -685,10 +689,112 @@ fun LauncherSettingsDialog(
 
                         SettingToggleRow(
                             title = "Show sections in App Drawer",
-                            subtitle = "Separate Folders, Most Used, Recently Searched, and remaining apps with headers and dividers",
+                            subtitle = "Separate Pinned, Folders, Notifications, Most Used, Recently Searched, and Other Apps with headers and dividers",
                             checked = settings.showDrawerSections,
                             onCheckedChange = onToggleShowDrawerSections
                         )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val orderedDrawerSections = remember(settings.drawerSectionOrder) {
+                            DrawerSectionOption.sanitizeOrder(settings.drawerSectionOrder)
+                        }
+                        val isCustomSectionOrder = orderedDrawerSections != DrawerSectionOption.DEFAULT_ORDER
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "App Drawer section order",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = "Reorder how Pinned, Folders, Notifications, Most Used, Recently Searched, and Other Apps appear",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textMuted
+                                )
+                            }
+                            if (isCustomSectionOrder) {
+                                TextButton(
+                                    onClick = onResetDrawerSectionOrder,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Reset", style = MaterialTheme.typography.labelMedium, color = palette.primary)
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            orderedDrawerSections.forEachIndexed { idx, section ->
+                                val iconRes = when (section) {
+                                    DrawerSectionOption.PINNED -> R.drawable.ic_pin
+                                    DrawerSectionOption.FOLDERS -> R.drawable.ic_folder
+                                    DrawerSectionOption.NOTIFICATIONS -> R.drawable.ic_notifications
+                                    DrawerSectionOption.MOST_USED -> R.drawable.ic_star
+                                    DrawerSectionOption.RECENT_SEARCHES -> R.drawable.ic_search
+                                    DrawerSectionOption.OTHER_APPS -> R.drawable.ic_apps
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(palette.cardSurfaceElevated)
+                                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                        .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${idx + 1}.",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.primary,
+                                        modifier = Modifier.width(20.dp)
+                                    )
+                                    Icon(
+                                        painter = painterResource(iconRes),
+                                        contentDescription = null,
+                                        tint = palette.textSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = section.label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = { onMoveDrawerSection(section, -1) },
+                                        enabled = idx > 0,
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_arrow_up),
+                                            contentDescription = "Move ${section.label} up",
+                                            tint = if (idx > 0) palette.textPrimary else palette.borderSubtle,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onMoveDrawerSection(section, +1) },
+                                        enabled = idx < orderedDrawerSections.lastIndex,
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_arrow_down),
+                                            contentDescription = "Move ${section.label} down",
+                                            tint = if (idx < orderedDrawerSections.lastIndex) palette.textPrimary else palette.borderSubtle,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
                         Spacer(modifier = Modifier.height(6.dp))
 

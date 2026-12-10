@@ -496,14 +496,25 @@ fun PinnedShortcutIcon(
     parentAppIcon: ImageBitmap? = null,
     size: Dp = 50.dp,
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    isPinnedBadge: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     if (LauncherBuiltinShortcuts.isLockScreen(shortcut)) {
-        LockScreenShortcutIcon(size = size, iconShape = iconShape, modifier = modifier)
+        LockScreenShortcutIcon(
+            size = size,
+            iconShape = iconShape,
+            isPinnedBadge = isPinnedBadge,
+            modifier = modifier
+        )
         return
     }
     if (LauncherBuiltinShortcuts.isAllNotifications(shortcut)) {
-        AllNotificationsShortcutIcon(size = size, iconShape = iconShape, modifier = modifier)
+        AllNotificationsShortcutIcon(
+            size = size,
+            iconShape = iconShape,
+            isPinnedBadge = isPinnedBadge,
+            modifier = modifier
+        )
         return
     }
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
@@ -562,6 +573,30 @@ fun PinnedShortcutIcon(
                 )
             }
         }
+
+        if (isPinnedBadge) {
+            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.TopStart))
+        }
+    }
+}
+
+@Composable
+private fun ShortcutDrawerPinBadge(modifier: Modifier = Modifier) {
+    val palette = LocalLauncherPalette.current
+    Box(
+        modifier = modifier
+            .size(17.dp)
+            .clip(CircleShape)
+            .background(palette.primary)
+            .border(1.dp, palette.onPrimary, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_pin),
+            contentDescription = "Pinned shortcut",
+            tint = palette.onPrimary,
+            modifier = Modifier.size(10.dp)
+        )
     }
 }
 
@@ -653,24 +688,30 @@ fun ContactAvatarIcon(
 fun LockScreenShortcutIcon(
     size: Dp = 50.dp,
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    isPinnedBadge: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(containerShape)
-            .background(palette.cardSurfaceElevated)
-            .border(1.dp, palette.primary.copy(alpha = 0.65f), containerShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_lock),
-            contentDescription = "Lock screen",
-            tint = palette.primary,
-            modifier = Modifier.size(size * 0.52f)
-        )
+    Box(modifier = modifier.size(size)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(containerShape)
+                .background(palette.cardSurfaceElevated)
+                .border(1.dp, palette.primary.copy(alpha = 0.65f), containerShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_lock),
+                contentDescription = "Lock screen",
+                tint = palette.primary,
+                modifier = Modifier.size(size * 0.52f)
+            )
+        }
+        if (isPinnedBadge) {
+            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.TopStart))
+        }
     }
 }
 
@@ -678,6 +719,7 @@ fun LockScreenShortcutIcon(
 fun AllNotificationsShortcutIcon(
     size: Dp = 50.dp,
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    isPinnedBadge: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
@@ -708,6 +750,9 @@ fun AllNotificationsShortcutIcon(
                 hasUnseen = anyUnseen,
                 modifier = Modifier.align(Alignment.TopEnd)
             )
+        }
+        if (isPinnedBadge) {
+            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.TopStart))
         }
     }
 }

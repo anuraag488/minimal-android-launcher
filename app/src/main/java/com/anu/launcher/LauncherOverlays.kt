@@ -839,6 +839,18 @@ internal fun LauncherInWindowOverlays(
                     }
                     syncPinnedShortcutsForPkg(context, stateHolder, pkg)
                 },
+                isPinnedInDrawer = launcherState.isShortcutPinnedInDrawer(sc.id),
+                onTogglePinInDrawer = if (target.homeItemId == null && target.folderId == null) {
+                    {
+                        val pinned = stateHolder.togglePinShortcutInDrawer(sc.id)
+                        callbacks.onShowToast(
+                            if (pinned) "Pinned '${sc.label}' in App Drawer"
+                            else "Unpinned '${sc.label}' from App Drawer"
+                        )
+                    }
+                } else {
+                    null
+                },
                 isHiddenInDrawer = launcherState.isShortcutHiddenInDrawer(sc.id),
                 onToggleHideInDrawer = if (target.homeItemId == null && target.folderId == null) {
                     {
@@ -1270,6 +1282,11 @@ internal fun LauncherDialogsHost(
             onToggleShowMostUsedFolderInDrawer = { stateHolder.setShowMostUsedFolderInDrawer(it) },
             onToggleShowNotificationsFolderInDrawer = { stateHolder.setShowNotificationsFolderInDrawer(it) },
             onToggleShowDrawerSections = { stateHolder.setShowDrawerSections(it) },
+            onMoveDrawerSection = { section, delta -> stateHolder.moveDrawerSection(section, delta) },
+            onResetDrawerSectionOrder = {
+                stateHolder.resetDrawerSectionOrder()
+                callbacks.onShowToast("Drawer section order reset to default")
+            },
             onToggleShowMostUsedFolderSections = { stateHolder.setShowMostUsedFolderSections(it) },
             onToggleMostUsedIncludeApps = { stateHolder.setMostUsedIncludeApps(it) },
             onToggleMostUsedIncludeShortcuts = { stateHolder.setMostUsedIncludeShortcuts(it) },

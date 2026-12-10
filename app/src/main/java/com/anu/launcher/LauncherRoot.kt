@@ -338,6 +338,7 @@ internal class LauncherUiState {
             )
             is DragPayload.DrawerShortcut -> closestDrawerRect(
                 listOf(
+                    drawerTileBounds["pinned_sc:${payload.shortcutId}"],
                     drawerTileBounds["most_used_sc:${payload.shortcutId}"],
                     drawerTileBounds["recent_sc:${payload.shortcutId}"],
                     drawerTileBounds["shortcut:${payload.shortcutId}"]

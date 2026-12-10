@@ -9,6 +9,7 @@ import com.anu.launcher.model.DrawerAzPadPosition
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerSearchBarPosition
+import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.FolderWidget
@@ -255,6 +256,15 @@ class LauncherStorage(context: Context) {
                 null
             },
             showDrawerSections = settingsObj?.optBoolean("showDrawerSections", false) ?: false,
+            drawerSectionOrder = DrawerSectionOption.sanitizeOrder(
+                settingsObj?.optJSONArray("drawerSectionOrder")?.let { arr ->
+                    buildList {
+                        for (i in 0 until arr.length()) {
+                            DrawerSectionOption.fromStorageKeyOrNull(arr.optString(i))?.let { add(it) }
+                        }
+                    }
+                }
+            ),
             showMostUsedFolderSections = settingsObj?.optBoolean("showMostUsedFolderSections", false) ?: false,
             mostUsedFolderSortMode = if (settingsObj != null && settingsObj.has("mostUsedFolderSortMode") && !settingsObj.isNull("mostUsedFolderSortMode")) {
                 FolderSortMode.fromStorageKeyOrNull(settingsObj.optString("mostUsedFolderSortMode"))
@@ -557,6 +567,14 @@ class LauncherStorage(context: Context) {
             }
         }.distinct()
 
+        val pinnedDrawerShortcutIds = buildList {
+            val arr = root.optJSONArray("pinnedDrawerShortcutIds") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val sid = arr.optString(i)
+                if (sid in shortcutsMap) add(sid)
+            }
+        }.distinct()
+
         val hiddenDrawerItemKeys = buildSet {
             val arr = root.optJSONArray("hiddenDrawerItemKeys") ?: JSONArray()
             for (i in 0 until arr.length()) {
@@ -710,6 +728,7 @@ class LauncherStorage(context: Context) {
             drawerShortcutIds = drawerShortcutIds,
             drawerContactLookupKeys = drawerContactLookupKeys,
             pinnedDrawerAppKeys = pinnedDrawerAppKeys,
+            pinnedDrawerShortcutIds = pinnedDrawerShortcutIds,
             hiddenDrawerItemKeys = hiddenDrawerItemKeys,
             pages = pages,
             primaryPageIndex = root.optInt("primaryPageIndex", 0).coerceIn(0, (pages.size - 1).coerceAtLeast(0)),
@@ -951,6 +970,10 @@ class LauncherStorage(context: Context) {
                 put("notificationsFolderGridRows", state.settings.notificationsFolderGridRows)
             }
             put("showDrawerSections", state.settings.showDrawerSections)
+            put(
+                "drawerSectionOrder",
+                JSONArray(DrawerSectionOption.sanitizeOrder(state.settings.drawerSectionOrder).map { it.storageKey })
+            )
             put("showMostUsedFolderSections", state.settings.showMostUsedFolderSections)
             if (state.settings.mostUsedFolderSortMode != null) {
                 put("mostUsedFolderSortMode", state.settings.mostUsedFolderSortMode.storageKey)
@@ -1051,6 +1074,9 @@ class LauncherStorage(context: Context) {
         root.put("drawerContactLookupKeys", JSONArray(state.drawerContactLookupKeys))
         if (state.pinnedDrawerAppKeys.isNotEmpty()) {
             root.put("pinnedDrawerAppKeys", JSONArray(state.pinnedDrawerAppKeys))
+        }
+        if (state.pinnedDrawerShortcutIds.isNotEmpty()) {
+            root.put("pinnedDrawerShortcutIds", JSONArray(state.pinnedDrawerShortcutIds))
         }
         if (state.hiddenDrawerItemKeys.isNotEmpty()) {
             root.put("hiddenDrawerItemKeys", JSONArray(state.hiddenDrawerItemKeys.toList()))
