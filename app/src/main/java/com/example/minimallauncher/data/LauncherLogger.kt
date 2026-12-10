@@ -18,6 +18,7 @@ object LauncherLogger {
     private const val ERROR_LOG_FILE_NAME = "launcher_errors.log"
     private const val MAX_FILE_BYTES = 256 * 1024
     private const val TRIM_TO_BYTES = 160 * 1024
+    private const val NEWLINE_BYTE: Byte = 10
 
     private val timeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS z")
     private val fileLock = Any()
@@ -120,8 +121,7 @@ object LauncherLogger {
                     val bytes = file.readBytes()
                     if (bytes.size > TRIM_TO_BYTES) {
                         var start = bytes.size - TRIM_TO_BYTES
-                        while (start < bytes.size && bytes[start] != '
-'.code.toByte()) {
+                        while (start < bytes.size && bytes[start] != NEWLINE_BYTE) {
                             start++
                         }
                         val sliceStart = if (start + 1 < bytes.size) start + 1 else (bytes.size - TRIM_TO_BYTES)
