@@ -247,6 +247,197 @@ fun AppDrawerOverlay(
     onCancelDrag: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val isAnyDragActive = isDraggingOverHome ||
+        isDraggingDrawerAppInDrawer ||
+        draggedAppKey != null ||
+        draggedShortcutId != null ||
+        draggedContactLookupKey != null
+
+    val drawerHeightPercent = state.settings.drawerHeightPercent.coerceIn(
+        DrawerLayoutConfig.MIN_HEIGHT_PERCENT,
+        DrawerLayoutConfig.MAX_HEIGHT_PERCENT
+    )
+    val isCompactDrawer = drawerHeightPercent < 100
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .alpha(if (isDraggingOverHome) 0f else 1f)
+    ) {
+        val fullViewportHeight = maxHeight
+        val targetSheetHeight = fullViewportHeight * (drawerHeightPercent / 100f)
+
+        // Dimmed tap-outside backdrop when drawer is compact (< 100%)
+        if (isCompactDrawer) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(palette.scrimOverlayLight)
+                    .clickable(
+                        enabled = !isAnyDragActive,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        keyboardController?.hide()
+                        onClose()
+                    }
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .imePadding()
+        ) {
+            val sheetShape = if (isCompactDrawer) {
+                RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+            } else {
+                RoundedCornerShape(0.dp)
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .then(
+                        if (isCompactDrawer) {
+                            Modifier
+                                .height(targetSheetHeight)
+                                .clip(sheetShape)
+                                .background(palette.drawerBackground)
+                                .border(1.dp, palette.borderSubtle, sheetShape)
+                        } else {
+                            Modifier
+                                .fillMaxSize()
+                                .background(palette.drawerBackground)
+                        }
+                    )
+                    .onGloballyPositioned { coords ->
+                        onRegisterDrawerTopY(coords.positionInRoot().y)
+                    }
+                    .navigationBarsPadding()
+                    .clickable(
+                        enabled = !isDraggingOverHome,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+            ) {
+                AppDrawerContent(
+                    state = state,
+                    allApps = allApps,
+                    appsByKey = appsByKey,
+                    shortcutIcons = shortcutIcons,
+                    cachedContactPhotos = cachedContactPhotos,
+                    appShortcutSearchResults = appShortcutSearchResults,
+                    contactSearchResults = contactSearchResults,
+                    hasContactsPermission = hasContactsPermission,
+                    notifications = notifications,
+                    searchQuery = searchQuery,
+                    selectedAzLetter = selectedAzLetter,
+                    autoFocusSearch = autoFocusSearch,
+                    refreshKey = refreshKey,
+                    embeddedInWidget = false,
+                    isDraggingOverHome = isDraggingOverHome,
+                    isDraggingDrawerAppInDrawer = isDraggingDrawerAppInDrawer,
+                    draggedAppKey = draggedAppKey,
+                    draggedShortcutId = draggedShortcutId,
+                    draggedContactLookupKey = draggedContactLookupKey,
+                    hoverTarget = hoverTarget,
+                    onSearchAutoFocusConsumed = onSearchAutoFocusConsumed,
+                    onRegisterDrawerBounds = onRegisterDrawerBounds,
+                    onUnregisterDrawerBounds = onUnregisterDrawerBounds,
+                    onSearchQueryChange = onSearchQueryChange,
+                    onSelectAzLetter = onSelectAzLetter,
+                    onClose = onClose,
+                    onCreateDrawerFolder = onCreateDrawerFolder,
+                    onAddDrawerShortcut = onAddDrawerShortcut,
+                    onAddDrawerContact = onAddDrawerContact,
+                    onCreateContact = onCreateContact,
+                    onOpenSettings = onOpenSettings,
+                    onBackupLayout = onBackupLayout,
+                    onRestoreLayout = onRestoreLayout,
+                    onRequestContactsPermission = onRequestContactsPermission,
+                    onLaunchApp = onLaunchApp,
+                    onLaunchPinnedShortcut = onLaunchPinnedShortcut,
+                    onLaunchAvailableShortcut = onLaunchAvailableShortcut,
+                    onPinAvailableShortcut = onPinAvailableShortcut,
+                    onOpenContact = onOpenContact,
+                    onDialContact = onDialContact,
+                    onMessageContact = onMessageContact,
+                    onLongPressContact = onLongPressContact,
+                    onFolderClick = onFolderClick,
+                    onLongPressRecentSearchItem = onLongPressRecentSearchItem,
+                    onClearRecentSearches = onClearRecentSearches,
+                    onStartDrag = onStartDrag,
+                    onDragDelta = onDragDelta,
+                    onEndDrag = onEndDrag,
+                    onCancelDrag = onCancelDrag,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun AppDrawerContent(
+    state: LauncherState,
+    allApps: List<AppInfo>,
+    appsByKey: Map<String, AppInfo>,
+    shortcutIcons: Map<String, ImageBitmap?>,
+    cachedContactPhotos: Map<String, ImageBitmap?>,
+    appShortcutSearchResults: List<AvailableAppShortcutItem> = emptyList(),
+    contactSearchResults: List<ContactInfo> = emptyList(),
+    hasContactsPermission: Boolean = false,
+    notifications: List<ActiveNotificationItem> = emptyList(),
+    searchQuery: String,
+    selectedAzLetter: String? = null,
+    autoFocusSearch: Boolean = false,
+    refreshKey: Int = 0,
+    embeddedInWidget: Boolean = false,
+    isDraggingOverHome: Boolean = false,
+    isDraggingDrawerAppInDrawer: Boolean = false,
+    draggedAppKey: String? = null,
+    draggedShortcutId: String? = null,
+    draggedContactLookupKey: String? = null,
+    hoverTarget: HoverTarget? = null,
+    onSearchAutoFocusConsumed: () -> Unit = {},
+    onRegisterDrawerBounds: (key: String, rect: Rect) -> Unit = { _, _ -> },
+    onUnregisterDrawerBounds: (key: String) -> Unit = {},
+    onSearchQueryChange: (String) -> Unit,
+    onSelectAzLetter: (String?) -> Unit = {},
+    onClose: () -> Unit = {},
+    onCreateDrawerFolder: () -> Unit = {},
+    onAddDrawerShortcut: () -> Unit = {},
+    onAddDrawerContact: () -> Unit = {},
+    onCreateContact: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onBackupLayout: () -> Unit = {},
+    onRestoreLayout: () -> Unit = {},
+    onRequestContactsPermission: () -> Unit = {},
+    onLaunchApp: (AppInfo) -> Unit,
+    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
+    onLaunchAvailableShortcut: (AvailableAppShortcutItem) -> Unit = {},
+    onPinAvailableShortcut: (AvailableAppShortcutItem) -> Unit = {},
+    onOpenContact: (CachedContact) -> Unit,
+    onDialContact: (CachedContact) -> Unit = {},
+    onMessageContact: (CachedContact) -> Unit = {},
+    onLongPressContact: (CachedContact) -> Unit = {},
+    onFolderClick: (LauncherFolder) -> Unit,
+    onLongPressRecentSearchItem: (RecentSearchItem, Rect?) -> Unit = { _, _ -> },
+    onClearRecentSearches: () -> Unit = {},
+    onStartDrag: (DragPayload, Offset) -> Unit = { _, _ -> },
+    onDragDelta: (Offset) -> Unit = {},
+    onEndDrag: (wasShortLongPress: Boolean) -> Unit = {},
+    onCancelDrag: () -> Unit = {},
+    onLongPressEmptyArea: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
     var overflowMenuExpanded by remember { mutableStateOf(false) }
     var isSearchFocused by remember { mutableStateOf(false) }
@@ -585,14 +776,14 @@ fun AppDrawerOverlay(
     val swipeDownToCloseConnection = remember(
         onClose,
         isAnyDragActive,
-        swipeDownToCloseEnabled,
+        effectiveSwipeClose,
         gridState,
         closeGridDragThresholdPx,
         closeGridFlingThresholdPx
     ) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (!swipeDownToCloseEnabled || isAnyDragActive) {
+                if (!effectiveSwipeClose || isAnyDragActive) {
                     swipeCloseTracker.invalidate()
                     return Offset.Zero
                 }
@@ -608,7 +799,7 @@ fun AppDrawerOverlay(
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                if (!swipeDownToCloseEnabled || isAnyDragActive) {
+                if (!effectiveSwipeClose || isAnyDragActive) {
                     swipeCloseTracker.invalidate()
                     return Offset.Zero
                 }
@@ -645,7 +836,7 @@ fun AppDrawerOverlay(
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                val shouldClose = swipeDownToCloseEnabled &&
+                val shouldClose = effectiveSwipeClose &&
                     !isAnyDragActive &&
                     swipeCloseTracker.canTrigger() &&
                     consumed.y == 0f &&
@@ -662,11 +853,6 @@ fun AppDrawerOverlay(
         }
     }
 
-    val drawerHeightPercent = state.settings.drawerHeightPercent.coerceIn(
-        DrawerLayoutConfig.MIN_HEIGHT_PERCENT,
-        DrawerLayoutConfig.MAX_HEIGHT_PERCENT
-    )
-    val isCompactDrawer = drawerHeightPercent < 100
     val isBottomSearch = state.settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM
     val azRailPosition = state.settings.drawerAzRailPosition
     val showSections = !isSearching && state.settings.showDrawerSections
@@ -898,103 +1084,64 @@ fun AppDrawerOverlay(
         }
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .alpha(if (isDraggingOverHome) 0f else 1f)
+    val effectiveSwipeClose = swipeDownToCloseEnabled && !embeddedInWidget
+    val horizontalPad = if (embeddedInWidget) {
+        if (showAzRail) 6.dp else 10.dp
+    } else {
+        if (showAzRail) 10.dp else 16.dp
+    }
+
+    Column(
+        modifier = modifier
+            .padding(horizontal = horizontalPad)
     ) {
-        val fullViewportHeight = maxHeight
-        val targetSheetHeight = fullViewportHeight * (drawerHeightPercent / 100f)
-
-        // Dimmed tap-outside backdrop when drawer is compact (< 100%)
-        if (isCompactDrawer) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(palette.scrimOverlayLight)
-                    .clickable(
-                        enabled = !isAnyDragActive,
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        keyboardController?.hide()
-                        onClose()
-                    }
-            )
-        }
-
-        Box(
+        // Top handle & header (swiping down here closes the overlay drawer; long-pressing when embedded enters widget resize)
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .imePadding()
-        ) {
-            val sheetShape = if (isCompactDrawer) {
-                RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-            } else {
-                RoundedCornerShape(0.dp)
-            }
-
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .then(
-                        if (isCompactDrawer) {
-                            Modifier
-                                .height(targetSheetHeight)
-                                .clip(sheetShape)
-                                .background(palette.drawerBackground)
-                                .border(1.dp, palette.borderSubtle, sheetShape)
-                        } else {
-                            Modifier
-                                .fillMaxSize()
-                                .background(palette.drawerBackground)
-                        }
-                    )
-                    .onGloballyPositioned { coords ->
-                        onRegisterDrawerTopY(coords.positionInRoot().y)
-                    }
-                    .navigationBarsPadding()
-                    .padding(horizontal = if (showAzRail) 10.dp else 16.dp)
-                    .clickable(
-                        enabled = !isDraggingOverHome,
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    )
-            ) {
-            // Top handle & header (swiping down here also closes the drawer)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pointerInput(onClose, isAnyDragActive, swipeDownToCloseEnabled, closeHandleDragThresholdPx) {
-                        if (!swipeDownToCloseEnabled) return@pointerInput
-                        var pullDown = 0f
-                        var reversedUp = false
-                        detectVerticalDragGestures(
-                            onDragStart = {
-                                pullDown = 0f
-                                reversedUp = false
-                            },
-                            onVerticalDrag = { _, dragAmount ->
-                                if (isAnyDragActive) return@detectVerticalDragGestures
-                                if (dragAmount < -2f) {
-                                    reversedUp = true
-                                    pullDown = 0f
-                                } else if (!reversedUp && dragAmount > 0f) {
-                                    pullDown += dragAmount
-                                    if (pullDown >= closeHandleDragThresholdPx) {
-                                        pullDown = 0f
-                                        reversedUp = true
-                                        keyboardController?.hide()
-                                        onClose()
-                                    }
-                                }
+                .fillMaxWidth()
+                .then(
+                    if (embeddedInWidget && onLongPressEmptyArea != null) {
+                        Modifier.combinedClickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onLongPressEmptyArea()
                             }
                         )
+                    } else {
+                        Modifier
                     }
-            ) {
+                )
+                .pointerInput(onClose, isAnyDragActive, effectiveSwipeClose, closeHandleDragThresholdPx) {
+                    if (!effectiveSwipeClose) return@pointerInput
+                    var pullDown = 0f
+                    var reversedUp = false
+                    detectVerticalDragGestures(
+                        onDragStart = {
+                            pullDown = 0f
+                            reversedUp = false
+                        },
+                        onVerticalDrag = { _, dragAmount ->
+                            if (isAnyDragActive) return@detectVerticalDragGestures
+                            if (dragAmount < -2f) {
+                                reversedUp = true
+                                pullDown = 0f
+                            } else if (!reversedUp && dragAmount > 0f) {
+                                pullDown += dragAmount
+                                if (pullDown >= closeHandleDragThresholdPx) {
+                                    pullDown = 0f
+                                    reversedUp = true
+                                    keyboardController?.hide()
+                                    onClose()
+                                }
+                            }
+                        }
+                    )
+                }
+        ) {
+            if (!embeddedInWidget) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1009,6 +1156,9 @@ fun AppDrawerOverlay(
                             .background(palette.borderStrong)
                     )
                 }
+            } else {
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
                 if (isDraggingDrawerAppInDrawer) {
                     val isHoveringHomeStrip = hoverTarget == HoverTarget.TopHomeDropZone
@@ -1095,8 +1245,8 @@ fun AppDrawerOverlay(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(onClose, swipeDownToCloseEnabled, closeHandleDragThresholdPx) {
-                            if (!swipeDownToCloseEnabled) return@pointerInput
+                        .pointerInput(onClose, effectiveSwipeClose, closeHandleDragThresholdPx) {
+                            if (!effectiveSwipeClose) return@pointerInput
                             var pullDown = 0f
                             var reversedUp = false
                             detectVerticalDragGestures(
@@ -2178,11 +2328,9 @@ fun AppDrawerOverlay(
                     onOpenSettings = onOpenSettings,
                     onBackupLayout = onBackupLayout,
                     onRestoreLayout = onRestoreLayout,
-                    modifier = Modifier.padding(bottom = 10.dp)
+                    modifier = Modifier.padding(bottom = if (embeddedInWidget) 8.dp else 10.dp)
                 )
             }
-            }
-        }
     }
 }
 

@@ -108,7 +108,7 @@ internal fun NotificationItemOptionsDialog(
     onOpenNotification: () -> Unit,
     onDismissNotification: () -> Unit,
     onCreateRule: () -> Unit,
-    onResizeWidget: () -> Unit
+    onResizeWidget: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val palette = LocalLauncherPalette.current
@@ -332,11 +332,13 @@ internal fun NotificationItemOptionsDialog(
                     onDismiss()
                 }
 
-                NotificationMenuRow(
-                    iconRes = R.drawable.ic_resize,
-                    label = "Resize / move widget"
-                ) {
-                    onResizeWidget()
+                if (onResizeWidget != null) {
+                    NotificationMenuRow(
+                        iconRes = R.drawable.ic_resize,
+                        label = "Resize / move widget"
+                    ) {
+                        onResizeWidget()
+                    }
                 }
 
                 if (notification.isClearable) {

@@ -259,9 +259,7 @@ fun AppNotificationsPreviewDialog(
                 onDismiss()
                 onCreateRuleFromNotification(liveSelected)
             },
-            onResizeWidget = {
-                menuNotification = null
-            }
+            onResizeWidget = null
         )
     }
 }
