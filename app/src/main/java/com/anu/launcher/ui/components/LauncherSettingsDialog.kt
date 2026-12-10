@@ -2051,15 +2051,41 @@ fun WeatherConfigDialog(
     currentManualLocation: String,
     currentUseFahrenheit: Boolean,
     currentUpdateIntervalMinutes: Int,
+    currentShowFeelsLike: Boolean = true,
+    currentShowHighLow: Boolean = true,
+    currentShowHumidity: Boolean = true,
+    currentShowPrecipitation: Boolean = true,
+    currentShowWind: Boolean = false,
+    currentShowSunrise: Boolean = false,
+    currentShowSunset: Boolean = false,
     hasLocationPermission: Boolean,
     onDismiss: () -> Unit,
     onRequestLocationPermission: () -> Unit,
-    onSave: (apiKey: String, manualLocation: String, useFahrenheit: Boolean, updateIntervalMinutes: Int) -> Unit
+    onSave: (
+        apiKey: String,
+        manualLocation: String,
+        useFahrenheit: Boolean,
+        updateIntervalMinutes: Int,
+        showFeelsLike: Boolean,
+        showHighLow: Boolean,
+        showHumidity: Boolean,
+        showPrecipitation: Boolean,
+        showWind: Boolean,
+        showSunrise: Boolean,
+        showSunset: Boolean
+    ) -> Unit
 ) {
     var apiKey by remember(currentApiKey) { mutableStateOf(currentApiKey) }
     var manualLocation by remember(currentManualLocation) { mutableStateOf(currentManualLocation) }
     var useFahrenheit by remember(currentUseFahrenheit) { mutableStateOf(currentUseFahrenheit) }
     var updateIntervalMinutes by remember(currentUpdateIntervalMinutes) { mutableStateOf(currentUpdateIntervalMinutes) }
+    var showFeelsLike by remember(currentShowFeelsLike) { mutableStateOf(currentShowFeelsLike) }
+    var showHighLow by remember(currentShowHighLow) { mutableStateOf(currentShowHighLow) }
+    var showHumidity by remember(currentShowHumidity) { mutableStateOf(currentShowHumidity) }
+    var showPrecipitation by remember(currentShowPrecipitation) { mutableStateOf(currentShowPrecipitation) }
+    var showWind by remember(currentShowWind) { mutableStateOf(currentShowWind) }
+    var showSunrise by remember(currentShowSunrise) { mutableStateOf(currentShowSunrise) }
+    var showSunset by remember(currentShowSunset) { mutableStateOf(currentShowSunset) }
     val palette = LocalLauncherPalette.current
 
     LauncherBottomSheetDialog(
@@ -2186,6 +2212,89 @@ fun WeatherConfigDialog(
                     onCheckedChange = { useFahrenheit = it }
                 )
 
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = palette.divider)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = "Show in Weather card",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = "Choose which details appear below the current temperature (Sunrise & Sunset use 1 daily forecast call)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SettingsFilterChip(
+                        label = "Feels like",
+                        iconRes = R.drawable.ic_weather,
+                        selected = showFeelsLike,
+                        onClick = { showFeelsLike = !showFeelsLike },
+                        modifier = Modifier.weight(1f)
+                    )
+                    SettingsFilterChip(
+                        label = "High / Low",
+                        iconRes = R.drawable.ic_weather,
+                        selected = showHighLow,
+                        onClick = { showHighLow = !showHighLow },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SettingsFilterChip(
+                        label = "Humidity",
+                        iconRes = R.drawable.ic_weather,
+                        selected = showHumidity,
+                        onClick = { showHumidity = !showHumidity },
+                        modifier = Modifier.weight(1f)
+                    )
+                    SettingsFilterChip(
+                        label = "Precipitation",
+                        iconRes = R.drawable.ic_weather,
+                        selected = showPrecipitation,
+                        onClick = { showPrecipitation = !showPrecipitation },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SettingsFilterChip(
+                        label = "Wind",
+                        iconRes = R.drawable.ic_weather,
+                        selected = showWind,
+                        onClick = { showWind = !showWind },
+                        modifier = Modifier.weight(1f)
+                    )
+                    SettingsFilterChip(
+                        label = "Sunrise",
+                        iconRes = R.drawable.ic_weather,
+                        selected = showSunrise,
+                        onClick = { showSunrise = !showSunrise },
+                        modifier = Modifier.weight(1f)
+                    )
+                    SettingsFilterChip(
+                        label = "Sunset",
+                        iconRes = R.drawable.ic_weather,
+                        selected = showSunset,
+                        onClick = { showSunset = !showSunset },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2196,7 +2305,19 @@ fun WeatherConfigDialog(
                     }
                     TextButton(
                         onClick = {
-                            onSave(apiKey.trim(), manualLocation.trim(), useFahrenheit, updateIntervalMinutes)
+                            onSave(
+                                apiKey.trim(),
+                                manualLocation.trim(),
+                                useFahrenheit,
+                                updateIntervalMinutes,
+                                showFeelsLike,
+                                showHighLow,
+                                showHumidity,
+                                showPrecipitation,
+                                showWind,
+                                showSunrise,
+                                showSunset
+                            )
                             onDismiss()
                         }
                     ) {

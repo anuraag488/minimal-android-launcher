@@ -240,6 +240,13 @@ class LauncherStorage(context: Context) {
                 settingsObj?.optInt("weatherUpdateIntervalMinutes", WeatherConfig.DEFAULT_UPDATE_INTERVAL_MINUTES)
                     ?: WeatherConfig.DEFAULT_UPDATE_INTERVAL_MINUTES
                 ).coerceIn(WeatherConfig.MIN_UPDATE_INTERVAL_MINUTES, WeatherConfig.MAX_UPDATE_INTERVAL_MINUTES),
+            weatherShowFeelsLike = settingsObj?.optBoolean("weatherShowFeelsLike", true) ?: true,
+            weatherShowHighLow = settingsObj?.optBoolean("weatherShowHighLow", true) ?: true,
+            weatherShowHumidity = settingsObj?.optBoolean("weatherShowHumidity", true) ?: true,
+            weatherShowPrecipitation = settingsObj?.optBoolean("weatherShowPrecipitation", true) ?: true,
+            weatherShowWind = settingsObj?.optBoolean("weatherShowWind", false) ?: false,
+            weatherShowSunrise = settingsObj?.optBoolean("weatherShowSunrise", false) ?: false,
+            weatherShowSunset = settingsObj?.optBoolean("weatherShowSunset", false) ?: false,
             showCalendarInNotificationCard = settingsObj?.optBoolean("showCalendarInNotificationCard", true) ?: true,
             calendarEventCount = (
                 settingsObj?.optInt("calendarEventCount", CalendarWidgetConfig.DEFAULT_EVENT_COUNT)
@@ -718,6 +725,13 @@ class LauncherStorage(context: Context) {
             put("weatherUseFahrenheit", state.settings.weatherUseFahrenheit)
             put("weatherManualLocation", state.settings.weatherManualLocation)
             put("weatherUpdateIntervalMinutes", state.settings.weatherUpdateIntervalMinutes)
+            put("weatherShowFeelsLike", state.settings.weatherShowFeelsLike)
+            put("weatherShowHighLow", state.settings.weatherShowHighLow)
+            put("weatherShowHumidity", state.settings.weatherShowHumidity)
+            put("weatherShowPrecipitation", state.settings.weatherShowPrecipitation)
+            put("weatherShowWind", state.settings.weatherShowWind)
+            put("weatherShowSunrise", state.settings.weatherShowSunrise)
+            put("weatherShowSunset", state.settings.weatherShowSunset)
             put("showCalendarInNotificationCard", state.settings.showCalendarInNotificationCard)
             put("calendarEventCount", state.settings.calendarEventCount)
             put("doubleTapHomeAction", state.settings.doubleTapHomeAction.storageKey)

@@ -718,7 +718,14 @@ class LauncherStateHolder(
         apiKey: String,
         manualLocation: String,
         useFahrenheit: Boolean,
-        updateIntervalMinutes: Int = state.settings.weatherUpdateIntervalMinutes
+        updateIntervalMinutes: Int = state.settings.weatherUpdateIntervalMinutes,
+        showFeelsLike: Boolean = state.settings.weatherShowFeelsLike,
+        showHighLow: Boolean = state.settings.weatherShowHighLow,
+        showHumidity: Boolean = state.settings.weatherShowHumidity,
+        showPrecipitation: Boolean = state.settings.weatherShowPrecipitation,
+        showWind: Boolean = state.settings.weatherShowWind,
+        showSunrise: Boolean = state.settings.weatherShowSunrise,
+        showSunset: Boolean = state.settings.weatherShowSunset
     ) {
         val clampedInterval = updateIntervalMinutes.coerceIn(
             WeatherConfig.MIN_UPDATE_INTERVAL_MINUTES,
@@ -730,7 +737,14 @@ class LauncherStateHolder(
                     weatherApiKey = apiKey.trim(),
                     weatherManualLocation = manualLocation.trim(),
                     weatherUseFahrenheit = useFahrenheit,
-                    weatherUpdateIntervalMinutes = clampedInterval
+                    weatherUpdateIntervalMinutes = clampedInterval,
+                    weatherShowFeelsLike = showFeelsLike,
+                    weatherShowHighLow = showHighLow,
+                    weatherShowHumidity = showHumidity,
+                    weatherShowPrecipitation = showPrecipitation,
+                    weatherShowWind = showWind,
+                    weatherShowSunrise = showSunrise,
+                    weatherShowSunset = showSunset
                 )
             )
         }

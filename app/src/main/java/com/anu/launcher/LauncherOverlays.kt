@@ -1175,11 +1175,30 @@ internal fun LauncherDialogsHost(
             currentManualLocation = launcherState.settings.weatherManualLocation,
             currentUseFahrenheit = launcherState.settings.weatherUseFahrenheit,
             currentUpdateIntervalMinutes = launcherState.settings.weatherUpdateIntervalMinutes,
+            currentShowFeelsLike = launcherState.settings.weatherShowFeelsLike,
+            currentShowHighLow = launcherState.settings.weatherShowHighLow,
+            currentShowHumidity = launcherState.settings.weatherShowHumidity,
+            currentShowPrecipitation = launcherState.settings.weatherShowPrecipitation,
+            currentShowWind = launcherState.settings.weatherShowWind,
+            currentShowSunrise = launcherState.settings.weatherShowSunrise,
+            currentShowSunset = launcherState.settings.weatherShowSunset,
             hasLocationPermission = hasLocationPermission,
             onDismiss = { ui.isWeatherConfigOpen = false },
             onRequestLocationPermission = callbacks.onRequestLocationPermission,
-            onSave = { key, location, fahrenheit, intervalMinutes ->
-                stateHolder.setWeatherConfig(key, location, fahrenheit, intervalMinutes)
+            onSave = { key, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset ->
+                stateHolder.setWeatherConfig(
+                    apiKey = key,
+                    manualLocation = location,
+                    useFahrenheit = fahrenheit,
+                    updateIntervalMinutes = intervalMinutes,
+                    showFeelsLike = showFeelsLike,
+                    showHighLow = showHighLow,
+                    showHumidity = showHumidity,
+                    showPrecipitation = showPrecipitation,
+                    showWind = showWind,
+                    showSunrise = showSunrise,
+                    showSunset = showSunset
+                )
                 ui.weatherRefreshTick++
             }
         )

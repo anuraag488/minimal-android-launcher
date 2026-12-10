@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -47,6 +48,18 @@ import com.anu.launcher.data.WeatherSnapshot
 import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import kotlin.math.roundToInt
+
+data class WeatherDisplayOptions(
+    val showFeelsLike: Boolean = true,
+    val showHighLow: Boolean = true,
+    val showHumidity: Boolean = true,
+    val showPrecipitation: Boolean = true,
+    val showWind: Boolean = false,
+    val showSunrise: Boolean = false,
+    val showSunset: Boolean = false
+)
+
+val LocalWeatherDisplayOptions = compositionLocalOf { WeatherDisplayOptions() }
 
 @Composable
 internal fun WeatherCalendarCombinedCard(
@@ -537,6 +550,7 @@ private fun WeatherLoadedContent(
     onConfigure: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val options = LocalWeatherDisplayOptions.current
     val tempDisplay = "${snapshot.temperatureDegrees.roundToInt()}${snapshot.unitSymbol}"
 
     if (compact) {
@@ -618,26 +632,40 @@ private fun WeatherLoadedContent(
                 overflow = TextOverflow.Ellipsis
             )
 
-            val feelsLikeLine = remember(snapshot) {
-                snapshot.feelsLikeDegrees?.let { "Feels like ${it.roundToInt()}°" }.orEmpty()
+            val feelsLikeLine = remember(snapshot, options.showFeelsLike) {
+                if (options.showFeelsLike) {
+                    snapshot.feelsLikeDegrees?.let { "Feels like ${it.roundToInt()}°" }.orEmpty()
+                } else {
+                    ""
+                }
             }
 
-            val highLowLine = remember(snapshot) {
-                if (snapshot.maxTempDegrees != null && snapshot.minTempDegrees != null) {
+            val highLowLine = remember(snapshot, options.showHighLow) {
+                if (options.showHighLow && snapshot.maxTempDegrees != null && snapshot.minTempDegrees != null) {
                     "H:${snapshot.maxTempDegrees.roundToInt()}° L:${snapshot.minTempDegrees.roundToInt()}°"
                 } else {
                     ""
                 }
             }
 
-            val extraLine = remember(snapshot) {
+            val metricLines = remember(snapshot, options) {
                 buildList {
-                    snapshot.rainProbabilityPercent?.let { if (it > 0) add("Rain $it%") }
-                    snapshot.humidityPercent?.let { add("$it% RH") }
-                    if (isEmpty()) {
-                        snapshot.windSpeedText?.let { add(it) }
+                    if (options.showHumidity) {
+                        snapshot.humidityPercent?.let { add("Humidity $it%") }
                     }
-                }.joinToString(" • ")
+                    if (options.showPrecipitation) {
+                        snapshot.rainProbabilityPercent?.let { add("Precipitation $it%") }
+                    }
+                    if (options.showWind) {
+                        snapshot.windSpeedText?.let { add("Wind $it") }
+                    }
+                    if (options.showSunrise) {
+                        snapshot.sunriseTimeText?.let { add("Sunrise $it") }
+                    }
+                    if (options.showSunset) {
+                        snapshot.sunsetTimeText?.let { add("Sunset $it") }
+                    }
+                }
             }
 
             if (feelsLikeLine.isNotEmpty()) {
@@ -662,10 +690,10 @@ private fun WeatherLoadedContent(
                 )
             }
 
-            if (extraLine.isNotEmpty()) {
+            metricLines.forEach { line ->
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = extraLine,
+                    text = line,
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textMuted,
                     maxLines = 1,
@@ -675,14 +703,29 @@ private fun WeatherLoadedContent(
         }
     } else {
         // Full-width horizontal layout when Calendar is hidden or stacked
-        val detailsLine = remember(snapshot) {
+        val detailsLine = remember(snapshot, options) {
             buildList {
-                snapshot.feelsLikeDegrees?.let { add("Feels like ${it.roundToInt()}°") }
-                if (snapshot.maxTempDegrees != null && snapshot.minTempDegrees != null) {
+                if (options.showFeelsLike) {
+                    snapshot.feelsLikeDegrees?.let { add("Feels like ${it.roundToInt()}°") }
+                }
+                if (options.showHighLow && snapshot.maxTempDegrees != null && snapshot.minTempDegrees != null) {
                     add("H:${snapshot.maxTempDegrees.roundToInt()}° L:${snapshot.minTempDegrees.roundToInt()}°")
                 }
-                snapshot.rainProbabilityPercent?.let { if (it > 0) add("Rain $it%") }
-                snapshot.humidityPercent?.let { add("$it% RH") }
+                if (options.showHumidity) {
+                    snapshot.humidityPercent?.let { add("Humidity $it%") }
+                }
+                if (options.showPrecipitation) {
+                    snapshot.rainProbabilityPercent?.let { add("Precipitation $it%") }
+                }
+                if (options.showWind) {
+                    snapshot.windSpeedText?.let { add("Wind $it") }
+                }
+                if (options.showSunrise) {
+                    snapshot.sunriseTimeText?.let { add("Sunrise $it") }
+                }
+                if (options.showSunset) {
+                    snapshot.sunsetTimeText?.let { add("Sunset $it") }
+                }
             }.joinToString(" • ")
         }
 
@@ -742,7 +785,7 @@ private fun WeatherLoadedContent(
                         text = detailsLine,
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textMuted,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

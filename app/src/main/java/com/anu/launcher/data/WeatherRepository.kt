@@ -12,6 +12,7 @@ import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
+import android.text.format.DateFormat
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
@@ -22,6 +23,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
@@ -37,6 +42,8 @@ data class WeatherSnapshot(
     val humidityPercent: Int?,
     val rainProbabilityPercent: Int?,
     val windSpeedText: String?,
+    val sunriseTimeText: String? = null,
+    val sunsetTimeText: String? = null,
     val locationName: String,
     val latitude: Double,
     val longitude: Double,
@@ -61,6 +68,11 @@ object WeatherRepository {
 
     private const val LAST_KNOWN_MAX_AGE_MS = 5L * 60L * 1000L // 5 min
 
+    @Volatile
+    private var cachedSunCacheKey: String? = null
+    @Volatile
+    private var cachedSunTimes: Pair<String?, String?> = null to null
+
     fun refreshIntervalMillis(minutes: Int): Long =
         minutes.coerceIn(15, 360).toLong() * 60L * 1000L
 
@@ -82,7 +94,8 @@ object WeatherRepository {
         useFahrenheit: Boolean,
         manualLocation: String,
         previous: WeatherSnapshot? = null,
-        forceFreshLocation: Boolean = false
+        forceFreshLocation: Boolean = false,
+        includeSunTimes: Boolean = false
     ): WeatherUiState = withContext(Dispatchers.IO) {
         val trimmedKey = apiKey.trim()
         if (trimmedKey.isEmpty()) {
@@ -206,6 +219,18 @@ object WeatherRepository {
                 "${speed.roundToInt()} $windUnit"
             }
 
+            val (sunriseText, sunsetText) = if (includeSunTimes) {
+                fetchOrGetCachedSunTimes(
+                    context = context,
+                    apiKey = trimmedKey,
+                    latitude = coords.latitude,
+                    longitude = coords.longitude,
+                    forceRefresh = forceFreshLocation
+                )
+            } else {
+                previous?.sunriseTimeText to previous?.sunsetTimeText
+            }
+
             WeatherUiState.Loaded(
                 WeatherSnapshot(
                     temperatureDegrees = degrees,
@@ -218,6 +243,8 @@ object WeatherRepository {
                     humidityPercent = humidity,
                     rainProbabilityPercent = rainProb,
                     windSpeedText = windSpeedText,
+                    sunriseTimeText = sunriseText,
+                    sunsetTimeText = sunsetText,
                     locationName = coords.displayName,
                     latitude = coords.latitude,
                     longitude = coords.longitude,
@@ -232,6 +259,74 @@ object WeatherRepository {
         } finally {
             connection?.disconnect()
         }
+    }
+
+    private fun fetchOrGetCachedSunTimes(
+        context: Context,
+        apiKey: String,
+        latitude: Double,
+        longitude: Double,
+        forceRefresh: Boolean
+    ): Pair<String?, String?> {
+        val is24h = DateFormat.is24HourFormat(context)
+        val dateKey = LocalDate.now().toString()
+        val locKey = String.format(Locale.US, "%.2f,%.2f", latitude, longitude)
+        val cacheKey = "$dateKey|$locKey|$is24h"
+        val existing = cachedSunTimes
+        if (!forceRefresh && cachedSunCacheKey == cacheKey && (existing.first != null || existing.second != null)) {
+            return existing
+        }
+
+        val urlStr = Uri.Builder()
+            .scheme("https")
+            .authority("weather.googleapis.com")
+            .appendEncodedPath("v1/forecast/days:lookup")
+            .appendQueryParameter("key", apiKey)
+            .appendQueryParameter("location.latitude", String.format(Locale.US, "%.5f", latitude))
+            .appendQueryParameter("location.longitude", String.format(Locale.US, "%.5f", longitude))
+            .appendQueryParameter("days", "1")
+            .build()
+            .toString()
+
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 7_000
+                readTimeout = 7_000
+                setRequestProperty("Accept", "application/json")
+            }
+            if (conn.responseCode !in 200..299) {
+                return existing
+            }
+            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val days = JSONObject(body).optJSONArray("forecastDays") ?: return existing
+            val today = days.optJSONObject(0) ?: return existing
+            val sunEvents = today.optJSONObject("sunEvents") ?: return existing
+            val sunrise = formatIsoLocalTime(sunEvents.optString("sunriseTime"), is24h)
+            val sunset = formatIsoLocalTime(sunEvents.optString("sunsetTime"), is24h)
+            val result = sunrise to sunset
+            if (sunrise != null || sunset != null) {
+                cachedSunCacheKey = cacheKey
+                cachedSunTimes = result
+            }
+            result
+        } catch (_: Throwable) {
+            existing
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun formatIsoLocalTime(iso: String?, is24Hour: Boolean): String? {
+        val raw = iso?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        return runCatching {
+            val instant = Instant.parse(raw)
+            val local = instant.atZone(ZoneId.systemDefault())
+            val pattern = if (is24Hour) "HH:mm" else "h:mm a"
+            DateTimeFormatter.ofPattern(pattern, Locale.getDefault()).format(local)
+        }.getOrNull()
     }
 
     private fun fetchIconBitmap(iconBaseUri: String): ImageBitmap? {

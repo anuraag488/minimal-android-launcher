@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,7 +78,9 @@ import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.NotificationRuleEngine
+import com.anu.launcher.ui.components.LocalWeatherDisplayOptions
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
+import com.anu.launcher.ui.components.WeatherDisplayOptions
 import com.anu.launcher.ui.components.NotificationRuleEditorSeed
 import com.anu.launcher.ui.screens.AppDrawerOverlay
 import com.anu.launcher.ui.screens.HomeScreen
@@ -679,6 +682,27 @@ internal fun LauncherRoot(
         )
     }
 
+    val weatherDisplayOptions = remember(
+        launcherState.settings.weatherShowFeelsLike,
+        launcherState.settings.weatherShowHighLow,
+        launcherState.settings.weatherShowHumidity,
+        launcherState.settings.weatherShowPrecipitation,
+        launcherState.settings.weatherShowWind,
+        launcherState.settings.weatherShowSunrise,
+        launcherState.settings.weatherShowSunset
+    ) {
+        WeatherDisplayOptions(
+            showFeelsLike = launcherState.settings.weatherShowFeelsLike,
+            showHighLow = launcherState.settings.weatherShowHighLow,
+            showHumidity = launcherState.settings.weatherShowHumidity,
+            showPrecipitation = launcherState.settings.weatherShowPrecipitation,
+            showWind = launcherState.settings.weatherShowWind,
+            showSunrise = launcherState.settings.weatherShowSunrise,
+            showSunset = launcherState.settings.weatherShowSunset
+        )
+    }
+
+    CompositionLocalProvider(LocalWeatherDisplayOptions provides weatherDisplayOptions) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1123,6 +1147,7 @@ internal fun LauncherRoot(
             onEndDrag = onEndDragAction
         )
     }
+    }
 
     LauncherDialogsHost(
         ui = ui,
@@ -1189,12 +1214,15 @@ private fun LauncherDataEffects(
         ui.weatherScheduleTick++
     }
 
+    val includeSunTimes = launcherState.settings.weatherShowSunrise || launcherState.settings.weatherShowSunset
+
     LaunchedEffect(
         hasNotificationCardOnHome,
         launcherState.settings.showWeatherInNotificationCard,
         launcherState.settings.weatherApiKey,
         launcherState.settings.weatherUseFahrenheit,
         launcherState.settings.weatherManualLocation,
+        includeSunTimes,
         weatherRefreshIntervalMs,
         hasLocationPermission,
         ui.weatherRefreshTick,
@@ -1204,7 +1232,7 @@ private fun LauncherDataEffects(
         val settings = launcherState.settings
         if (!hasNotificationCardOnHome || !settings.showWeatherInNotificationCard) return@LaunchedEffect
 
-        val configKey = "${settings.weatherApiKey}|${settings.weatherUseFahrenheit}|${settings.weatherManualLocation}|$hasLocationPermission"
+        val configKey = "${settings.weatherApiKey}|${settings.weatherUseFahrenheit}|${settings.weatherManualLocation}|$hasLocationPermission|$includeSunTimes"
         val prevSnapshot = when (val cur = ui.weatherState) {
             is WeatherUiState.Loaded -> cur.snapshot
             is WeatherUiState.Error -> cur.previous
@@ -1248,7 +1276,8 @@ private fun LauncherDataEffects(
             useFahrenheit = settings.weatherUseFahrenheit,
             manualLocation = settings.weatherManualLocation,
             previous = if (isConfigChanged) null else prevSnapshot,
-            forceFreshLocation = isManualRefresh
+            forceFreshLocation = isManualRefresh,
+            includeSunTimes = includeSunTimes
         )
     }
 
