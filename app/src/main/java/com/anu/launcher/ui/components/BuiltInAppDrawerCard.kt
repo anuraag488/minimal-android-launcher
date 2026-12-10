@@ -25,6 +25,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -44,7 +45,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -112,7 +115,8 @@ class AppDrawerWidgetHostBridge(
     val onEndDrag: (wasShortLongPress: Boolean) -> Unit,
     val onCancelDrag: () -> Unit,
     val onSwipeDownAtTop: (() -> Unit)? = null,
-    val onSwipeUpAtBottom: (() -> Unit)? = null
+    val onSwipeUpAtBottom: (() -> Unit)? = null,
+    val onWidgetSearchFocusChange: (widgetId: String, focused: Boolean) -> Unit = { _, _ -> }
 )
 
 val LocalAppDrawerWidgetHostBridge = compositionLocalOf<AppDrawerWidgetHostBridge?> { null }
@@ -164,7 +168,15 @@ fun BuiltInAppDrawerCard(
     val context = LocalContext.current
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val bridge = LocalAppDrawerWidgetHostBridge.current
+
+    DisposableEffect(item.id) {
+        onDispose {
+            bridge?.onWidgetSearchFocusChange?.invoke(item.id, false)
+        }
+    }
     val barPosHolder = remember(item.id) { AppDrawerWidgetBarOffsetHolder() }
     val latestItem by rememberUpdatedState(item)
     val latestPage by rememberUpdatedState(pageIndex)
@@ -361,8 +373,13 @@ fun BuiltInAppDrawerCard(
                             )
                         }
                         .combinedClickable(
-                            onClick = {},
+                            onClick = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                            },
                             onLongClick = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onLongPressCard()
                             }
@@ -449,6 +466,8 @@ fun BuiltInAppDrawerCard(
                     onLaunchApp = { app ->
                         val wasSearch = widgetSearchQuery.isNotBlank()
                         setWidgetSearchQuery("")
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
                         if (isResizing) {
                             onFinishResize()
                         } else if (bridge != null) {
@@ -460,6 +479,8 @@ fun BuiltInAppDrawerCard(
                     onLaunchPinnedShortcut = { sc ->
                         val wasSearch = widgetSearchQuery.isNotBlank()
                         setWidgetSearchQuery("")
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
                         if (isResizing) {
                             onFinishResize()
                         } else {
@@ -469,6 +490,8 @@ fun BuiltInAppDrawerCard(
                     onLaunchAvailableShortcut = { scItem ->
                         val wasSearch = widgetSearchQuery.isNotBlank()
                         setWidgetSearchQuery("")
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
                         if (isResizing) {
                             onFinishResize()
                         } else {
@@ -481,6 +504,8 @@ fun BuiltInAppDrawerCard(
                     onOpenContact = { contact ->
                         val wasSearch = widgetSearchQuery.isNotBlank()
                         setWidgetSearchQuery("")
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
                         if (isResizing) {
                             onFinishResize()
                         } else {
@@ -490,6 +515,8 @@ fun BuiltInAppDrawerCard(
                     onDialContact = { contact ->
                         val wasSearch = widgetSearchQuery.isNotBlank()
                         setWidgetSearchQuery("")
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
                         if (isResizing) {
                             onFinishResize()
                         } else {
@@ -499,6 +526,8 @@ fun BuiltInAppDrawerCard(
                     onMessageContact = { contact ->
                         val wasSearch = widgetSearchQuery.isNotBlank()
                         setWidgetSearchQuery("")
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
                         if (isResizing) {
                             onFinishResize()
                         } else {
@@ -509,6 +538,8 @@ fun BuiltInAppDrawerCard(
                         bridge?.onLongPressContact?.invoke(contact)
                     },
                     onFolderClick = { folder ->
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
                         val wasSearch = widgetSearchQuery.isNotBlank()
                         if (isResizing) {
                             onFinishResize()
@@ -544,7 +575,10 @@ fun BuiltInAppDrawerCard(
                     },
                     isEmbeddedWidget = true,
                     onEmbeddedSwipeDownAtTop = if (!isResizing) bridge?.onSwipeDownAtTop else null,
-                    onEmbeddedSwipeUpAtBottom = if (!isResizing) bridge?.onSwipeUpAtBottom else null
+                    onEmbeddedSwipeUpAtBottom = if (!isResizing) bridge?.onSwipeUpAtBottom else null,
+                    onSearchFocusChange = { focused ->
+                        bridge?.onWidgetSearchFocusChange?.invoke(item.id, focused)
+                    }
                 )
             }
         }

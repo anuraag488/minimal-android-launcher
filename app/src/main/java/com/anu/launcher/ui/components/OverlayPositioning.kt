@@ -123,11 +123,33 @@ internal fun AnchoredOverlayBox(
                 .coerceIn(1, (safeBottom - safeTop).coerceAtLeast(1))
 
             val childMaxW = availW.coerceAtMost(maxPopupWidthPx)
+            val minFolderAbovePx = with(density) { 180.dp.roundToPx() }
+            val preAboveSpacePx = if (anchorRect != null) {
+                (anchorRect.top - safeTop - anchorGapPx).roundToInt().coerceAtLeast(0)
+            } else {
+                0
+            }
+            val preBelowSpacePx = if (anchorRect != null) {
+                (safeBottom - anchorRect.bottom - anchorGapPx).roundToInt().coerceAtLeast(0)
+            } else {
+                0
+            }
+            val folderPlaceAbove: Boolean? = if (anchorRect != null && preferFolderZonePlacement) {
+                preAboveSpacePx >= minFolderAbovePx || preAboveSpacePx >= preBelowSpacePx
+            } else {
+                null
+            }
+            val measuredMaxH = if (folderPlaceAbove != null) {
+                val sideBudget = if (folderPlaceAbove) preAboveSpacePx else preBelowSpacePx
+                availH.coerceAtMost(sideBudget.coerceAtLeast(1))
+            } else {
+                availH
+            }
             val childConstraints = Constraints(
                 minWidth = 0,
                 maxWidth = childMaxW,
                 minHeight = 0,
-                maxHeight = availH
+                maxHeight = measuredMaxH
             )
             val placeable = measurables.first().measure(childConstraints)
             val popW = placeable.width
@@ -149,15 +171,10 @@ internal fun AnchoredOverlayBox(
 
                 val aboveSpace = anchorRect.top - safeTop - anchorGapPx
                 val belowSpace = safeBottom - anchorRect.bottom - anchorGapPx
-                val midY = (safeTop + safeBottom) * 0.5f
 
-                val placeAbove: Boolean = if (preferFolderZonePlacement) {
-                    // Open folders: stay in the vertical half where the folder lives
-                    if (anchorRect.center.y < midY * 0.92f) {
-                        false
-                    } else {
-                        true
-                    }
+                val placeAbove: Boolean = if (folderPlaceAbove != null) {
+                    // Open folders: open just above the folder icon (constrained to space above so it never overlaps)
+                    folderPlaceAbove
                 } else {
                     // Icon long-press menus: prefer above the icon so the user's thumb doesn't cover items
                     when {

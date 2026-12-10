@@ -192,6 +192,7 @@ internal class LauncherUiState {
     var drawerAzFilterLetter by mutableStateOf<String?>(null)
     val widgetSearchQueries = mutableStateMapOf<String, String>()
     val widgetAzFilterLetters = mutableStateMapOf<String, String>()
+    var focusedDrawerWidgetId by mutableStateOf<String?>(null)
     var resizingWidgetId by mutableStateOf<String?>(null)
 
     var activeDrag by mutableStateOf<ActiveDrag?>(null)
@@ -616,6 +617,14 @@ internal fun LauncherRoot(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
+    LaunchedEffect(pagerState.currentPage) {
+        if (ui.focusedDrawerWidgetId != null) {
+            ui.focusedDrawerWidgetId = null
+            keyboardController?.hide()
+            focusManager.clearFocus()
+        }
+    }
+
     LaunchedEffect(launcherState.pages) {
         val activeWidgetIds = launcherState.pages
             .asSequence()
@@ -664,6 +673,12 @@ internal fun LauncherRoot(
             }
             activeSearchWidgetId != null -> {
                 ui.widgetSearchQueries.remove(activeSearchWidgetId)
+                ui.focusedDrawerWidgetId = null
+                keyboardController?.hide()
+                focusManager.clearFocus()
+            }
+            ui.focusedDrawerWidgetId != null -> {
+                ui.focusedDrawerWidgetId = null
                 keyboardController?.hide()
                 focusManager.clearFocus()
             }
@@ -1000,7 +1015,7 @@ internal fun LauncherRoot(
             if (wasSearch) {
                 stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
             }
-            val anchor = ui.drawerTileBounds["folder:${folder.id}"]
+            val anchor = ui.drawerTileBounds["folder:${folder.id}"] ?: ui.drawerTileBounds["recent_folder:${folder.id}"]
             ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER, anchor)
         },
         onLongPressRecentSearchItem = { recentItem, anchorRect ->
@@ -1085,7 +1100,14 @@ internal fun LauncherRoot(
             if (wasDragging) ui.dismissImmediateOverlays()
         },
         onSwipeDownAtTop = homeSwipeDownCallback,
-        onSwipeUpAtBottom = homeSwipeUpCallback
+        onSwipeUpAtBottom = homeSwipeUpCallback,
+        onWidgetSearchFocusChange = { widgetId, focused ->
+            if (focused) {
+                ui.focusedDrawerWidgetId = widgetId
+            } else if (ui.focusedDrawerWidgetId == widgetId) {
+                ui.focusedDrawerWidgetId = null
+            }
+        }
     )
 
     CompositionLocalProvider(
@@ -1427,7 +1449,7 @@ internal fun LauncherRoot(
                     if (ui.drawerSearchQuery.isNotBlank()) {
                         stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
                     }
-                    val anchor = ui.drawerTileBounds["folder:${folder.id}"]
+                    val anchor = ui.drawerTileBounds["folder:${folder.id}"] ?: ui.drawerTileBounds["recent_folder:${folder.id}"]
                     ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER, anchor)
                 },
                 onLongPressRecentSearchItem = { recentItem, anchorRect ->

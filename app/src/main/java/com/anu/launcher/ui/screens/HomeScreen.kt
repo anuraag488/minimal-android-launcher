@@ -51,7 +51,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -150,6 +152,8 @@ fun HomeScreen(
     onLockScreenClick: () -> Unit
 ) {
     val density = LocalDensity.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val palette = LocalLauncherPalette.current
     val hasFolders = true
     val isDoubleTapEnabled = state.settings.doubleTapHomeAction != HomeGestureAction.NONE
@@ -193,6 +197,8 @@ fun HomeScreen(
                         null
                     },
                     onTap = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
                         if (resizingWidgetId != null) {
                             latestOnFinishResize()
                         }

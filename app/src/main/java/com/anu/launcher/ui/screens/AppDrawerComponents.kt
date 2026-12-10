@@ -271,6 +271,7 @@ internal fun DrawerSearchAndOverflowRow(
     overflowMenuExpanded: Boolean,
     onSearchQueryChange: (String) -> Unit,
     onSearchFocusChanged: (Boolean) -> Unit,
+    onClearSearchFocus: (() -> Unit)? = null,
     onSearchSubmit: () -> Unit,
     onOverflowExpandedChange: (Boolean) -> Unit,
     onCreateDrawerFolder: () -> Unit,
@@ -336,9 +337,15 @@ internal fun DrawerSearchAndOverflowRow(
                         .onFocusChanged { onSearchFocusChanged(it.isFocused) }
                 )
             }
-            if (searchQuery.isNotEmpty()) {
+            if (searchQuery.isNotEmpty() || (isSearchFocused && onClearSearchFocus != null)) {
                 IconButton(
-                    onClick = { onSearchQueryChange("") },
+                    onClick = {
+                        if (searchQuery.isNotEmpty()) {
+                            onSearchQueryChange("")
+                        } else {
+                            onClearSearchFocus?.invoke()
+                        }
+                    },
                     modifier = Modifier.size(34.dp)
                 ) {
                     Box(
@@ -350,7 +357,11 @@ internal fun DrawerSearchAndOverflowRow(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_close),
-                            contentDescription = stringResource(R.string.cancel),
+                            contentDescription = if (searchQuery.isNotEmpty()) {
+                                stringResource(R.string.cancel)
+                            } else {
+                                "Unfocus search"
+                            },
                             tint = palette.textPrimary,
                             modifier = Modifier.size(14.dp)
                         )

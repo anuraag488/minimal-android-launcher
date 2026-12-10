@@ -67,6 +67,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -106,6 +107,7 @@ import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 private sealed interface DrawerUnifiedTile {
     val stableKey: String
@@ -268,14 +270,20 @@ fun AppDrawerOverlay(
     onCancelDrag: () -> Unit,
     isEmbeddedWidget: Boolean = false,
     onEmbeddedSwipeDownAtTop: (() -> Unit)? = null,
-    onEmbeddedSwipeUpAtBottom: (() -> Unit)? = null
+    onEmbeddedSwipeUpAtBottom: (() -> Unit)? = null,
+    onSearchFocusChange: ((Boolean) -> Unit)? = null
 ) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
     var overflowMenuExpanded by remember { mutableStateOf(false) }
     var isSearchFocused by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val clearSearchFocus: () -> Unit = {
+        keyboardController?.hide()
+        focusManager.clearFocus()
+    }
 
     LaunchedEffect(autoFocusSearch) {
         if (autoFocusSearch) {
@@ -659,12 +667,17 @@ fun AppDrawerOverlay(
         swipeUpActionAtBottom,
         swipeUpAtBottomEnabled,
         isAnyDragActive,
+        isEmbeddedWidget,
+        isSearchFocused,
         gridState,
         closeGridDragThresholdPx,
         closeGridFlingThresholdPx
     ) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (isEmbeddedWidget && isSearchFocused && source == NestedScrollSource.UserInput && abs(available.y) > 4f) {
+                    clearSearchFocus()
+                }
                 if (isAnyDragActive) {
                     swipeCloseTracker.invalidate()
                     swipeUpTracker.invalidate()
@@ -1184,7 +1197,11 @@ fun AppDrawerOverlay(
                         searchFocusRequester = searchFocusRequester,
                         overflowMenuExpanded = overflowMenuExpanded,
                         onSearchQueryChange = onSearchQueryChange,
-                        onSearchFocusChanged = { isSearchFocused = it },
+                        onSearchFocusChanged = { focused ->
+                            isSearchFocused = focused
+                            onSearchFocusChange?.invoke(focused)
+                        },
+                        onClearSearchFocus = if (isEmbeddedWidget) clearSearchFocus else null,
                         onSearchSubmit = onSearchSubmit,
                         onOverflowExpandedChange = { overflowMenuExpanded = it },
                         onCreateDrawerFolder = onCreateDrawerFolder,
@@ -1300,6 +1317,7 @@ fun AppDrawerOverlay(
                                 selectedAzLetter = azFilterResult?.letter,
                                 scrubState = scrubState,
                                 onScrubChange = { entry, yRatio ->
+                                    if (isEmbeddedWidget && isSearchFocused) clearSearchFocus()
                                     scrubState.activeLabel = entry.label
                                     scrubState.yRatio = yRatio
                                     onSelectAzLetter(if (entry.label == "★") null else entry.label)
@@ -2287,6 +2305,7 @@ fun AppDrawerOverlay(
                                 selectedAzLetter = azFilterResult?.letter,
                                 scrubState = scrubState,
                                 onScrubChange = { entry, yRatio ->
+                                    if (isEmbeddedWidget && isSearchFocused) clearSearchFocus()
                                     scrubState.activeLabel = entry.label
                                     scrubState.yRatio = yRatio
                                     onSelectAzLetter(if (entry.label == "★") null else entry.label)
@@ -2353,7 +2372,11 @@ fun AppDrawerOverlay(
                     searchFocusRequester = searchFocusRequester,
                     overflowMenuExpanded = overflowMenuExpanded,
                     onSearchQueryChange = onSearchQueryChange,
-                    onSearchFocusChanged = { isSearchFocused = it },
+                    onSearchFocusChanged = { focused ->
+                        isSearchFocused = focused
+                        onSearchFocusChange?.invoke(focused)
+                    },
+                    onClearSearchFocus = if (isEmbeddedWidget) clearSearchFocus else null,
                     onSearchSubmit = onSearchSubmit,
                     onOverflowExpandedChange = { overflowMenuExpanded = it },
                     onCreateDrawerFolder = onCreateDrawerFolder,
