@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -271,16 +272,19 @@ fun AppDrawerOverlay(
     isEmbeddedWidget: Boolean = false,
     onEmbeddedSwipeDownAtTop: (() -> Unit)? = null,
     onEmbeddedSwipeUpAtBottom: (() -> Unit)? = null,
-    onSearchFocusChange: ((Boolean) -> Unit)? = null
+    onSearchFocusChange: ((Boolean) -> Unit)? = null,
+    onExternalAzPadOverlayChange: ((ActiveAzPadOverlayState?) -> Unit)? = null
 ) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
     var overflowMenuExpanded by remember { mutableStateOf(false) }
     var isSearchFocused by remember { mutableStateOf(false) }
-    val isBottomAzPadMode = !isEmbeddedWidget && state.settings.drawerAzRailPosition == DrawerAzRailPosition.PAD
+    val isBottomAzPadMode = state.settings.drawerAzRailPosition == DrawerAzRailPosition.PAD
     var isOverlaySearchBarOpen by remember { mutableStateOf(false) }
     var isAzPadOverlayVisible by remember { mutableStateOf(false) }
     var azPadHoveredLabel by remember { mutableStateOf<String?>(null) }
+    var azPadAnchorRect by remember { mutableStateOf<Rect?>(null) }
+    var hasEnteredAzPadInGesture by remember { mutableStateOf(false) }
     val azPadBoundsHolder = remember { DrawerAzPadBoundsHolder() }
     val searchFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -991,24 +995,21 @@ fun AppDrawerOverlay(
             emptyList()
         } else {
             val presentLetters = BooleanArray(26)
-            val presentDigits = BooleanArray(10)
-            var hasLeadingDigit = false
+            val leadingDigits = BooleanArray(10)
             var hasLeadingSymbol = false
             azCatalogTiles.forEach { tile ->
                 val trimmed = tile.sortLabel.trimStart()
                 val first = trimmed.firstOrNull()
                 if (first != null) {
-                    if (first.isDigit()) {
-                        hasLeadingDigit = true
-                    } else if (!first.isLetter()) {
-                        hasLeadingSymbol = true
+                    when {
+                        first in '0'..'9' -> leadingDigits[first - '0'] = true
+                        !first.isLetter() -> hasLeadingSymbol = true
                     }
                 }
                 for (ch in trimmed) {
                     val up = ch.uppercaseChar()
-                    when {
-                        up in 'A'..'Z' -> presentLetters[up - 'A'] = true
-                        ch in '0'..'9' -> presentDigits[ch - '0'] = true
+                    if (up in 'A'..'Z') {
+                        presentLetters[up - 'A'] = true
                     }
                 }
             }
@@ -1019,12 +1020,13 @@ fun AppDrawerOverlay(
                 )
             }
             buildList {
-                if (hasLeadingDigit) {
+                val activeLeadingDigits = ('0'..'9').filter { d -> leadingDigits[d - '0'] }
+                if (activeLeadingDigits.isNotEmpty()) {
                     add(
-                        ('0'..'9').map { d ->
+                        activeLeadingDigits.map { d ->
                             DrawerAzPadCell(
                                 label = d.toString(),
-                                hasMatches = presentDigits[d - '0']
+                                hasMatches = true
                             )
                         }
                     )
@@ -1037,10 +1039,7 @@ fun AppDrawerOverlay(
                         add(DrawerAzPadCell(label = c.toString(), hasMatches = presentLetters[c - 'A']))
                     }
                     if (hasLeadingSymbol) {
-                        add(DrawerAzPadCell(label = "#", hasMatches = true, weight = 1f))
-                        add(DrawerAzPadCell(label = "★", hasMatches = true, weight = 1f))
-                    } else {
-                        add(DrawerAzPadCell(label = "★", displayText = "★ All", hasMatches = true, weight = 2f))
+                        add(DrawerAzPadCell(label = "#", hasMatches = true))
                     }
                 }
                 add(row4)
@@ -1048,10 +1047,45 @@ fun AppDrawerOverlay(
         }
     }
 
-    LaunchedEffect(isAnyDragActive, isSearching) {
-        if ((isAnyDragActive || isSearching) && isAzPadOverlayVisible) {
+    LaunchedEffect(isAnyDragActive, isSearching, isBottomAzPadMode) {
+        if ((!isBottomAzPadMode || isAnyDragActive || isSearching) && isAzPadOverlayVisible) {
             isAzPadOverlayVisible = false
             azPadHoveredLabel = null
+            azPadAnchorRect = null
+            hasEnteredAzPadInGesture = false
+        }
+    }
+
+    val azPadGapSlopPx = with(density) { 10.dp.toPx() }
+    LaunchedEffect(
+        onExternalAzPadOverlayChange,
+        isBottomAzPadMode,
+        isAzPadOverlayVisible,
+        azPadGridRows,
+        azPadHoveredLabel,
+        azFilterResult?.letter,
+        azPadAnchorRect
+    ) {
+        if (onExternalAzPadOverlayChange != null) {
+            if (isBottomAzPadMode && isAzPadOverlayVisible && azPadGridRows.isNotEmpty()) {
+                onExternalAzPadOverlayChange(
+                    ActiveAzPadOverlayState(
+                        rows = azPadGridRows,
+                        hoveredLabel = azPadHoveredLabel,
+                        activeAzLetter = azFilterResult?.letter,
+                        anchorButtonRect = azPadAnchorRect,
+                        boundsHolder = azPadBoundsHolder
+                    )
+                )
+            } else {
+                onExternalAzPadOverlayChange(null)
+            }
+        }
+    }
+
+    DisposableEffect(onExternalAzPadOverlayChange) {
+        onDispose {
+            onExternalAzPadOverlayChange?.invoke(null)
         }
     }
 
@@ -1082,7 +1116,7 @@ fun AppDrawerOverlay(
     }
     val hintText = when {
         isSearching && topResultLabel != null -> "Tap Search on keyboard to open $topResultLabel"
-        azFilterResult != null -> "Letter \"${azFilterResult.letter}\" • Tap ★ or Show all for full drawer"
+        azFilterResult != null -> if (isBottomAzPadMode) "Filter \"${azFilterResult.letter}\" • Swipe outside pad or tap Show all" else "Letter \"${azFilterResult.letter}\" • Tap ★ or Show all for full drawer"
         else -> if (swipeDownToCloseEnabled) "Swipe down to close • Drag apps together for folders • Drag folders to Home to link" else "Drag apps together for folders • Drag folders to Home to link"
     }
 
@@ -2435,8 +2469,12 @@ fun AppDrawerOverlay(
                             overflowMenuExpanded = overflowMenuExpanded,
                             onSearchQueryChange = onSearchQueryChange,
                             onSearchFocusChanged = { focused ->
+                                val wasFocused = isSearchFocused
                                 isSearchFocused = focused
                                 onSearchFocusChange?.invoke(focused)
+                                if (!focused && wasFocused && searchQuery.isEmpty()) {
+                                    isOverlaySearchBarOpen = false
+                                }
                             },
                             onClearSearchFocus = clearSearchFocus,
                             alwaysShowClearWhenEmpty = true,
@@ -2449,16 +2487,19 @@ fun AppDrawerOverlay(
                             onOpenSettings = onOpenSettings,
                             onBackupLayout = onBackupLayout,
                             onRestoreLayout = onRestoreLayout,
-                            modifier = Modifier.padding(bottom = 10.dp)
+                            modifier = Modifier.padding(bottom = if (isEmbeddedWidget) 2.dp else 10.dp)
                         )
                     } else {
                         DrawerBottomSearchPadBar(
                             activeAzLetter = azFilterResult?.letter,
                             isPadOpen = isAzPadOverlayVisible,
                             overflowMenuExpanded = overflowMenuExpanded,
+                            compact = isEmbeddedWidget,
                             onTapSearch = {
                                 isAzPadOverlayVisible = false
                                 azPadHoveredLabel = null
+                                azPadAnchorRect = null
+                                hasEnteredAzPadInGesture = false
                                 isOverlaySearchBarOpen = true
                                 scope.launch {
                                     delay(60)
@@ -2470,29 +2511,57 @@ fun AppDrawerOverlay(
                                 onSelectAzLetter(null)
                                 scope.launch { gridState.scrollToItem(0) }
                             },
-                            onPadOpen = {
+                            onPadOpen = { btnRect ->
                                 if (azPadGridRows.isNotEmpty()) {
                                     keyboardController?.hide()
-                                    isAzPadOverlayVisible = true
+                                    azPadAnchorRect = btnRect
+                                    hasEnteredAzPadInGesture = false
                                     azPadHoveredLabel = null
+                                    isAzPadOverlayVisible = true
                                 }
                             },
-                            onPadMove = { rootPos ->
-                                val hit = azPadBoundsHolder.hitTest(rootPos, azPadGridRows)
-                                if (hit != null && hit.hasMatches) {
-                                    if (azPadHoveredLabel != hit.label) {
-                                        azPadHoveredLabel = hit.label
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSelectAzLetter(if (hit.label == "★") null else hit.label)
-                                        scope.launch { gridState.scrollToItem(0) }
+                            onPadMove = { rootPos, btnRect ->
+                                if (btnRect != null) azPadAnchorRect = btnRect
+                                when (val hit = azPadBoundsHolder.hitTest(rootPos, azPadGridRows, azPadGapSlopPx)) {
+                                    AzPadHitResult.NotLaidOut -> Unit
+                                    is AzPadHitResult.Cell -> {
+                                        hasEnteredAzPadInGesture = true
+                                        if (hit.cell.hasMatches && azPadHoveredLabel != hit.cell.label) {
+                                            azPadHoveredLabel = hit.cell.label
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSelectAzLetter(hit.cell.label)
+                                            scope.launch { gridState.scrollToItem(0) }
+                                        }
                                     }
-                                } else if (hit == null && azPadHoveredLabel != null) {
-                                    azPadHoveredLabel = null
+                                    AzPadHitResult.InsideEmpty -> {
+                                        hasEnteredAzPadInGesture = true
+                                    }
+                                    AzPadHitResult.OutsidePad -> {
+                                        val padRect = azPadBoundsHolder.padRect
+                                        val swipedAwayFromButton = padRect != null && (
+                                            rootPos.x < padRect.left ||
+                                                rootPos.x > padRect.right ||
+                                                rootPos.y < padRect.top ||
+                                                (btnRect != null && rootPos.y > btnRect.bottom)
+                                            )
+                                        if (hasEnteredAzPadInGesture || swipedAwayFromButton) {
+                                            if (azPadHoveredLabel != AZ_PAD_ALL_SENTINEL) {
+                                                azPadHoveredLabel = AZ_PAD_ALL_SENTINEL
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (selectedAzLetter != null) {
+                                                    onSelectAzLetter(null)
+                                                    scope.launch { gridState.scrollToItem(0) }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             },
                             onPadClose = {
                                 isAzPadOverlayVisible = false
                                 azPadHoveredLabel = null
+                                azPadAnchorRect = null
+                                hasEnteredAzPadInGesture = false
                             },
                             onOverflowExpandedChange = { overflowMenuExpanded = it },
                             onCreateDrawerFolder = onCreateDrawerFolder,
@@ -2564,13 +2633,14 @@ fun AppDrawerOverlay(
             }
             }
 
-            if (isBottomAzPadMode && isAzPadOverlayVisible && azPadGridRows.isNotEmpty()) {
+            if (onExternalAzPadOverlayChange == null && isBottomAzPadMode && isAzPadOverlayVisible && azPadGridRows.isNotEmpty()) {
                 DrawerAzPadOverlay(
                     rows = azPadGridRows,
                     hoveredLabel = azPadHoveredLabel,
                     activeAzLetter = azFilterResult?.letter,
+                    anchorButtonRect = azPadAnchorRect,
                     boundsHolder = azPadBoundsHolder,
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         }

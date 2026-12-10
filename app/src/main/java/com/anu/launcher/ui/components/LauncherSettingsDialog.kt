@@ -585,7 +585,7 @@ fun LauncherSettingsDialog(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Scrub along the left/right edge, or choose Pad for a bottom-center search button (tap to search, swipe up or hold for A–Z grid overlay)",
+                            text = "Scrub along the left/right edge, or choose Pad for a bottom-center search button in App Drawer & widget (tap to search, swipe up/hold for A–Z pad, swipe outside pad for all apps)",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textMuted
                         )

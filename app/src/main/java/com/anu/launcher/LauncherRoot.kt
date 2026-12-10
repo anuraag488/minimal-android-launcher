@@ -97,7 +97,9 @@ import com.anu.launcher.ui.components.NotificationCardBehaviorConfig
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.WeatherDisplayOptions
 import com.anu.launcher.ui.components.NotificationRuleEditorSeed
+import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.ui.screens.AppDrawerOverlay
+import com.anu.launcher.ui.screens.DrawerAzPadOverlay
 import com.anu.launcher.ui.screens.HomeScreen
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.widget.LauncherAppWidgetHost
@@ -195,6 +197,7 @@ internal class LauncherUiState {
     val widgetSearchQueries = mutableStateMapOf<String, String>()
     val widgetAzFilterLetters = mutableStateMapOf<String, String>()
     var focusedDrawerWidgetId by mutableStateOf<String?>(null)
+    var activeWidgetAzPadOverlay by mutableStateOf<ActiveAzPadOverlayState?>(null)
     var resizingWidgetId by mutableStateOf<String?>(null)
 
     var activeDrag by mutableStateOf<ActiveDrag?>(null)
@@ -520,7 +523,9 @@ internal fun LauncherRoot(
     }
 
     LaunchedEffect(ui.isDrawerOpen) {
-        if (!ui.isDrawerOpen) {
+        if (ui.isDrawerOpen) {
+            ui.activeWidgetAzPadOverlay = null
+        } else {
             ui.drawerAzFilterLetter = null
         }
     }
@@ -611,6 +616,7 @@ internal fun LauncherRoot(
     val keyboardController = LocalSoftwareKeyboardController.current
 
     LaunchedEffect(pagerState.currentPage) {
+        ui.activeWidgetAzPadOverlay = null
         if (ui.focusedDrawerWidgetId != null) {
             ui.focusedDrawerWidgetId = null
             keyboardController?.hide()
@@ -650,6 +656,7 @@ internal fun LauncherRoot(
                 ui.activeDrag = null
                 ui.dismissImmediateOverlays()
             }
+            ui.activeWidgetAzPadOverlay != null -> ui.activeWidgetAzPadOverlay = null
             ui.contactMenuTarget != null -> ui.contactMenuTarget = null
             ui.shortcutMenuTarget != null -> ui.shortcutMenuTarget = null
             ui.appMenuTarget != null -> ui.appMenuTarget = null
@@ -1104,6 +1111,9 @@ internal fun LauncherRoot(
             } else if (ui.focusedDrawerWidgetId == widgetId) {
                 ui.focusedDrawerWidgetId = null
             }
+        },
+        onUpdateWidgetAzPadOverlay = { overlayState ->
+            ui.activeWidgetAzPadOverlay = overlayState
         }
     )
 
@@ -1540,6 +1550,19 @@ internal fun LauncherRoot(
                     .windowInsetsBottomHeight(WindowInsets.navigationBars)
                     .background(Color.Black)
             )
+        }
+
+        ui.activeWidgetAzPadOverlay?.let { padState ->
+            if (!ui.isDrawerOpen) {
+                DrawerAzPadOverlay(
+                    rows = padState.rows,
+                    hoveredLabel = padState.hoveredLabel,
+                    activeAzLetter = padState.activeAzLetter,
+                    anchorButtonRect = padState.anchorButtonRect,
+                    boundsHolder = padState.boundsHolder,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
 
         LauncherDragChromeOverlay(

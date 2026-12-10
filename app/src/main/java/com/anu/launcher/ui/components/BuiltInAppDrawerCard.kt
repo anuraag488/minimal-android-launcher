@@ -69,6 +69,7 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.service.ActiveNotificationItem
+import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.ui.screens.AppDrawerOverlay
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.delay
@@ -116,7 +117,8 @@ class AppDrawerWidgetHostBridge(
     val onCancelDrag: () -> Unit,
     val onSwipeDownAtTop: (() -> Unit)? = null,
     val onSwipeUpAtBottom: (() -> Unit)? = null,
-    val onWidgetSearchFocusChange: (widgetId: String, focused: Boolean) -> Unit = { _, _ -> }
+    val onWidgetSearchFocusChange: (widgetId: String, focused: Boolean) -> Unit = { _, _ -> },
+    val onUpdateWidgetAzPadOverlay: (ActiveAzPadOverlayState?) -> Unit = {}
 )
 
 val LocalAppDrawerWidgetHostBridge = compositionLocalOf<AppDrawerWidgetHostBridge?> { null }
@@ -172,6 +174,13 @@ fun BuiltInAppDrawerCard(
     DisposableEffect(item.id) {
         onDispose {
             bridge?.onWidgetSearchFocusChange?.invoke(item.id, false)
+            bridge?.onUpdateWidgetAzPadOverlay?.invoke(null)
+        }
+    }
+
+    LaunchedEffect(isResizing) {
+        if (isResizing) {
+            bridge?.onUpdateWidgetAzPadOverlay?.invoke(null)
         }
     }
     val barPosHolder = remember(item.id) { AppDrawerWidgetBarOffsetHolder() }
@@ -575,6 +584,13 @@ fun BuiltInAppDrawerCard(
                     onEmbeddedSwipeUpAtBottom = if (!isResizing) bridge?.onSwipeUpAtBottom else null,
                     onSearchFocusChange = { focused ->
                         bridge?.onWidgetSearchFocusChange?.invoke(item.id, focused)
+                    },
+                    onExternalAzPadOverlayChange = { overlayState ->
+                        if (!isResizing) {
+                            bridge?.onUpdateWidgetAzPadOverlay?.invoke(overlayState)
+                        } else {
+                            bridge?.onUpdateWidgetAzPadOverlay?.invoke(null)
+                        }
                     }
                 )
             }

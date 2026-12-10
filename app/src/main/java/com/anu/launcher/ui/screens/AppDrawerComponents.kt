@@ -12,6 +12,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,7 +24,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -62,6 +66,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -74,6 +79,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -528,54 +534,93 @@ internal fun DrawerOverflowMenuButton(
     }
 }
 
+internal const val AZ_PAD_ALL_SENTINEL = "__ALL__"
+
 internal data class DrawerAzPadCell(
     val label: String,
     val displayText: String = label,
-    val hasMatches: Boolean,
-    val weight: Float = 1f
+    val hasMatches: Boolean
 )
 
-internal class DrawerAzPadBoundsHolder {
-    var gridRect: Rect? = null
+internal sealed interface AzPadHitResult {
+    data object NotLaidOut : AzPadHitResult
+    data object OutsidePad : AzPadHitResult
+    data object InsideEmpty : AzPadHitResult
+    data class Cell(val cell: DrawerAzPadCell) : AzPadHitResult
+}
 
-    fun hitTest(rootPos: Offset, rows: List<List<DrawerAzPadCell>>): DrawerAzPadCell? {
-        val rect = gridRect ?: return null
-        if (rows.isEmpty() || rect.width <= 0f || rect.height <= 0f) return null
-        if (!rect.contains(rootPos)) return null
-        val yRatio = ((rootPos.y - rect.top) / rect.height).coerceIn(0f, 0.9999f)
-        val rowIdx = (yRatio * rows.size).toInt().coerceIn(0, rows.lastIndex)
-        val row = rows[rowIdx]
-        if (row.isEmpty()) return null
-        val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat().coerceAtLeast(1f)
-        val xWeight = (((rootPos.x - rect.left) / rect.width).coerceIn(0f, 0.9999f)) * totalWeight
-        var acc = 0f
-        for (cell in row) {
-            acc += cell.weight
-            if (xWeight < acc) return cell
+internal class DrawerAzPadBoundsHolder {
+    var padRect: Rect? = null
+    val cellRects = HashMap<String, Rect>()
+
+    fun clear() {
+        padRect = null
+        cellRects.clear()
+    }
+
+    fun hitTest(rootPos: Offset, rows: List<List<DrawerAzPadCell>>, gapSlopPx: Float): AzPadHitResult {
+        val rect = padRect ?: return AzPadHitResult.NotLaidOut
+        if (rows.isEmpty() || rect.width <= 0f || rect.height <= 0f) return AzPadHitResult.NotLaidOut
+        if (!rect.contains(rootPos)) return AzPadHitResult.OutsidePad
+
+        var bestCell: DrawerAzPadCell? = null
+        var bestDistSq = gapSlopPx * gapSlopPx
+        for (row in rows) {
+            for (cell in row) {
+                val cRect = cellRects[cell.label] ?: continue
+                if (cRect.contains(rootPos)) {
+                    return AzPadHitResult.Cell(cell)
+                }
+                val dx = when {
+                    rootPos.x < cRect.left -> cRect.left - rootPos.x
+                    rootPos.x > cRect.right -> rootPos.x - cRect.right
+                    else -> 0f
+                }
+                val dy = when {
+                    rootPos.y < cRect.top -> cRect.top - rootPos.y
+                    rootPos.y > cRect.bottom -> rootPos.y - cRect.bottom
+                    else -> 0f
+                }
+                val dSq = dx * dx + dy * dy
+                if (dSq <= bestDistSq) {
+                    bestDistSq = dSq
+                    bestCell = cell
+                }
+            }
         }
-        return row.last()
+        return if (bestCell != null) AzPadHitResult.Cell(bestCell) else AzPadHitResult.InsideEmpty
     }
 }
 
+internal data class ActiveAzPadOverlayState(
+    val rows: List<List<DrawerAzPadCell>>,
+    val hoveredLabel: String?,
+    val activeAzLetter: String?,
+    val anchorButtonRect: Rect?,
+    val boundsHolder: DrawerAzPadBoundsHolder
+)
+
 private class AzPadButtonCoordsHolder {
     var coords: LayoutCoordinates? = null
+    var lastRect: Rect? = null
 }
 
 /**
  * Single bottom-center Search button with dual gesture:
  *  - Tap: opens the text search bar and keyboard
  *  - Long-press or swipe up: opens the fixed 4–5 row A–Z overlay pad; glide across letters
- *    without lifting and release to auto-hide while keeping the selected letter filter active.
+ *    without lifting (or swipe outside the pad to show all apps) and release to auto-hide.
  */
 @Composable
 internal fun DrawerBottomSearchPadBar(
     activeAzLetter: String?,
     isPadOpen: Boolean,
     overflowMenuExpanded: Boolean,
+    compact: Boolean = false,
     onTapSearch: () -> Unit,
     onClearAzFilter: () -> Unit,
-    onPadOpen: () -> Unit,
-    onPadMove: (Offset) -> Unit,
+    onPadOpen: (buttonRect: Rect?) -> Unit,
+    onPadMove: (rootPos: Offset, buttonRect: Rect?) -> Unit,
     onPadClose: () -> Unit,
     onOverflowExpandedChange: (Boolean) -> Unit,
     onCreateDrawerFolder: () -> Unit,
@@ -599,29 +644,33 @@ internal fun DrawerBottomSearchPadBar(
     val latestOnPadMove by rememberUpdatedState(onPadMove)
     val latestOnPadClose by rememberUpdatedState(onPadClose)
 
+    val buttonHeight = if (compact) 42.dp else 50.dp
+    val buttonRadius = if (compact) 21.dp else 25.dp
+    val buttonMinWidth = if (compact) 104.dp else 136.dp
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 10.dp)
+            .padding(top = if (compact) 2.dp else 4.dp, bottom = if (compact) 2.dp else 10.dp)
     ) {
         if (activeAzLetter != null && !isPadOpen) {
             Row(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .height(40.dp)
+                    .height(if (compact) 34.dp else 40.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(palette.primaryContainer)
                     .border(1.dp, palette.primary.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
                     .clickable(onClick = onClearAzFilter)
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = if (compact) 9.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_close),
                     contentDescription = "Clear filter",
                     tint = palette.onPrimaryContainer,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(13.dp)
                 )
                 Text(
                     text = "All",
@@ -636,9 +685,12 @@ internal fun DrawerBottomSearchPadBar(
         Surface(
             modifier = Modifier
                 .align(Alignment.Center)
-                .height(50.dp)
-                .widthIn(min = 136.dp)
-                .onGloballyPositioned { coords -> buttonCoordsHolder.coords = coords }
+                .height(buttonHeight)
+                .widthIn(min = buttonMinWidth)
+                .onGloballyPositioned { coords ->
+                    buttonCoordsHolder.coords = coords
+                    buttonCoordsHolder.lastRect = coords.boundsInRoot()
+                }
                 .pointerInput(swipeUpTriggerPx, dragTriggerPx) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -649,6 +701,11 @@ internal fun DrawerBottomSearchPadBar(
                         var padOpened = false
                         var pointerDown = true
 
+                        fun currentButtonRect(): Rect? {
+                            val c = buttonCoordsHolder.coords
+                            return if (c != null && c.isAttached) c.boundsInRoot() else buttonCoordsHolder.lastRect
+                        }
+
                         try {
                             while (pointerDown && !padOpened) {
                                 val elapsed = SystemClock.uptimeMillis() - startTime
@@ -657,7 +714,7 @@ internal fun DrawerBottomSearchPadBar(
                                 if (event == null) {
                                     padOpened = true
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    latestOnPadOpen()
+                                    latestOnPadOpen(currentButtonRect())
                                     break
                                 }
                                 val change = event.changes.firstOrNull { it.id == down.id }
@@ -672,10 +729,11 @@ internal fun DrawerBottomSearchPadBar(
                                     change.consume()
                                     padOpened = true
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    latestOnPadOpen()
+                                    val btnRect = currentButtonRect()
+                                    latestOnPadOpen(btnRect)
                                     val coords = buttonCoordsHolder.coords
                                     if (coords != null && coords.isAttached) {
-                                        latestOnPadMove(coords.localToRoot(change.position))
+                                        latestOnPadMove(coords.localToRoot(change.position), btnRect)
                                     }
                                     break
                                 }
@@ -697,7 +755,7 @@ internal fun DrawerBottomSearchPadBar(
                                 change.consume()
                                 val coords = buttonCoordsHolder.coords
                                 if (coords != null && coords.isAttached) {
-                                    latestOnPadMove(coords.localToRoot(change.position))
+                                    latestOnPadMove(coords.localToRoot(change.position), currentButtonRect())
                                 }
                             }
                         } finally {
@@ -707,7 +765,7 @@ internal fun DrawerBottomSearchPadBar(
                         }
                     }
                 },
-            shape = RoundedCornerShape(25.dp),
+            shape = RoundedCornerShape(buttonRadius),
             color = if (isPadOpen) palette.primaryContainer else palette.cardSurfaceElevated,
             shadowElevation = if (isPadOpen) 10.dp else 4.dp
         ) {
@@ -716,9 +774,9 @@ internal fun DrawerBottomSearchPadBar(
                     .border(
                         width = if (isPadOpen) 1.5.dp else 1.dp,
                         color = if (isPadOpen) palette.primary else palette.borderStrong,
-                        shape = RoundedCornerShape(25.dp)
+                        shape = RoundedCornerShape(buttonRadius)
                     )
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = if (compact) 14.dp else 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
@@ -726,16 +784,16 @@ internal fun DrawerBottomSearchPadBar(
                     painter = painterResource(R.drawable.ic_search),
                     contentDescription = stringResource(R.string.search_apps_placeholder),
                     tint = if (isPadOpen || activeAzLetter != null) palette.primary else palette.textPrimary,
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(if (compact) 17.dp else 19.dp)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(if (compact) 6.dp else 8.dp))
                 Text(
                     text = when {
                         isPadOpen -> "A–Z"
                         activeAzLetter != null -> "Search • $activeAzLetter"
                         else -> "Search"
                     },
-                    style = MaterialTheme.typography.labelLarge,
+                    style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isPadOpen) palette.onPrimaryContainer else palette.textPrimary,
                     maxLines = 1
@@ -759,143 +817,206 @@ internal fun DrawerBottomSearchPadBar(
 }
 
 /**
- * Floating 4–5 row fixed A–Z overlay pad displayed above the bottom-center search button
- * while the user is sliding across letters; auto-hides on finger lift.
+ * Floating 4–5 row fixed A–Z overlay pad anchored right above (or below if near the top edge)
+ * the triggering Search button. Works identically for both the full App Drawer and the Home
+ * App Drawer widget (unclipped). Swiping outside the pad shows all apps; lifting auto-hides.
  */
 @Composable
 internal fun DrawerAzPadOverlay(
     rows: List<List<DrawerAzPadCell>>,
     hoveredLabel: String?,
     activeAzLetter: String?,
+    anchorButtonRect: Rect?,
     boundsHolder: DrawerAzPadBoundsHolder,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
+    val density = LocalDensity.current
+    val statusTopPx = WindowInsets.statusBars.getTop(density)
+    val navBottomPx = WindowInsets.navigationBars.getBottom(density)
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val bottomInsetPx = maxOf(navBottomPx, imeBottomPx)
+    val sideMarginPx = with(density) { 10.dp.roundToPx() }
+    val verticalMarginPx = with(density) { 10.dp.roundToPx() }
+    val anchorGapPx = with(density) { 6.dp.roundToPx() }
+    val maxPadWidthPx = with(density) { 416.dp.roundToPx() }
     val padShape = RoundedCornerShape(24.dp)
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(start = 10.dp, end = 10.dp, bottom = 70.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Magnified floating indicator above the pad so the thumb never blocks the active letter
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = if (hoveredLabel != null) palette.primaryContainer else palette.dialogSurface,
-            shadowElevation = 8.dp
-        ) {
-            Box(
-                modifier = Modifier
-                    .border(
-                        width = if (hoveredLabel != null) 1.5.dp else 1.dp,
-                        color = if (hoveredLabel != null) palette.primary else palette.borderSubtle,
-                        shape = RoundedCornerShape(999.dp)
-                    )
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = when {
-                        hoveredLabel == "★" -> "★  All apps"
-                        hoveredLabel != null -> hoveredLabel
-                        else -> "Slide across letters • Lift to close"
-                    },
-                    style = if (hoveredLabel != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
-                    fontWeight = if (hoveredLabel != null) FontWeight.Bold else FontWeight.Medium,
-                    color = if (hoveredLabel != null) palette.onPrimaryContainer else palette.textSecondary,
-                    maxLines = 1
-                )
-            }
+    DisposableEffect(rows, boundsHolder) {
+        boundsHolder.cellRects.clear()
+        onDispose {
+            boundsHolder.clear()
         }
+    }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = padShape,
-            color = palette.dialogSurface,
-            shadowElevation = 16.dp
-        ) {
+    Layout(
+        modifier = modifier.fillMaxSize(),
+        content = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, palette.primary.copy(alpha = 0.45f), padShape)
-                    .padding(8.dp)
-                    .onGloballyPositioned { coords ->
-                        boundsHolder.gridRect = coords.boundsInRoot()
-                    },
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                rows.forEach { row ->
-                    val isDigitRow = row.size >= 10
-                    Row(
+                val isAllHovered = hoveredLabel == AZ_PAD_ALL_SENTINEL
+                val isLetterHovered = hoveredLabel != null && !isAllHovered
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (isLetterHovered || isAllHovered) palette.primaryContainer else palette.dialogSurface,
+                    shadowElevation = 8.dp
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .border(
+                                width = if (isLetterHovered || isAllHovered) 1.5.dp else 1.dp,
+                                color = if (isLetterHovered || isAllHovered) palette.primary else palette.borderSubtle,
+                                shape = RoundedCornerShape(999.dp)
+                            )
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = when {
+                                isAllHovered -> "All apps"
+                                isLetterHovered -> hoveredLabel!!
+                                else -> "Slide over letters • Outside for all"
+                            },
+                            style = if (isLetterHovered) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isLetterHovered || isAllHovered) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isLetterHovered || isAllHovered) palette.onPrimaryContainer else palette.textSecondary,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = padShape,
+                    color = palette.dialogSurface,
+                    shadowElevation = 16.dp
+                ) {
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (isDigitRow) 38.dp else 44.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            .border(1.dp, palette.primary.copy(alpha = 0.45f), padShape)
+                            .onGloballyPositioned { coords ->
+                                boundsHolder.padRect = coords.boundsInRoot()
+                            }
+                            .padding(8.dp)
                     ) {
-                        row.forEach { cell ->
-                            val isHovered = hoveredLabel == cell.label
-                            val isSelected = !isHovered && (
-                                (cell.label == "★" && activeAzLetter == null) ||
-                                    (cell.label != "★" && activeAzLetter == cell.label)
-                                )
-                            val cellShape = RoundedCornerShape(12.dp)
-                            val bgColor = when {
-                                isHovered -> palette.primary
-                                isSelected -> palette.primaryContainer
-                                cell.hasMatches -> palette.cardSurfaceSubtle
-                                else -> Color.Transparent
-                            }
-                            val textColor = when {
-                                isHovered -> palette.onPrimary
-                                isSelected -> palette.onPrimaryContainer
-                                cell.hasMatches -> palette.textPrimary
-                                else -> palette.textHint.copy(alpha = 0.32f)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(cell.weight)
-                                    .fillMaxHeight()
-                                    .clip(cellShape)
-                                    .background(bgColor)
-                                    .then(
-                                        if (isSelected || isHovered) {
-                                            Modifier.border(
-                                                width = if (isHovered) 1.5.dp else 1.dp,
-                                                color = palette.primary,
-                                                shape = cellShape
-                                            )
-                                        } else {
-                                            Modifier
+                        val cellGap = 4.dp
+                        val fixedCellWidth = ((maxWidth - cellGap * 6) / 7f).coerceAtLeast(30.dp)
+
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(cellGap)
+                        ) {
+                            rows.forEach { row ->
+                                val isWideDigitRow = row.size > 7
+                                val rowCellWidth = if (isWideDigitRow) {
+                                    ((maxWidth - cellGap * (row.size - 1)) / row.size.toFloat()).coerceAtLeast(24.dp)
+                                } else {
+                                    fixedCellWidth
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(if (isWideDigitRow) 38.dp else 44.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(cellGap, Alignment.CenterHorizontally)
+                                ) {
+                                    row.forEach { cell ->
+                                        val isHovered = hoveredLabel == cell.label
+                                        val isSelected = !isHovered && activeAzLetter == cell.label
+                                        val cellShape = RoundedCornerShape(12.dp)
+                                        val bgColor = when {
+                                            isHovered -> palette.primary
+                                            isSelected -> palette.primaryContainer
+                                            cell.hasMatches -> palette.cardSurfaceSubtle
+                                            else -> Color.Transparent
                                         }
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = cell.displayText,
-                                    fontSize = when {
-                                        isHovered -> 17.sp
-                                        isDigitRow -> 13.sp
-                                        cell.displayText.length > 2 -> 13.sp
-                                        else -> 15.sp
-                                    },
-                                    fontWeight = when {
-                                        isHovered || isSelected -> FontWeight.Bold
-                                        cell.hasMatches -> FontWeight.SemiBold
-                                        else -> FontWeight.Normal
-                                    },
-                                    color = textColor,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1
-                                )
+                                        val textColor = when {
+                                            isHovered -> palette.onPrimary
+                                            isSelected -> palette.onPrimaryContainer
+                                            cell.hasMatches -> palette.textPrimary
+                                            else -> palette.textHint.copy(alpha = 0.30f)
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .width(rowCellWidth)
+                                                .fillMaxHeight()
+                                                .onGloballyPositioned { coords ->
+                                                    boundsHolder.cellRects[cell.label] = coords.boundsInRoot()
+                                                }
+                                                .clip(cellShape)
+                                                .background(bgColor)
+                                                .then(
+                                                    if (isSelected || isHovered) {
+                                                        Modifier.border(
+                                                            width = if (isHovered) 1.5.dp else 1.dp,
+                                                            color = palette.primary,
+                                                            shape = cellShape
+                                                        )
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = cell.displayText,
+                                                fontSize = when {
+                                                    isHovered -> 17.sp
+                                                    isWideDigitRow -> 13.sp
+                                                    else -> 15.sp
+                                                },
+                                                fontWeight = when {
+                                                    isHovered || isSelected -> FontWeight.Bold
+                                                    cell.hasMatches -> FontWeight.SemiBold
+                                                    else -> FontWeight.Normal
+                                                },
+                                                color = textColor,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+    ) { measurables, constraints ->
+        val containerW = constraints.maxWidth.coerceAtLeast(1)
+        val containerH = constraints.maxHeight.coerceAtLeast(1)
+        val safeTop = (statusTopPx + verticalMarginPx).coerceIn(0, containerH)
+        val safeBottom = (containerH - bottomInsetPx - verticalMarginPx).coerceIn(safeTop + 1, containerH)
+        val availW = (containerW - sideMarginPx * 2).coerceAtLeast(1).coerceAtMost(maxPadWidthPx)
+        val availH = (safeBottom - safeTop).coerceAtLeast(1)
+
+        val placeable = measurables.first().measure(
+            Constraints(minWidth = 0, maxWidth = availW, minHeight = 0, maxHeight = availH)
+        )
+        val popW = placeable.width
+        val popH = placeable.height
+        val placeX = ((containerW - popW) / 2).coerceIn(sideMarginPx, (containerW - sideMarginPx - popW).coerceAtLeast(sideMarginPx))
+
+        val placeY = if (anchorButtonRect != null) {
+            val aboveY = (anchorButtonRect.top - anchorGapPx - popH).roundToInt()
+            val belowY = (anchorButtonRect.bottom + anchorGapPx).roundToInt()
+            when {
+                aboveY >= safeTop -> aboveY
+                belowY + popH <= safeBottom -> belowY
+                else -> aboveY.coerceIn(safeTop, (safeBottom - popH).coerceAtLeast(safeTop))
+            }
+        } else {
+            val fallbackBottomGap = with(density) { 64.dp.roundToPx() }
+            (safeBottom - fallbackBottomGap - popH).coerceIn(safeTop, (safeBottom - popH).coerceAtLeast(safeTop))
+        }
+
+        layout(containerW, containerH) {
+            placeable.placeRelative(placeX, placeY)
         }
     }
 }
