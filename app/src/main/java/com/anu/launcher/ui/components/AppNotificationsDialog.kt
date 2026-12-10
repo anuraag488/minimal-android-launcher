@@ -25,7 +25,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +68,7 @@ fun AppNotificationsPreviewDialog(
     onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    var menuNotification by remember(app.packageName) { mutableStateOf<ActiveNotificationItem?>(null) }
     val clearableCount = remember(notifications) {
         notifications.count { it.isClearable && !it.isMedia && !it.isOngoing }
     }
@@ -196,10 +200,7 @@ fun AppNotificationsPreviewDialog(
                             },
                             onDismiss = { onDismissNotification(notif.key) },
                             onSnooze = { mins -> onSnoozeNotification(notif.key, mins) },
-                            onLongPress = {
-                                onDismiss()
-                                onCreateRuleFromNotification(notif)
-                            }
+                            onLongPress = { menuNotification = notif }
                         )
                     }
                 }
@@ -237,5 +238,30 @@ fun AppNotificationsPreviewDialog(
                 }
             }
         }
+    }
+
+    menuNotification?.let { selected ->
+        val liveSelected = notifications.firstOrNull { it.key == selected.key } ?: selected
+        NotificationItemOptionsDialog(
+            notification = liveSelected,
+            onDismiss = { menuNotification = null },
+            onOpenNotification = {
+                menuNotification = null
+                onDismiss()
+                onOpenNotification(liveSelected)
+            },
+            onDismissNotification = {
+                menuNotification = null
+                onDismissNotification(liveSelected.key)
+            },
+            onCreateRule = {
+                menuNotification = null
+                onDismiss()
+                onCreateRuleFromNotification(liveSelected)
+            },
+            onResizeWidget = {
+                menuNotification = null
+            }
+        )
     }
 }

@@ -328,18 +328,9 @@ internal fun SwipeableNotificationRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (showCloseButton && notification.isClearable && closeButtonOnLeft) {
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(22.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = "Cancel notification",
-                            tint = palette.danger,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
+                    NotificationDismissIconButton(onClick = onDismiss)
                     if (canSnooze) {
+                        Spacer(modifier = Modifier.width(8.dp))
                         NotificationSnoozeIconButton(
                             expanded = snoozeMenuExpanded,
                             defaultMinutes = defaultSnoozeMinutes,
@@ -350,7 +341,7 @@ internal fun SwipeableNotificationRow(
                             }
                         )
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                 }
 
                 if (notification.conversationAvatar != null) {
@@ -476,7 +467,7 @@ internal fun SwipeableNotificationRow(
                 )
 
                 if (showCloseButton && notification.isClearable && !closeButtonOnLeft) {
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     if (canSnooze) {
                         NotificationSnoozeIconButton(
                             expanded = snoozeMenuExpanded,
@@ -487,18 +478,9 @@ internal fun SwipeableNotificationRow(
                                 onSnooze(mins)
                             }
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
                     }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(22.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = "Cancel notification",
-                            tint = palette.danger,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
+                    NotificationDismissIconButton(onClick = onDismiss)
                 }
             }
 
@@ -821,6 +803,28 @@ internal fun SwipeableNotificationRow(
     }
 }
 @Composable
+private fun NotificationDismissIconButton(
+    onClick: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .background(palette.danger.copy(alpha = if (palette.isDark) 0.18f else 0.12f))
+            .clickable(onClickLabel = "Dismiss notification", onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_close),
+            contentDescription = "Cancel notification",
+            tint = palette.danger,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
 private fun NotificationSnoozeIconButton(
     expanded: Boolean,
     defaultMinutes: Int,
@@ -832,15 +836,19 @@ private fun NotificationSnoozeIconButton(
         (listOf(defaultMinutes) + NotificationWidgetConfig.SNOOZE_PRESETS_MINUTES).distinct().sorted()
     }
     Box {
-        IconButton(
-            onClick = { onExpandedChange(true) },
-            modifier = Modifier.size(22.dp)
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(palette.warningContainer.copy(alpha = if (palette.isDark) 0.72f else 0.85f))
+                .clickable(onClickLabel = "Snooze notification") { onExpandedChange(true) },
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_snooze),
                 contentDescription = "Snooze notification",
                 tint = palette.warning,
-                modifier = Modifier.size(14.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
         DropdownMenu(
