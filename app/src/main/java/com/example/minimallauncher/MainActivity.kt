@@ -10,6 +10,7 @@ import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import android.content.pm.LauncherApps
 import android.net.Uri
 import android.os.Build
@@ -17,6 +18,7 @@ import android.os.Bundle
 import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.provider.Settings
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -74,6 +76,8 @@ class MainActivity : ComponentActivity() {
     private var pendingCreateContactDestination: PinDestination? = null
     private var pendingCreatedContactResult by mutableStateOf<Pair<Uri, PinDestination>?>(null)
     private var resumeTick by mutableIntStateOf(0)
+    private var themeConfigTick by mutableIntStateOf(0)
+    private var lastNightMode: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
     private var permissionTick by mutableIntStateOf(0)
     private var isActivityStarted by mutableStateOf(false)
 
@@ -258,6 +262,11 @@ class MainActivity : ComponentActivity() {
         val cleanRestart = clearSavedStateOnNextCreate
         clearSavedStateOnNextCreate = false
         super.onCreate(if (cleanRestart) null else savedInstanceState)
+        lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        Log.d(
+            LIFECYCLE_TAG,
+            "onCreate@${System.identityHashCode(this)} cleanRestart=$cleanRestart savedState=${savedInstanceState != null} orient=${resources.configuration.orientation}"
+        )
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -282,7 +291,7 @@ class MainActivity : ComponentActivity() {
                 wallpaperColorSource = currentSettings.wallpaperColorSource,
                 themeAccent = currentSettings.themeAccent,
                 surfaceOpacityPercent = currentSettings.surfaceOpacityPercent,
-                refreshTick = resumeTick
+                refreshTick = resumeTick + themeConfigTick
             ) {
                 LaunchedEffect(pendingCreatedContactResult) {
                     val pending = pendingCreatedContactResult ?: return@LaunchedEffect
@@ -409,7 +418,25 @@ class MainActivity : ComponentActivity() {
         runCatching { appWidgetHost.stopListening() }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val newNightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val nightChanged = newNightMode != lastNightMode
+        lastNightMode = newNightMode
+        if (nightChanged) {
+            themeConfigTick++
+        }
+        Log.d(
+            LIFECYCLE_TAG,
+            "onConfigurationChanged@${System.identityHashCode(this)} orient=${newConfig.orientation} size=${newConfig.screenWidthDp}x${newConfig.screenHeightDp}dp nightChanged=$nightChanged"
+        )
+    }
+
     override fun onDestroy() {
+        Log.d(
+            LIFECYCLE_TAG,
+            "onDestroy@${System.identityHashCode(this)} finishing=$isFinishing changingConfigs=$isChangingConfigurations"
+        )
         stateHolder.shutdown()
         super.onDestroy()
     }
@@ -1079,6 +1106,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val LIFECYCLE_TAG = "LauncherLifecycle"
         private const val REQUEST_CONFIGURE_WIDGET = 4001
         private const val REQUEST_RECONFIGURE_WIDGET = 4002
 
