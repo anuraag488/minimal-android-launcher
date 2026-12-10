@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +51,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.NotificationCategoryFilter
 import com.anu.launcher.model.NotificationFlagFilter
 import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationRuleDefaults
@@ -337,6 +339,8 @@ fun NotificationRuleEditorDialog(
                 enabled = true,
                 packageName = fromNotif.packageName,
                 appLabel = fromNotif.appName,
+                packageNames = listOf(fromNotif.packageName),
+                appLabels = listOf(fromNotif.appName),
                 titleMatchMode = if (fromNotif.title.isNotBlank() && !fromNotif.title.equals(fromNotif.appName, ignoreCase = true)) {
                     NotificationTextMatchMode.CONTAINS
                 } else {
@@ -364,14 +368,24 @@ fun NotificationRuleEditorDialog(
         }
     }
 
+    val initialSelectedApps = remember(initialRule.id) {
+        val pkgs = initialRule.effectivePackageNames
+        val lbls = initialRule.effectiveAppLabels
+        linkedMapOf<String, String>().apply {
+            pkgs.forEachIndexed { idx, pkg ->
+                put(pkg, lbls.getOrNull(idx)?.takeIf { it.isNotBlank() } ?: pkg)
+            }
+        }.toMap()
+    }
+
     var name by remember(initialRule.id) { mutableStateOf(initialRule.name) }
-    var packageName by remember(initialRule.id) { mutableStateOf(initialRule.packageName) }
-    var appLabel by remember(initialRule.id) { mutableStateOf(initialRule.appLabel) }
+    var selectedApps by remember(initialRule.id) { mutableStateOf(initialSelectedApps) }
     var titleMatchMode by remember(initialRule.id) { mutableStateOf(initialRule.titleMatchMode) }
     var titlePattern by remember(initialRule.id) { mutableStateOf(initialRule.titlePattern) }
     var textMatchMode by remember(initialRule.id) { mutableStateOf(initialRule.textMatchMode) }
     var textPattern by remember(initialRule.id) { mutableStateOf(initialRule.textPattern) }
     var flagFilter by remember(initialRule.id) { mutableStateOf(initialRule.flagFilter) }
+    var categoryFilter by remember(initialRule.id) { mutableStateOf(initialRule.categoryFilter) }
     var timeWindowEnabled by remember(initialRule.id) { mutableStateOf(initialRule.timeWindowEnabled) }
     var startMinuteOfDay by remember(initialRule.id) { mutableIntStateOf(initialRule.startMinuteOfDay) }
     var endMinuteOfDay by remember(initialRule.id) { mutableIntStateOf(initialRule.endMinuteOfDay) }
@@ -398,19 +412,29 @@ fun NotificationRuleEditorDialog(
             .orEmpty()
     }
 
+    val selectedPkgList = selectedApps.keys.toList()
+    val selectedLabelList = selectedApps.values.toList()
     val previewRule = NotificationRule(
         id = initialRule.id,
         name = name.trim().ifEmpty {
-            appLabel?.takeIf { it.isNotBlank() }?.let { "$it rule" } ?: "Notification Rule"
+            when {
+                selectedLabelList.size == 1 -> "${selectedLabelList.first()} rule"
+                selectedLabelList.size > 1 -> "${selectedLabelList.first()} +${selectedLabelList.size - 1} rule"
+                categoryFilter != NotificationCategoryFilter.ANY -> "${categoryFilter.label} notifications rule"
+                else -> "Notification Rule"
+            }
         },
         enabled = initialRule.enabled,
-        packageName = packageName?.takeIf { it.isNotBlank() },
-        appLabel = appLabel?.takeIf { it.isNotBlank() },
+        packageName = selectedPkgList.firstOrNull(),
+        appLabel = selectedLabelList.firstOrNull(),
+        packageNames = selectedPkgList,
+        appLabels = selectedLabelList,
         titleMatchMode = titleMatchMode,
         titlePattern = titlePattern.trim(),
         textMatchMode = textMatchMode,
         textPattern = textPattern.trim(),
         flagFilter = flagFilter,
+        categoryFilter = categoryFilter,
         timeWindowEnabled = timeWindowEnabled,
         startMinuteOfDay = startMinuteOfDay,
         endMinuteOfDay = endMinuteOfDay,
@@ -442,7 +466,7 @@ fun NotificationRuleEditorDialog(
                 ) {
                     Text(
                         text = if (pickingApp) {
-                            "Choose App"
+                            if (selectedApps.isEmpty()) "Choose Apps (Any)" else "Choose Apps (${selectedApps.size})"
                         } else if (existing != null) {
                             "Edit Notification Rule"
                         } else {
@@ -471,11 +495,15 @@ fun NotificationRuleEditorDialog(
                     val uniqueApps = remember(allApps) {
                         allApps.distinctBy { it.packageName }.sortedBy { it.label.lowercase() }
                     }
-                    val filteredApps = remember(uniqueApps, appSearchQuery) {
+                    val filteredApps = remember(uniqueApps, appSearchQuery, selectedApps) {
                         val q = appSearchQuery.trim()
-                        if (q.isEmpty()) uniqueApps else uniqueApps.filter {
+                        val matching = if (q.isEmpty()) uniqueApps else uniqueApps.filter {
                             it.label.contains(q, ignoreCase = true) || it.packageName.contains(q, ignoreCase = true)
                         }
+                        matching.sortedWith(
+                            compareByDescending<AppInfo> { it.packageName in selectedApps }
+                                .thenBy { it.label.lowercase() }
+                        )
                     }
 
                     Column(
@@ -496,7 +524,8 @@ fun NotificationRuleEditorDialog(
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 420.dp),
+                                .weight(1f, fill = false)
+                                .heightIn(max = 390.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             item(key = "any_app_opt") {
@@ -504,10 +533,9 @@ fun NotificationRuleEditorDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(if (packageName.isNullOrBlank()) palette.primaryContainer else palette.cardSurfaceSubtle)
+                                        .background(if (selectedApps.isEmpty()) palette.primaryContainer else palette.cardSurfaceSubtle)
                                         .clickable {
-                                            packageName = null
-                                            appLabel = null
+                                            selectedApps = emptyMap()
                                             pickingApp = false
                                         }
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -521,28 +549,35 @@ fun NotificationRuleEditorDialog(
                                     )
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Text(
-                                        text = "Any app",
+                                        text = if (selectedApps.isEmpty()) "Any app (selected)" else "Any app (clear selection)",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = palette.textPrimary
                                     )
                                 }
                             }
                             items(filteredApps, key = { it.packageName }) { app ->
-                                val selected = app.packageName == packageName
+                                val selected = app.packageName in selectedApps
+                                val toggleApp = {
+                                    selectedApps = if (selected) {
+                                        selectedApps - app.packageName
+                                    } else {
+                                        selectedApps + (app.packageName to app.label)
+                                    }
+                                }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(if (selected) palette.primaryContainer else palette.cardSurfaceSubtle)
-                                        .clickable {
-                                            packageName = app.packageName
-                                            appLabel = app.label
-                                            if (name.isBlank()) name = "${app.label} rule"
-                                            pickingApp = false
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        .clickable(onClick = toggleApp)
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Checkbox(
+                                        checked = selected,
+                                        onCheckedChange = { toggleApp() }
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
                                     AppIconImage(app = app, size = 30.dp)
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
@@ -561,6 +596,35 @@ fun NotificationRuleEditorDialog(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        HorizontalDivider(color = palette.divider)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (selectedApps.isEmpty()) {
+                                    "Matches any app"
+                                } else {
+                                    "${selectedApps.size} app${if (selectedApps.size == 1) "" else "s"} selected"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textMuted
+                            )
+                            Row {
+                                if (selectedApps.isNotEmpty()) {
+                                    TextButton(onClick = { selectedApps = emptyMap() }) {
+                                        Text("Clear", color = palette.textSecondary)
+                                    }
+                                }
+                                TextButton(onClick = { pickingApp = false }) {
+                                    Text(stringResource(R.string.done), color = palette.primary)
                                 }
                             }
                         }
@@ -589,41 +653,109 @@ fun NotificationRuleEditorDialog(
                             color = palette.primary
                         )
 
-                        // 1. App package selector
-                        Row(
+                        // 1. Multi-app package selector
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(palette.cardSurfaceSubtle)
                                 .border(1.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
                                 .clickable { pickingApp = true }
-                                .padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .padding(horizontal = 12.dp, vertical = 11.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (selectedApps.size > 1) "Apps (${selectedApps.size} — matches any selected)" else "Apps",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textMuted
+                                    )
+                                    Text(
+                                        text = NotificationRuleEngine.summarizeApps(selectedLabelList, selectedPkgList),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 Text(
-                                    text = "App",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textMuted
-                                )
-                                Text(
-                                    text = if (packageName.isNullOrBlank()) {
-                                        "Any app"
-                                    } else {
-                                        appLabel?.takeIf { it.isNotBlank() } ?: packageName.orEmpty()
-                                    },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = palette.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = if (selectedApps.isEmpty()) "Select" else "Edit",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.primary
                                 )
                             }
+                            if (selectedApps.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    selectedApps.entries.forEach { (pkg, lbl) ->
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(palette.primaryContainer)
+                                                .clickable { selectedApps = selectedApps - pkg }
+                                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = lbl,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.onPrimaryContainer,
+                                                maxLines = 1
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_close),
+                                                contentDescription = "Remove $lbl",
+                                                tint = palette.onPrimaryContainer,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 1b. Notification category condition
+                        Text(
+                            text = "Notification category",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textPrimary
+                        )
+                        if (fromNotif != null) {
+                            val detectedCat = NotificationCategoryFilter.fromNotificationCategory(fromNotif.category)
+                            val detectedText = if (detectedCat != NotificationCategoryFilter.ANY) {
+                                detectedCat.label
+                            } else {
+                                fromNotif.category?.takeIf { it.isNotBlank() } ?: "Uncategorized"
+                            }
                             Text(
-                                text = "Change",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.primary
+                                text = "Selected notification category: $detectedText",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted
                             )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            NotificationCategoryFilter.entries.forEach { cat ->
+                                RuleChoicePill(
+                                    label = cat.label,
+                                    selected = categoryFilter == cat,
+                                    onClick = { categoryFilter = cat }
+                                )
+                            }
                         }
 
                         // 2. Title condition
@@ -898,7 +1030,7 @@ fun NotificationRuleEditorDialog(
 
                         if (isDestructiveWithoutCondition) {
                             Text(
-                                text = "Add at least one condition (App, Title, Text, Flag, or Time window) before enabling Auto-dismiss or Snooze.",
+                                text = "Add at least one condition (Apps, Category, Title, Text, Flag, or Time window) before enabling Auto-dismiss or Snooze.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.danger
                             )

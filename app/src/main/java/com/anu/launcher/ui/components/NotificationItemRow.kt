@@ -59,6 +59,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -69,6 +73,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.anu.launcher.R
@@ -85,6 +90,19 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private val ConsumeHorizontalNestedScroll = object : NestedScrollConnection {
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource
+    ): Offset = Offset(x = available.x, y = 0f)
+
+    override suspend fun onPostFling(
+        consumed: Velocity,
+        available: Velocity
+    ): Velocity = Velocity(x = available.x, y = 0f)
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -250,7 +268,7 @@ internal fun SwipeableNotificationRow(
                         Icon(
                             painter = painterResource(R.drawable.ic_close),
                             contentDescription = "Cancel notification",
-                            tint = palette.textSecondary,
+                            tint = palette.danger,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -388,7 +406,7 @@ internal fun SwipeableNotificationRow(
                         Icon(
                             painter = painterResource(R.drawable.ic_close),
                             contentDescription = "Cancel notification",
-                            tint = palette.textMuted,
+                            tint = palette.danger,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -468,6 +486,7 @@ internal fun SwipeableNotificationRow(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .nestedScroll(ConsumeHorizontalNestedScroll)
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -548,12 +567,14 @@ internal fun SwipeableNotificationRow(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .nestedScroll(ConsumeHorizontalNestedScroll)
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         notification.actions.forEachIndexed { idx, action ->
                             val isReplyOpen = activeReplyActionIndex == idx
+                            val actionFg = if (isReplyOpen) palette.onPrimary else palette.onPrimaryContainer
                             Row(
                                 modifier = Modifier
                                     .clip(actionShape)
@@ -578,6 +599,7 @@ internal fun SwipeableNotificationRow(
                                     Image(
                                         bitmap = action.icon,
                                         contentDescription = action.title.ifEmpty { "Action" },
+                                        colorFilter = ColorFilter.tint(actionFg),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -585,7 +607,7 @@ internal fun SwipeableNotificationRow(
                                     Text(
                                         text = action.title,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (isReplyOpen) palette.onPrimary else palette.onPrimaryContainer,
+                                        color = actionFg,
                                         maxLines = 1
                                     )
                                 }
@@ -604,6 +626,7 @@ internal fun SwipeableNotificationRow(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .nestedScroll(ConsumeHorizontalNestedScroll)
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {

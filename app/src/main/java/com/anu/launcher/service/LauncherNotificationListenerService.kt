@@ -97,6 +97,7 @@ data class ActiveNotificationItem(
     val isClearable: Boolean,
     val isOngoing: Boolean,
     val isMedia: Boolean,
+    val category: String? = null,
     val appIcon: ImageBitmap?,
     val contentIntent: PendingIntent?,
     val actions: List<NotificationActionItem>,
@@ -691,7 +692,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                             title = resolvedTitle.ifEmpty { appName },
                             text = text,
                             isOngoing = isOngoing,
-                            isMedia = isMedia
+                            isMedia = isMedia,
+                            category = notification.category
                         )
                     } else {
                         emptyList()
@@ -799,6 +801,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         isClearable = sbn.isClearable,
                         isOngoing = isOngoing,
                         isMedia = isMedia,
+                        category = notification.category,
                         appIcon = appIcon,
                         contentIntent = notification.contentIntent,
                         actions = actions,

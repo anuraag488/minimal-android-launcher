@@ -374,6 +374,52 @@ enum class NotificationFlagFilter(
     }
 }
 
+enum class NotificationCategoryFilter(
+    val storageKey: String,
+    val label: String,
+    val androidCategory: String?
+) {
+    ANY("any", "Any", null),
+    MESSAGE("msg", "Message", "msg"),
+    CALL("call", "Call", "call"),
+    EMAIL("email", "Email", "email"),
+    SOCIAL("social", "Social", "social"),
+    ALARM("alarm", "Alarm", "alarm"),
+    REMINDER("reminder", "Reminder", "reminder"),
+    EVENT("event", "Event", "event"),
+    PROMO("promo", "Promo", "promo"),
+    RECOMMENDATION("recommendation", "Recommendation", "recommendation"),
+    TRANSPORT("transport", "Media / Transport", "transport"),
+    PROGRESS("progress", "Progress", "progress"),
+    SERVICE("service", "Service", "service"),
+    STATUS("status", "Status", "status"),
+    SYSTEM("sys", "System", "sys"),
+    NAVIGATION("navigation", "Navigation", "navigation"),
+    ERROR("err", "Error", "err"),
+    UNCATEGORIZED("none", "Uncategorized", "");
+
+    fun matchesCategory(notificationCategory: String?): Boolean = when (this) {
+        ANY -> true
+        UNCATEGORIZED -> notificationCategory.isNullOrBlank()
+        else -> !notificationCategory.isNullOrBlank() &&
+            notificationCategory.equals(androidCategory, ignoreCase = true)
+    }
+
+    companion object {
+        fun fromStorageKey(key: String?): NotificationCategoryFilter {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: ANY
+        }
+
+        fun fromNotificationCategory(category: String?): NotificationCategoryFilter {
+            val trimmed = category?.trim().orEmpty()
+            if (trimmed.isEmpty()) return UNCATEGORIZED
+            return entries.firstOrNull {
+                it != ANY && it != UNCATEGORIZED && trimmed.equals(it.androidCategory, ignoreCase = true)
+            } ?: ANY
+        }
+    }
+}
+
 object NotificationRuleDefaults {
     const val DEFAULT_HIGHLIGHT_COLOR_ARGB: Int = 0xFFF59E0B.toInt()
     const val DEFAULT_SNOOZE_MINUTES: Int = 15
@@ -388,11 +434,14 @@ data class NotificationRule(
     // Match conditions
     val packageName: String? = null,
     val appLabel: String? = null,
+    val packageNames: List<String> = emptyList(),
+    val appLabels: List<String> = emptyList(),
     val titleMatchMode: NotificationTextMatchMode = NotificationTextMatchMode.IGNORE,
     val titlePattern: String = "",
     val textMatchMode: NotificationTextMatchMode = NotificationTextMatchMode.IGNORE,
     val textPattern: String = "",
     val flagFilter: NotificationFlagFilter = NotificationFlagFilter.ANY,
+    val categoryFilter: NotificationCategoryFilter = NotificationCategoryFilter.ANY,
     val timeWindowEnabled: Boolean = false,
     val startMinuteOfDay: Int = 9 * 60,
     val endMinuteOfDay: Int = 18 * 60,
@@ -408,11 +457,26 @@ data class NotificationRule(
     val snoozeDurationMinutes: Int = NotificationRuleDefaults.DEFAULT_SNOOZE_MINUTES,
     val actionAutoDismiss: Boolean = false
 ) {
+    val effectivePackageNames: List<String>
+        get() = when {
+            packageNames.isNotEmpty() -> packageNames.filter { it.isNotBlank() }.distinct()
+            !packageName.isNullOrBlank() -> listOf(packageName)
+            else -> emptyList()
+        }
+
+    val effectiveAppLabels: List<String>
+        get() = when {
+            appLabels.isNotEmpty() -> appLabels.filter { it.isNotBlank() }
+            !appLabel.isNullOrBlank() -> listOf(appLabel)
+            else -> effectivePackageNames
+        }
+
     val hasAnyCondition: Boolean
-        get() = !packageName.isNullOrBlank() ||
+        get() = effectivePackageNames.isNotEmpty() ||
             (titleMatchMode != NotificationTextMatchMode.IGNORE && titlePattern.isNotBlank()) ||
             (textMatchMode != NotificationTextMatchMode.IGNORE && textPattern.isNotBlank()) ||
             flagFilter != NotificationFlagFilter.ANY ||
+            categoryFilter != NotificationCategoryFilter.ANY ||
             timeWindowEnabled
 
     val hasAnyAction: Boolean

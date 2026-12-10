@@ -21,6 +21,7 @@ import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.LauncherState
+import com.anu.launcher.model.NotificationCategoryFilter
 import com.anu.launcher.model.NotificationFlagFilter
 import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationRuleDefaults
@@ -459,18 +460,47 @@ class LauncherStorage(context: Context) {
                 val obj = rulesArr.optJSONObject(i) ?: continue
                 val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
                 val name = obj.optString("name").ifBlank { "Rule" }
+                val legacyPkg = obj.optString("packageName").takeIf { it.isNotBlank() }
+                val legacyLabel = obj.optString("appLabel").takeIf { it.isNotBlank() }
+                val parsedPkgs = buildList {
+                    val arr = obj.optJSONArray("packageNames")
+                    if (arr != null) {
+                        for (j in 0 until arr.length()) {
+                            val p = arr.optString(j)
+                            if (p.isNotBlank()) add(p)
+                        }
+                    }
+                    if (isEmpty() && legacyPkg != null) {
+                        add(legacyPkg)
+                    }
+                }.distinct()
+                val parsedLabels = buildList {
+                    val arr = obj.optJSONArray("appLabels")
+                    if (arr != null) {
+                        for (j in 0 until arr.length()) {
+                            val lbl = arr.optString(j)
+                            if (lbl.isNotBlank()) add(lbl)
+                        }
+                    }
+                    if (isEmpty() && legacyLabel != null) {
+                        add(legacyLabel)
+                    }
+                }
                 add(
                     NotificationRule(
                         id = id,
                         name = name,
                         enabled = obj.optBoolean("enabled", true),
-                        packageName = obj.optString("packageName").takeIf { it.isNotBlank() },
-                        appLabel = obj.optString("appLabel").takeIf { it.isNotBlank() },
+                        packageName = parsedPkgs.firstOrNull(),
+                        appLabel = parsedLabels.firstOrNull(),
+                        packageNames = parsedPkgs,
+                        appLabels = parsedLabels,
                         titleMatchMode = NotificationTextMatchMode.fromStorageKey(obj.optString("titleMatchMode")),
                         titlePattern = obj.optString("titlePattern", ""),
                         textMatchMode = NotificationTextMatchMode.fromStorageKey(obj.optString("textMatchMode")),
                         textPattern = obj.optString("textPattern", ""),
                         flagFilter = NotificationFlagFilter.fromStorageKey(obj.optString("flagFilter")),
+                        categoryFilter = NotificationCategoryFilter.fromStorageKey(obj.optString("categoryFilter")),
                         timeWindowEnabled = obj.optBoolean("timeWindowEnabled", false),
                         startMinuteOfDay = obj.optInt("startMinuteOfDay", 9 * 60).coerceIn(0, 1439),
                         endMinuteOfDay = obj.optInt("endMinuteOfDay", 18 * 60).coerceIn(0, 1439),
@@ -899,13 +929,22 @@ class LauncherStorage(context: Context) {
                 put("id", rule.id)
                 put("name", rule.name)
                 put("enabled", rule.enabled)
-                if (!rule.packageName.isNullOrBlank()) put("packageName", rule.packageName)
-                if (!rule.appLabel.isNullOrBlank()) put("appLabel", rule.appLabel)
+                val pkgs = rule.effectivePackageNames
+                val labels = rule.effectiveAppLabels
+                if (pkgs.isNotEmpty()) {
+                    put("packageName", pkgs.first())
+                    put("packageNames", JSONArray(pkgs))
+                }
+                if (labels.isNotEmpty()) {
+                    put("appLabel", labels.first())
+                    put("appLabels", JSONArray(labels))
+                }
                 put("titleMatchMode", rule.titleMatchMode.storageKey)
                 put("titlePattern", rule.titlePattern)
                 put("textMatchMode", rule.textMatchMode.storageKey)
                 put("textPattern", rule.textPattern)
                 put("flagFilter", rule.flagFilter.storageKey)
+                put("categoryFilter", rule.categoryFilter.storageKey)
                 put("timeWindowEnabled", rule.timeWindowEnabled)
                 put("startMinuteOfDay", rule.startMinuteOfDay)
                 put("endMinuteOfDay", rule.endMinuteOfDay)

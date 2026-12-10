@@ -1,5 +1,6 @@
 package com.anu.launcher.service
 
+import com.anu.launcher.model.NotificationCategoryFilter
 import com.anu.launcher.model.NotificationFlagFilter
 import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationTextMatchMode
@@ -26,11 +27,13 @@ object NotificationRuleEngine {
         text: String,
         isOngoing: Boolean,
         isMedia: Boolean,
+        category: String? = null,
         nowMillis: Long = System.currentTimeMillis()
     ): Boolean {
         if (!rule.enabled) return false
 
-        if (!rule.packageName.isNullOrBlank() && !rule.packageName.equals(packageName, ignoreCase = true)) {
+        val allowedPackages = rule.effectivePackageNames
+        if (allowedPackages.isNotEmpty() && allowedPackages.none { it.equals(packageName, ignoreCase = true) }) {
             return false
         }
 
@@ -42,6 +45,10 @@ object NotificationRuleEngine {
             NotificationFlagFilter.NON_MEDIA_ONLY -> !isMedia
         }
         if (!flagMatches) return false
+
+        if (!rule.categoryFilter.matchesCategory(category)) {
+            return false
+        }
 
         if (rule.timeWindowEnabled && !isWithinTimeWindow(rule.startMinuteOfDay, rule.endMinuteOfDay, nowMillis)) {
             return false
@@ -60,6 +67,7 @@ object NotificationRuleEngine {
         text: String,
         isOngoing: Boolean,
         isMedia: Boolean,
+        category: String? = null,
         nowMillis: Long = System.currentTimeMillis()
     ): List<NotificationRule> {
         if (rules.isEmpty()) return emptyList()
@@ -71,6 +79,7 @@ object NotificationRuleEngine {
                 text = text,
                 isOngoing = isOngoing,
                 isMedia = isMedia,
+                category = category,
                 nowMillis = nowMillis
             )
         }
@@ -94,6 +103,7 @@ object NotificationRuleEngine {
                     text = notification.text,
                     isOngoing = notification.isOngoing,
                     isMedia = notification.isMedia,
+                    category = notification.category,
                     nowMillis = nowMillis
                 )
             ) {
@@ -130,12 +140,21 @@ object NotificationRuleEngine {
         return String.format(Locale.getDefault(), "%02d:%02d", h, m)
     }
 
+    fun summarizeApps(labels: List<String>, packageNames: List<String>): String {
+        val display = if (labels.isNotEmpty()) labels else packageNames
+        return when (display.size) {
+            0 -> "Any app"
+            1 -> display[0]
+            2 -> "${display[0]}, ${display[1]}"
+            else -> "${display[0]}, ${display[1]} +${display.size - 2}"
+        }
+    }
+
     fun summarizeConditions(rule: NotificationRule): String {
         val parts = buildList {
-            if (!rule.packageName.isNullOrBlank()) {
-                add(rule.appLabel?.takeIf { it.isNotBlank() } ?: rule.packageName)
-            } else {
-                add("Any app")
+            add(summarizeApps(rule.effectiveAppLabels, rule.effectivePackageNames))
+            if (rule.categoryFilter != NotificationCategoryFilter.ANY) {
+                add("Category: ${rule.categoryFilter.label}")
             }
             if (rule.titleMatchMode != NotificationTextMatchMode.IGNORE && rule.titlePattern.isNotBlank()) {
                 add("Title ${rule.titleMatchMode.label.lowercase()} \"${rule.titlePattern}\"")

@@ -28,7 +28,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,6 +51,12 @@ import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.WeatherSnapshot
 import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import kotlinx.coroutines.delay
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.roundToInt
 
 data class WeatherDisplayOptions(
@@ -832,6 +842,17 @@ private fun CalendarSidePane(
 ) {
     val palette = LocalLauncherPalette.current
     val rippleShape = RoundedCornerShape((cardCornerRadius * 0.45f).coerceIn(0.dp, 6.dp))
+    var todayDate by remember { mutableStateOf(LocalDate.now()) }
+    LaunchedEffect(todayDate) {
+        val now = LocalDateTime.now()
+        val nextMidnight = todayDate.plusDays(1).atStartOfDay()
+        val millisUntilMidnight = Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1_000L)
+        delay(millisUntilMidnight + 500L)
+        todayDate = LocalDate.now()
+    }
+    val todayDateLabel = remember(todayDate) {
+        todayDate.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
+    }
 
     Column(
         modifier = modifier.padding(vertical = 2.dp)
@@ -857,11 +878,7 @@ private fun CalendarSidePane(
             )
             Spacer(modifier = Modifier.width(5.dp))
             Text(
-                text = if (hasCalendarPermission && events.isNotEmpty()) {
-                    "Upcoming (${events.size})"
-                } else {
-                    "Calendar"
-                },
+                text = todayDateLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = palette.textPrimary,
                 fontWeight = FontWeight.SemiBold,
