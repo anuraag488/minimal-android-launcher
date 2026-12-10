@@ -233,6 +233,27 @@ class LauncherStorage(context: Context) {
                 ).coerceIn(NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CORNER_RADIUS_DP),
             showMostUsedAppsInDrawer = settingsObj?.optBoolean("showMostUsedAppsInDrawer", true) ?: true,
             showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
+            showNotificationsFolderInDrawer = settingsObj?.optBoolean("showNotificationsFolderInDrawer", true) ?: true,
+            notificationsFolderSortMode = if (settingsObj != null && settingsObj.has("notificationsFolderSortMode") && !settingsObj.isNull("notificationsFolderSortMode")) {
+                FolderSortMode.fromStorageKeyOrNull(settingsObj.optString("notificationsFolderSortMode"))
+                    ?.takeIf { it == FolderSortMode.NAME || it == FolderSortMode.USAGE }
+            } else {
+                null
+            },
+            notificationsFolderGridColumns = if (settingsObj != null && settingsObj.has("notificationsFolderGridColumns") && !settingsObj.isNull("notificationsFolderGridColumns")) {
+                FolderGridConfig.sanitizeColumns(
+                    settingsObj.optInt("notificationsFolderGridColumns", FolderGridConfig.DEFAULT_COLUMNS)
+                )
+            } else {
+                null
+            },
+            notificationsFolderGridRows = if (settingsObj != null && settingsObj.has("notificationsFolderGridRows") && !settingsObj.isNull("notificationsFolderGridRows")) {
+                FolderGridConfig.sanitizeRows(
+                    settingsObj.optInt("notificationsFolderGridRows", FolderGridConfig.DEFAULT_ROWS)
+                )
+            } else {
+                null
+            },
             showDrawerSections = settingsObj?.optBoolean("showDrawerSections", false) ?: false,
             showMostUsedFolderSections = settingsObj?.optBoolean("showMostUsedFolderSections", false) ?: false,
             mostUsedFolderSortMode = if (settingsObj != null && settingsObj.has("mostUsedFolderSortMode") && !settingsObj.isNull("mostUsedFolderSortMode")) {
@@ -919,6 +940,16 @@ class LauncherStorage(context: Context) {
             put("notificationCornerRadiusDp", state.settings.notificationCornerRadiusDp)
             put("showMostUsedAppsInDrawer", state.settings.showMostUsedAppsInDrawer)
             put("showMostUsedFolderInDrawer", state.settings.showMostUsedFolderInDrawer)
+            put("showNotificationsFolderInDrawer", state.settings.showNotificationsFolderInDrawer)
+            if (state.settings.notificationsFolderSortMode != null) {
+                put("notificationsFolderSortMode", state.settings.notificationsFolderSortMode.storageKey)
+            }
+            if (state.settings.notificationsFolderGridColumns != null) {
+                put("notificationsFolderGridColumns", state.settings.notificationsFolderGridColumns)
+            }
+            if (state.settings.notificationsFolderGridRows != null) {
+                put("notificationsFolderGridRows", state.settings.notificationsFolderGridRows)
+            }
             put("showDrawerSections", state.settings.showDrawerSections)
             put("showMostUsedFolderSections", state.settings.showMostUsedFolderSections)
             if (state.settings.mostUsedFolderSortMode != null) {

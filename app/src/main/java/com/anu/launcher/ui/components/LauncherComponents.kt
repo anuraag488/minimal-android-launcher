@@ -247,10 +247,13 @@ fun FolderPreviewIcon(
                 add(MiniFolderPreviewItem.BitmapOrInitial(app.icon, app.label))
             }
             folder.shortcutIds.mapNotNull { pinnedShortcuts[it] }.forEach { sc ->
-                if (LauncherBuiltinShortcuts.isLockScreen(sc)) {
-                    add(MiniFolderPreviewItem.BuiltinIconBadge(R.drawable.ic_lock, sc.label))
-                } else {
-                    add(MiniFolderPreviewItem.BitmapOrInitial(shortcutIcons[sc.id], sc.label))
+                when {
+                    LauncherBuiltinShortcuts.isLockScreen(sc) ->
+                        add(MiniFolderPreviewItem.BuiltinIconBadge(R.drawable.ic_lock, sc.label))
+                    LauncherBuiltinShortcuts.isAllNotifications(sc) ->
+                        add(MiniFolderPreviewItem.BuiltinIconBadge(R.drawable.ic_notifications, sc.label))
+                    else ->
+                        add(MiniFolderPreviewItem.BitmapOrInitial(shortcutIcons[sc.id], sc.label))
                 }
             }
             folder.contactLookupKeys.mapNotNull { cachedContacts[it] }.forEach { c ->
@@ -261,6 +264,7 @@ fun FolderPreviewIcon(
     val palette = LocalLauncherPalette.current
     val hasWidgets = folder.widgets.isNotEmpty()
     val isSmart = SmartFolders.isSmartFolder(folder.id)
+    val isNotificationsSmart = SmartFolders.isNotificationsFolder(folder.id)
     val folderShape = remember(iconShape) { iconComposeShape(iconShape) }
     val innerPadding = (size * 0.13f).coerceIn(4.dp, 9.dp)
     val cellGap = (size * 0.055f).coerceIn(2.dp, 4.dp)
@@ -276,6 +280,7 @@ fun FolderPreviewIcon(
                 .border(
                     width = 1.dp,
                     color = when {
+                        isNotificationsSmart -> palette.primary.copy(alpha = 0.85f)
                         isSmart -> palette.tertiary.copy(alpha = 0.85f)
                         isLinked -> palette.primary.copy(alpha = 0.8f)
                         else -> palette.folderIconBorder
@@ -294,9 +299,19 @@ fun FolderPreviewIcon(
                 )
             } else if (previewBitmaps.isEmpty()) {
                 Icon(
-                    painter = painterResource(if (isSmart) R.drawable.ic_star else R.drawable.ic_folder),
+                    painter = painterResource(
+                        when {
+                            isNotificationsSmart -> R.drawable.ic_notifications
+                            isSmart -> R.drawable.ic_star
+                            else -> R.drawable.ic_folder
+                        }
+                    ),
                     contentDescription = folder.name,
-                    tint = if (isSmart) palette.tertiary else palette.textSecondary,
+                    tint = when {
+                        isNotificationsSmart -> palette.primary
+                        isSmart -> palette.tertiary
+                        else -> palette.textSecondary
+                    },
                     modifier = Modifier.size(emptyIconSize)
                 )
             } else {
@@ -343,7 +358,24 @@ fun FolderPreviewIcon(
             }
         }
 
-        if (isSmart) {
+        if (isNotificationsSmart) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(17.dp)
+                    .clip(CircleShape)
+                    .background(palette.primary)
+                    .border(1.dp, palette.onPrimary, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_notifications),
+                    contentDescription = "Notifications folder",
+                    tint = palette.onPrimary,
+                    modifier = Modifier.size(10.dp)
+                )
+            }
+        } else if (isSmart) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -468,6 +500,10 @@ fun PinnedShortcutIcon(
 ) {
     if (LauncherBuiltinShortcuts.isLockScreen(shortcut)) {
         LockScreenShortcutIcon(size = size, iconShape = iconShape, modifier = modifier)
+        return
+    }
+    if (LauncherBuiltinShortcuts.isAllNotifications(shortcut)) {
+        AllNotificationsShortcutIcon(size = size, iconShape = iconShape, modifier = modifier)
         return
     }
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
@@ -635,6 +671,44 @@ fun LockScreenShortcutIcon(
             tint = palette.primary,
             modifier = Modifier.size(size * 0.52f)
         )
+    }
+}
+
+@Composable
+fun AllNotificationsShortcutIcon(
+    size: Dp = 50.dp,
+    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val allBadges = LocalNotificationBadgesByPackage.current
+    val totalCount = remember(allBadges) { allBadges.values.sumOf { it.count } }
+    val anyUnseen = remember(allBadges) { allBadges.values.any { it.hasUnseen } }
+
+    Box(modifier = modifier.size(size)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(containerShape)
+                .background(palette.cardSurfaceElevated)
+                .border(1.dp, palette.primary.copy(alpha = 0.65f), containerShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_notifications),
+                contentDescription = "All notifications",
+                tint = palette.primary,
+                modifier = Modifier.size(size * 0.52f)
+            )
+        }
+        if (totalCount > 0) {
+            NotificationCountBadge(
+                count = totalCount,
+                hasUnseen = anyUnseen,
+                modifier = Modifier.align(Alignment.TopEnd)
+            )
+        }
     }
 }
 

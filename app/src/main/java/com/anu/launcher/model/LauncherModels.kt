@@ -77,12 +77,19 @@ data class AppUsageStats(
 object SmartFolders {
     const val MOST_USED_ID = "__smart_most_used__"
     const val MOST_USED_NAME = "Most Used"
+    const val NOTIFICATIONS_ID = "__smart_notifications__"
+    const val NOTIFICATIONS_NAME = "Notifications"
     const val SMART_FOLDER_APP_LIMIT = 12
     const val MIN_FOLDER_LIMIT = 4
     const val MAX_FOLDER_LIMIT = 32
     const val FOLDER_LIMIT_STEP = 2
 
-    fun isSmartFolder(folderId: String): Boolean = folderId == MOST_USED_ID
+    fun isMostUsedFolder(folderId: String): Boolean = folderId == MOST_USED_ID
+
+    fun isNotificationsFolder(folderId: String): Boolean = folderId == NOTIFICATIONS_ID
+
+    fun isSmartFolder(folderId: String): Boolean =
+        folderId == MOST_USED_ID || folderId == NOTIFICATIONS_ID
 }
 
 object RecentSearchConfig {
@@ -788,6 +795,8 @@ object LauncherBuiltinShortcuts {
     const val PACKAGE_NAME = "__launcher_builtin__"
     const val LOCK_SCREEN_ID = "builtin_lock_screen"
     const val LOCK_SCREEN_URI = "launcher://builtin/lock_screen"
+    const val ALL_NOTIFICATIONS_ID = "builtin_all_notifications"
+    const val ALL_NOTIFICATIONS_URI = "launcher://builtin/all_notifications"
 
     fun lockScreenShortcut(): PinnedShortcut = PinnedShortcut(
         id = LOCK_SCREEN_ID,
@@ -796,11 +805,21 @@ object LauncherBuiltinShortcuts {
         intentUri = LOCK_SCREEN_URI
     )
 
+    fun allNotificationsShortcut(): PinnedShortcut = PinnedShortcut(
+        id = ALL_NOTIFICATIONS_ID,
+        label = "Notifications",
+        packageName = PACKAGE_NAME,
+        intentUri = ALL_NOTIFICATIONS_URI
+    )
+
     fun isLockScreen(shortcut: PinnedShortcut): Boolean =
         shortcut.intentUri == LOCK_SCREEN_URI || shortcut.id == LOCK_SCREEN_ID
 
+    fun isAllNotifications(shortcut: PinnedShortcut): Boolean =
+        shortcut.intentUri == ALL_NOTIFICATIONS_URI || shortcut.id == ALL_NOTIFICATIONS_ID
+
     fun isBuiltin(shortcut: PinnedShortcut): Boolean =
-        shortcut.packageName == PACKAGE_NAME || isLockScreen(shortcut)
+        shortcut.packageName == PACKAGE_NAME || isLockScreen(shortcut) || isAllNotifications(shortcut)
 }
 
 data class PinnedShortcut(
@@ -1014,6 +1033,10 @@ data class LauncherSettings(
     val notificationCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     val showMostUsedAppsInDrawer: Boolean = true,
     val showMostUsedFolderInDrawer: Boolean = true,
+    val showNotificationsFolderInDrawer: Boolean = true,
+    val notificationsFolderSortMode: FolderSortMode? = null,
+    val notificationsFolderGridColumns: Int? = null,
+    val notificationsFolderGridRows: Int? = null,
     val showDrawerSections: Boolean = false,
     val showMostUsedFolderSections: Boolean = false,
     val mostUsedFolderSortMode: FolderSortMode? = null,
@@ -1131,7 +1154,8 @@ data class LauncherState(
     fun resolveFolder(
         folderId: String,
         availableAppKeys: Set<String>? = null,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        notifiedAppKeys: List<String> = emptyList()
     ): LauncherFolder? {
         if (folderId == SmartFolders.MOST_USED_ID) {
             val topEntries = topMostUsedEntries(settings.mostUsedFolderLimit, availableAppKeys, nowMillis)
@@ -1151,11 +1175,31 @@ data class LauncherState(
                 showSections = settings.showMostUsedFolderSections
             )
         }
+        if (folderId == SmartFolders.NOTIFICATIONS_ID) {
+            val filteredKeys = if (availableAppKeys != null) {
+                notifiedAppKeys.filter { it in availableAppKeys }
+            } else {
+                notifiedAppKeys
+            }
+            return LauncherFolder(
+                id = SmartFolders.NOTIFICATIONS_ID,
+                name = SmartFolders.NOTIFICATIONS_NAME,
+                appKeys = filteredKeys,
+                widgets = emptyList(),
+                shortcutIds = emptyList(),
+                contactLookupKeys = emptyList(),
+                sortMode = settings.notificationsFolderSortMode,
+                gridColumns = settings.notificationsFolderGridColumns,
+                gridRows = settings.notificationsFolderGridRows,
+                showSections = false
+            )
+        }
         return folders[folderId]
     }
 
     fun isFolderInDrawer(folderId: String): Boolean = when (folderId) {
         SmartFolders.MOST_USED_ID -> settings.showMostUsedFolderInDrawer
+        SmartFolders.NOTIFICATIONS_ID -> settings.showNotificationsFolderInDrawer
         else -> folderId in drawerFolderIds
     }
 

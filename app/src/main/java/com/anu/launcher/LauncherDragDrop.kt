@@ -19,6 +19,7 @@ import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.SmartFolders
+import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import kotlin.math.floor
 
@@ -500,6 +501,16 @@ internal fun handleLauncherDragEnd(
                         if (removeFromSrc) {
                             stateHolder.removeAppFromFolder(payload.folderId, payload.appKey)
                             callbacks.onShowToast("Removed from folder")
+                        } else if (SmartFolders.isNotificationsFolder(payload.folderId)) {
+                            val pkg = payload.appKey.substringBefore('/')
+                            val toDismiss = NotificationHub.notifications.value.filter {
+                                it.packageName == pkg && it.isClearable && !it.isMedia && !it.isOngoing
+                            }
+                            toDismiss.forEach { NotificationHub.dismiss(it.key) }
+                            callbacks.onShowToast(
+                                if (toDismiss.isNotEmpty()) "Cleared notifications for ${app?.label ?: "app"}"
+                                else "No clearable notifications for ${app?.label ?: "app"}"
+                            )
                         } else {
                             stateHolder.removeFromMostUsed(payload.appKey)
                             callbacks.onShowToast("Removed from Most Used")

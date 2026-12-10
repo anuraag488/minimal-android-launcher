@@ -451,17 +451,8 @@ fun AppDrawerOverlay(
         System.currentTimeMillis()
     }
 
-    // Apps with active notifications (shown right after Folders and before Most Used when badges are enabled).
-    // Includes apps placed inside folders or on Home so active notifications are always immediately reachable.
-    val notifiedDrawerApps = remember(
-        state.settings.showNotificationBadges,
-        notifications,
-        allApps,
-        manuallyHiddenAppKeys,
-        pinnedDrawerAppKeySet,
-        searchQuery
-    ) {
-        if (!state.settings.showNotificationBadges || searchQuery.isNotBlank() || notifications.isEmpty()) {
+    val allNotifiedAppKeys = remember(notifications, allApps) {
+        if (notifications.isEmpty()) {
             emptyList()
         } else {
             val latestByPkg = HashMap<String, Long>()
@@ -470,16 +461,32 @@ fun AppDrawerOverlay(
                 if (n.postTime > prev) latestByPkg[n.packageName] = n.postTime
             }
             allApps
-                .filter {
-                    it.packageName in latestByPkg &&
-                        it.key !in manuallyHiddenAppKeys &&
-                        it.key !in pinnedDrawerAppKeySet
-                }
+                .filter { it.packageName in latestByPkg }
                 .distinctBy { it.packageName }
                 .sortedWith(
                     compareByDescending<AppInfo> { latestByPkg[it.packageName] ?: 0L }
                         .thenBy { it.label.lowercase() }
                 )
+                .map { it.key }
+        }
+    }
+
+    // Apps with active notifications (shown right after Folders and before Most Used when badges are enabled).
+    // Includes apps placed inside folders or on Home so active notifications are always immediately reachable.
+    val notifiedDrawerApps = remember(
+        state.settings.showNotificationBadges,
+        allNotifiedAppKeys,
+        appsByKey,
+        manuallyHiddenAppKeys,
+        pinnedDrawerAppKeySet,
+        searchQuery
+    ) {
+        if (!state.settings.showNotificationBadges || searchQuery.isNotBlank() || allNotifiedAppKeys.isEmpty()) {
+            emptyList()
+        } else {
+            allNotifiedAppKeys
+                .filter { it !in manuallyHiddenAppKeys && it !in pinnedDrawerAppKeySet }
+                .mapNotNull { appsByKey[it] }
         }
     }
     val notifiedDrawerAppKeys = remember(notifiedDrawerApps) {
@@ -530,11 +537,12 @@ fun AppDrawerOverlay(
         }
     }
 
-    // Folders always come first in the drawer grid (Most Used pinned first, then user folders sorted A–Z)
+    // Folders always come first in the drawer grid (Smart folders first, then user folders sorted A–Z)
     val drawerFolders = remember(
         state.drawerFolderIds,
         state.folders,
         state.settings.showMostUsedFolderInDrawer,
+        state.settings.showNotificationsFolderInDrawer,
         state.settings.mostUsedIncludeApps,
         state.settings.mostUsedIncludeShortcuts,
         state.settings.mostUsedIncludeContacts,
@@ -542,6 +550,7 @@ fun AppDrawerOverlay(
         state.appUsageStats,
         state.pinnedShortcuts,
         state.cachedContacts,
+        allNotifiedAppKeys,
         manuallyHiddenFolderIds,
         appsByKey,
         searchQuery,
@@ -553,6 +562,18 @@ fun AppDrawerOverlay(
                 state.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys, nowMillis)?.let { smart ->
                     if (q.isEmpty() || smart.name.contains(q, ignoreCase = true)) {
                         add(smart)
+                    }
+                }
+            }
+            if (state.settings.showNotificationsFolderInDrawer) {
+                state.resolveFolder(
+                    folderId = SmartFolders.NOTIFICATIONS_ID,
+                    availableAppKeys = appsByKey.keys,
+                    nowMillis = nowMillis,
+                    notifiedAppKeys = allNotifiedAppKeys
+                )?.let { notifSmart ->
+                    if (q.isEmpty() || notifSmart.name.contains(q, ignoreCase = true)) {
+                        add(notifSmart)
                     }
                 }
             }
@@ -696,7 +717,12 @@ fun AppDrawerOverlay(
                     }
                     is RecentSearchItem.Folder -> {
                         if (item.folderId in shownFolderIds || item.folderId in manuallyHiddenFolderIds) null
-                        else state.resolveFolder(item.folderId, appsByKey.keys, nowMillis)?.let {
+                        else state.resolveFolder(
+                            folderId = item.folderId,
+                            availableAppKeys = appsByKey.keys,
+                            nowMillis = nowMillis,
+                            notifiedAppKeys = allNotifiedAppKeys
+                        )?.let {
                             ResolvedRecentSearch.FolderItem(item, it)
                         }
                     }

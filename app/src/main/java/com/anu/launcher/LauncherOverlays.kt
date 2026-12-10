@@ -55,6 +55,7 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.components.AppLongPressMenuOverlay
+import com.anu.launcher.ui.components.AllNotificationsPreviewDialog
 import com.anu.launcher.ui.components.AppNotificationsPreviewDialog
 import com.anu.launcher.ui.components.ConfirmExternalPinDialog
 import com.anu.launcher.ui.components.ContactOptionsOverlay
@@ -93,6 +94,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
     launcherState: LauncherState,
     hoverTarget: HoverTarget?,
     appsByKey: Map<String, AppInfo>,
+    notifiedAppKeys: List<String>,
     resumeTick: Int
 ) {
     val palette = LocalLauncherPalette.current
@@ -173,9 +175,16 @@ internal fun BoxScope.LauncherDragChromeOverlay(
     }
 
     if (drag.hasEnteredDragMode) {
-        val foldersWithSmart = remember(launcherState.folders, launcherState.appUsageStats, appsByKey, resumeTick) {
-            val smart = launcherState.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys)
-            if (smart != null) launcherState.folders + (smart.id to smart) else launcherState.folders
+        val foldersWithSmart = remember(launcherState.folders, launcherState.appUsageStats, appsByKey, notifiedAppKeys, resumeTick) {
+            buildMap {
+                putAll(launcherState.folders)
+                launcherState.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys)?.let { put(it.id, it) }
+                launcherState.resolveFolder(
+                    SmartFolders.NOTIFICATIONS_ID,
+                    appsByKey.keys,
+                    notifiedAppKeys = notifiedAppKeys
+                )?.let { put(it.id, it) }
+            }
         }
         DragFloatingPreview(
             payload = drag.payload,
@@ -208,6 +217,8 @@ internal fun LauncherInWindowOverlays(
     resolveDragThresholdPx: (DragPayload) -> Float,
     currentPageIndex: Int,
     getTopZoneHeightPx: () -> Float,
+    notifiedAppKeys: List<String>,
+    hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
     resumeTick: Int,
     callbacks: LauncherActivityCallbacks,
@@ -227,12 +238,18 @@ internal fun LauncherInWindowOverlays(
 
     // In-window Open Folder overlay
     ui.openFolderTarget?.let { target ->
-        val folder = launcherState.resolveFolder(target.folderId, appsByKey.keys)
+        val folder = launcherState.resolveFolder(
+            folderId = target.folderId,
+            availableAppKeys = appsByKey.keys,
+            notifiedAppKeys = notifiedAppKeys
+        )
         if (folder == null) {
             ui.openFolderTarget = null
         } else {
             val isLinked = launcherState.isFolderLinked(folder.id)
             val isSmart = SmartFolders.isSmartFolder(folder.id)
+            val isMostUsedSmart = SmartFolders.isMostUsedFolder(folder.id)
+            val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
             val smartEntries = remember(
                 isSmart,
                 launcherState.appUsageStats,
@@ -245,7 +262,7 @@ internal fun LauncherInWindowOverlays(
                 appsByKey,
                 resumeTick
             ) {
-                if (isSmart) {
+                if (isMostUsedSmart) {
                     launcherState.topMostUsedEntries(
                         limit = launcherState.settings.mostUsedFolderLimit,
                         availableAppKeys = appsByKey.keys
@@ -305,10 +322,13 @@ internal fun LauncherInWindowOverlays(
                     ui.isDrawerOpen = false
                     ui.drawerAutoFocusSearch = false
                     stateHolder.recordShortcutLaunch(sc.id)
-                    if (LauncherBuiltinShortcuts.isLockScreen(sc)) {
-                        callbacks.onLockScreen()
-                    } else {
-                        callbacks.onLaunchPinnedShortcut(sc)
+                    when {
+                        LauncherBuiltinShortcuts.isLockScreen(sc) -> callbacks.onLockScreen()
+                        LauncherBuiltinShortcuts.isAllNotifications(sc) -> {
+                            ui.openFolderTarget = null
+                            ui.isAllNotificationsDialogOpen = true
+                        }
+                        else -> callbacks.onLaunchPinnedShortcut(sc)
                     }
                 },
                 onOpenContact = { contact ->
@@ -425,11 +445,35 @@ internal fun LauncherInWindowOverlays(
                 } else {
                     null
                 },
-                onResetMostUsedClick = if (isSmart) {
+                onResetMostUsedClick = if (isMostUsedSmart) {
                     {
                         stateHolder.clearAppLaunchCounts()
                         callbacks.onShowToast("Most-used history cleared")
                     }
+                } else {
+                    null
+                },
+                hasNotificationAccess = hasNotificationAccess,
+                onPreviewAllNotificationsClick = if (isNotifSmart) {
+                    {
+                        ui.openFolderTarget = null
+                        ui.isDrawerOpen = false
+                        ui.drawerAutoFocusSearch = false
+                        ui.isAllNotificationsDialogOpen = true
+                    }
+                } else {
+                    null
+                },
+                onClearAllNotificationsClick = if (isNotifSmart) {
+                    {
+                        NotificationHub.clearAllClearable()
+                        callbacks.onShowToast("Cleared notifications")
+                    }
+                } else {
+                    null
+                },
+                onRequestNotificationAccessClick = if (isNotifSmart) {
+                    callbacks.onOpenNotificationAccessSettings
                 } else {
                     null
                 }
@@ -560,11 +604,17 @@ internal fun LauncherInWindowOverlays(
 
     // In-window Folder Long-Press overlay
     ui.folderOptionsTarget?.let { target ->
-        val folder = launcherState.resolveFolder(target.folderId, appsByKey.keys)
+        val folder = launcherState.resolveFolder(
+            folderId = target.folderId,
+            availableAppKeys = appsByKey.keys,
+            notifiedAppKeys = notifiedAppKeys
+        )
         if (folder == null) {
             ui.folderOptionsTarget = null
         } else {
             val isSmart = SmartFolders.isSmartFolder(folder.id)
+            val isMostUsedSmart = SmartFolders.isMostUsedFolder(folder.id)
+            val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
             val parentFolder = target.parentFolderId?.let { launcherState.folders[it] }
             FolderOptionsOverlay(
                 folder = folder,
@@ -629,10 +679,28 @@ internal fun LauncherInWindowOverlays(
                     stateHolder.deleteFolderEverywhere(folder.id)
                     callbacks.onShowToast("Deleted '${folder.name}'")
                 },
-                onResetMostUsed = if (isSmart) {
+                onResetMostUsed = if (isMostUsedSmart) {
                     {
                         stateHolder.clearAppLaunchCounts()
                         callbacks.onShowToast("Most-used history cleared")
+                    }
+                } else {
+                    null
+                },
+                onPreviewAllNotifications = if (isNotifSmart) {
+                    {
+                        ui.openFolderTarget = null
+                        ui.isDrawerOpen = false
+                        ui.drawerAutoFocusSearch = false
+                        ui.isAllNotificationsDialogOpen = true
+                    }
+                } else {
+                    null
+                },
+                onClearAllNotifications = if (isNotifSmart && notifiedAppKeys.isNotEmpty()) {
+                    {
+                        NotificationHub.clearAllClearable()
+                        callbacks.onShowToast("Cleared notifications")
                     }
                 } else {
                     null
@@ -696,10 +764,10 @@ internal fun LauncherInWindowOverlays(
                     ui.openFolderTarget = null
                     ui.isDrawerOpen = false
                     stateHolder.recordShortcutLaunch(sc.id)
-                    if (LauncherBuiltinShortcuts.isLockScreen(sc)) {
-                        callbacks.onLockScreen()
-                    } else {
-                        callbacks.onLaunchPinnedShortcut(sc)
+                    when {
+                        LauncherBuiltinShortcuts.isLockScreen(sc) -> callbacks.onLockScreen()
+                        LauncherBuiltinShortcuts.isAllNotifications(sc) -> ui.isAllNotificationsDialogOpen = true
+                        else -> callbacks.onLaunchPinnedShortcut(sc)
                     }
                 },
                 onMoveToHome = when {
@@ -791,6 +859,11 @@ internal fun LauncherInWindowOverlays(
                 },
                 onOpenAccessibilitySettings = if (LauncherBuiltinShortcuts.isLockScreen(sc) && !hasLockAccessibility) {
                     callbacks.onOpenAccessibilitySettings
+                } else {
+                    null
+                },
+                onOpenNotificationAccessSettings = if (LauncherBuiltinShortcuts.isAllNotifications(sc) && !hasNotificationAccess) {
+                    callbacks.onOpenNotificationAccessSettings
                 } else {
                     null
                 }
@@ -1127,6 +1200,7 @@ internal fun LauncherDialogsHost(
             pageCount = launcherState.pages.size,
             isPrimaryPage = currentPageIndex == launcherState.safePrimaryPageIndex,
             hasMostUsedFolderOnHome = launcherState.isFolderOnHome(SmartFolders.MOST_USED_ID),
+            hasNotificationsFolderOnHome = launcherState.isFolderOnHome(SmartFolders.NOTIFICATIONS_ID),
             onDismiss = { ui.isHomeMenuOpen = false },
             onAddWidget = { ui.widgetPickerDestination = WidgetDestination.HomePageTarget(currentPageIndex) },
             onAddShortcut = { ui.shortcutPickerDestination = PinDestination.HomePageTarget(currentPageIndex) },
@@ -1134,6 +1208,11 @@ internal fun LauncherDialogsHost(
             onAddMostUsedFolder = {
                 if (stateHolder.linkFolderToHome(SmartFolders.MOST_USED_ID, currentPageIndex)) {
                     callbacks.onShowToast("Most Used folder added")
+                }
+            },
+            onAddNotificationsFolder = {
+                if (stateHolder.linkFolderToHome(SmartFolders.NOTIFICATIONS_ID, currentPageIndex)) {
+                    callbacks.onShowToast("Notifications folder added")
                 }
             },
             onAddFolder = { ui.creatingFolderLocation = FolderLocation.HOME },
@@ -1189,6 +1268,7 @@ internal fun LauncherDialogsHost(
             onToggleSubGridPositioning = { stateHolder.setSubGridPositioning(it) },
             onToggleShowMostUsedAppsInDrawer = { stateHolder.setShowMostUsedAppsInDrawer(it) },
             onToggleShowMostUsedFolderInDrawer = { stateHolder.setShowMostUsedFolderInDrawer(it) },
+            onToggleShowNotificationsFolderInDrawer = { stateHolder.setShowNotificationsFolderInDrawer(it) },
             onToggleShowDrawerSections = { stateHolder.setShowDrawerSections(it) },
             onToggleShowMostUsedFolderSections = { stateHolder.setShowMostUsedFolderSections(it) },
             onToggleMostUsedIncludeApps = { stateHolder.setMostUsedIncludeApps(it) },
@@ -1317,6 +1397,54 @@ internal fun LauncherDialogsHost(
             onCreateRuleFromNotification = { notif ->
                 ui.appNotificationDialogTarget = null
                 ui.notificationRuleEditorSeed = NotificationRuleEditorSeed(fromNotification = notif)
+            }
+        )
+    }
+
+    if (ui.isAllNotificationsDialogOpen) {
+        AllNotificationsPreviewDialog(
+            notifications = visibleNotifications,
+            hasNotificationAccess = hasNotificationAccess,
+            swipeLeftAction = launcherState.settings.notificationSwipeLeftAction,
+            swipeRightAction = launcherState.settings.notificationSwipeRightAction,
+            defaultSnoozeMinutes = launcherState.settings.notificationSnoozeMinutes,
+            showCloseButton = launcherState.settings.showNotificationCloseButton,
+            closeButtonOnLeft = launcherState.settings.notificationCloseButtonOnLeft,
+            cornerRadiusDp = launcherState.settings.notificationCornerRadiusDp,
+            onDismiss = {
+                NotificationUiRuntimeStore.markNotificationsSeen(visibleNotifications)
+                ui.isAllNotificationsDialogOpen = false
+            },
+            onRequestNotificationAccess = {
+                ui.isAllNotificationsDialogOpen = false
+                callbacks.onOpenNotificationAccessSettings()
+            },
+            onOpenNotification = { notif ->
+                ui.isAllNotificationsDialogOpen = false
+                ui.openFolderTarget = null
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                callbacks.onOpenNotification(notif)
+            },
+            onTriggerAction = callbacks.onTriggerNotificationAction,
+            onSendDirectReply = callbacks.onSendDirectReply,
+            onDismissNotification = { key -> NotificationHub.dismiss(key) },
+            onSnoozeNotification = { key, mins ->
+                val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
+                if (ok) {
+                    callbacks.onShowToast("Snoozed for ${NotificationWidgetConfig.formatSnoozeLabel(mins)}")
+                } else {
+                    callbacks.onShowToast("Unable to snooze notification")
+                }
+            },
+            onClearAllClearable = { NotificationHub.clearAllClearable() },
+            onCreateRuleFromNotification = { notif ->
+                ui.isAllNotificationsDialogOpen = false
+                ui.notificationRuleEditorSeed = NotificationRuleEditorSeed(fromNotification = notif)
+            },
+            onOpenNotificationRules = {
+                ui.isAllNotificationsDialogOpen = false
+                ui.isNotificationRulesOpen = true
             }
         )
     }
@@ -1669,6 +1797,32 @@ internal fun LauncherDialogsHost(
             PinDestination.DrawerTarget -> "Add Shortcut to App Drawer"
         }
         val builtInShortcuts = listOf(
+            LauncherBuiltinShortcutOption(
+                id = "launcher_all_notifications",
+                label = "All Notifications",
+                subtitle = "Show all active notifications in preview dialog",
+                iconRes = R.drawable.ic_notifications,
+                searchKeywords = "notification notifications all preview inbox alerts unread",
+                onSelect = {
+                    ui.shortcutPickerDestination = null
+                    val notifSc = LauncherBuiltinShortcuts.allNotificationsShortcut()
+                    when (dest) {
+                        is PinDestination.HomePageTarget -> {
+                            stateHolder.addPinnedShortcutToHome(notifSc, dest.pageIndex)
+                            callbacks.onShowToast("Notifications shortcut added to Page ${dest.pageIndex + 1}")
+                        }
+                        is PinDestination.FolderTarget -> {
+                            stateHolder.addPinnedShortcutToFolder(notifSc, dest.folderId)
+                            val fName = launcherState.folders[dest.folderId]?.name ?: "folder"
+                            callbacks.onShowToast("Notifications shortcut added to $fName")
+                        }
+                        PinDestination.DrawerTarget -> {
+                            stateHolder.addPinnedShortcutToDrawer(notifSc)
+                            callbacks.onShowToast("Notifications shortcut added to App Drawer")
+                        }
+                    }
+                }
+            ),
             LauncherBuiltinShortcutOption(
                 id = "launcher_lock_screen",
                 label = "Lock Screen",

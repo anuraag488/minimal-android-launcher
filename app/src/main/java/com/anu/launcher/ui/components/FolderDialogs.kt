@@ -539,19 +539,30 @@ fun FolderSettingsDialog(
                     }
                 }
             } else {
+                val isNotifFolder = SmartFolders.isNotificationsFolder(folder.id)
                 val effectiveDefaultSmartSort = if (defaultFolderSortMode == FolderSortMode.NAME) {
                     FolderSortMode.NAME
                 } else {
                     FolderSortMode.USAGE
                 }
+                val smartUsageLabel = if (isNotifFolder) "Recent" else FolderSortMode.USAGE.label
+                val defaultSmartLabel = if (effectiveDefaultSmartSort == FolderSortMode.NAME) {
+                    FolderSortMode.NAME.label
+                } else {
+                    smartUsageLabel
+                }
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
-                    text = "Sort Most Used items by",
+                    text = if (isNotifFolder) "Sort Notifications apps by" else "Sort Most Used items by",
                     style = MaterialTheme.typography.titleSmall,
                     color = palette.textPrimary
                 )
                 Text(
-                    text = "Follow global folder sort (A–Z or Usage), or pin a specific order for Most Used",
+                    text = if (isNotifFolder) {
+                        "Order apps by latest notification time or alphabetically"
+                    } else {
+                        "Follow global folder sort (A–Z or Usage), or pin a specific order for Most Used"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textMuted
                 )
@@ -563,7 +574,7 @@ fun FolderSettingsDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     FolderSettingPill(
-                        label = "Default (${effectiveDefaultSmartSort.label})",
+                        label = "Default ($defaultSmartLabel)",
                         selected = sortMode == null,
                         onClick = {
                             sortMode = null
@@ -572,7 +583,7 @@ fun FolderSettingsDialog(
                     )
                     listOf(FolderSortMode.USAGE, FolderSortMode.NAME).forEach { mode ->
                         FolderSettingPill(
-                            label = mode.label,
+                            label = if (mode == FolderSortMode.USAGE) smartUsageLabel else mode.label,
                             selected = sortMode == mode,
                             onClick = {
                                 sortMode = mode
@@ -787,9 +798,14 @@ fun FolderOpenOverlay(
     onLinkToggle: () -> Unit,
     onDeleteOrUnlinkClick: () -> Unit,
     onDeleteEverywhereClick: (() -> Unit)? = null,
-    onResetMostUsedClick: (() -> Unit)? = null
+    onResetMostUsedClick: (() -> Unit)? = null,
+    hasNotificationAccess: Boolean = true,
+    onPreviewAllNotificationsClick: (() -> Unit)? = null,
+    onClearAllNotificationsClick: (() -> Unit)? = null,
+    onRequestNotificationAccessClick: (() -> Unit)? = null
 ) {
     val isSmart = SmartFolders.isSmartFolder(folder.id)
+    val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
     val rawColumns = FolderGridConfig.sanitizeColumns(folder.gridColumns ?: defaultFolderColumns)
     val effectiveColumns = if (rawColumns == FolderGridConfig.AUTO_COLUMNS) {
         launcherState.settings.drawerColumns.coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
@@ -807,12 +823,24 @@ fun FolderOpenOverlay(
     }
     val orderedSmartEntries = remember(
         isSmart,
+        isNotifSmart,
+        folder.appKeys,
         smartMostUsedEntries,
         effectiveSortMode,
         appsByKey,
         pinnedShortcuts
     ) {
-        if (!isSmart || effectiveSortMode != FolderSortMode.NAME) {
+        if (!isSmart) {
+            emptyList()
+        } else if (isNotifSmart) {
+            val baseApps = folder.appKeys.mapNotNull { appsByKey[it] }
+            val ordered = if (effectiveSortMode == FolderSortMode.NAME) {
+                baseApps.sortedBy { it.label.lowercase() }
+            } else {
+                baseApps
+            }
+            ordered.map { MostUsedEntry.App(it.key) }
+        } else if (effectiveSortMode != FolderSortMode.NAME) {
             smartMostUsedEntries
         } else {
             smartMostUsedEntries.sortedBy { entry ->
@@ -824,7 +852,11 @@ fun FolderOpenOverlay(
             }
         }
     }
-    val effectiveShowSections = if (isSmart) showSmartFolderSections else (folder.showSections ?: showFolderSections)
+    val effectiveShowSections = when {
+        isNotifSmart -> false
+        isSmart -> showSmartFolderSections
+        else -> folder.showSections ?: showFolderSections
+    }
 
     val resolvedAppIconByPackage = remember(appIconByPackage, appsByKey) {
         appIconByPackage.ifEmpty { appsByKey.values.associate { it.packageName to it.icon } }
@@ -953,7 +985,7 @@ fun FolderOpenOverlay(
     }
 
     val hasAnyContent = if (isSmart) {
-        smartMostUsedEntries.isNotEmpty()
+        orderedSmartEntries.isNotEmpty()
     } else {
         folder.widgets.isNotEmpty() || sortedUnifiedTiles.isNotEmpty()
     }
@@ -1069,6 +1101,28 @@ fun FolderOpenOverlay(
                                 color = overlayPalette.primary,
                                 fontWeight = FontWeight.Medium
                             )
+                        } else if (isNotifSmart) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(overlayPalette.primaryContainer)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_notifications),
+                                    contentDescription = null,
+                                    tint = overlayPalette.primary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Live active notifications",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = overlayPalette.onPrimaryContainer
+                                )
+                            }
                         } else if (isSmart) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Row(
@@ -1123,6 +1177,27 @@ fun FolderOpenOverlay(
                         }
                     }
 
+                    if (isNotifSmart && onPreviewAllNotificationsClick != null) {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(overlayPalette.primaryContainer)
+                                .clickable {
+                                    onDismiss()
+                                    onPreviewAllNotificationsClick()
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = "Preview all",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = overlayPalette.onPrimaryContainer
+                            )
+                        }
+                    }
+
                     Box {
                         val palette = LocalLauncherPalette.current
                         IconButton(
@@ -1140,6 +1215,23 @@ fun FolderOpenOverlay(
                             expanded = overflowMenuExpanded,
                             onDismissRequest = { overflowMenuExpanded = false }
                         ) {
+                            if (isNotifSmart && onPreviewAllNotificationsClick != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Preview all notifications") },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_notifications),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowMenuExpanded = false
+                                        onDismiss()
+                                        onPreviewAllNotificationsClick()
+                                    }
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text("Folder settings") },
                                 leadingIcon = {
@@ -1335,7 +1427,23 @@ fun FolderOpenOverlay(
                                 )
                             }
 
-                            if (isSmart && onResetMostUsedClick != null && hasAnyContent) {
+                            if (isNotifSmart && onClearAllNotificationsClick != null && hasAnyContent) {
+                                DropdownMenuItem(
+                                    text = { Text("Clear all notifications", color = palette.danger) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_delete),
+                                            contentDescription = null,
+                                            tint = palette.danger,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowMenuExpanded = false
+                                        onClearAllNotificationsClick()
+                                    }
+                                )
+                            } else if (isSmart && !isNotifSmart && onResetMostUsedClick != null && hasAnyContent) {
                                 DropdownMenuItem(
                                     text = { Text("Reset most-used history", color = palette.danger) },
                                     leadingIcon = {
@@ -1454,7 +1562,30 @@ fun FolderOpenOverlay(
                             .height(160.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (isSmart) {
+                        if (isNotifSmart) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = if (!hasNotificationAccess) {
+                                        "Enable Notification Access to see apps with active notifications here."
+                                    } else {
+                                        "No active notifications right now."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = overlayPalette.textMuted
+                                )
+                                if (!hasNotificationAccess && onRequestNotificationAccessClick != null) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    TextButton(
+                                        onClick = {
+                                            onDismiss()
+                                            onRequestNotificationAccessClick()
+                                        }
+                                    ) {
+                                        Text("Enable Notification Access")
+                                    }
+                                }
+                            }
+                        } else if (isSmart) {
                             Text(
                                 text = "Launch apps, shortcuts, or contacts and your most-used ones will appear here automatically.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -2486,11 +2617,14 @@ fun FolderOptionsOverlay(
     onUnlinkCurrent: () -> Unit,
     onDeleteEverywhere: () -> Unit,
     onResetMostUsed: (() -> Unit)? = null,
+    onPreviewAllNotifications: (() -> Unit)? = null,
+    onClearAllNotifications: (() -> Unit)? = null,
     isHiddenInDrawer: Boolean = false,
     onToggleHideInDrawer: (() -> Unit)? = null,
     onRemoveFromRecentSearches: (() -> Unit)? = null
 ) {
     val isSmart = SmartFolders.isSmartFolder(folder.id)
+    val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
 
     val palette = LocalLauncherPalette.current
     val popupShape = RoundedCornerShape(22.dp)
@@ -2526,6 +2660,7 @@ fun FolderOptionsOverlay(
                 val subtitleText = when {
                     isPointerStillDown -> "Lift to select • Drag to move"
                     parentFolderName != null -> "Subfolder inside $parentFolderName"
+                    isNotifSmart -> "Live apps with active notifications"
                     isSmart -> "Recency-weighted • 7-day half-life"
                     isLinked -> "Linked between Drawer & Home"
                     else -> null
@@ -2535,7 +2670,7 @@ fun FolderOptionsOverlay(
                     Text(
                         text = subtitleText,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (isSmart && !isPointerStillDown) palette.warning else palette.primary
+                        color = if (isSmart && !isNotifSmart && !isPointerStillDown) palette.warning else palette.primary
                     )
                 }
 
@@ -2593,6 +2728,12 @@ fun FolderOptionsOverlay(
 
                 Spacer(modifier = Modifier.height(8.dp))
                 ActionMenuRow(R.drawable.ic_folder, "Open folder") { onDismiss(); onOpen() }
+                if (isNotifSmart && onPreviewAllNotifications != null) {
+                    ActionMenuRow(R.drawable.ic_notifications, "Preview all notifications") {
+                        onDismiss()
+                        onPreviewAllNotifications()
+                    }
+                }
                 if (onFolderSettings != null) {
                     ActionMenuRow(R.drawable.ic_settings, "Folder settings") { onDismiss(); onFolderSettings() }
                 }
@@ -2647,7 +2788,16 @@ fun FolderOptionsOverlay(
                         }
                     }
                 }
-                if (isSmart && onResetMostUsed != null) {
+                if (isNotifSmart && onClearAllNotifications != null) {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_delete,
+                        label = "Clear all notifications",
+                        tint = palette.danger
+                    ) {
+                        onDismiss()
+                        onClearAllNotifications()
+                    }
+                } else if (isSmart && !isNotifSmart && onResetMostUsed != null) {
                     ActionMenuRow(
                         iconRes = R.drawable.ic_delete,
                         label = "Reset most-used history",

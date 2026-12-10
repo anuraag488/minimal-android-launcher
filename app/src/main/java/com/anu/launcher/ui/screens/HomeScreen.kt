@@ -477,7 +477,29 @@ fun HomeScreen(
                                     }
 
                                     is HomeItem.FolderRef -> {
-                                        val folder = state.resolveFolder(item.folderId, appsByKey.keys)
+                                        val notifiedAppKeys = remember(notifications, allApps) {
+                                            if (notifications.isEmpty()) emptyList()
+                                            else {
+                                                val latestByPkg = HashMap<String, Long>()
+                                                notifications.forEach { n ->
+                                                    val prev = latestByPkg[n.packageName] ?: 0L
+                                                    if (n.postTime > prev) latestByPkg[n.packageName] = n.postTime
+                                                }
+                                                allApps
+                                                    .filter { it.packageName in latestByPkg }
+                                                    .distinctBy { it.packageName }
+                                                    .sortedWith(
+                                                        compareByDescending<AppInfo> { latestByPkg[it.packageName] ?: 0L }
+                                                            .thenBy { it.label.lowercase() }
+                                                    )
+                                                    .map { it.key }
+                                            }
+                                        }
+                                        val folder = state.resolveFolder(
+                                            folderId = item.folderId,
+                                            availableAppKeys = appsByKey.keys,
+                                            notifiedAppKeys = notifiedAppKeys
+                                        )
                                         if (folder != null) {
                                             val isHighlighted =
                                                 hoverTarget is HoverTarget.HomeFolder && hoverTarget.itemId == item.id

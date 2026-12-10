@@ -678,11 +678,13 @@ fun HomeBackgroundMenuDialog(
     pageCount: Int,
     isPrimaryPage: Boolean,
     hasMostUsedFolderOnHome: Boolean,
+    hasNotificationsFolderOnHome: Boolean = false,
     onDismiss: () -> Unit,
     onAddWidget: () -> Unit,
     onAddShortcut: () -> Unit,
     onAddContact: () -> Unit,
     onAddMostUsedFolder: () -> Unit,
+    onAddNotificationsFolder: () -> Unit = {},
     onAddFolder: () -> Unit,
     onAddPageLeft: () -> Unit,
     onAddPageRight: () -> Unit,
@@ -726,6 +728,12 @@ fun HomeBackgroundMenuDialog(
                     ActionMenuRow(R.drawable.ic_star, "Add Most Used folder") {
                         onDismiss()
                         onAddMostUsedFolder()
+                    }
+                }
+                if (!hasNotificationsFolderOnHome) {
+                    ActionMenuRow(R.drawable.ic_notifications, "Add Notifications folder") {
+                        onDismiss()
+                        onAddNotificationsFolder()
                     }
                 }
                 ActionMenuRow(R.drawable.ic_folder_add, "Create Home folder") {
@@ -831,7 +839,8 @@ fun PinnedShortcutOptionsOverlay(
     isHiddenInDrawer: Boolean = false,
     onToggleHideInDrawer: (() -> Unit)? = null,
     onRemoveFromRecentSearches: (() -> Unit)? = null,
-    onOpenAccessibilitySettings: (() -> Unit)? = null
+    onOpenAccessibilitySettings: (() -> Unit)? = null,
+    onOpenNotificationAccessSettings: (() -> Unit)? = null
 ) {
     var pickingFolder by remember(shortcut.id) { mutableStateOf(false) }
 
@@ -928,9 +937,18 @@ fun PinnedShortcutOptionsOverlay(
                     }
                 } else {
                     val isLockBuiltin = LauncherBuiltinShortcuts.isLockScreen(shortcut)
+                    val isNotifBuiltin = LauncherBuiltinShortcuts.isAllNotifications(shortcut)
                     ActionMenuRow(
-                        iconRes = if (isLockBuiltin) R.drawable.ic_lock else R.drawable.ic_shortcut,
-                        label = if (isLockBuiltin) "Lock screen" else "Open shortcut"
+                        iconRes = when {
+                            isLockBuiltin -> R.drawable.ic_lock
+                            isNotifBuiltin -> R.drawable.ic_notifications
+                            else -> R.drawable.ic_shortcut
+                        },
+                        label = when {
+                            isLockBuiltin -> "Lock screen"
+                            isNotifBuiltin -> "Preview all notifications"
+                            else -> "Open shortcut"
+                        }
                     ) {
                         onDismiss()
                         onOpen()
@@ -939,6 +957,12 @@ fun PinnedShortcutOptionsOverlay(
                         ActionMenuRow(R.drawable.ic_settings, "Enable Accessibility lock") {
                             onDismiss()
                             onOpenAccessibilitySettings()
+                        }
+                    }
+                    if (isNotifBuiltin && onOpenNotificationAccessSettings != null) {
+                        ActionMenuRow(R.drawable.ic_settings, "Enable Notification Access") {
+                            onDismiss()
+                            onOpenNotificationAccessSettings()
                         }
                     }
                     if (onOpenParentApp != null && !parentAppLabel.isNullOrBlank()) {

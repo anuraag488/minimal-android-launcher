@@ -641,6 +641,10 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(showMostUsedFolderInDrawer = show)) }
     }
 
+    fun setShowNotificationsFolderInDrawer(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showNotificationsFolderInDrawer = show)) }
+    }
+
     fun setShowDrawerSections(show: Boolean) {
         update { it.copy(settings = it.settings.copy(showDrawerSections = show)) }
     }
@@ -1357,6 +1361,11 @@ class LauncherStateHolder(
             setShowMostUsedFolderInDrawer(true)
             return true
         }
+        if (folderId == SmartFolders.NOTIFICATIONS_ID) {
+            if (state.settings.showNotificationsFolderInDrawer) return false
+            setShowNotificationsFolderInDrawer(true)
+            return true
+        }
         if (folderId !in state.folders) return false
         if (state.isFolderInDrawer(folderId)) return false
         update { current ->
@@ -1418,6 +1427,19 @@ class LauncherStateHolder(
                         mostUsedFolderGridRows = safeRows,
                         mostUsedFolderSortMode = safeSmartSort,
                         showMostUsedFolderSections = showSections ?: current.settings.showMostUsedFolderSections
+                    )
+                )
+            }
+            return
+        }
+        if (folderId == SmartFolders.NOTIFICATIONS_ID) {
+            val safeSmartSort = sortMode?.takeIf { it == FolderSortMode.NAME || it == FolderSortMode.USAGE }
+            update { current ->
+                current.copy(
+                    settings = current.settings.copy(
+                        notificationsFolderGridColumns = safeCols,
+                        notificationsFolderGridRows = safeRows,
+                        notificationsFolderSortMode = safeSmartSort
                     )
                 )
             }
@@ -1847,6 +1869,10 @@ class LauncherStateHolder(
             setShowMostUsedFolderInDrawer(false)
             return
         }
+        if (folderId == SmartFolders.NOTIFICATIONS_ID) {
+            setShowNotificationsFolderInDrawer(false)
+            return
+        }
         val stillKeptElsewhere = state.isFolderOnHome(folderId) || state.isFolderNestedInAnyParent(folderId)
         val toDelete = if (!stillKeptElsewhere && folderId in state.folders) {
             collectExclusivelyOwnedSubtree(state, folderId)
@@ -1878,6 +1904,11 @@ class LauncherStateHolder(
         if (folderId == SmartFolders.MOST_USED_ID) {
             unlinkFolderFromHome(folderId)
             setShowMostUsedFolderInDrawer(false)
+            return
+        }
+        if (folderId == SmartFolders.NOTIFICATIONS_ID) {
+            unlinkFolderFromHome(folderId)
+            setShowNotificationsFolderInDrawer(false)
             return
         }
         val toDelete = collectExclusivelyOwnedSubtree(state, folderId)

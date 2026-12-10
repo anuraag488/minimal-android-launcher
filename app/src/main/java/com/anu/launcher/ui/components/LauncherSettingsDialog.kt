@@ -120,6 +120,7 @@ fun LauncherSettingsDialog(
     onToggleSubGridPositioning: (Boolean) -> Unit,
     onToggleShowMostUsedAppsInDrawer: (Boolean) -> Unit,
     onToggleShowMostUsedFolderInDrawer: (Boolean) -> Unit,
+    onToggleShowNotificationsFolderInDrawer: (Boolean) -> Unit = {},
     onToggleShowDrawerSections: (Boolean) -> Unit,
     onToggleShowMostUsedFolderSections: (Boolean) -> Unit,
     onToggleMostUsedIncludeApps: (Boolean) -> Unit,
@@ -705,6 +706,15 @@ fun LauncherSettingsDialog(
                             subtitle = "Display an auto-updated Most Used smart folder (can also be pinned to Home)",
                             checked = settings.showMostUsedFolderInDrawer,
                             onCheckedChange = onToggleShowMostUsedFolderInDrawer
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Show Notifications folder in Drawer",
+                            subtitle = "Display a live Notifications smart folder containing apps with active notifications (can also be pinned to Home)",
+                            checked = settings.showNotificationsFolderInDrawer,
+                            onCheckedChange = onToggleShowNotificationsFolderInDrawer
                         )
 
                         Spacer(modifier = Modifier.height(6.dp))

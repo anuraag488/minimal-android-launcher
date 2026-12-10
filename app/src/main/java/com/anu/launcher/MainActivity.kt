@@ -356,10 +356,12 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onLaunchPinnedShortcut = { pinned ->
-                            if (LauncherBuiltinShortcuts.isLockScreen(pinned)) {
-                                performLockScreen()
-                            } else if (!AppRepository.launchPinnedShortcut(this@MainActivity, pinned)) {
-                                showToast("Unable to open shortcut")
+                            when {
+                                LauncherBuiltinShortcuts.isLockScreen(pinned) -> performLockScreen()
+                                LauncherBuiltinShortcuts.isAllNotifications(pinned) -> Unit
+                                !AppRepository.launchPinnedShortcut(this@MainActivity, pinned) -> {
+                                    showToast("Unable to open shortcut")
+                                }
                             }
                         },
                         onDismissSystemPinRequest = { pendingSystemPinRequest = null },

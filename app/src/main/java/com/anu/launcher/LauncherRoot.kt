@@ -223,6 +223,7 @@ internal class LauncherUiState {
     var isNotificationRulesOpen by mutableStateOf(false)
     var notificationRuleEditorSeed by mutableStateOf<NotificationRuleEditorSeed?>(null)
     var appNotificationDialogTarget by mutableStateOf<AppInfo?>(null)
+    var isAllNotificationsDialogOpen by mutableStateOf(false)
     var openFolderStack by mutableStateOf<List<FolderContextTarget>>(emptyList())
     var openFolderTarget: FolderContextTarget?
         get() = openFolderStack.lastOrNull()
@@ -601,6 +602,25 @@ internal fun LauncherRoot(
     }
 
     val appsByKey = remember(ui.allApps) { ui.allApps.associateBy { it.key } }
+    val notifiedAppKeys = remember(visibleNotifications, ui.allApps) {
+        if (visibleNotifications.isEmpty()) {
+            emptyList()
+        } else {
+            val latestByPkg = HashMap<String, Long>()
+            visibleNotifications.forEach { n ->
+                val prev = latestByPkg[n.packageName] ?: 0L
+                if (n.postTime > prev) latestByPkg[n.packageName] = n.postTime
+            }
+            ui.allApps
+                .filter { it.packageName in latestByPkg }
+                .distinctBy { it.packageName }
+                .sortedWith(
+                    compareByDescending<AppInfo> { latestByPkg[it.packageName] ?: 0L }
+                        .thenBy { it.label.lowercase() }
+                )
+                .map { it.key }
+        }
+    }
     val appIconByPackage = remember(ui.allApps) { ui.allApps.associate { it.packageName to it.icon } }
     val tileDragThresholdPx = with(density) { 10.dp.toPx() }
     val folderDragThresholdPx = with(density) { 7.dp.toPx() }
@@ -1002,10 +1022,13 @@ internal fun LauncherRoot(
                 stateHolder.recordRecentSearchItem(RecentSearchItem.Shortcut(sc.id))
             }
             stateHolder.recordShortcutLaunch(sc.id)
-            if (LauncherBuiltinShortcuts.isLockScreen(sc)) {
-                callbacks.onLockScreen()
-            } else {
-                callbacks.onLaunchPinnedShortcut(sc)
+            when {
+                LauncherBuiltinShortcuts.isLockScreen(sc) -> callbacks.onLockScreen()
+                LauncherBuiltinShortcuts.isAllNotifications(sc) -> {
+                    ui.openFolderTarget = null
+                    ui.isAllNotificationsDialogOpen = true
+                }
+                else -> callbacks.onLaunchPinnedShortcut(sc)
             }
         },
         onLaunchAvailableShortcut = { item, wasSearch ->
@@ -1271,10 +1294,13 @@ internal fun LauncherRoot(
             },
             onLaunchPinnedShortcut = { sc ->
                 stateHolder.recordShortcutLaunch(sc.id)
-                if (LauncherBuiltinShortcuts.isLockScreen(sc)) {
-                    callbacks.onLockScreen()
-                } else {
-                    callbacks.onLaunchPinnedShortcut(sc)
+                when {
+                    LauncherBuiltinShortcuts.isLockScreen(sc) -> callbacks.onLockScreen()
+                    LauncherBuiltinShortcuts.isAllNotifications(sc) -> {
+                        ui.openFolderTarget = null
+                        ui.isAllNotificationsDialogOpen = true
+                    }
+                    else -> callbacks.onLaunchPinnedShortcut(sc)
                 }
             },
             onOpenContact = { contact ->
@@ -1446,10 +1472,13 @@ internal fun LauncherRoot(
                     ui.drawerAutoFocusSearch = false
                     ui.drawerSearchQuery = ""
                     stateHolder.recordShortcutLaunch(sc.id)
-                    if (LauncherBuiltinShortcuts.isLockScreen(sc)) {
-                        callbacks.onLockScreen()
-                    } else {
-                        callbacks.onLaunchPinnedShortcut(sc)
+                    when {
+                        LauncherBuiltinShortcuts.isLockScreen(sc) -> callbacks.onLockScreen()
+                        LauncherBuiltinShortcuts.isAllNotifications(sc) -> {
+                            ui.openFolderTarget = null
+                            ui.isAllNotificationsDialogOpen = true
+                        }
+                        else -> callbacks.onLaunchPinnedShortcut(sc)
                     }
                 },
                 onLaunchAvailableShortcut = { item ->
@@ -1640,6 +1669,7 @@ internal fun LauncherRoot(
             launcherState = launcherState,
             hoverTarget = hoverTarget,
             appsByKey = appsByKey,
+            notifiedAppKeys = notifiedAppKeys,
             resumeTick = resumeTick
         )
 
@@ -1653,6 +1683,8 @@ internal fun LauncherRoot(
             resolveDragThresholdPx = resolveDragThresholdPx,
             currentPageIndex = currentPageIndex,
             getTopZoneHeightPx = getDrawerHomeDropY,
+            notifiedAppKeys = notifiedAppKeys,
+            hasNotificationAccess = hasNotificationAccess,
             hasLockAccessibility = hasLockAccessibility,
             resumeTick = resumeTick,
             callbacks = callbacks,
