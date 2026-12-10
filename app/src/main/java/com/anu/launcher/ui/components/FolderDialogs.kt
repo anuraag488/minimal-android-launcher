@@ -740,6 +740,7 @@ fun FolderOpenOverlay(
     isDraggingOutOfFolder: Boolean,
     heldFolderTileKey: String? = null,
     anchorRect: Rect? = null,
+    touchPosition: Offset? = null,
     smartMostUsedEntries: List<MostUsedEntry> = emptyList(),
     showFolderSections: Boolean = false,
     showSmartFolderSections: Boolean = false,
@@ -992,7 +993,8 @@ fun FolderOpenOverlay(
     AnchoredOverlayBox(
         anchorRect = anchorRect,
         isPointerStillDown = heldFolderTileKey != null,
-        preferFolderZonePlacement = true,
+        centerOnTouch = true,
+        touchPosition = touchPosition,
         isHiddenForDrag = isDraggingOutOfFolder,
         maxPopupWidth = 396.dp,
         maxPopupHeightFraction = folderPopupHeightFraction,

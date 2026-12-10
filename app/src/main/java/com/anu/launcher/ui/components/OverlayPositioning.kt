@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -58,7 +59,8 @@ import kotlin.math.roundToInt
 internal fun AnchoredOverlayBox(
     anchorRect: Rect?,
     isPointerStillDown: Boolean = false,
-    preferFolderZonePlacement: Boolean = false,
+    centerOnTouch: Boolean = false,
+    touchPosition: Offset? = null,
     isHiddenForDrag: Boolean = false,
     maxPopupWidth: Dp = 312.dp,
     maxPopupHeightFraction: Float = 0.72f,
@@ -123,33 +125,11 @@ internal fun AnchoredOverlayBox(
                 .coerceIn(1, (safeBottom - safeTop).coerceAtLeast(1))
 
             val childMaxW = availW.coerceAtMost(maxPopupWidthPx)
-            val minFolderAbovePx = with(density) { 180.dp.roundToPx() }
-            val preAboveSpacePx = if (anchorRect != null) {
-                (anchorRect.top - safeTop - anchorGapPx).roundToInt().coerceAtLeast(0)
-            } else {
-                0
-            }
-            val preBelowSpacePx = if (anchorRect != null) {
-                (safeBottom - anchorRect.bottom - anchorGapPx).roundToInt().coerceAtLeast(0)
-            } else {
-                0
-            }
-            val folderPlaceAbove: Boolean? = if (anchorRect != null && preferFolderZonePlacement) {
-                preAboveSpacePx >= minFolderAbovePx || preAboveSpacePx >= preBelowSpacePx
-            } else {
-                null
-            }
-            val measuredMaxH = if (folderPlaceAbove != null) {
-                val sideBudget = if (folderPlaceAbove) preAboveSpacePx else preBelowSpacePx
-                availH.coerceAtMost(sideBudget.coerceAtLeast(1))
-            } else {
-                availH
-            }
             val childConstraints = Constraints(
                 minWidth = 0,
                 maxWidth = childMaxW,
                 minHeight = 0,
-                maxHeight = measuredMaxH
+                maxHeight = availH
             )
             val placeable = measurables.first().measure(childConstraints)
             val popW = placeable.width
@@ -165,23 +145,34 @@ internal fun AnchoredOverlayBox(
             val pivotX: Float
             val pivotY: Float
 
-            if (anchorRect != null) {
+            if (centerOnTouch) {
+                val targetCenter = touchPosition ?: anchorRect?.center
+                if (targetCenter != null) {
+                    // Center popup directly on the touch position; only shift inward when near screen edges
+                    val desiredX = (targetCenter.x - popW / 2f).roundToInt()
+                    val desiredY = (targetCenter.y - popH / 2f).roundToInt()
+                    placeX = desiredX.coerceIn(minX, maxX)
+                    placeY = desiredY.coerceIn(minY, maxY)
+                    pivotX = ((targetCenter.x - placeX) / popW.coerceAtLeast(1)).coerceIn(0.10f, 0.90f)
+                    pivotY = ((targetCenter.y - placeY) / popH.coerceAtLeast(1)).coerceIn(0.10f, 0.90f)
+                } else {
+                    placeX = ((containerW - popW) / 2).coerceIn(minX, maxX)
+                    placeY = ((safeTop + safeBottom - popH) / 2).coerceIn(minY, maxY)
+                    pivotX = 0.5f
+                    pivotY = 0.5f
+                }
+            } else if (anchorRect != null) {
                 val desiredX = (anchorRect.center.x - popW / 2f).roundToInt()
                 placeX = desiredX.coerceIn(minX, maxX)
 
                 val aboveSpace = anchorRect.top - safeTop - anchorGapPx
                 val belowSpace = safeBottom - anchorRect.bottom - anchorGapPx
 
-                val placeAbove: Boolean = if (folderPlaceAbove != null) {
-                    // Open folders: open just above the folder icon (constrained to space above so it never overlaps)
-                    folderPlaceAbove
-                } else {
-                    // Icon long-press menus: prefer above the icon so the user's thumb doesn't cover items
-                    when {
-                        aboveSpace >= popH -> true
-                        belowSpace >= popH -> false
-                        else -> aboveSpace >= belowSpace
-                    }
+                // Icon long-press menus: prefer above the icon so the user's thumb doesn't cover items
+                val placeAbove = when {
+                    aboveSpace >= popH -> true
+                    belowSpace >= popH -> false
+                    else -> aboveSpace >= belowSpace
                 }
 
                 val rawY = if (placeAbove) {
@@ -202,8 +193,8 @@ internal fun AnchoredOverlayBox(
             }
 
             val anim = enterProgress.value
-            val scale = 0.90f + 0.10f * anim
-            val slideOffset = ((1f - anim) * (if (pivotY > 0.5f) 14f else -14f))
+            val scale = if (centerOnTouch) 0.88f + 0.12f * anim else 0.90f + 0.10f * anim
+            val slideOffset = if (centerOnTouch) 0f else ((1f - anim) * (if (pivotY > 0.5f) 14f else -14f))
 
             layout(containerW, containerH) {
                 placeable.placeWithLayer(placeX, placeY) {

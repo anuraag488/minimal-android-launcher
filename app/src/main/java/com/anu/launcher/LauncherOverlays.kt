@@ -275,6 +275,7 @@ internal fun LauncherInWindowOverlays(
                 isDraggingOutOfFolder = ui.activeDrag?.isDraggingOutOfFolder == true,
                 heldFolderTileKey = heldFolderTileKey,
                 anchorRect = target.anchorRect,
+                touchPosition = target.touchPosition,
                 smartMostUsedEntries = smartEntries,
                 showFolderSections = launcherState.settings.showFolderSections,
                 showSmartFolderSections = launcherState.settings.showMostUsedFolderSections,

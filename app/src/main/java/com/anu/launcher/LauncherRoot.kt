@@ -11,6 +11,8 @@ import android.os.PowerManager
 import android.util.DisplayMetrics
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
@@ -41,6 +43,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -115,7 +119,8 @@ internal data class FolderContextTarget(
     val location: FolderLocation,
     val anchorRect: Rect? = null,
     val recentSearchItemId: String? = null,
-    val parentFolderId: String? = null
+    val parentFolderId: String? = null,
+    val touchPosition: Offset? = null
 )
 
 internal data class AppMenuTarget(
@@ -208,6 +213,7 @@ internal class LauncherUiState {
     val homeTileBounds = HashMap<String, Rect>()
     val drawerTileBounds = HashMap<String, Rect>()
     var drawerTopY: Float = 0f
+    var lastTouchRootPos: Offset? = null
 
     var isHomeMenuOpen by mutableStateOf(false)
     var isSettingsOpen by mutableStateOf(false)
@@ -238,7 +244,8 @@ internal class LauncherUiState {
             folderId = childFolderId,
             location = current.location,
             anchorRect = current.anchorRect,
-            parentFolderId = current.folderId
+            parentFolderId = current.folderId,
+            touchPosition = lastTouchRootPos ?: current.touchPosition
         )
     }
 
@@ -1020,7 +1027,12 @@ internal fun LauncherRoot(
                 stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
             }
             val anchor = ui.drawerTileBounds["folder:${folder.id}"] ?: ui.drawerTileBounds["recent_folder:${folder.id}"]
-            ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER, anchor)
+            ui.openFolderTarget = FolderContextTarget(
+                folderId = folder.id,
+                location = FolderLocation.DRAWER,
+                anchorRect = anchor,
+                touchPosition = ui.lastTouchRootPos
+            )
         },
         onLongPressRecentSearchItem = { recentItem, anchorRect ->
             when (recentItem) {
@@ -1129,6 +1141,15 @@ internal fun LauncherRoot(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { ui.rootSize = it }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(
+                        requireUnconsumed = false,
+                        pass = PointerEventPass.Initial
+                    )
+                    ui.lastTouchRootPos = down.position
+                }
+            }
     ) {
         HomeScreen(
             state = launcherState,
@@ -1234,7 +1255,12 @@ internal fun LauncherRoot(
             },
             onFolderClick = { folder ->
                 val anchor = ui.resolveHomeFolderRect(launcherState, currentPageIndex, folder.id)
-                ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.HOME, anchor)
+                ui.openFolderTarget = FolderContextTarget(
+                    folderId = folder.id,
+                    location = FolderLocation.HOME,
+                    anchorRect = anchor,
+                    touchPosition = ui.lastTouchRootPos
+                )
             },
             onStartHomeDrag = { payload, startPos ->
                 if (payload !is DragPayload.HomeWidget && payload !is DragPayload.HomeNotificationCard && payload !is DragPayload.HomeAppDrawerWidget) {
@@ -1306,7 +1332,12 @@ internal fun LauncherRoot(
             },
             onClearAllClearableNotifications = { NotificationHub.clearAllClearable() },
             onClickFolderInWidget = { folder, anchor ->
-                ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER, anchor)
+                ui.openFolderTarget = FolderContextTarget(
+                    folderId = folder.id,
+                    location = FolderLocation.DRAWER,
+                    anchorRect = anchor,
+                    touchPosition = ui.lastTouchRootPos
+                )
             }
         )
 
@@ -1446,7 +1477,12 @@ internal fun LauncherRoot(
                         stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
                     }
                     val anchor = ui.drawerTileBounds["folder:${folder.id}"] ?: ui.drawerTileBounds["recent_folder:${folder.id}"]
-                    ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER, anchor)
+                    ui.openFolderTarget = FolderContextTarget(
+                        folderId = folder.id,
+                        location = FolderLocation.DRAWER,
+                        anchorRect = anchor,
+                        touchPosition = ui.lastTouchRootPos
+                    )
                 },
                 onLongPressRecentSearchItem = { recentItem, anchorRect ->
                     when (recentItem) {
