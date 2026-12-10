@@ -1,14 +1,16 @@
 package com.anu.launcher.ui.components
 
 import android.appwidget.AppWidgetManager
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
@@ -42,17 +45,17 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -64,13 +67,19 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppSearchMatcher
+import com.anu.launcher.model.AppUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DragPayload
+import com.anu.launcher.model.FolderGridConfig
+import com.anu.launcher.model.FolderItemOrderKeys
 import com.anu.launcher.model.FolderLocation
+import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.FolderWidget
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
+import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedEntry
+import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -120,22 +129,468 @@ fun PickFolderForWidgetDialog(
     }
 }
 
+@Composable
+fun PickExistingFolderDialog(
+    title: String,
+    subtitle: String,
+    folders: List<LauncherFolder>,
+    emptyMessage: String = "No eligible folders available.",
+    onDismiss: () -> Unit,
+    onSelectFolder: (LauncherFolder) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.68f
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = palette.textPrimary
+            )
+            if (subtitle.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            if (folders.isEmpty()) {
+                Text(
+                    text = emptyMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textMuted,
+                    modifier = Modifier.padding(vertical = 18.dp)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(folders, key = { it.id }) { candidate ->
+                        val itemCount = candidate.appKeys.size +
+                            candidate.childFolderIds.size +
+                            candidate.shortcutIds.size +
+                            candidate.contactLookupKeys.size
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.cardSurfaceSubtle)
+                                .clickable {
+                                    onSelectFolder(candidate)
+                                    onDismiss()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_folder),
+                                contentDescription = null,
+                                tint = palette.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = candidate.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "$itemCount item${if (itemCount == 1) "" else "s"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textMuted
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FolderSettingsDialog(
+    folder: LauncherFolder,
+    isSmart: Boolean,
+    defaultFolderColumns: Int,
+    defaultFolderSortMode: FolderSortMode,
+    defaultShowFolderSections: Boolean,
+    uninstalledRememberedApps: List<Pair<String, String>>,
+    onDismiss: () -> Unit,
+    onUpdateFolderSettings: (gridColumns: Int?, sortMode: FolderSortMode?, showSections: Boolean?) -> Unit,
+    onStartReorder: (() -> Unit)? = null,
+    onForgetUninstalledApp: (appKey: String) -> Unit = {},
+    onOpenGlobalSettings: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    var gridCols by remember(folder.id, folder.gridColumns) { mutableStateOf(folder.gridColumns) }
+    var sortMode by remember(folder.id, folder.sortMode) { mutableStateOf(folder.sortMode) }
+    var showSections by remember(folder.id, folder.showSections) { mutableStateOf(folder.showSections) }
+
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.84f
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_settings),
+                            contentDescription = null,
+                            tint = palette.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "Folder Settings",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = folder.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.done),
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = palette.divider)
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 1. Folder Grid Columns
+            Text(
+                text = "Folder grid columns",
+                style = MaterialTheme.typography.titleSmall,
+                color = palette.textPrimary
+            )
+            Text(
+                text = "Override how many icons appear per row inside this folder",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FolderSettingPill(
+                    label = "Default ($defaultFolderColumns)",
+                    selected = gridCols == null,
+                    onClick = {
+                        gridCols = null
+                        if (!isSmart) onUpdateFolderSettings(null, sortMode, showSections)
+                    }
+                )
+                for (c in FolderGridConfig.MIN_COLUMNS..FolderGridConfig.MAX_COLUMNS) {
+                    FolderSettingPill(
+                        label = "$c cols",
+                        selected = gridCols == c,
+                        onClick = {
+                            gridCols = c
+                            if (!isSmart) onUpdateFolderSettings(c, sortMode, showSections)
+                        }
+                    )
+                }
+            }
+
+            if (!isSmart) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = "Sort items by",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = "Order subfolders, apps, shortcuts & contacts inside this folder",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FolderSettingPill(
+                        label = "Default (${defaultFolderSortMode.label})",
+                        selected = sortMode == null,
+                        onClick = {
+                            sortMode = null
+                            onUpdateFolderSettings(gridCols, null, showSections)
+                        }
+                    )
+                    FolderSortMode.entries.forEach { mode ->
+                        FolderSettingPill(
+                            label = mode.label,
+                            selected = sortMode == mode,
+                            onClick = {
+                                sortMode = mode
+                                onUpdateFolderSettings(gridCols, mode, showSections)
+                            }
+                        )
+                    }
+                }
+
+                if (onStartReorder != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_drag_handle,
+                        label = "Reorder items (User-defined)",
+                        tint = palette.primary
+                    ) {
+                        onDismiss()
+                        onStartReorder()
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Show sections inside folder",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = "Group Subfolders, Apps, Shortcuts, and Contacts with headers",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val defaultSecLabel = if (defaultShowFolderSections) "Default (On)" else "Default (Off)"
+                    FolderSettingPill(
+                        label = defaultSecLabel,
+                        selected = showSections == null,
+                        onClick = {
+                            showSections = null
+                            onUpdateFolderSettings(gridCols, sortMode, null)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FolderSettingPill(
+                        label = "On",
+                        selected = showSections == true,
+                        onClick = {
+                            showSections = true
+                            onUpdateFolderSettings(gridCols, sortMode, true)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FolderSettingPill(
+                        label = "Off",
+                        selected = showSections == false,
+                        onClick = {
+                            showSections = false
+                            onUpdateFolderSettings(gridCols, sortMode, false)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (uninstalledRememberedApps.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(color = palette.divider)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Remembered uninstalled apps (${uninstalledRememberedApps.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = "Automatically restored to this folder when reinstalled. Tap × to forget.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        uninstalledRememberedApps.forEach { (appKey, label) ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(palette.cardSurfaceSubtle)
+                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = appKey.substringBefore('/'),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onForgetUninstalledApp(appKey) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_close),
+                                        contentDescription = "Forget $label",
+                                        tint = palette.danger,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Most Used is a smart folder sorted automatically by recency-weighted usage.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = palette.divider)
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = {
+                        onDismiss()
+                        onOpenGlobalSettings()
+                    }
+                ) {
+                    Text("Global Folder settings", color = palette.primary)
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.done))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderSettingPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) palette.primaryContainer else palette.cardSurfaceSubtle)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) palette.primary else palette.borderSubtle,
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) palette.onPrimaryContainer else palette.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 /**
- * In-window Folder overlay displaying live hosted widgets (if any) and the folder's app grid.
- * Supports long-pressing any app icon inside the folder to open its contextual menu immediately.
+ * In-window Folder overlay displaying live hosted widgets (if any), nested subfolders, and
+ * apps/shortcuts/contacts sorted by Name, Usage, or User-defined order with configurable grid columns.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FolderOpenOverlay(
     folder: LauncherFolder,
+    launcherState: LauncherState,
     isLinked: Boolean,
     location: FolderLocation,
+    parentFolderName: String? = null,
+    onNavigateBackToParent: (() -> Unit)? = null,
     isDraggingOutOfFolder: Boolean,
     heldFolderTileKey: String? = null,
     anchorRect: Rect? = null,
     smartMostUsedEntries: List<MostUsedEntry> = emptyList(),
     showFolderSections: Boolean = false,
     showSmartFolderSections: Boolean = false,
+    defaultFolderColumns: Int = FolderGridConfig.DEFAULT_COLUMNS,
+    defaultFolderSortMode: FolderSortMode = FolderSortMode.USER_DEFINED,
     iconSizePercent: Int,
     iconShape: IconShapeOption,
     appsByKey: Map<String, AppInfo>,
@@ -146,16 +601,23 @@ fun FolderOpenOverlay(
     cachedContactPhotos: Map<String, ImageBitmap?>,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
+    initialReorderMode: Boolean = false,
+    onReorderModeConsumed: () -> Unit = {},
     onDismiss: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onOpenContact: (CachedContact) -> Unit,
+    onOpenSubfolder: (LauncherFolder) -> Unit = {},
     onStartFolderDrag: (DragPayload, Offset) -> Unit,
     onFolderDragDelta: (Offset) -> Unit,
     onEndFolderDrag: (wasShortLongPress: Boolean) -> Unit,
     onCancelFolderDrag: () -> Unit,
     onRenameClick: () -> Unit,
     onManageAppsClick: () -> Unit,
+    onCreateSubfolderClick: (() -> Unit)? = null,
+    onAddExistingSubfolderClick: (() -> Unit)? = null,
+    onFolderSettingsClick: () -> Unit = {},
+    onUpdateCustomOrder: (List<String>) -> Unit = {},
     onAddWidgetClick: () -> Unit,
     onAddShortcutClick: (() -> Unit)? = null,
     onAddContactClick: (() -> Unit)? = null,
@@ -172,8 +634,16 @@ fun FolderOpenOverlay(
     onResetMostUsedClick: (() -> Unit)? = null
 ) {
     val isSmart = SmartFolders.isSmartFolder(folder.id)
+    val effectiveColumns = (folder.gridColumns ?: defaultFolderColumns)
+        .coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
+    val effectiveSortMode = if (isSmart) FolderSortMode.USAGE else (folder.sortMode ?: defaultFolderSortMode)
+    val effectiveShowSections = if (isSmart) showSmartFolderSections else (folder.showSections ?: showFolderSections)
+
     val resolvedAppIconByPackage = remember(appIconByPackage, appsByKey) {
         appIconByPackage.ifEmpty { appsByKey.values.associate { it.packageName to it.icon } }
+    }
+    val childFolders = remember(folder.childFolderIds, launcherState.folders) {
+        folder.childFolderIds.mapNotNull { launcherState.folders[it] }
     }
     val folderApps = remember(folder.appKeys, appsByKey) {
         folder.appKeys.mapNotNull { appsByKey[it] }
@@ -184,14 +654,121 @@ fun FolderOpenOverlay(
     val folderContacts = remember(folder.contactLookupKeys, cachedContacts) {
         folder.contactLookupKeys.mapNotNull { cachedContacts[it] }
     }
-    val folderIconSize = (46.dp * (iconSizePercent / 100f)).coerceIn(32.dp, 76.dp)
+    val uninstalledRememberedCount = remember(folder.appKeys, appsByKey) {
+        if (isSmart) 0 else folder.appKeys.count { it !in appsByKey }
+    }
+
+    val baseIconDp = when {
+        effectiveColumns >= 6 -> 36.dp
+        effectiveColumns == 5 -> 40.dp
+        effectiveColumns == 3 -> 52.dp
+        else -> 46.dp
+    }
+    val maxIconDp = when {
+        effectiveColumns >= 6 -> 52.dp
+        effectiveColumns == 5 -> 60.dp
+        else -> 76.dp
+    }
+    val folderIconSize = (baseIconDp * (iconSizePercent / 100f)).coerceIn(28.dp, maxIconDp)
+
     var editingWidgetId by remember(folder.id) { mutableStateOf<String?>(null) }
     var overflowMenuExpanded by remember(folder.id) { mutableStateOf(false) }
+    var isReordering by remember(folder.id, initialReorderMode) { mutableStateOf(initialReorderMode && !isSmart) }
+    var selectedReorderToken by remember(folder.id) { mutableStateOf<String?>(null) }
+    if (initialReorderMode) {
+        onReorderModeConsumed()
+    }
+
+    val nowMillis = remember(folder.id, launcherState.appUsageStats) { System.currentTimeMillis() }
+
+    val sortedUnifiedTiles = remember(
+        childFolders,
+        folderApps,
+        folderShortcuts,
+        folderContacts,
+        effectiveSortMode,
+        folder.customItemOrder,
+        launcherState.appUsageStats,
+        nowMillis
+    ) {
+        val raw = buildList<RegularFolderTile> {
+            childFolders.forEach { add(RegularFolderTile.SubfolderTile(it)) }
+            folderApps.forEach { add(RegularFolderTile.AppTile(it)) }
+            folderShortcuts.forEach { add(RegularFolderTile.ShortcutTile(it)) }
+            folderContacts.forEach { add(RegularFolderTile.ContactTile(it)) }
+        }
+        sortFolderTiles(
+            tiles = raw,
+            sortMode = effectiveSortMode,
+            customOrder = folder.customItemOrder,
+            launcherState = launcherState,
+            nowMillis = nowMillis
+        )
+    }
+
+    val sortedSubfolders = remember(childFolders, effectiveSortMode, folder.customItemOrder, launcherState.appUsageStats, nowMillis) {
+        sortFolderTiles(
+            tiles = childFolders.map { RegularFolderTile.SubfolderTile(it) },
+            sortMode = effectiveSortMode,
+            customOrder = folder.customItemOrder,
+            launcherState = launcherState,
+            nowMillis = nowMillis
+        )
+    }
+    val sortedApps = remember(folderApps, effectiveSortMode, folder.customItemOrder, launcherState.appUsageStats, nowMillis) {
+        sortFolderTiles(
+            tiles = folderApps.map { RegularFolderTile.AppTile(it) },
+            sortMode = effectiveSortMode,
+            customOrder = folder.customItemOrder,
+            launcherState = launcherState,
+            nowMillis = nowMillis
+        )
+    }
+    val sortedShortcuts = remember(folderShortcuts, effectiveSortMode, folder.customItemOrder, launcherState.appUsageStats, nowMillis) {
+        sortFolderTiles(
+            tiles = folderShortcuts.map { RegularFolderTile.ShortcutTile(it) },
+            sortMode = effectiveSortMode,
+            customOrder = folder.customItemOrder,
+            launcherState = launcherState,
+            nowMillis = nowMillis
+        )
+    }
+    val sortedContacts = remember(folderContacts, effectiveSortMode, folder.customItemOrder, launcherState.appUsageStats, nowMillis) {
+        sortFolderTiles(
+            tiles = folderContacts.map { RegularFolderTile.ContactTile(it) },
+            sortMode = effectiveSortMode,
+            customOrder = folder.customItemOrder,
+            launcherState = launcherState,
+            nowMillis = nowMillis
+        )
+    }
+
+    val moveOrderToken: (String, Int) -> Unit = { token, delta ->
+        val currentTokens = sortedUnifiedTiles.map { it.orderToken }.toMutableList()
+        val idx = currentTokens.indexOf(token)
+        val target = (idx + delta).coerceIn(0, (currentTokens.size - 1).coerceAtLeast(0))
+        if (idx >= 0 && idx != target) {
+            val moved = currentTokens.removeAt(idx)
+            currentTokens.add(target, moved)
+            onUpdateCustomOrder(currentTokens)
+        }
+    }
+
+    val swapOrMoveTokens: (String, String) -> Unit = { fromToken, toToken ->
+        val currentTokens = sortedUnifiedTiles.map { it.orderToken }.toMutableList()
+        val fromIdx = currentTokens.indexOf(fromToken)
+        val toIdx = currentTokens.indexOf(toToken)
+        if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+            val moved = currentTokens.removeAt(fromIdx)
+            currentTokens.add(toIdx, moved)
+            onUpdateCustomOrder(currentTokens)
+        }
+    }
 
     val hasAnyContent = if (isSmart) {
         smartMostUsedEntries.isNotEmpty()
     } else {
-        folder.widgets.isNotEmpty() || folderApps.isNotEmpty() || folderShortcuts.isNotEmpty() || folderContacts.isNotEmpty()
+        folder.widgets.isNotEmpty() || sortedUnifiedTiles.isNotEmpty()
     }
 
     // Keep modifier node structure constant across drag states so active pointerInput is never cancelled
@@ -209,7 +786,7 @@ fun FolderOpenOverlay(
         Surface(
             modifier = popupModifier
                 .fillMaxWidth()
-                .heightIn(max = 600.dp),
+                .heightIn(max = 620.dp),
             shape = folderPopupShape,
             color = Color.Transparent,
             shadowElevation = 16.dp
@@ -226,11 +803,44 @@ fun FolderOpenOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    if (parentFolderName != null && onNavigateBackToParent != null) {
+                        IconButton(
+                            onClick = {
+                                isReordering = false
+                                selectedReorderToken = null
+                                onNavigateBackToParent()
+                            },
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(overlayPalette.cardSurfaceSubtle)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_arrow_up),
+                                contentDescription = "Back to $parentFolderName",
+                                tint = overlayPalette.textPrimary,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .rotate(-90f)
+                            )
+                        }
+                    }
+
                     Column(modifier = Modifier.weight(1f)) {
+                        if (parentFolderName != null) {
+                            Text(
+                                text = parentFolderName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = overlayPalette.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Text(
                             text = folder.name,
                             style = MaterialTheme.typography.headlineSmall,
-                            color = LocalLauncherPalette.current.textPrimary,
+                            color = overlayPalette.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -239,7 +849,7 @@ fun FolderOpenOverlay(
                             Text(
                                 text = "Drag out to move • Release for options",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = LocalLauncherPalette.current.primary,
+                                color = overlayPalette.primary,
                                 fontWeight = FontWeight.Medium
                             )
                         } else if (isSmart) {
@@ -248,20 +858,20 @@ fun FolderOpenOverlay(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(LocalLauncherPalette.current.warningContainer)
+                                    .background(overlayPalette.warningContainer)
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_star),
                                     contentDescription = null,
-                                    tint = LocalLauncherPalette.current.tertiary,
+                                    tint = overlayPalette.tertiary,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = "Recency-weighted • 7-day half-life",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = LocalLauncherPalette.current.warning
+                                    color = overlayPalette.warning
                                 )
                             }
                         } else if (isLinked) {
@@ -270,22 +880,29 @@ fun FolderOpenOverlay(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(LocalLauncherPalette.current.primaryContainer)
+                                    .background(overlayPalette.primaryContainer)
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_link),
                                     contentDescription = null,
-                                    tint = LocalLauncherPalette.current.primary,
+                                    tint = overlayPalette.primary,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = "Linked in Home & Drawer",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = LocalLauncherPalette.current.primary
+                                    color = overlayPalette.primary
                                 )
                             }
+                        } else if (uninstalledRememberedCount > 0) {
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "$uninstalledRememberedCount uninstalled app${if (uninstalledRememberedCount == 1) "" else "s"} remembered",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = overlayPalette.textMuted
+                            )
                         }
                     }
 
@@ -306,7 +923,42 @@ fun FolderOpenOverlay(
                             expanded = overflowMenuExpanded,
                             onDismissRequest = { overflowMenuExpanded = false }
                         ) {
+                            DropdownMenuItem(
+                                text = { Text("Folder settings") },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_settings),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                },
+                                onClick = {
+                                    overflowMenuExpanded = false
+                                    isReordering = false
+                                    selectedReorderToken = null
+                                    onFolderSettingsClick()
+                                }
+                            )
+
                             if (!isSmart) {
+                                if (sortedUnifiedTiles.size >= 2) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (isReordering) "Finish reordering" else "Reorder items") },
+                                        leadingIcon = {
+                                            Icon(
+                                                painter = painterResource(if (isReordering) R.drawable.ic_check else R.drawable.ic_drag_handle),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowMenuExpanded = false
+                                            isReordering = !isReordering
+                                            selectedReorderToken = null
+                                        }
+                                    )
+                                }
+                                HorizontalDivider(color = palette.divider)
                                 DropdownMenuItem(
                                     text = { Text("Add / manage apps") },
                                     leadingIcon = {
@@ -321,6 +973,38 @@ fun FolderOpenOverlay(
                                         onManageAppsClick()
                                     }
                                 )
+                                if (onCreateSubfolderClick != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("Create subfolder") },
+                                        leadingIcon = {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_folder),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowMenuExpanded = false
+                                            onCreateSubfolderClick()
+                                        }
+                                    )
+                                }
+                                if (onAddExistingSubfolderClick != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("Add existing folder") },
+                                        leadingIcon = {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_folder),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowMenuExpanded = false
+                                            onAddExistingSubfolderClick()
+                                        }
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.add_widget_to_folder)) },
                                     leadingIcon = {
@@ -479,29 +1163,94 @@ fun FolderOpenOverlay(
                     }
                 }
 
+                if (isReordering && !isSmart) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(overlayPalette.primaryContainer)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (selectedReorderToken == null) {
+                                "Tap an item, then tap target or ◀ ▶"
+                            } else {
+                                "Move item with ◀ ▶ or tap destination"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = overlayPalette.onPrimaryContainer,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (selectedReorderToken != null) {
+                                IconButton(
+                                    onClick = { selectedReorderToken?.let { moveOrderToken(it, -1) } },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_arrow_up),
+                                        contentDescription = "Move earlier",
+                                        tint = overlayPalette.onPrimaryContainer,
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .rotate(-90f)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { selectedReorderToken?.let { moveOrderToken(it, +1) } },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_arrow_up),
+                                        contentDescription = "Move later",
+                                        tint = overlayPalette.onPrimaryContainer,
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .rotate(90f)
+                                    )
+                                }
+                            }
+                            TextButton(
+                                onClick = {
+                                    isReordering = false
+                                    selectedReorderToken = null
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                Text("Done", style = MaterialTheme.typography.labelMedium, color = overlayPalette.primary)
+                            }
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
 
                 if (!hasAnyContent) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(140.dp),
+                            .height(160.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         if (isSmart) {
                             Text(
                                 text = "Launch apps, shortcuts, or contacts and your most-used ones will appear here automatically.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = LocalLauncherPalette.current.textMuted
+                                color = overlayPalette.textMuted
                             )
                         } else {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 TextButton(onClick = onManageAppsClick) {
                                     Text("Add apps to folder")
                                 }
-                                if (onAddContactClick != null) {
-                                    TextButton(onClick = onAddContactClick) {
-                                        Text("Add contact to folder")
+                                if (onCreateSubfolderClick != null) {
+                                    TextButton(onClick = onCreateSubfolderClick) {
+                                        Text("Create subfolder")
                                     }
                                 }
                                 TextButton(onClick = onAddWidgetClick) {
@@ -520,7 +1269,7 @@ fun FolderOpenOverlay(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         if (isSmart) {
-                            if (showSmartFolderSections) {
+                            if (effectiveShowSections) {
                                 val smartApps = remember(smartMostUsedEntries) {
                                     smartMostUsedEntries.filterIsInstance<MostUsedEntry.App>()
                                 }
@@ -548,6 +1297,7 @@ fun FolderOpenOverlay(
                                         )
                                         SmartFolderEntriesGrid(
                                             entries = sectionEntries,
+                                            columns = effectiveColumns,
                                             folderId = folder.id,
                                             location = location,
                                             heldFolderTileKey = heldFolderTileKey,
@@ -570,9 +1320,9 @@ fun FolderOpenOverlay(
                                     }
                                 }
                             } else {
-                                // Unified section-less ranked grid for Most Used (apps, shortcuts & contacts together)
                                 SmartFolderEntriesGrid(
                                     entries = smartMostUsedEntries,
+                                    columns = effectiveColumns,
                                     folderId = folder.id,
                                     location = location,
                                     heldFolderTileKey = heldFolderTileKey,
@@ -596,7 +1346,7 @@ fun FolderOpenOverlay(
                         } else {
                             // Live widgets inside this folder
                             if (folder.widgets.isNotEmpty()) {
-                                if (showFolderSections) {
+                                if (effectiveShowSections) {
                                     Text(
                                         text = "Widgets",
                                         style = MaterialTheme.typography.labelMedium,
@@ -639,25 +1389,39 @@ fun FolderOpenOverlay(
                                 Text(
                                     text = "Long-press a folder widget to resize, move to Home, or remove",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = LocalLauncherPalette.current.textHint
+                                    color = overlayPalette.textHint
                                 )
-                                if (showFolderSections && (folderApps.isNotEmpty() || folderShortcuts.isNotEmpty() || folderContacts.isNotEmpty())) {
+                                if (effectiveShowSections && sortedUnifiedTiles.isNotEmpty()) {
                                     HorizontalDivider(color = overlayPalette.divider)
                                 }
                             }
 
-                            val hasAnyTiles = folderApps.isNotEmpty() || folderShortcuts.isNotEmpty() || folderContacts.isNotEmpty()
-                            if (hasAnyTiles) {
-                                if (showFolderSections) {
+                            if (sortedUnifiedTiles.isNotEmpty()) {
+                                val handleTileTapInReorder: (String) -> Unit = { tappedToken ->
+                                    val prev = selectedReorderToken
+                                    when {
+                                        prev == null -> selectedReorderToken = tappedToken
+                                        prev == tappedToken -> selectedReorderToken = null
+                                        else -> {
+                                            swapOrMoveTokens(prev, tappedToken)
+                                            selectedReorderToken = null
+                                        }
+                                    }
+                                }
+
+                                if (effectiveShowSections && !isReordering) {
                                     val tileSections = buildList<Triple<String, Color, List<RegularFolderTile>>> {
-                                        if (folderApps.isNotEmpty()) {
-                                            add(Triple("Apps", overlayPalette.primary, folderApps.map { RegularFolderTile.AppTile(it) }))
+                                        if (sortedSubfolders.isNotEmpty()) {
+                                            add(Triple("Folders", overlayPalette.primary, sortedSubfolders))
                                         }
-                                        if (folderShortcuts.isNotEmpty()) {
-                                            add(Triple("Shortcuts", overlayPalette.tertiary, folderShortcuts.map { RegularFolderTile.ShortcutTile(it) }))
+                                        if (sortedApps.isNotEmpty()) {
+                                            add(Triple("Apps", overlayPalette.primary, sortedApps))
                                         }
-                                        if (folderContacts.isNotEmpty()) {
-                                            add(Triple("Contacts", overlayPalette.secondary, folderContacts.map { RegularFolderTile.ContactTile(it) }))
+                                        if (sortedShortcuts.isNotEmpty()) {
+                                            add(Triple("Shortcuts", overlayPalette.tertiary, sortedShortcuts))
+                                        }
+                                        if (sortedContacts.isNotEmpty()) {
+                                            add(Triple("Contacts", overlayPalette.secondary, sortedContacts))
                                         }
                                     }
                                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -673,18 +1437,27 @@ fun FolderOpenOverlay(
                                             )
                                             RegularFolderTilesGrid(
                                                 tiles = sectionTiles,
+                                                columns = effectiveColumns,
                                                 folderId = folder.id,
+                                                launcherState = launcherState,
                                                 location = location,
                                                 heldFolderTileKey = heldFolderTileKey,
+                                                isReordering = false,
+                                                selectedReorderToken = null,
+                                                onReorderTileTap = {},
                                                 folderIconSize = folderIconSize,
                                                 iconShape = iconShape,
+                                                appsByKey = appsByKey,
                                                 appIconByPackage = resolvedAppIconByPackage,
+                                                pinnedShortcuts = pinnedShortcuts,
                                                 shortcutIcons = shortcutIcons,
+                                                cachedContacts = cachedContacts,
                                                 cachedContactPhotos = cachedContactPhotos,
                                                 onDismiss = onDismiss,
                                                 onLaunchApp = onLaunchApp,
                                                 onLaunchPinnedShortcut = onLaunchPinnedShortcut,
                                                 onOpenContact = onOpenContact,
+                                                onOpenSubfolder = onOpenSubfolder,
                                                 onStartFolderDrag = onStartFolderDrag,
                                                 onFolderDragDelta = onFolderDragDelta,
                                                 onEndFolderDrag = onEndFolderDrag,
@@ -693,27 +1466,29 @@ fun FolderOpenOverlay(
                                         }
                                     }
                                 } else {
-                                    val unifiedFolderTiles = remember(folderApps, folderShortcuts, folderContacts) {
-                                        buildList<RegularFolderTile> {
-                                            folderApps.forEach { add(RegularFolderTile.AppTile(it)) }
-                                            folderShortcuts.forEach { add(RegularFolderTile.ShortcutTile(it)) }
-                                            folderContacts.forEach { add(RegularFolderTile.ContactTile(it)) }
-                                        }
-                                    }
                                     RegularFolderTilesGrid(
-                                        tiles = unifiedFolderTiles,
+                                        tiles = sortedUnifiedTiles,
+                                        columns = effectiveColumns,
                                         folderId = folder.id,
+                                        launcherState = launcherState,
                                         location = location,
                                         heldFolderTileKey = heldFolderTileKey,
+                                        isReordering = isReordering,
+                                        selectedReorderToken = selectedReorderToken,
+                                        onReorderTileTap = handleTileTapInReorder,
                                         folderIconSize = folderIconSize,
                                         iconShape = iconShape,
+                                        appsByKey = appsByKey,
                                         appIconByPackage = resolvedAppIconByPackage,
+                                        pinnedShortcuts = pinnedShortcuts,
                                         shortcutIcons = shortcutIcons,
+                                        cachedContacts = cachedContacts,
                                         cachedContactPhotos = cachedContactPhotos,
                                         onDismiss = onDismiss,
                                         onLaunchApp = onLaunchApp,
                                         onLaunchPinnedShortcut = onLaunchPinnedShortcut,
                                         onOpenContact = onOpenContact,
+                                        onOpenSubfolder = onOpenSubfolder,
                                         onStartFolderDrag = onStartFolderDrag,
                                         onFolderDragDelta = onFolderDragDelta,
                                         onEndFolderDrag = onEndFolderDrag,
@@ -730,40 +1505,152 @@ fun FolderOpenOverlay(
 }
 
 private sealed interface RegularFolderTile {
-    data class AppTile(val app: AppInfo) : RegularFolderTile
-    data class ShortcutTile(val shortcut: PinnedShortcut) : RegularFolderTile
-    data class ContactTile(val contact: CachedContact) : RegularFolderTile
+    val orderToken: String
+    val sortLabel: String
+
+    data class SubfolderTile(val subfolder: LauncherFolder) : RegularFolderTile {
+        override val orderToken: String get() = FolderItemOrderKeys.forFolder(subfolder.id)
+        override val sortLabel: String get() = subfolder.name
+    }
+
+    data class AppTile(val app: AppInfo) : RegularFolderTile {
+        override val orderToken: String get() = FolderItemOrderKeys.forApp(app.key)
+        override val sortLabel: String get() = app.label
+    }
+
+    data class ShortcutTile(val shortcut: PinnedShortcut) : RegularFolderTile {
+        override val orderToken: String get() = FolderItemOrderKeys.forShortcut(shortcut.id)
+        override val sortLabel: String get() = shortcut.label
+    }
+
+    data class ContactTile(val contact: CachedContact) : RegularFolderTile {
+        override val orderToken: String get() = FolderItemOrderKeys.forContact(contact.lookupKey)
+        override val sortLabel: String get() = contact.displayName
+    }
+}
+
+private fun sortFolderTiles(
+    tiles: List<RegularFolderTile>,
+    sortMode: FolderSortMode,
+    customOrder: List<String>,
+    launcherState: LauncherState,
+    nowMillis: Long
+): List<RegularFolderTile> {
+    if (tiles.size <= 1) return tiles
+    return when (sortMode) {
+        FolderSortMode.NAME -> tiles.sortedBy { it.sortLabel.lowercase() }
+        FolderSortMode.USAGE -> {
+            val stats: Map<String, AppUsageStats> = launcherState.appUsageStats
+            tiles.sortedWith(
+                compareByDescending<RegularFolderTile> { tile ->
+                    when (tile) {
+                        is RegularFolderTile.SubfolderTile -> launcherState.folderUsageScoreRecursive(tile.subfolder.id, nowMillis)
+                        is RegularFolderTile.AppTile -> stats[tile.app.key]?.effectiveScore(nowMillis) ?: 0.0
+                        is RegularFolderTile.ShortcutTile -> stats[MostUsedKeys.forShortcut(tile.shortcut.id)]?.effectiveScore(nowMillis) ?: 0.0
+                        is RegularFolderTile.ContactTile -> stats[MostUsedKeys.forContact(tile.contact.lookupKey)]?.effectiveScore(nowMillis) ?: 0.0
+                    }
+                }.thenBy { it.sortLabel.lowercase() }
+            )
+        }
+        FolderSortMode.USER_DEFINED -> {
+            if (customOrder.isEmpty()) {
+                tiles
+            } else {
+                val indexMap = customOrder.withIndex().associate { (i, tok) -> tok to i }
+                tiles.withIndex()
+                    .sortedWith(
+                        compareBy<IndexedValue<RegularFolderTile>> { indexMap[it.value.orderToken] ?: Int.MAX_VALUE }
+                            .thenBy { it.index }
+                    )
+                    .map { it.value }
+            }
+        }
+    }
 }
 
 @Composable
 private fun RegularFolderTilesGrid(
     tiles: List<RegularFolderTile>,
+    columns: Int,
     folderId: String,
+    launcherState: LauncherState,
     location: FolderLocation,
     heldFolderTileKey: String?,
+    isReordering: Boolean,
+    selectedReorderToken: String?,
+    onReorderTileTap: (String) -> Unit,
     folderIconSize: Dp,
     iconShape: IconShapeOption,
+    appsByKey: Map<String, AppInfo>,
     appIconByPackage: Map<String, ImageBitmap?>,
+    pinnedShortcuts: Map<String, PinnedShortcut>,
     shortcutIcons: Map<String, ImageBitmap?>,
+    cachedContacts: Map<String, CachedContact>,
     cachedContactPhotos: Map<String, ImageBitmap?>,
     onDismiss: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onOpenContact: (CachedContact) -> Unit,
+    onOpenSubfolder: (LauncherFolder) -> Unit,
     onStartFolderDrag: (DragPayload, Offset) -> Unit,
     onFolderDragDelta: (Offset) -> Unit,
     onEndFolderDrag: (wasShortLongPress: Boolean) -> Unit,
     onCancelFolderDrag: () -> Unit
 ) {
-    val rows = remember(tiles) { tiles.chunked(4) }
+    val safeCols = columns.coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
+    val rows = remember(tiles, safeCols) { tiles.chunked(safeCols) }
+    val rowGap = if (safeCols >= 5) 4.dp else 8.dp
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         rows.forEach { rowTiles ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(rowGap)
             ) {
                 rowTiles.forEach { tile ->
+                    val isReorderSelected = isReordering && selectedReorderToken == tile.orderToken
                     when (tile) {
+                        is RegularFolderTile.SubfolderTile -> {
+                            val sub = tile.subfolder
+                            val tileKey = "folder_sub:$folderId:${sub.id}"
+                            DraggableFolderTile(
+                                tileKey = tileKey,
+                                payload = DragPayload.FolderSubfolder(
+                                    parentFolderId = folderId,
+                                    childFolderId = sub.id,
+                                    fromLocation = location
+                                ),
+                                isHeld = heldFolderTileKey == tileKey || isReorderSelected,
+                                enableDrag = !isReordering,
+                                onClick = {
+                                    if (isReordering) {
+                                        onReorderTileTap(tile.orderToken)
+                                    } else {
+                                        onOpenSubfolder(sub)
+                                    }
+                                },
+                                onStartDrag = onStartFolderDrag,
+                                onDragDelta = onFolderDragDelta,
+                                onEndDrag = onEndFolderDrag,
+                                onCancelDrag = onCancelFolderDrag,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                FolderPreviewIcon(
+                                    folder = sub,
+                                    appsByKey = appsByKey,
+                                    isLinked = launcherState.isFolderLinked(sub.id),
+                                    size = folderIconSize,
+                                    iconShape = iconShape,
+                                    pinnedShortcuts = pinnedShortcuts,
+                                    shortcutIcons = shortcutIcons,
+                                    cachedContacts = cachedContacts,
+                                    cachedContactPhotos = cachedContactPhotos,
+                                    allFolders = launcherState.folders
+                                )
+                                Spacer(modifier = Modifier.height(5.dp))
+                                GridTileLabel(sub.name)
+                            }
+                        }
+
                         is RegularFolderTile.AppTile -> {
                             val app = tile.app
                             val tileKey = "folder_app:$folderId:${app.key}"
@@ -775,10 +1662,15 @@ private fun RegularFolderTilesGrid(
                                     fromLocation = location,
                                     isSmartFolder = false
                                 ),
-                                isHeld = heldFolderTileKey == tileKey,
+                                isHeld = heldFolderTileKey == tileKey || isReorderSelected,
+                                enableDrag = !isReordering,
                                 onClick = {
-                                    onDismiss()
-                                    onLaunchApp(app)
+                                    if (isReordering) {
+                                        onReorderTileTap(tile.orderToken)
+                                    } else {
+                                        onDismiss()
+                                        onLaunchApp(app)
+                                    }
                                 },
                                 onStartDrag = onStartFolderDrag,
                                 onDragDelta = onFolderDragDelta,
@@ -804,10 +1696,15 @@ private fun RegularFolderTilesGrid(
                                     fromLocation = location,
                                     isSmartFolder = false
                                 ),
-                                isHeld = heldFolderTileKey == tileKey,
+                                isHeld = heldFolderTileKey == tileKey || isReorderSelected,
+                                enableDrag = !isReordering,
                                 onClick = {
-                                    onDismiss()
-                                    onLaunchPinnedShortcut(sc)
+                                    if (isReordering) {
+                                        onReorderTileTap(tile.orderToken)
+                                    } else {
+                                        onDismiss()
+                                        onLaunchPinnedShortcut(sc)
+                                    }
                                 },
                                 onStartDrag = onStartFolderDrag,
                                 onDragDelta = onFolderDragDelta,
@@ -838,10 +1735,15 @@ private fun RegularFolderTilesGrid(
                                     fromLocation = location,
                                     isSmartFolder = false
                                 ),
-                                isHeld = heldFolderTileKey == tileKey,
+                                isHeld = heldFolderTileKey == tileKey || isReorderSelected,
+                                enableDrag = !isReordering,
                                 onClick = {
-                                    onDismiss()
-                                    onOpenContact(contact)
+                                    if (isReordering) {
+                                        onReorderTileTap(tile.orderToken)
+                                    } else {
+                                        onDismiss()
+                                        onOpenContact(contact)
+                                    }
                                 },
                                 onStartDrag = onStartFolderDrag,
                                 onDragDelta = onFolderDragDelta,
@@ -861,7 +1763,7 @@ private fun RegularFolderTilesGrid(
                         }
                     }
                 }
-                repeat(4 - rowTiles.size) {
+                repeat(safeCols - rowTiles.size) {
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }
@@ -872,6 +1774,7 @@ private fun RegularFolderTilesGrid(
 @Composable
 private fun SmartFolderEntriesGrid(
     entries: List<MostUsedEntry>,
+    columns: Int,
     folderId: String,
     location: FolderLocation,
     heldFolderTileKey: String?,
@@ -891,12 +1794,14 @@ private fun SmartFolderEntriesGrid(
     onEndFolderDrag: (wasShortLongPress: Boolean) -> Unit,
     onCancelFolderDrag: () -> Unit
 ) {
-    val rankedRows = remember(entries) { entries.chunked(4) }
+    val safeCols = columns.coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
+    val rankedRows = remember(entries, safeCols) { entries.chunked(safeCols) }
+    val rowGap = if (safeCols >= 5) 4.dp else 8.dp
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         rankedRows.forEach { rowEntries ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(rowGap)
             ) {
                 rowEntries.forEach { entry ->
                     when (entry) {
@@ -1005,7 +1910,7 @@ private fun SmartFolderEntriesGrid(
                         }
                     }
                 }
-                repeat(4 - rowEntries.size) {
+                repeat(safeCols - rowEntries.size) {
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }
@@ -1023,6 +1928,7 @@ private fun DraggableFolderTile(
     tileKey: String,
     payload: DragPayload,
     isHeld: Boolean,
+    enableDrag: Boolean = true,
     onClick: () -> Unit,
     onStartDrag: (DragPayload, Offset) -> Unit,
     onDragDelta: (Offset) -> Unit,
@@ -1055,32 +1961,38 @@ private fun DraggableFolderTile(
                 shape = RoundedCornerShape(14.dp)
             )
             .clickable(onClick = onClick)
-            .pointerInput(tileKey) {
-                var movedDistance = 0f
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { localOffset ->
-                        movedDistance = 0f
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        val startRoot = posHolder.tileCoords
-                            ?.takeIf { it.isAttached }
-                            ?.localToRoot(localOffset)
-                            ?: (posHolder.rootPosition + localOffset)
-                        latestStart(latestPayload, startRoot)
-                    },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        movedDistance += dragAmount.getDistance()
-                        latestDelta(dragAmount)
-                    },
-                    onDragEnd = {
-                        latestEnd(movedDistance < dragSlopPx)
-                    },
-                    onDragCancel = {
-                        latestCancel()
+            .then(
+                if (enableDrag) {
+                    Modifier.pointerInput(tileKey) {
+                        var movedDistance = 0f
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { localOffset ->
+                                movedDistance = 0f
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val startRoot = posHolder.tileCoords
+                                    ?.takeIf { it.isAttached }
+                                    ?.localToRoot(localOffset)
+                                    ?: (posHolder.rootPosition + localOffset)
+                                latestStart(latestPayload, startRoot)
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                movedDistance += dragAmount.getDistance()
+                                latestDelta(dragAmount)
+                            },
+                            onDragEnd = {
+                                latestEnd(movedDistance < dragSlopPx)
+                            },
+                            onDragCancel = {
+                                latestCancel()
+                            }
+                        )
                     }
-                )
-            }
-            .padding(vertical = 6.dp, horizontal = 4.dp),
+                } else {
+                    Modifier
+                }
+            )
+            .padding(vertical = 6.dp, horizontal = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         content()
@@ -1093,13 +2005,19 @@ fun CreateOrEditFolderAppsDialog(
     initialName: String?,
     allApps: List<AppInfo>,
     initialSelectedKeys: Set<String>,
+    rememberedAppLabels: Map<String, String> = emptyMap(),
     confirmLabel: String,
     onDismiss: () -> Unit,
     onConfirm: (folderName: String, selectedAppKeys: List<String>) -> Unit
 ) {
+    val palette = LocalLauncherPalette.current
     var folderName by remember { mutableStateOf(initialName ?: "") }
     var search by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf(initialSelectedKeys) }
+    val installedKeys = remember(allApps) { allApps.mapTo(HashSet()) { it.key } }
+    val preservedUninstalled = remember(selected, installedKeys) {
+        selected.filter { it !in installedKeys }
+    }
 
     val filtered = remember(allApps, search) {
         val q = search.trim()
@@ -1124,7 +2042,7 @@ fun CreateOrEditFolderAppsDialog(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
-                    color = LocalLauncherPalette.current.textPrimary
+                    color = palette.textPrimary
                 )
 
                 if (initialName != null) {
@@ -1147,6 +2065,38 @@ fun CreateOrEditFolderAppsDialog(
                     singleLine = true,
                     placeholder = { Text("Filter apps…") }
                 )
+
+                if (preservedUninstalled.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val namesPreview = preservedUninstalled
+                        .take(3)
+                        .joinToString(", ") { k -> rememberedAppLabels[k] ?: k.substringBefore('/') }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.cardSurfaceSubtle)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "${preservedUninstalled.size} uninstalled remembered ($namesPreview)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { selected = selected - preservedUninstalled.toSet() },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            modifier = Modifier.height(24.dp)
+                        ) {
+                            Text("Forget", style = MaterialTheme.typography.labelSmall, color = palette.danger)
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(10.dp))
                 LazyColumn(
@@ -1180,7 +2130,7 @@ fun CreateOrEditFolderAppsDialog(
                             Text(
                                 text = app.label,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = LocalLauncherPalette.current.textPrimary,
+                                color = palette.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1194,10 +2144,15 @@ fun CreateOrEditFolderAppsDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val installedSelectedCount = selected.count { it in installedKeys }
                     Text(
-                        text = "${selected.size} selected",
+                        text = if (preservedUninstalled.isNotEmpty()) {
+                            "$installedSelectedCount selected (+${preservedUninstalled.size} uninstalled)"
+                        } else {
+                            "$installedSelectedCount selected"
+                        },
                         style = MaterialTheme.typography.labelMedium,
-                        color = LocalLauncherPalette.current.textMuted
+                        color = palette.textMuted
                     )
                     Row {
                         TextButton(onClick = onDismiss) {
@@ -1205,10 +2160,12 @@ fun CreateOrEditFolderAppsDialog(
                         }
                         TextButton(
                             onClick = {
-                                val orderedKeys = allApps
+                                val orderedInstalled = allApps
                                     .filter { it.key in selected }
                                     .map { it.key }
-                                onConfirm(folderName.trim().ifEmpty { "Folder" }, orderedKeys)
+                                // Preserve remembered uninstalled app keys so editing a folder never erases them
+                                val finalKeys = (orderedInstalled + preservedUninstalled).distinct()
+                                onConfirm(folderName.trim().ifEmpty { "Folder" }, finalKeys)
                             }
                         ) {
                             Text(confirmLabel)
@@ -1271,10 +2228,15 @@ fun FolderOptionsOverlay(
     folder: LauncherFolder,
     location: FolderLocation,
     isLinked: Boolean,
+    parentFolderName: String? = null,
     isPointerStillDown: Boolean,
     anchorRect: Rect? = null,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
+    onFolderSettings: (() -> Unit)? = null,
+    onCreateSubfolder: (() -> Unit)? = null,
+    onMoveToFolder: (() -> Unit)? = null,
+    onRemoveFromParentFolder: (() -> Unit)? = null,
     onAddWidget: () -> Unit,
     onAddShortcut: (() -> Unit)? = null,
     onAddContact: (() -> Unit)? = null,
@@ -1294,7 +2256,7 @@ fun FolderOptionsOverlay(
         anchorRect = anchorRect,
         isPointerStillDown = isPointerStillDown,
         maxPopupWidth = 304.dp,
-        maxPopupHeightFraction = 0.66f,
+        maxPopupHeightFraction = 0.68f,
         onDismiss = onDismiss
     ) { popupModifier ->
         Surface(
@@ -1321,6 +2283,7 @@ fun FolderOptionsOverlay(
                 )
                 val subtitleText = when {
                     isPointerStillDown -> "Lift to select • Drag to move"
+                    parentFolderName != null -> "Subfolder inside $parentFolderName"
                     isSmart -> "Recency-weighted • 7-day half-life"
                     isLinked -> "Linked between Drawer & Home"
                     else -> null
@@ -1388,28 +2351,49 @@ fun FolderOptionsOverlay(
 
                 Spacer(modifier = Modifier.height(8.dp))
                 ActionMenuRow(R.drawable.ic_folder, "Open folder") { onDismiss(); onOpen() }
+                if (onFolderSettings != null) {
+                    ActionMenuRow(R.drawable.ic_settings, "Folder settings") { onDismiss(); onFolderSettings() }
+                }
                 if (!isSmart) {
                     ActionMenuRow(R.drawable.ic_edit, "Rename folder") { onDismiss(); onRename() }
+                    if (onCreateSubfolder != null) {
+                        ActionMenuRow(R.drawable.ic_folder, "Create subfolder") { onDismiss(); onCreateSubfolder() }
+                    }
+                    if (onMoveToFolder != null) {
+                        ActionMenuRow(R.drawable.ic_folder, "Nest inside another folder") { onDismiss(); onMoveToFolder() }
+                    }
                 }
-                if (!isLinked) {
-                    val linkLabel = if (location == FolderLocation.DRAWER) {
-                        if (isSmart) "Pin to Home Screen" else "Link to Home Screen"
+                if (onRemoveFromParentFolder != null && parentFolderName != null) {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_close,
+                        label = "Remove from $parentFolderName",
+                        tint = palette.warning
+                    ) {
+                        onDismiss()
+                        onRemoveFromParentFolder()
+                    }
+                }
+                if (parentFolderName == null) {
+                    if (!isLinked) {
+                        val linkLabel = if (location == FolderLocation.DRAWER) {
+                            if (isSmart) "Pin to Home Screen" else "Link to Home Screen"
+                        } else {
+                            if (isSmart) "Show in App Drawer" else "Link to App Drawer"
+                        }
+                        val linkIcon = when {
+                            !isSmart -> R.drawable.ic_link
+                            location == FolderLocation.DRAWER -> R.drawable.ic_home
+                            else -> R.drawable.ic_apps
+                        }
+                        ActionMenuRow(linkIcon, linkLabel) { onDismiss(); onLinkToOther() }
                     } else {
-                        if (isSmart) "Show in App Drawer" else "Link to App Drawer"
+                        val unlinkLabel = if (location == FolderLocation.HOME) {
+                            if (isSmart) "Remove from Home" else "Unlink from Home (keep in Drawer)"
+                        } else {
+                            if (isSmart) "Hide in App Drawer" else "Unlink from Drawer (keep on Home)"
+                        }
+                        ActionMenuRow(R.drawable.ic_close, unlinkLabel) { onDismiss(); onUnlinkCurrent() }
                     }
-                    val linkIcon = when {
-                        !isSmart -> R.drawable.ic_link
-                        location == FolderLocation.DRAWER -> R.drawable.ic_home
-                        else -> R.drawable.ic_apps
-                    }
-                    ActionMenuRow(linkIcon, linkLabel) { onDismiss(); onLinkToOther() }
-                } else {
-                    val unlinkLabel = if (location == FolderLocation.HOME) {
-                        if (isSmart) "Remove from Home" else "Unlink from Home (keep in Drawer)"
-                    } else {
-                        if (isSmart) "Hide in App Drawer" else "Unlink from Drawer (keep on Home)"
-                    }
-                    ActionMenuRow(R.drawable.ic_close, unlinkLabel) { onDismiss(); onUnlinkCurrent() }
                 }
                 if (isSmart && onResetMostUsed != null) {
                     ActionMenuRow(

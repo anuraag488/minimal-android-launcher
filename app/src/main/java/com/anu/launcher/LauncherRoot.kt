@@ -78,6 +78,7 @@ import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.NotificationRuleEngine
+import com.anu.launcher.ui.components.LocalLauncherFolders
 import com.anu.launcher.ui.components.LocalWeatherDisplayOptions
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.WeatherDisplayOptions
@@ -97,7 +98,8 @@ internal data class FolderContextTarget(
     val folderId: String,
     val location: FolderLocation,
     val anchorRect: Rect? = null,
-    val recentSearchItemId: String? = null
+    val recentSearchItemId: String? = null,
+    val parentFolderId: String? = null
 )
 
 internal data class AppMenuTarget(
@@ -193,11 +195,38 @@ internal class LauncherUiState {
     var isNotificationRulesOpen by mutableStateOf(false)
     var notificationRuleEditorSeed by mutableStateOf<NotificationRuleEditorSeed?>(null)
     var isClockHideConfirmOpen by mutableStateOf(false)
-    var openFolderTarget by mutableStateOf<FolderContextTarget?>(null)
+    var openFolderStack by mutableStateOf<List<FolderContextTarget>>(emptyList())
+    var openFolderTarget: FolderContextTarget?
+        get() = openFolderStack.lastOrNull()
+        set(value) {
+            openFolderStack = if (value == null) emptyList() else listOf(value)
+        }
     var folderOptionsTarget by mutableStateOf<FolderContextTarget?>(null)
     var renameFolderId by mutableStateOf<String?>(null)
     var manageAppsFolderId by mutableStateOf<String?>(null)
+    var folderSettingsFolderId by mutableStateOf<String?>(null)
+    var pendingReorderFolderId by mutableStateOf<String?>(null)
     var creatingFolderLocation by mutableStateOf<FolderLocation?>(null)
+    var creatingSubfolderParentId by mutableStateOf<String?>(null)
+    var addExistingSubfolderParentId by mutableStateOf<String?>(null)
+    var movingFolderToParentId by mutableStateOf<String?>(null)
+
+    fun pushNestedFolder(childFolderId: String) {
+        val current = openFolderStack.lastOrNull() ?: return
+        if (openFolderStack.any { it.folderId == childFolderId }) return
+        openFolderStack = openFolderStack + FolderContextTarget(
+            folderId = childFolderId,
+            location = current.location,
+            anchorRect = current.anchorRect,
+            parentFolderId = current.folderId
+        )
+    }
+
+    fun popFolder() {
+        if (openFolderStack.isNotEmpty()) {
+            openFolderStack = openFolderStack.dropLast(1)
+        }
+    }
     var movingWidgetToFolderId by mutableStateOf<String?>(null)
     var lockOptionsItemId by mutableStateOf<String?>(null)
     var lockOptionsAnchorRect by mutableStateOf<Rect?>(null)
@@ -294,7 +323,8 @@ internal class LauncherUiState {
             )
             is DragPayload.FolderApp,
             is DragPayload.FolderShortcut,
-            is DragPayload.FolderContact -> touchFallback
+            is DragPayload.FolderContact,
+            is DragPayload.FolderSubfolder -> touchFallback
             is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> touchFallback
         }
     }
@@ -423,6 +453,14 @@ internal class LauncherUiState {
                     )
                 }
             }
+            is DragPayload.FolderSubfolder -> {
+                folderOptionsTarget = FolderContextTarget(
+                    folderId = payload.childFolderId,
+                    location = payload.fromLocation,
+                    anchorRect = anchor,
+                    parentFolderId = payload.parentFolderId
+                )
+            }
             is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> Unit
         }
     }
@@ -541,13 +579,14 @@ internal fun LauncherRoot(
     val resolveDragThresholdPx: (DragPayload) -> Float = { payload ->
         when (payload) {
             is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> widgetDragThresholdPx
-            is DragPayload.FolderApp, is DragPayload.FolderShortcut, is DragPayload.FolderContact -> folderDragThresholdPx
+            is DragPayload.FolderApp, is DragPayload.FolderShortcut, is DragPayload.FolderContact, is DragPayload.FolderSubfolder -> folderDragThresholdPx
             else -> tileDragThresholdPx
         }
     }
 
     LauncherDataEffects(
         ui = ui,
+        stateHolder = stateHolder,
         launcherState = launcherState,
         appWidgetManager = appWidgetManager,
         callbacks = callbacks,
@@ -570,6 +609,7 @@ internal fun LauncherRoot(
             ui.appMenuTarget != null -> ui.appMenuTarget = null
             ui.folderOptionsTarget != null -> ui.folderOptionsTarget = null
             ui.lockOptionsItemId != null -> ui.lockOptionsItemId = null
+            ui.openFolderStack.size > 1 -> ui.popFolder()
             ui.openFolderTarget != null -> ui.openFolderTarget = null
             ui.resizingWidgetId != null -> ui.resizingWidgetId = null
             ui.drawerSearchQuery.isNotEmpty() -> ui.drawerSearchQuery = ""
@@ -702,7 +742,10 @@ internal fun LauncherRoot(
         )
     }
 
-    CompositionLocalProvider(LocalWeatherDisplayOptions provides weatherDisplayOptions) {
+    CompositionLocalProvider(
+        LocalWeatherDisplayOptions provides weatherDisplayOptions,
+        LocalLauncherFolders provides launcherState.folders
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -893,7 +936,8 @@ internal fun LauncherRoot(
                         p is DragPayload.DrawerContact ||
                         (p is DragPayload.FolderApp && p.fromLocation == FolderLocation.DRAWER) ||
                         (p is DragPayload.FolderShortcut && p.fromLocation == FolderLocation.DRAWER) ||
-                        (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER)
+                        (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER) ||
+                        (p is DragPayload.FolderSubfolder && p.fromLocation == FolderLocation.DRAWER)
                     )
             } == true
 
@@ -1169,6 +1213,7 @@ internal fun LauncherRoot(
 @Composable
 private fun LauncherDataEffects(
     ui: LauncherUiState,
+    stateHolder: LauncherStateHolder,
     launcherState: LauncherState,
     appWidgetManager: AppWidgetManager,
     callbacks: LauncherActivityCallbacks,
@@ -1334,11 +1379,13 @@ private fun LauncherDataEffects(
         launcherState.settings.iconShape,
         launcherState.settings.reshapeLegacyIcons
     ) {
-        ui.allApps = AppRepository.loadLaunchableApps(
+        val loadedApps = AppRepository.loadLaunchableApps(
             context = context,
             iconShape = launcherState.settings.iconShape,
             reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons
         )
+        ui.allApps = loadedApps
+        stateHolder.reconcileInstalledApps(loadedApps)
     }
 
     LaunchedEffect(

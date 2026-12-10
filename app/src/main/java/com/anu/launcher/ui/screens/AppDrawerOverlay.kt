@@ -679,14 +679,48 @@ fun AppDrawerOverlay(
         idx
     }
 
-    // Build A–Z rail entries for every letter present anywhere in app/item names (starts with OR contains)
-    val azRailEntries = remember(unifiedTiles, isSearching, azRailPosition) {
-        if (azRailPosition == DrawerAzRailPosition.OFF || isSearching || unifiedTiles.isEmpty()) {
+    // Complete A–Z catalog: includes ALL installed apps (even those inside folders/Home) plus
+    // shortcuts & contacts from the Drawer and from inside folders (including nested folders).
+    val azCatalogTiles = remember(
+        allApps,
+        state.folders,
+        state.drawerShortcutIds,
+        state.pinnedShortcuts,
+        state.drawerContactLookupKeys,
+        state.cachedContacts,
+        isSearching,
+        azRailPosition
+    ) {
+        if (azRailPosition == DrawerAzRailPosition.OFF || isSearching) {
+            emptyList()
+        } else {
+            val shortcutIds = LinkedHashSet<String>().apply {
+                addAll(state.drawerShortcutIds)
+                state.folders.values.forEach { addAll(it.shortcutIds) }
+            }
+            val contactKeys = LinkedHashSet<String>().apply {
+                addAll(state.drawerContactLookupKeys)
+                state.folders.values.forEach { addAll(it.contactLookupKeys) }
+            }
+            val shortcuts = shortcutIds.mapNotNull { state.pinnedShortcuts[it] }
+                .map { DrawerUnifiedTile.ShortcutTile(it) }
+            val contacts = contactKeys.mapNotNull { state.cachedContacts[it] }
+                .map { DrawerUnifiedTile.ContactTile(it) }
+            val apps = allApps.map { DrawerUnifiedTile.AppTile(it) }
+            (shortcuts + contacts + apps)
+                .distinctBy { it.stableKey }
+                .sortedBy { it.sortLabel.lowercase() }
+        }
+    }
+
+    // Build A–Z rail entries for every letter present anywhere in app/folder-item names (starts with OR contains)
+    val azRailEntries = remember(azCatalogTiles, isSearching, azRailPosition) {
+        if (azRailPosition == DrawerAzRailPosition.OFF || isSearching || azCatalogTiles.isEmpty()) {
             emptyList()
         } else {
             var hasHash = false
             val presentLetters = BooleanArray(26)
-            unifiedTiles.forEach { tile ->
+            azCatalogTiles.forEach { tile ->
                 val trimmed = tile.sortLabel.trimStart()
                 val firstCh = trimmed.firstOrNull()?.uppercaseChar()
                 if (firstCh != null && firstCh !in 'A'..'Z') {
@@ -714,19 +748,19 @@ fun AppDrawerOverlay(
     }
 
     // Active A–Z letter view: first all items starting with the letter, then all items containing it
-    // (prioritizing word-initial matches like "My Tata Power" for "T" before mid-word matches).
-    val azFilterResult = remember(selectedAzLetter, unifiedTiles, isSearching) {
+    // (including items inside folders & nested folders, prioritizing word-initial matches).
+    val azFilterResult = remember(selectedAzLetter, azCatalogTiles, isSearching) {
         val letter = selectedAzLetter?.takeIf { !isSearching && it != "★" }
             ?: return@remember null
         if (letter == "#") {
-            val starts = unifiedTiles
+            val starts = azCatalogTiles
                 .filter { tile ->
                     val ch = tile.sortLabel.trimStart().firstOrNull()?.uppercaseChar()
                     ch != null && ch !in 'A'..'Z'
                 }
                 .sortedBy { it.sortLabel.lowercase() }
             val startsKeys = starts.mapTo(HashSet()) { it.stableKey }
-            val contains = unifiedTiles
+            val contains = azCatalogTiles
                 .filter { tile ->
                     tile.stableKey !in startsKeys && tile.sortLabel.any { it.isDigit() }
                 }
@@ -734,13 +768,13 @@ fun AppDrawerOverlay(
             AzLetterFilterResult(letter = letter, startsWith = starts, contains = contains)
         } else {
             val targetChar = letter.firstOrNull()?.uppercaseChar() ?: return@remember null
-            val starts = unifiedTiles
+            val starts = azCatalogTiles
                 .filter { tile ->
                     tile.sortLabel.trimStart().firstOrNull()?.uppercaseChar() == targetChar
                 }
                 .sortedBy { it.sortLabel.lowercase() }
             val startsKeys = starts.mapTo(HashSet()) { it.stableKey }
-            val contains = unifiedTiles
+            val contains = azCatalogTiles
                 .filter { tile ->
                     tile.stableKey !in startsKeys &&
                         tile.sortLabel.contains(targetChar, ignoreCase = true)

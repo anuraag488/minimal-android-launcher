@@ -748,6 +748,77 @@ internal fun handleLauncherDragEnd(
                 }
             }
         }
+
+        is DragPayload.FolderSubfolder -> {
+            ui.openFolderTarget = null
+            val child = liveState.folders[payload.childFolderId]
+            val onHomeCanvas = payload.fromLocation == FolderLocation.HOME ||
+                drag.promotedToHome ||
+                finalHover == HoverTarget.TopHomeDropZone
+
+            if (onHomeCanvas) {
+                ui.isDrawerOpen = false
+                ui.drawerSearchQuery = ""
+                when (finalHover) {
+                    HoverTarget.TopRemoveZone -> {
+                        stateHolder.removeChildFolderFromParent(payload.parentFolderId, payload.childFolderId)
+                        callbacks.onShowToast("Removed '${child?.name ?: "subfolder"}' from parent folder")
+                    }
+                    is HoverTarget.HomeFolder -> {
+                        val moved = stateHolder.addExistingFolderToFolder(
+                            parentFolderId = finalHover.folderId,
+                            childFolderId = payload.childFolderId,
+                            sourceParentFolderId = payload.parentFolderId
+                        )
+                        if (moved) {
+                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                            callbacks.onShowToast("Moved '${child?.name ?: "folder"}' into $name")
+                        } else {
+                            callbacks.onShowToast("Cannot nest a folder inside itself")
+                        }
+                    }
+                    else -> {
+                        val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
+                            GridCell(it.rect.col, it.rect.row)
+                        }
+                        val placed = stateHolder.moveChildFolderToHome(
+                            parentFolderId = payload.parentFolderId,
+                            childFolderId = payload.childFolderId,
+                            targetPageIndex = livePageIndex,
+                            preferredCell = preferredCell
+                        )
+                        if (child != null) {
+                            callbacks.onShowToast(
+                                if (placed) "Moved '${child.name}' to Page ${livePageIndex + 1}"
+                                else "Removed '${child.name}' from parent folder"
+                            )
+                        }
+                    }
+                }
+            } else {
+                when (finalHover) {
+                    is HoverTarget.DrawerFolder -> {
+                        val moved = stateHolder.addExistingFolderToFolder(
+                            parentFolderId = finalHover.folderId,
+                            childFolderId = payload.childFolderId,
+                            sourceParentFolderId = payload.parentFolderId
+                        )
+                        if (moved) {
+                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                            callbacks.onShowToast("Moved '${child?.name ?: "folder"}' into $name")
+                        } else {
+                            callbacks.onShowToast("Cannot nest a folder inside itself")
+                        }
+                    }
+                    else -> {
+                        stateHolder.moveChildFolderToDrawer(payload.parentFolderId, payload.childFolderId)
+                        if (child != null) {
+                            callbacks.onShowToast("Moved '${child.name}' to App Drawer")
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -771,15 +842,18 @@ internal fun computeHoverTarget(
         is DragPayload.FolderApp -> p.folderId
         is DragPayload.FolderShortcut -> p.folderId
         is DragPayload.FolderContact -> p.folderId
+        is DragPayload.FolderSubfolder -> p.parentFolderId
         else -> null
     }
+    val draggedSubfolderId = (p as? DragPayload.FolderSubfolder)?.childFolderId
     val isDrawerSideDrag = !drag.promotedToHome && (
         p is DragPayload.DrawerApp ||
             p is DragPayload.DrawerShortcut ||
             p is DragPayload.DrawerContact ||
             (p is DragPayload.FolderApp && p.fromLocation == FolderLocation.DRAWER) ||
             (p is DragPayload.FolderShortcut && p.fromLocation == FolderLocation.DRAWER) ||
-            (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER)
+            (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER) ||
+            (p is DragPayload.FolderSubfolder && p.fromLocation == FolderLocation.DRAWER)
         )
 
     // 1. Drawer app/shortcut/contact (or item dragged from a Drawer folder) staying inside Drawer
@@ -788,7 +862,7 @@ internal fun computeHoverTarget(
             return HoverTarget.TopHomeDropZone
         }
         for (folderId in state.drawerFolderIds) {
-            if (folderId == sourceFolderId) continue
+            if (folderId == sourceFolderId || folderId == draggedSubfolderId) continue
             val rect = drawerTileBounds["folder:$folderId"] ?: continue
             if (rect.contains(pos)) {
                 return HoverTarget.DrawerFolder(folderId)
@@ -820,7 +894,8 @@ internal fun computeHoverTarget(
         p is DragPayload.DrawerContact ||
         p is DragPayload.FolderApp ||
         p is DragPayload.FolderShortcut ||
-        p is DragPayload.FolderContact
+        p is DragPayload.FolderContact ||
+        p is DragPayload.FolderSubfolder
     ) {
         if (rootSize.height > 0 && pos.y > rootSize.height * 0.84f) {
             return HoverTarget.BottomCancelZone
@@ -837,7 +912,8 @@ internal fun computeHoverTarget(
         p is DragPayload.HomeContact ||
         p is DragPayload.FolderApp ||
         p is DragPayload.FolderShortcut ||
-        p is DragPayload.FolderContact
+        p is DragPayload.FolderContact ||
+        p is DragPayload.FolderSubfolder
     ) {
         if (pos.y < topZoneHeightPx) {
             return if (p is DragPayload.HomeApp && rootSize.width > 0 && pos.x > rootSize.width * 0.5f) {
@@ -872,13 +948,18 @@ internal fun computeHoverTarget(
                             p !is DragPayload.DrawerShortcut &&
                             p !is DragPayload.DrawerContact &&
                             p !is DragPayload.FolderShortcut &&
-                            p !is DragPayload.FolderContact
+                            p !is DragPayload.FolderContact &&
+                            p !is DragPayload.FolderSubfolder
                         if (canMergeWithApp) {
                             return HoverTarget.HomeApp(item.id, item.appKey)
                         }
                     }
                     is HomeItem.FolderRef -> {
-                        if (!SmartFolders.isSmartFolder(item.folderId) && item.folderId != sourceFolderId) {
+                        if (
+                            !SmartFolders.isSmartFolder(item.folderId) &&
+                            item.folderId != sourceFolderId &&
+                            item.folderId != draggedSubfolderId
+                        ) {
                             return HoverTarget.HomeFolder(item.id, item.folderId)
                         }
                     }

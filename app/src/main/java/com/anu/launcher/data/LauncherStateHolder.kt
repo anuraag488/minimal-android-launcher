@@ -4,12 +4,16 @@ import android.appwidget.AppWidgetManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.CalendarWidgetConfig
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerSearchBarPosition
+import com.anu.launcher.model.FolderGridConfig
+import com.anu.launcher.model.FolderItemOrderKeys
+import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.FolderWidget
 import com.anu.launcher.model.GridCell
 import com.anu.launcher.model.GridRect
@@ -490,6 +494,15 @@ class LauncherStateHolder(
 
     fun setShowFolderSections(show: Boolean) {
         update { it.copy(settings = it.settings.copy(showFolderSections = show)) }
+    }
+
+    fun setFolderColumns(columns: Int) {
+        val clamped = columns.coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
+        update { it.copy(settings = it.settings.copy(folderColumns = clamped)) }
+    }
+
+    fun setFolderSortMode(mode: FolderSortMode) {
+        update { it.copy(settings = it.settings.copy(folderSortMode = mode)) }
     }
 
     fun setSubGridPositioning(enabled: Boolean) {
@@ -1294,17 +1307,329 @@ class LauncherStateHolder(
         dropAppIntoFolder(folderId = folderId, appKey = appKey, draggedHomeItemId = null)
     }
 
+    fun updateFolderSettings(
+        folderId: String,
+        gridColumns: Int?,
+        sortMode: FolderSortMode?,
+        showSections: Boolean?
+    ) {
+        val existing = state.folders[folderId] ?: return
+        val safeCols = gridColumns?.coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
+        update { current ->
+            val cur = current.folders[folderId] ?: return@update current
+            current.copy(
+                folders = current.folders + (
+                    folderId to cur.copy(
+                        gridColumns = safeCols,
+                        sortMode = sortMode,
+                        showSections = showSections
+                    )
+                )
+            )
+        }
+    }
+
+    fun updateFolderCustomOrder(
+        folderId: String,
+        newOrderTokens: List<String>,
+        switchToUserDefined: Boolean = true
+    ) {
+        if (SmartFolders.isSmartFolder(folderId)) return
+        val existing = state.folders[folderId] ?: return
+        val deduped = newOrderTokens.filter { it.isNotBlank() }.distinct()
+        update { current ->
+            val cur = current.folders[folderId] ?: return@update current
+            current.copy(
+                folders = current.folders + (
+                    folderId to cur.copy(
+                        customItemOrder = deduped,
+                        sortMode = if (switchToUserDefined) FolderSortMode.USER_DEFINED else cur.sortMode
+                    )
+                )
+            )
+        }
+    }
+
+    fun createNestedFolder(
+        parentFolderId: String,
+        name: String,
+        appKeys: List<String>
+    ): LauncherFolder? {
+        if (SmartFolders.isSmartFolder(parentFolderId)) return null
+        if (parentFolderId !in state.folders) return null
+        val child = LauncherFolder(
+            id = UUID.randomUUID().toString(),
+            name = name.trim().ifEmpty { "Folder" },
+            appKeys = appKeys.distinct()
+        )
+        update { current ->
+            val parent = current.folders[parentFolderId] ?: return@update current
+            val nextChildren = if (child.id in parent.childFolderIds) parent.childFolderIds else parent.childFolderIds + child.id
+            val nextOrder = if (parent.customItemOrder.isNotEmpty()) {
+                (parent.customItemOrder + FolderItemOrderKeys.forFolder(child.id)).distinct()
+            } else {
+                parent.customItemOrder
+            }
+            current.copy(
+                folders = current.folders + (child.id to child) + (
+                    parentFolderId to parent.copy(
+                        childFolderIds = nextChildren,
+                        customItemOrder = nextOrder
+                    )
+                )
+            )
+        }
+        return child
+    }
+
+    fun addExistingFolderToFolder(
+        parentFolderId: String,
+        childFolderId: String,
+        sourceParentFolderId: String? = null,
+        removeFromDrawer: Boolean = false,
+        draggedHomeItemId: String? = null
+    ): Boolean {
+        if (SmartFolders.isSmartFolder(parentFolderId) || SmartFolders.isSmartFolder(childFolderId)) return false
+        if (parentFolderId == childFolderId) return false
+        if (parentFolderId !in state.folders || childFolderId !in state.folders) return false
+        if (state.isDescendantFolder(childFolderId, parentFolderId)) return false
+
+        update { current ->
+            var nextFolders = current.folders
+            if (sourceParentFolderId != null && sourceParentFolderId != parentFolderId) {
+                nextFolders[sourceParentFolderId]?.let { srcParent ->
+                    nextFolders = nextFolders + (
+                        sourceParentFolderId to srcParent.copy(
+                            childFolderIds = srcParent.childFolderIds.filterNot { it == childFolderId }
+                        )
+                    )
+                }
+            }
+            val dstParent = nextFolders[parentFolderId] ?: return@update current
+            val nextChildren = if (childFolderId in dstParent.childFolderIds) {
+                dstParent.childFolderIds
+            } else {
+                dstParent.childFolderIds + childFolderId
+            }
+            val nextOrder = if (dstParent.customItemOrder.isNotEmpty()) {
+                (dstParent.customItemOrder + FolderItemOrderKeys.forFolder(childFolderId)).distinct()
+            } else {
+                dstParent.customItemOrder
+            }
+            nextFolders = nextFolders + (
+                parentFolderId to dstParent.copy(
+                    childFolderIds = nextChildren,
+                    customItemOrder = nextOrder
+                )
+            )
+            val nextDrawer = if (removeFromDrawer) {
+                current.drawerFolderIds.filterNot { it == childFolderId }
+            } else {
+                current.drawerFolderIds
+            }
+            val nextPages = if (draggedHomeItemId != null) {
+                current.pages.map { page ->
+                    page.copy(items = page.items.filterNot { it.id == draggedHomeItemId })
+                }
+            } else {
+                current.pages
+            }
+            current.copy(
+                folders = nextFolders,
+                drawerFolderIds = nextDrawer,
+                pages = nextPages
+            )
+        }
+        return true
+    }
+
+    fun removeChildFolderFromParent(parentFolderId: String, childFolderId: String) {
+        val parent = state.folders[parentFolderId] ?: return
+        if (childFolderId !in parent.childFolderIds) return
+        val stillInOtherParent = state.folders.values.any { it.id != parentFolderId && childFolderId in it.childFolderIds }
+        val stillElsewhere = stillInOtherParent || state.isFolderOnHome(childFolderId) || state.isFolderInDrawer(childFolderId)
+        if (!stillElsewhere) {
+            state.folders[childFolderId]?.widgets?.forEach { safeDeleteWidgetId(it.appWidgetId) }
+        }
+        update { current ->
+            val curParent = current.folders[parentFolderId] ?: return@update current
+            var nextFolders = current.folders + (
+                parentFolderId to curParent.copy(
+                    childFolderIds = curParent.childFolderIds.filterNot { it == childFolderId },
+                    customItemOrder = curParent.customItemOrder.filterNot { it == FolderItemOrderKeys.forFolder(childFolderId) }
+                )
+            )
+            val referencedElsewhere = nextFolders.values.any { childFolderId in it.childFolderIds } ||
+                current.isFolderOnHome(childFolderId) ||
+                childFolderId in current.drawerFolderIds
+            if (!referencedElsewhere) {
+                nextFolders = nextFolders - childFolderId
+            }
+            current.copy(folders = nextFolders)
+        }
+    }
+
+    fun moveChildFolderToHome(
+        parentFolderId: String,
+        childFolderId: String,
+        targetPageIndex: Int,
+        preferredCell: GridCell? = null,
+        removeFromParent: Boolean = true
+    ): Boolean {
+        if (childFolderId !in state.folders) return false
+        val alreadyOnHome = state.isFolderOnHome(childFolderId)
+        val iconSpan = HomeGridConfig.SUBGRID_SCALE
+        update { current ->
+            var next = current
+            if (removeFromParent) {
+                val p = next.folders[parentFolderId]
+                if (p != null) {
+                    next = next.copy(
+                        folders = next.folders + (
+                            parentFolderId to p.copy(
+                                childFolderIds = p.childFolderIds.filterNot { it == childFolderId }
+                            )
+                        )
+                    )
+                }
+            }
+            if (alreadyOnHome) {
+                next
+            } else {
+                placeItemWithOverflowPage(
+                    current = next,
+                    targetPageIndex = targetPageIndex,
+                    colSpan = iconSpan,
+                    rowSpan = iconSpan,
+                    preferred = preferredCell
+                ) { rect ->
+                    HomeItem.FolderRef(
+                        id = UUID.randomUUID().toString(),
+                        folderId = childFolderId,
+                        col = rect.col,
+                        row = rect.row
+                    )
+                }
+            }
+        }
+        return !alreadyOnHome
+    }
+
+    fun moveChildFolderToDrawer(
+        parentFolderId: String,
+        childFolderId: String,
+        removeFromParent: Boolean = true
+    ): Boolean {
+        if (childFolderId !in state.folders) return false
+        update { current ->
+            var nextFolders = current.folders
+            if (removeFromParent) {
+                nextFolders[parentFolderId]?.let { p ->
+                    nextFolders = nextFolders + (
+                        parentFolderId to p.copy(
+                            childFolderIds = p.childFolderIds.filterNot { it == childFolderId }
+                        )
+                    )
+                }
+            }
+            val nextDrawer = if (childFolderId in current.drawerFolderIds) {
+                current.drawerFolderIds
+            } else {
+                current.drawerFolderIds + childFolderId
+            }
+            current.copy(
+                folders = nextFolders,
+                drawerFolderIds = nextDrawer
+            )
+        }
+        return true
+    }
+
+    /**
+     * Remembers labels for all apps placed in folders so uninstalled apps stay visible in
+     * Folder Settings and automatically restore into their folder when reinstalled — even if
+     * the app's launcher activity class name changed on reinstall.
+     */
+    fun reconcileInstalledApps(installedApps: List<AppInfo>) {
+        if (installedApps.isEmpty() || state.folders.isEmpty()) return
+        val installedByKey = installedApps.associateBy { it.key }
+        val installedByPkg = installedApps.groupBy { it.packageName }
+
+        var foldersChanged = false
+        val updatedFolders = LinkedHashMap<String, LauncherFolder>(state.folders.size)
+        val allFolderAppKeys = HashSet<String>()
+
+        state.folders.forEach { (id, folder) ->
+            var keysChanged = false
+            val remappedOrder = folder.customItemOrder.toMutableList()
+            val nextAppKeys = folder.appKeys.map { storedKey ->
+                if (storedKey in installedByKey) {
+                    storedKey
+                } else {
+                    val pkg = storedKey.substringBefore('/')
+                    val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
+                    if (replacement != null && replacement.key != storedKey) {
+                        keysChanged = true
+                        val oldToken = FolderItemOrderKeys.forApp(storedKey)
+                        val newToken = FolderItemOrderKeys.forApp(replacement.key)
+                        val ordIdx = remappedOrder.indexOf(oldToken)
+                        if (ordIdx >= 0) remappedOrder[ordIdx] = newToken
+                        replacement.key
+                    } else {
+                        storedKey
+                    }
+                }
+            }.distinct()
+
+            allFolderAppKeys.addAll(nextAppKeys)
+            if (keysChanged) {
+                foldersChanged = true
+                updatedFolders[id] = folder.copy(
+                    appKeys = nextAppKeys,
+                    customItemOrder = remappedOrder.distinct()
+                )
+            } else {
+                updatedFolders[id] = folder
+            }
+        }
+
+        val nextRemembered = LinkedHashMap<String, String>()
+        allFolderAppKeys.forEach { key ->
+            val liveLabel = installedByKey[key]?.label
+            val existingLabel = state.rememberedAppLabels[key]
+            val resolved = liveLabel ?: existingLabel
+            if (!resolved.isNullOrBlank()) {
+                nextRemembered[key] = resolved
+            }
+        }
+
+        val labelsChanged = nextRemembered != state.rememberedAppLabels
+        if (!foldersChanged && !labelsChanged) return
+
+        update { current ->
+            current.copy(
+                folders = if (foldersChanged) updatedFolders else current.folders,
+                rememberedAppLabels = nextRemembered
+            )
+        }
+    }
+
+    fun forgetUninstalledAppInFolder(folderId: String, appKey: String) {
+        removeAppFromFolder(folderId, appKey)
+    }
+
     fun unlinkFolderFromHome(folderId: String) {
         val existing = state.folders[folderId]
-        val stillInDrawer = folderId in state.drawerFolderIds
-        if (!stillInDrawer && existing != null) {
+        val stillKeptElsewhere = folderId in state.drawerFolderIds || state.isFolderNestedInAnyParent(folderId)
+        if (!stillKeptElsewhere && existing != null) {
             existing.widgets.forEach { safeDeleteWidgetId(it.appWidgetId) }
         }
         update { current ->
             val nextPages = current.pages.map { page ->
                 page.copy(items = page.items.filterNot { it is HomeItem.FolderRef && it.folderId == folderId })
             }
-            val nextFolders = if (folderId in current.drawerFolderIds) {
+            val keep = folderId in current.drawerFolderIds || current.isFolderNestedInAnyParent(folderId)
+            val nextFolders = if (keep) {
                 current.folders
             } else {
                 current.folders - folderId
@@ -1322,13 +1647,14 @@ class LauncherStateHolder(
             return
         }
         val existing = state.folders[folderId]
-        val stillOnHome = state.isFolderOnHome(folderId)
-        if (!stillOnHome && existing != null) {
+        val stillKeptElsewhere = state.isFolderOnHome(folderId) || state.isFolderNestedInAnyParent(folderId)
+        if (!stillKeptElsewhere && existing != null) {
             existing.widgets.forEach { safeDeleteWidgetId(it.appWidgetId) }
         }
         update { current ->
             val nextDrawer = current.drawerFolderIds.filterNot { it == folderId }
-            val nextFolders = if (current.isFolderOnHome(folderId)) {
+            val keep = current.isFolderOnHome(folderId) || current.isFolderNestedInAnyParent(folderId)
+            val nextFolders = if (keep) {
                 current.folders
             } else {
                 current.folders - folderId
@@ -1346,17 +1672,51 @@ class LauncherStateHolder(
             setShowMostUsedFolderInDrawer(false)
             return
         }
-        state.folders[folderId]?.widgets?.forEach { safeDeleteWidgetId(it.appWidgetId) }
+        // Collect this folder and any exclusively nested descendant folders so widgets are cleaned up cleanly
+        val toDelete = LinkedHashSet<String>()
+        val queue = ArrayDeque<String>()
+        queue.add(folderId)
+        toDelete.add(folderId)
+        while (queue.isNotEmpty()) {
+            val curId = queue.removeFirst()
+            val cur = state.folders[curId] ?: continue
+            cur.childFolderIds.forEach { cid ->
+                if (cid !in toDelete) {
+                    val linkedElsewhere = state.isFolderOnHome(cid) ||
+                        cid in state.drawerFolderIds ||
+                        state.folders.values.any { it.id !in toDelete && cid in it.childFolderIds }
+                    if (!linkedElsewhere) {
+                        toDelete.add(cid)
+                        queue.addLast(cid)
+                    }
+                }
+            }
+        }
+        toDelete.forEach { delId ->
+            state.folders[delId]?.widgets?.forEach { safeDeleteWidgetId(it.appWidgetId) }
+        }
         update { current ->
             val nextPages = current.pages.map { page ->
-                page.copy(items = page.items.filterNot { it is HomeItem.FolderRef && it.folderId == folderId })
+                page.copy(items = page.items.filterNot { it is HomeItem.FolderRef && it.folderId in toDelete })
+            }
+            val cleanedFolders = (current.folders - toDelete).mapValues { (_, f) ->
+                if (f.childFolderIds.any { it in toDelete }) {
+                    f.copy(
+                        childFolderIds = f.childFolderIds.filterNot { it in toDelete },
+                        customItemOrder = f.customItemOrder.filterNot { token ->
+                            toDelete.any { delId -> token == FolderItemOrderKeys.forFolder(delId) }
+                        }
+                    )
+                } else {
+                    f
+                }
             }
             current.copy(
-                folders = current.folders - folderId,
-                drawerFolderIds = current.drawerFolderIds.filterNot { it == folderId },
+                folders = cleanedFolders,
+                drawerFolderIds = current.drawerFolderIds.filterNot { it in toDelete },
                 pages = nextPages,
                 recentSearchItems = current.recentSearchItems.filterNot {
-                    it is RecentSearchItem.Folder && it.folderId == folderId
+                    it is RecentSearchItem.Folder && it.folderId in toDelete
                 }
             )
         }

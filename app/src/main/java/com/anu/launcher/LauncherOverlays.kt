@@ -61,6 +61,8 @@ import com.anu.launcher.ui.components.CreateOrEditFolderAppsDialog
 import com.anu.launcher.ui.components.DragFloatingPreview
 import com.anu.launcher.ui.components.FolderOpenOverlay
 import com.anu.launcher.ui.components.FolderOptionsOverlay
+import com.anu.launcher.ui.components.FolderSettingsDialog
+import com.anu.launcher.ui.components.PickExistingFolderDialog
 import com.anu.launcher.ui.components.HomeBackgroundMenuDialog
 import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.LegacyShortcutRequest
@@ -246,18 +248,29 @@ internal fun LauncherInWindowOverlays(
                 is DragPayload.FolderApp -> "folder_app:${p.folderId}:${p.appKey}"
                 is DragPayload.FolderShortcut -> "folder_sc:${p.folderId}:${p.shortcutId}"
                 is DragPayload.FolderContact -> "folder_contact:${p.folderId}:${p.lookupKey}"
+                is DragPayload.FolderSubfolder -> "folder_sub:${p.parentFolderId}:${p.childFolderId}"
                 else -> null
             }
+            val parentFolderName = target.parentFolderId?.let { launcherState.folders[it]?.name }
             FolderOpenOverlay(
                 folder = folder,
+                launcherState = launcherState,
                 isLinked = isLinked,
                 location = target.location,
+                parentFolderName = parentFolderName,
+                onNavigateBackToParent = if (ui.openFolderStack.size > 1) {
+                    { ui.popFolder() }
+                } else {
+                    null
+                },
                 isDraggingOutOfFolder = ui.activeDrag?.isDraggingOutOfFolder == true,
                 heldFolderTileKey = heldFolderTileKey,
                 anchorRect = target.anchorRect,
                 smartMostUsedEntries = smartEntries,
                 showFolderSections = launcherState.settings.showFolderSections,
                 showSmartFolderSections = launcherState.settings.showMostUsedFolderSections,
+                defaultFolderColumns = launcherState.settings.folderColumns,
+                defaultFolderSortMode = launcherState.settings.folderSortMode,
                 iconSizePercent = launcherState.settings.iconSizePercent,
                 iconShape = launcherState.settings.iconShape,
                 appsByKey = appsByKey,
@@ -268,6 +281,10 @@ internal fun LauncherInWindowOverlays(
                 cachedContactPhotos = ui.cachedContactPhotos,
                 appWidgetHost = appWidgetHost,
                 appWidgetManager = appWidgetManager,
+                initialReorderMode = ui.pendingReorderFolderId == folder.id,
+                onReorderModeConsumed = {
+                    if (ui.pendingReorderFolderId == folder.id) ui.pendingReorderFolderId = null
+                },
                 onDismiss = { ui.openFolderTarget = null },
                 onLaunchApp = { app ->
                     ui.isDrawerOpen = false
@@ -287,6 +304,9 @@ internal fun LauncherInWindowOverlays(
                     stateHolder.recordContactInteraction(contact)
                     callbacks.onOpenContact(contact)
                 },
+                onOpenSubfolder = { sub ->
+                    ui.pushNestedFolder(sub.id)
+                },
                 onStartFolderDrag = { payload, startPos ->
                     ui.dismissImmediateOverlays()
                     ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))
@@ -299,7 +319,8 @@ internal fun LauncherInWindowOverlays(
                         val isDrawerFolderItem =
                             (p is DragPayload.FolderApp && p.fromLocation == FolderLocation.DRAWER) ||
                                 (p is DragPayload.FolderShortcut && p.fromLocation == FolderLocation.DRAWER) ||
-                                (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER)
+                                (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER) ||
+                                (p is DragPayload.FolderSubfolder && p.fromLocation == FolderLocation.DRAWER)
                         val shouldPromote = current.promotedToHome ||
                             (isDrawerFolderItem && nextDist >= current.dragThresholdPx && nextPos.y < getTopZoneHeightPx())
                         current.copy(
@@ -313,6 +334,18 @@ internal fun LauncherInWindowOverlays(
                 onCancelFolderDrag = { ui.activeDrag = null },
                 onRenameClick = { ui.renameFolderId = folder.id },
                 onManageAppsClick = { ui.manageAppsFolderId = folder.id },
+                onCreateSubfolderClick = if (!isSmart) {
+                    { ui.creatingSubfolderParentId = folder.id }
+                } else {
+                    null
+                },
+                onAddExistingSubfolderClick = if (!isSmart) {
+                    { ui.addExistingSubfolderParentId = folder.id }
+                } else {
+                    null
+                },
+                onFolderSettingsClick = { ui.folderSettingsFolderId = folder.id },
+                onUpdateCustomOrder = { tokens -> stateHolder.updateFolderCustomOrder(folder.id, tokens) },
                 onAddWidgetClick = { ui.widgetPickerDestination = WidgetDestination.FolderTarget(folder.id) },
                 onAddShortcutClick = if (!isSmart) {
                     { ui.shortcutPickerDestination = PinDestination.FolderTarget(folder.id) }
@@ -495,14 +528,41 @@ internal fun LauncherInWindowOverlays(
             ui.folderOptionsTarget = null
         } else {
             val isSmart = SmartFolders.isSmartFolder(folder.id)
+            val parentFolder = target.parentFolderId?.let { launcherState.folders[it] }
             FolderOptionsOverlay(
                 folder = folder,
                 location = target.location,
                 isLinked = launcherState.isFolderLinked(folder.id),
+                parentFolderName = parentFolder?.name,
                 isPointerStillDown = isLongPressHeld,
                 anchorRect = target.anchorRect,
                 onDismiss = { ui.folderOptionsTarget = null },
-                onOpen = { ui.openFolderTarget = target },
+                onOpen = {
+                    if (target.parentFolderId != null && ui.openFolderTarget?.folderId == target.parentFolderId) {
+                        ui.pushNestedFolder(folder.id)
+                    } else {
+                        ui.openFolderTarget = target
+                    }
+                },
+                onFolderSettings = { ui.folderSettingsFolderId = folder.id },
+                onCreateSubfolder = if (!isSmart) {
+                    { ui.creatingSubfolderParentId = folder.id }
+                } else {
+                    null
+                },
+                onMoveToFolder = if (!isSmart) {
+                    { ui.movingFolderToParentId = folder.id }
+                } else {
+                    null
+                },
+                onRemoveFromParentFolder = if (parentFolder != null) {
+                    {
+                        stateHolder.removeChildFolderFromParent(parentFolder.id, folder.id)
+                        callbacks.onShowToast("Removed '${folder.name}' from ${parentFolder.name}")
+                    }
+                } else {
+                    null
+                },
                 onAddWidget = { ui.widgetPickerDestination = WidgetDestination.FolderTarget(folder.id) },
                 onAddShortcut = { ui.shortcutPickerDestination = PinDestination.FolderTarget(folder.id) },
                 onAddContact = { ui.contactPickerDestination = PinDestination.FolderTarget(folder.id) },
@@ -1065,6 +1125,8 @@ internal fun LauncherDialogsHost(
             onToggleHideHomeAppsInDrawer = { stateHolder.setHideHomeAppsInDrawer(it) },
             onToggleHideFolderAppsInDrawerHighlights = { stateHolder.setHideFolderAppsInDrawerHighlights(it) },
             onToggleShowFolderSections = { stateHolder.setShowFolderSections(it) },
+            onFolderColumnsChange = { stateHolder.setFolderColumns(it) },
+            onFolderSortModeChange = { stateHolder.setFolderSortMode(it) },
             onToggleSubGridPositioning = { stateHolder.setSubGridPositioning(it) },
             onToggleShowMostUsedAppsInDrawer = { stateHolder.setShowMostUsedAppsInDrawer(it) },
             onToggleShowMostUsedFolderInDrawer = { stateHolder.setShowMostUsedFolderInDrawer(it) },
@@ -1267,11 +1329,162 @@ internal fun LauncherDialogsHost(
                 initialName = null,
                 allApps = ui.allApps,
                 initialSelectedKeys = folder.appKeys.toSet(),
+                rememberedAppLabels = launcherState.rememberedAppLabels,
                 confirmLabel = "Save",
                 onDismiss = { ui.manageAppsFolderId = null },
                 onConfirm = { _, selectedKeys ->
                     stateHolder.updateFolderApps(folderId, selectedKeys)
                     ui.manageAppsFolderId = null
+                }
+            )
+        }
+    }
+
+    ui.creatingSubfolderParentId?.let { parentId ->
+        val parent = launcherState.folders[parentId]
+        if (parent == null) {
+            ui.creatingSubfolderParentId = null
+        } else {
+            CreateOrEditFolderAppsDialog(
+                title = "New Subfolder in ${parent.name}",
+                initialName = "",
+                allApps = ui.allApps,
+                initialSelectedKeys = emptySet(),
+                confirmLabel = "Create",
+                onDismiss = { ui.creatingSubfolderParentId = null },
+                onConfirm = { name, selectedKeys ->
+                    val created = stateHolder.createNestedFolder(parentId, name, selectedKeys)
+                    ui.creatingSubfolderParentId = null
+                    if (created != null) {
+                        callbacks.onShowToast("Created '${created.name}' inside ${parent.name}")
+                    }
+                }
+            )
+        }
+    }
+
+    ui.addExistingSubfolderParentId?.let { parentId ->
+        val parent = launcherState.folders[parentId]
+        if (parent == null) {
+            ui.addExistingSubfolderParentId = null
+        } else {
+            val eligible = launcherState.folders.values
+                .filter { candidate ->
+                    candidate.id != parentId &&
+                        !SmartFolders.isSmartFolder(candidate.id) &&
+                        candidate.id !in parent.childFolderIds &&
+                        !launcherState.isDescendantFolder(candidate.id, parentId)
+                }
+                .sortedBy { it.name.lowercase() }
+            PickExistingFolderDialog(
+                title = "Add Folder to ${parent.name}",
+                subtitle = "Choose an existing folder to nest inside ${parent.name}",
+                folders = eligible,
+                emptyMessage = "No other folders can be nested here.",
+                onDismiss = { ui.addExistingSubfolderParentId = null },
+                onSelectFolder = { chosen ->
+                    val prevParent = launcherState.parentFolderIdOf(chosen.id)
+                    if (stateHolder.addExistingFolderToFolder(
+                            parentFolderId = parentId,
+                            childFolderId = chosen.id,
+                            sourceParentFolderId = prevParent,
+                            removeFromDrawer = prevParent == null && !launcherState.isFolderOnHome(chosen.id)
+                        )
+                    ) {
+                        callbacks.onShowToast("Nested '${chosen.name}' inside ${parent.name}")
+                    }
+                }
+            )
+        }
+    }
+
+    ui.movingFolderToParentId?.let { childId ->
+        val child = launcherState.folders[childId]
+        if (child == null) {
+            ui.movingFolderToParentId = null
+        } else {
+            val prevParent = launcherState.parentFolderIdOf(childId)
+            val eligibleParents = launcherState.folders.values
+                .filter { candidate ->
+                    candidate.id != childId &&
+                        candidate.id != prevParent &&
+                        !SmartFolders.isSmartFolder(candidate.id) &&
+                        !launcherState.isDescendantFolder(childId, candidate.id)
+                }
+                .sortedBy { it.name.lowercase() }
+            PickExistingFolderDialog(
+                title = "Nest '${child.name}' Inside…",
+                subtitle = "Choose a parent folder",
+                folders = eligibleParents,
+                emptyMessage = "No other eligible parent folders found.",
+                onDismiss = { ui.movingFolderToParentId = null },
+                onSelectFolder = { targetParent ->
+                    val homeItemId = launcherState.pages
+                        .asSequence()
+                        .flatMap { it.items.asSequence() }
+                        .firstOrNull { it is com.anu.launcher.model.HomeItem.FolderRef && it.folderId == childId }
+                        ?.id
+                    if (stateHolder.addExistingFolderToFolder(
+                            parentFolderId = targetParent.id,
+                            childFolderId = childId,
+                            sourceParentFolderId = prevParent,
+                            removeFromDrawer = true,
+                            draggedHomeItemId = homeItemId
+                        )
+                    ) {
+                        if (ui.openFolderTarget?.folderId == childId) {
+                            ui.openFolderTarget = null
+                        }
+                        callbacks.onShowToast("Moved '${child.name}' into ${targetParent.name}")
+                    }
+                }
+            )
+        }
+    }
+
+    ui.folderSettingsFolderId?.let { folderId ->
+        val installedKeys = remember(ui.allApps) { ui.allApps.mapTo(HashSet()) { it.key } }
+        val folder = launcherState.resolveFolder(folderId, installedKeys)
+        if (folder == null) {
+            ui.folderSettingsFolderId = null
+        } else {
+            val isSmart = SmartFolders.isSmartFolder(folder.id)
+            val uninstalledPairs = remember(folder.appKeys, installedKeys, launcherState.rememberedAppLabels) {
+                if (isSmart) emptyList()
+                else folder.appKeys
+                    .filter { it !in installedKeys }
+                    .map { key -> key to (launcherState.rememberedAppLabels[key] ?: key.substringBefore('/')) }
+            }
+            FolderSettingsDialog(
+                folder = folder,
+                isSmart = isSmart,
+                defaultFolderColumns = launcherState.settings.folderColumns,
+                defaultFolderSortMode = launcherState.settings.folderSortMode,
+                defaultShowFolderSections = launcherState.settings.showFolderSections,
+                uninstalledRememberedApps = uninstalledPairs,
+                onDismiss = { ui.folderSettingsFolderId = null },
+                onUpdateFolderSettings = { cols, sort, sections ->
+                    stateHolder.updateFolderSettings(folder.id, cols, sort, sections)
+                },
+                onStartReorder = if (!isSmart) {
+                    {
+                        ui.pendingReorderFolderId = folder.id
+                        if (ui.openFolderTarget?.folderId != folder.id) {
+                            ui.openFolderTarget = FolderContextTarget(
+                                folderId = folder.id,
+                                location = if (launcherState.isFolderOnHome(folder.id)) FolderLocation.HOME else FolderLocation.DRAWER
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                onForgetUninstalledApp = { appKey ->
+                    stateHolder.forgetUninstalledAppInFolder(folder.id, appKey)
+                },
+                onOpenGlobalSettings = {
+                    ui.openFolderTarget = null
+                    ui.isSettingsOpen = true
                 }
             )
         }

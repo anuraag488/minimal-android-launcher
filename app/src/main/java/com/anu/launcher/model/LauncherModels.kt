@@ -164,6 +164,39 @@ enum class HideFolderAppsMode(
     }
 }
 
+object FolderGridConfig {
+    const val DEFAULT_COLUMNS = 4
+    const val MIN_COLUMNS = 3
+    const val MAX_COLUMNS = 6
+}
+
+enum class FolderSortMode(
+    val storageKey: String,
+    val label: String
+) {
+    USER_DEFINED("user_defined", "User-defined"),
+    NAME("name", "Name (A–Z)"),
+    USAGE("usage", "Usage");
+
+    companion object {
+        fun fromStorageKey(key: String?): FolderSortMode {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: USER_DEFINED
+        }
+
+        fun fromStorageKeyOrNull(key: String?): FolderSortMode? {
+            if (key.isNullOrBlank()) return null
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
+        }
+    }
+}
+
+object FolderItemOrderKeys {
+    fun forFolder(folderId: String): String = "folder:$folderId"
+    fun forApp(appKey: String): String = "app:$appKey"
+    fun forShortcut(shortcutId: String): String = "shortcut:$shortcutId"
+    fun forContact(lookupKey: String): String = "contact:$lookupKey"
+}
+
 enum class DrawerAzRailPosition(
     val storageKey: String,
     val label: String
@@ -727,7 +760,12 @@ data class LauncherFolder(
     val appKeys: List<String>,
     val widgets: List<FolderWidget> = emptyList(),
     val shortcutIds: List<String> = emptyList(),
-    val contactLookupKeys: List<String> = emptyList()
+    val contactLookupKeys: List<String> = emptyList(),
+    val childFolderIds: List<String> = emptyList(),
+    val sortMode: FolderSortMode? = null,
+    val gridColumns: Int? = null,
+    val showSections: Boolean? = null,
+    val customItemOrder: List<String> = emptyList()
 )
 
 /**
@@ -829,6 +867,8 @@ data class LauncherSettings(
     val hideHomeAppsInDrawer: Boolean = false,
     val hideFolderAppsInDrawerHighlights: Boolean = true,
     val showFolderSections: Boolean = false,
+    val folderColumns: Int = FolderGridConfig.DEFAULT_COLUMNS,
+    val folderSortMode: FolderSortMode = FolderSortMode.USER_DEFINED,
     val homeColumns: Int = HomeGridConfig.DEFAULT_COLUMNS,
     val homeRows: Int = HomeGridConfig.DEFAULT_ROWS,
     val drawerColumns: Int = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
@@ -900,6 +940,7 @@ data class LauncherState(
     val appUsageStats: Map<String, AppUsageStats> = emptyMap(),
     val pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap(),
     val cachedContacts: Map<String, CachedContact> = emptyMap(),
+    val rememberedAppLabels: Map<String, String> = emptyMap(),
     val recentSearchItems: List<RecentSearchItem> = emptyList(),
     val notificationRules: List<NotificationRule> = emptyList()
 ) {
@@ -1014,12 +1055,82 @@ data class LauncherState(
     fun isFolderLinked(folderId: String): Boolean =
         isFolderInDrawer(folderId) && isFolderOnHome(folderId)
 
+    fun isFolderNestedInAnyParent(folderId: String): Boolean =
+        folders.values.any { folderId in it.childFolderIds }
+
+    fun parentFolderIdOf(folderId: String): String? =
+        folders.values.firstOrNull { folderId in it.childFolderIds }?.id
+
+    fun isFolderReferencedAnywhere(folderId: String): Boolean =
+        isFolderOnHome(folderId) || isFolderInDrawer(folderId) || isFolderNestedInAnyParent(folderId)
+
+    fun isDescendantFolder(ancestorId: String, candidateChildId: String): Boolean {
+        if (ancestorId == candidateChildId) return true
+        val visited = HashSet<String>()
+        val queue = ArrayDeque<String>()
+        queue.add(ancestorId)
+        visited.add(ancestorId)
+        while (queue.isNotEmpty()) {
+            val cur = queue.removeFirst()
+            val f = folders[cur] ?: continue
+            for (childId in f.childFolderIds) {
+                if (childId == candidateChildId) return true
+                if (visited.add(childId)) queue.addLast(childId)
+            }
+        }
+        return false
+    }
+
+    fun collectFolderAppKeysRecursive(folderId: String): Set<String> {
+        val result = LinkedHashSet<String>()
+        val visited = HashSet<String>()
+        val queue = ArrayDeque<String>()
+        queue.add(folderId)
+        visited.add(folderId)
+        while (queue.isNotEmpty()) {
+            val cur = queue.removeFirst()
+            val f = folders[cur] ?: continue
+            result.addAll(f.appKeys)
+            for (childId in f.childFolderIds) {
+                if (visited.add(childId)) queue.addLast(childId)
+            }
+        }
+        return result
+    }
+
+    fun folderUsageScoreRecursive(folderId: String, nowMillis: Long = System.currentTimeMillis()): Double {
+        var best = 0.0
+        val visited = HashSet<String>()
+        val queue = ArrayDeque<String>()
+        queue.add(folderId)
+        visited.add(folderId)
+        while (queue.isNotEmpty()) {
+            val cur = queue.removeFirst()
+            val f = folders[cur] ?: continue
+            f.appKeys.forEach { key ->
+                val s = appUsageStats[key]?.effectiveScore(nowMillis) ?: 0.0
+                if (s > best) best = s
+            }
+            f.shortcutIds.forEach { sid ->
+                val s = appUsageStats[MostUsedKeys.forShortcut(sid)]?.effectiveScore(nowMillis) ?: 0.0
+                if (s > best) best = s
+            }
+            f.contactLookupKeys.forEach { lk ->
+                val s = appUsageStats[MostUsedKeys.forContact(lk)]?.effectiveScore(nowMillis) ?: 0.0
+                if (s > best) best = s
+            }
+            for (childId in f.childFolderIds) {
+                if (visited.add(childId)) queue.addLast(childId)
+            }
+        }
+        return best
+    }
+
     fun appsHiddenInDrawer(): Set<String> = buildSet {
         when (settings.hideFolderAppsMode) {
             HideFolderAppsMode.OFF -> Unit
             HideFolderAppsMode.DRAWER_FOLDERS -> drawerFolderIds
-                .mapNotNull { folders[it] }
-                .forEach { addAll(it.appKeys) }
+                .forEach { addAll(collectFolderAppKeysRecursive(it)) }
             HideFolderAppsMode.ALL_FOLDERS -> folders.values
                 .forEach { addAll(it.appKeys) }
         }
@@ -1106,6 +1217,11 @@ sealed interface DragPayload {
         val fromLocation: FolderLocation,
         val isSmartFolder: Boolean = false
     ) : DragPayload
+    data class FolderSubfolder(
+        val parentFolderId: String,
+        val childFolderId: String,
+        val fromLocation: FolderLocation
+    ) : DragPayload
 }
 
 sealed interface PinDestination {
@@ -1133,7 +1249,7 @@ data class ActiveDrag(
     val promotedToHome: Boolean = false,
     val dragThresholdPx: Float = when (payload) {
         is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> 10f
-        is DragPayload.FolderApp, is DragPayload.FolderShortcut, is DragPayload.FolderContact -> 18f
+        is DragPayload.FolderApp, is DragPayload.FolderShortcut, is DragPayload.FolderContact, is DragPayload.FolderSubfolder -> 18f
         else -> 28f
     }
 ) {
@@ -1144,7 +1260,8 @@ data class ActiveDrag(
         get() = hasEnteredDragMode && (
             payload is DragPayload.FolderApp ||
                 payload is DragPayload.FolderShortcut ||
-                payload is DragPayload.FolderContact
+                payload is DragPayload.FolderContact ||
+                payload is DragPayload.FolderSubfolder
             )
 
     val isOverHomeCanvas: Boolean
@@ -1165,6 +1282,8 @@ data class ActiveDrag(
             is DragPayload.FolderShortcut ->
                 hasEnteredDragMode && (payload.fromLocation == FolderLocation.HOME || promotedToHome)
             is DragPayload.FolderContact ->
+                hasEnteredDragMode && (payload.fromLocation == FolderLocation.HOME || promotedToHome)
+            is DragPayload.FolderSubfolder ->
                 hasEnteredDragMode && (payload.fromLocation == FolderLocation.HOME || promotedToHome)
         }
 }

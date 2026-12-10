@@ -8,6 +8,8 @@ import com.anu.launcher.model.CalendarWidgetConfig
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerSearchBarPosition
+import com.anu.launcher.model.FolderGridConfig
+import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.FolderWidget
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HideFolderAppsMode
@@ -158,6 +160,11 @@ class LauncherStorage(context: Context) {
             hideHomeAppsInDrawer = settingsObj?.optBoolean("hideHomeAppsInDrawer", false) ?: false,
             hideFolderAppsInDrawerHighlights = settingsObj?.optBoolean("hideFolderAppsInDrawerHighlights", true) ?: true,
             showFolderSections = settingsObj?.optBoolean("showFolderSections", false) ?: false,
+            folderColumns = (
+                settingsObj?.optInt("folderColumns", FolderGridConfig.DEFAULT_COLUMNS)
+                    ?: FolderGridConfig.DEFAULT_COLUMNS
+                ).coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS),
+            folderSortMode = FolderSortMode.fromStorageKey(settingsObj?.optString("folderSortMode")),
             homeColumns = (settingsObj?.optInt("homeColumns", HomeGridConfig.DEFAULT_COLUMNS)
                 ?: HomeGridConfig.DEFAULT_COLUMNS).coerceIn(HomeGridConfig.MIN_COLUMNS, HomeGridConfig.MAX_COLUMNS),
             homeRows = (settingsObj?.optInt("homeRows", HomeGridConfig.DEFAULT_ROWS)
@@ -309,6 +316,7 @@ class LauncherStorage(context: Context) {
         }
 
         val foldersMap = linkedMapOf<String, LauncherFolder>()
+        val rawChildFolderIds = linkedMapOf<String, List<String>>()
         val foldersArray = root.optJSONArray("folders") ?: JSONArray()
         for (i in 0 until foldersArray.length()) {
             val obj = foldersArray.optJSONObject(i) ?: continue
@@ -362,14 +370,81 @@ class LauncherStorage(context: Context) {
                     if (lk in contactsMap) add(lk)
                 }
             }
+            val childIds = buildList {
+                val chArr = obj.optJSONArray("childFolderIds") ?: JSONArray()
+                for (j in 0 until chArr.length()) {
+                    val cid = chArr.optString(j)
+                    if (cid.isNotBlank() && cid != id) add(cid)
+                }
+            }.distinct()
+            if (childIds.isNotEmpty()) {
+                rawChildFolderIds[id] = childIds
+            }
+            val folderSortMode = if (obj.has("sortMode") && !obj.isNull("sortMode")) {
+                FolderSortMode.fromStorageKeyOrNull(obj.optString("sortMode"))
+            } else {
+                null
+            }
+            val folderGridCols = if (obj.has("gridColumns") && !obj.isNull("gridColumns")) {
+                obj.optInt("gridColumns", FolderGridConfig.DEFAULT_COLUMNS)
+                    .coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
+            } else {
+                null
+            }
+            val folderShowSections = if (obj.has("showSections") && !obj.isNull("showSections")) {
+                obj.optBoolean("showSections")
+            } else {
+                null
+            }
+            val customOrder = buildList {
+                val ordArr = obj.optJSONArray("customItemOrder") ?: JSONArray()
+                for (j in 0 until ordArr.length()) {
+                    val token = ordArr.optString(j)
+                    if (token.isNotBlank()) add(token)
+                }
+            }.distinct()
             foldersMap[id] = LauncherFolder(
                 id = id,
                 name = name.ifBlank { "Folder" },
                 appKeys = appKeys,
                 widgets = folderWidgets,
                 shortcutIds = folderShortcutIds,
-                contactLookupKeys = folderContactKeys
+                contactLookupKeys = folderContactKeys,
+                childFolderIds = emptyList(),
+                sortMode = folderSortMode,
+                gridColumns = folderGridCols,
+                showSections = folderShowSections,
+                customItemOrder = customOrder
             )
+        }
+        // Second pass: attach valid, acyclic nested childFolderIds
+        if (rawChildFolderIds.isNotEmpty()) {
+            fun wouldCreateCycle(parentId: String, childId: String): Boolean {
+                if (parentId == childId) return true
+                val visited = HashSet<String>()
+                val queue = ArrayDeque<String>()
+                queue.add(childId)
+                visited.add(childId)
+                while (queue.isNotEmpty()) {
+                    val cur = queue.removeFirst()
+                    val curChildren = foldersMap[cur]?.childFolderIds.orEmpty()
+                    for (next in curChildren) {
+                        if (next == parentId) return true
+                        if (visited.add(next)) queue.addLast(next)
+                    }
+                }
+                return false
+            }
+            rawChildFolderIds.forEach { (parentId, candidateChildren) ->
+                val parent = foldersMap[parentId] ?: return@forEach
+                val validChildren = mutableListOf<String>()
+                for (cid in candidateChildren) {
+                    if (cid in foldersMap && !SmartFolders.isSmartFolder(cid) && !wouldCreateCycle(parentId, cid)) {
+                        validChildren.add(cid)
+                        foldersMap[parentId] = parent.copy(childFolderIds = validChildren.toList())
+                    }
+                }
+            }
         }
 
         val drawerFolderIds = buildList {
@@ -522,6 +597,19 @@ class LauncherStorage(context: Context) {
             }
         }
 
+        val rememberedAppLabels = linkedMapOf<String, String>()
+        val remObj = root.optJSONObject("rememberedAppLabels")
+        if (remObj != null) {
+            val keys = remObj.keys()
+            while (keys.hasNext()) {
+                val appKey = keys.next()
+                val label = remObj.optString(appKey).trim()
+                if (appKey.isNotBlank() && label.isNotEmpty()) {
+                    rememberedAppLabels[appKey] = label
+                }
+            }
+        }
+
         LauncherState(
             folders = foldersMap,
             drawerFolderIds = drawerFolderIds,
@@ -533,6 +621,7 @@ class LauncherStorage(context: Context) {
             appUsageStats = usageStats,
             pinnedShortcuts = shortcutsMap,
             cachedContacts = contactsMap,
+            rememberedAppLabels = rememberedAppLabels,
             recentSearchItems = recentSearchItems,
             notificationRules = notificationRules
         )
@@ -713,6 +802,8 @@ class LauncherStorage(context: Context) {
             put("hideHomeAppsInDrawer", state.settings.hideHomeAppsInDrawer)
             put("hideFolderAppsInDrawerHighlights", state.settings.hideFolderAppsInDrawerHighlights)
             put("showFolderSections", state.settings.showFolderSections)
+            put("folderColumns", state.settings.folderColumns)
+            put("folderSortMode", state.settings.folderSortMode.storageKey)
             put("homeColumns", state.settings.homeColumns)
             put("homeRows", state.settings.homeRows)
             put("drawerColumns", state.settings.drawerColumns)
@@ -795,6 +886,21 @@ class LauncherStorage(context: Context) {
             obj.put("widgets", widgetsArr)
             obj.put("shortcutIds", JSONArray(folder.shortcutIds))
             obj.put("contactLookupKeys", JSONArray(folder.contactLookupKeys))
+            if (folder.childFolderIds.isNotEmpty()) {
+                obj.put("childFolderIds", JSONArray(folder.childFolderIds))
+            }
+            if (folder.sortMode != null) {
+                obj.put("sortMode", folder.sortMode.storageKey)
+            }
+            if (folder.gridColumns != null) {
+                obj.put("gridColumns", folder.gridColumns)
+            }
+            if (folder.showSections != null) {
+                obj.put("showSections", folder.showSections)
+            }
+            if (folder.customItemOrder.isNotEmpty()) {
+                obj.put("customItemOrder", JSONArray(folder.customItemOrder))
+            }
             foldersArray.put(obj)
         }
         root.put("folders", foldersArray)
@@ -897,6 +1003,16 @@ class LauncherStorage(context: Context) {
             contactsArr.put(cObj)
         }
         root.put("cachedContacts", contactsArr)
+
+        if (state.rememberedAppLabels.isNotEmpty()) {
+            val remLabelsObj = JSONObject()
+            state.rememberedAppLabels.forEach { (appKey, lbl) ->
+                if (appKey.isNotBlank() && lbl.isNotBlank()) {
+                    remLabelsObj.put(appKey, lbl)
+                }
+            }
+            root.put("rememberedAppLabels", remLabelsObj)
+        }
 
         val recentArr = JSONArray()
         state.recentSearchItems.take(RecentSearchConfig.STORAGE_MAX_ITEMS).forEach { item ->

@@ -60,6 +60,8 @@ import com.anu.launcher.model.CalendarWidgetConfig
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerSearchBarPosition
+import com.anu.launcher.model.FolderGridConfig
+import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.HideFolderAppsMode
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGridConfig
@@ -111,6 +113,8 @@ fun LauncherSettingsDialog(
     onToggleHideHomeAppsInDrawer: (Boolean) -> Unit,
     onToggleHideFolderAppsInDrawerHighlights: (Boolean) -> Unit,
     onToggleShowFolderSections: (Boolean) -> Unit,
+    onFolderColumnsChange: (Int) -> Unit = {},
+    onFolderSortModeChange: (FolderSortMode) -> Unit = {},
     onToggleSubGridPositioning: (Boolean) -> Unit,
     onToggleShowMostUsedAppsInDrawer: (Boolean) -> Unit,
     onToggleShowMostUsedFolderInDrawer: (Boolean) -> Unit,
@@ -209,6 +213,8 @@ fun LauncherSettingsDialog(
     }
 
     val foldersSummary = buildList {
+        add("${settings.folderColumns} cols")
+        add(settings.folderSortMode.label)
         add(if (settings.showFolderSections) "Sections on" else "Unified grid")
         add(
             when (settings.hideFolderAppsMode) {
@@ -763,9 +769,66 @@ fun LauncherSettingsDialog(
                         expanded = SettingsSectionId.FOLDERS in expandedSections,
                         onToggle = { toggleSection(SettingsSectionId.FOLDERS) }
                     ) {
+                        GridStepperRow(
+                            title = "Folder grid columns",
+                            value = settings.folderColumns,
+                            min = FolderGridConfig.MIN_COLUMNS,
+                            max = FolderGridConfig.MAX_COLUMNS,
+                            onChange = onFolderColumnsChange
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = "Default folder sort order",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Order items inside folders (can also be overridden per folder via 3-dot → Folder settings)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FolderSortMode.entries.forEach { mode ->
+                                val isSelected = mode == settings.folderSortMode
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                        .border(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { onFolderSortModeChange(mode) }
+                                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = palette.divider)
+                        Spacer(modifier = Modifier.height(8.dp))
+
                         SettingToggleRow(
                             title = "Show sections in folders",
-                            subtitle = "Separate Widgets, Apps, Shortcuts, and Contacts with headers and dividers inside folders",
+                            subtitle = "Separate Widgets, Folders, Apps, Shortcuts, and Contacts with headers and dividers inside folders",
                             checked = settings.showFolderSections,
                             onCheckedChange = onToggleShowFolderSections
                         )

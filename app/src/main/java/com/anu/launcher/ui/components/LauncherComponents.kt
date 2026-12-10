@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -134,6 +135,13 @@ fun AppIconImage(
     }
 }
 
+val LocalLauncherFolders = compositionLocalOf<Map<String, LauncherFolder>> { emptyMap() }
+
+private sealed interface MiniFolderPreviewItem {
+    data class BitmapOrInitial(val bitmap: ImageBitmap?, val label: String) : MiniFolderPreviewItem
+    data class NestedFolderBadge(val label: String) : MiniFolderPreviewItem
+}
+
 @Composable
 fun FolderPreviewIcon(
     folder: LauncherFolder,
@@ -145,27 +153,36 @@ fun FolderPreviewIcon(
     shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
     cachedContacts: Map<String, CachedContact> = emptyMap(),
     cachedContactPhotos: Map<String, ImageBitmap?> = emptyMap(),
+    allFolders: Map<String, LauncherFolder> = LocalLauncherFolders.current,
     modifier: Modifier = Modifier
 ) {
     val previewBitmaps = remember(
+        folder.childFolderIds,
         folder.appKeys,
         folder.shortcutIds,
         folder.contactLookupKeys,
+        allFolders,
         appsByKey,
         pinnedShortcuts,
         shortcutIcons,
         cachedContacts,
         cachedContactPhotos
     ) {
-        buildList<Pair<ImageBitmap?, String>> {
+        buildList<MiniFolderPreviewItem> {
+            folder.childFolderIds.forEach { childId ->
+                val child = allFolders[childId]
+                if (child != null) {
+                    add(MiniFolderPreviewItem.NestedFolderBadge(child.name))
+                }
+            }
             folder.appKeys.mapNotNull { appsByKey[it] }.forEach { app ->
-                add(app.icon to app.label)
+                add(MiniFolderPreviewItem.BitmapOrInitial(app.icon, app.label))
             }
             folder.shortcutIds.mapNotNull { pinnedShortcuts[it] }.forEach { sc ->
-                add(shortcutIcons[sc.id] to sc.label)
+                add(MiniFolderPreviewItem.BitmapOrInitial(shortcutIcons[sc.id], sc.label))
             }
             folder.contactLookupKeys.mapNotNull { cachedContacts[it] }.forEach { c ->
-                add(cachedContactPhotos[c.lookupKey] to c.displayName)
+                add(MiniFolderPreviewItem.BitmapOrInitial(cachedContactPhotos[c.lookupKey], c.displayName))
             }
         }.take(4)
     }
@@ -286,43 +303,60 @@ fun FolderPreviewIcon(
 
 @Composable
 private fun MiniFolderCell(
-    item: Pair<ImageBitmap?, String>?,
+    item: MiniFolderPreviewItem?,
     cellSize: Dp,
     iconShape: IconShapeOption
 ) {
     val cellShape = remember(iconShape) { iconComposeShape(iconShape) }
-    if (item != null) {
-        val (bmp, label) = item
-        if (bmp != null) {
-            Image(
-                bitmap = bmp,
-                contentDescription = label,
-                modifier = Modifier.size(cellSize)
-            )
-        } else {
-            val palette = LocalLauncherPalette.current
+    val palette = LocalLauncherPalette.current
+    when (item) {
+        is MiniFolderPreviewItem.BitmapOrInitial -> {
+            if (item.bitmap != null) {
+                Image(
+                    bitmap = item.bitmap,
+                    contentDescription = item.label,
+                    modifier = Modifier.size(cellSize)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(cellSize)
+                        .clip(cellShape)
+                        .background(palette.cardSurfaceSubtle),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = item.label.take(1).uppercase(),
+                        color = palette.textPrimary,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        }
+        is MiniFolderPreviewItem.NestedFolderBadge -> {
             Box(
                 modifier = Modifier
                     .size(cellSize)
                     .clip(cellShape)
-                    .background(palette.cardSurfaceSubtle),
+                    .background(palette.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = label.take(1).uppercase(),
-                    color = palette.textPrimary,
-                    style = MaterialTheme.typography.labelSmall
+                Icon(
+                    painter = painterResource(R.drawable.ic_folder),
+                    contentDescription = item.label,
+                    tint = palette.primary,
+                    modifier = Modifier.size((cellSize * 0.68f).coerceAtLeast(8.dp))
                 )
             }
         }
-    } else {
-        val palette = LocalLauncherPalette.current
-        Box(
-            modifier = Modifier
-                .size(cellSize)
-                .clip(cellShape)
-                .background(palette.divider)
-        )
+        null -> {
+            Box(
+                modifier = Modifier
+                    .size(cellSize)
+                    .clip(cellShape)
+                    .background(palette.divider)
+            )
+        }
     }
 }
 
@@ -593,6 +627,11 @@ fun DragFloatingPreview(
             } else {
                 "Drop on another folder, Drawer, or drag up for Home"
             }
+            is DragPayload.FolderSubfolder -> if (payload.fromLocation == FolderLocation.HOME) {
+                "Drop on Home grid, another folder, or top to remove"
+            } else {
+                "Drop on another folder, Drawer, or drag up for Home"
+            }
         }
     }
 
@@ -780,6 +819,25 @@ fun DragFloatingPreview(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         DragPreviewLabels(contact.displayName, subtitle, accentColor)
+                    }
+                }
+                is DragPayload.FolderSubfolder -> {
+                    val child = folders[payload.childFolderId]
+                    if (child != null) {
+                        FolderPreviewIcon(
+                            folder = child,
+                            appsByKey = appsByKey,
+                            isLinked = false,
+                            size = 40.dp,
+                            iconShape = iconShape,
+                            pinnedShortcuts = pinnedShortcuts,
+                            shortcutIcons = shortcutIcons,
+                            cachedContacts = cachedContacts,
+                            cachedContactPhotos = cachedContactPhotos,
+                            allFolders = folders
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        DragPreviewLabels(child.name, subtitle, accentColor)
                     }
                 }
             }
