@@ -36,6 +36,7 @@ import androidx.core.view.WindowCompat
 import com.example.minimallauncher.data.AppRepository
 import com.example.minimallauncher.data.ContactsRepository
 import com.example.minimallauncher.data.DebugLogExporter
+import com.example.minimallauncher.data.LauncherLogger
 import com.example.minimallauncher.data.UpcomingCalendarEvent
 import com.example.minimallauncher.data.LauncherStateHolder
 import com.example.minimallauncher.data.LauncherStorage
@@ -186,6 +187,7 @@ class MainActivity : ComponentActivity() {
         }.onSuccess {
             showToast("Backup saved")
         }.onFailure { err ->
+            LauncherLogger.e(ERROR_TAG, "Backup export failed", err)
             showToast("Backup failed: ${err.localizedMessage ?: "unknown error"}")
         }
     }
@@ -217,9 +219,11 @@ class MainActivity : ComponentActivity() {
                 val suffix = if (notes.isEmpty()) "" else " (${notes.joinToString(", ")})"
                 showToast("Restored ${summary.pageCount} page(s), ${summary.folderCount} folder(s)$suffix")
             }.onFailure { err ->
+                LauncherLogger.e(ERROR_TAG, "Backup restore failed during parse/apply", err)
                 showToast("Restore failed: ${err.localizedMessage ?: "invalid backup"}")
             }
         }.onFailure { err ->
+            LauncherLogger.e(ERROR_TAG, "Backup restore failed reading selected document", err)
             showToast("Restore failed: ${err.localizedMessage ?: "unable to open file"}")
         }
     }
@@ -251,6 +255,7 @@ class MainActivity : ComponentActivity() {
                 result.onSuccess {
                     showToast(if (errorsOnly) "Error logs saved" else "Debug logs saved")
                 }.onFailure { err ->
+                    LauncherLogger.e(ERROR_TAG, "Log export failed (errorsOnly=$errorsOnly)", err)
                     showToast("Log export failed: ${err.localizedMessage ?: "unknown error"}")
                 }
             }
@@ -258,6 +263,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        LauncherLogger.init(this)
         DebugLogExporter.installCrashHandler(this)
         val cleanRestart = clearSavedStateOnNextCreate
         clearSavedStateOnNextCreate = false
@@ -388,7 +394,9 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         isActivityStarted = true
-        runCatching { appWidgetHost.startListening() }
+        runCatching { appWidgetHost.startListening() }.onFailure { err ->
+            LauncherLogger.e(ERROR_TAG, "appWidgetHost.startListening() failed", err)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -470,7 +478,9 @@ class MainActivity : ComponentActivity() {
         when (request.requestType) {
             LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT -> {
                 val info = request.shortcutInfo ?: return
-                val accepted = runCatching { request.accept() }.getOrDefault(false)
+                val accepted = runCatching { request.accept() }.onFailure { err ->
+                    LauncherLogger.e(ERROR_TAG, "PinItemRequest.accept() failed for shortcut ${info.`package`}/${info.id}", err)
+                }.getOrDefault(false)
                 if (!accepted) {
                     showToast("Unable to pin shortcut")
                     return
@@ -504,7 +514,9 @@ class MainActivity : ComponentActivity() {
                 val extras = Bundle().apply {
                     putInt(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
                 }
-                val accepted = runCatching { request.accept(extras) }.getOrDefault(false)
+                val accepted = runCatching { request.accept(extras) }.onFailure { err ->
+                    LauncherLogger.e(ERROR_TAG, "PinItemRequest.accept() failed for widget ${providerInfo.provider}", err)
+                }.getOrDefault(false)
                 if (!accepted) {
                     runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
                     showToast("Unable to add widget")
@@ -599,7 +611,8 @@ class MainActivity : ComponentActivity() {
                 REQUEST_RECONFIGURE_WIDGET,
                 null
             )
-        }.onFailure {
+        }.onFailure { err ->
+            LauncherLogger.e(ERROR_TAG, "Failed to open widget settings for widgetId=$appWidgetId", err)
             showToast("Unable to open widget settings")
         }
     }
@@ -652,7 +665,8 @@ class MainActivity : ComponentActivity() {
             }
             runCatching {
                 bindWidgetLauncher.launch(intent)
-            }.onFailure {
+            }.onFailure { err ->
+                LauncherLogger.e(ERROR_TAG, "Failed to launch ACTION_APPWIDGET_BIND for ${item.providerInfo.provider}", err)
                 cleanupPendingWidget()
                 showToast("Unable to bind widget")
             }
@@ -683,7 +697,8 @@ class MainActivity : ComponentActivity() {
                     REQUEST_CONFIGURE_WIDGET,
                     null
                 )
-            }.onFailure {
+            }.onFailure { err ->
+                LauncherLogger.w(ERROR_TAG, "Widget configure activity failed for $providerComp; committing widget anyway", err)
                 clearPendingReferences()
                 commitWidget(widgetId, heightDp, colSpan, rowSpan, destination, providerComp)
             }
@@ -767,7 +782,8 @@ class MainActivity : ComponentActivity() {
         }
         runCatching {
             createShortcutLauncher.launch(intent)
-        }.onFailure {
+        }.onFailure { err ->
+            LauncherLogger.e(ERROR_TAG, "Failed to open shortcut creator ${item.packageName}/${item.activityName}", err)
             showToast("Unable to open shortcut creator")
         }
     }
@@ -778,7 +794,10 @@ class MainActivity : ComponentActivity() {
             component = ComponentName(app.packageName, app.activityName)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
         }
-        runCatching { startActivity(intent) }
+        runCatching { startActivity(intent) }.onFailure { err ->
+            LauncherLogger.e(ERROR_TAG, "Failed to launch app ${app.packageName}/${app.activityName}", err)
+            showToast("Unable to open ${app.label}")
+        }
     }
 
     private fun openAppInfo(app: AppInfo) {
@@ -881,8 +900,14 @@ class MainActivity : ComponentActivity() {
 
 
     private fun clearSavedCrashLog() {
-        val cleared = DebugLogExporter.clearSavedCrashLog(this)
-        showToast(if (cleared) "Saved crash log cleared" else "No saved crash log")
+        val (crashCleared, errorCleared) = DebugLogExporter.clearSavedCrashAndErrorLogs(this)
+        val msg = when {
+            crashCleared && errorCleared -> "Saved crash & error logs cleared"
+            crashCleared -> "Saved crash log cleared"
+            errorCleared -> "Saved error logs cleared"
+            else -> "No saved crash or error logs"
+        }
+        showToast(msg)
     }
 
     private fun openCalendarEvent(event: UpcomingCalendarEvent) {
@@ -1026,7 +1051,8 @@ class MainActivity : ComponentActivity() {
     private fun openNotificationContent(item: ActiveNotificationItem) {
         val pending = item.contentIntent
         if (pending != null) {
-            runCatching { sendPendingIntentCompat(pending) }.onFailure {
+            runCatching { sendPendingIntentCompat(pending) }.onFailure { err ->
+                LauncherLogger.w(ERROR_TAG, "Notification contentIntent failed for ${item.packageName}; falling back to launch intent", err)
                 val launch = packageManager.getLaunchIntentForPackage(item.packageName)
                 if (launch != null) runCatching { startActivity(launch) }
             }
@@ -1048,7 +1074,8 @@ class MainActivity : ComponentActivity() {
             sendPendingIntentCompat(action.actionIntent)
         }.onSuccess {
             window.decorView.postDelayed({ NotificationHub.refresh() }, 350L)
-        }.onFailure {
+        }.onFailure { err ->
+            LauncherLogger.w(ERROR_TAG, "Notification action '${action.title}' failed for ${item.packageName}", err)
             openNotificationContent(item)
         }
     }
@@ -1082,7 +1109,8 @@ class MainActivity : ComponentActivity() {
         }.onSuccess {
             showToast("Reply sent")
             window.decorView.postDelayed({ NotificationHub.refresh() }, 450L)
-        }.onFailure {
+        }.onFailure { err ->
+            LauncherLogger.e(ERROR_TAG, "Direct reply failed for ${item.packageName}", err)
             showToast("Unable to send reply directly; opening app")
             openNotificationContent(item)
         }
@@ -1107,6 +1135,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val LIFECYCLE_TAG = "LauncherLifecycle"
+        private const val ERROR_TAG = "MainActivity"
         private const val REQUEST_CONFIGURE_WIDGET = 4001
         private const val REQUEST_RECONFIGURE_WIDGET = 4002
 

@@ -47,6 +47,10 @@ class LauncherStorage(context: Context) {
 
     private val appContext = context.applicationContext
     private val stateFile = File(appContext.filesDir, "launcher_state.json")
+
+    init {
+        LauncherLogger.init(appContext)
+    }
     private val backupFile = File(appContext.filesDir, "launcher_state.json.bak")
     private val tempFile = File(appContext.filesDir, "launcher_state.json.tmp")
     private val ioLock = Any()
@@ -59,12 +63,16 @@ class LauncherStorage(context: Context) {
         if (stateFile.exists()) {
             val primary = runCatching {
                 parseJson(stateFile.readText(Charsets.UTF_8)).getOrThrow()
+            }.onFailure { err ->
+                LauncherLogger.e(TAG, "Failed to load primary launcher_state.json; trying backup", err)
             }.getOrNull()
             if (primary != null) return@synchronized primary
         }
         if (backupFile.exists()) {
             val fallback = runCatching {
                 parseJson(backupFile.readText(Charsets.UTF_8)).getOrThrow()
+            }.onFailure { err ->
+                LauncherLogger.e(TAG, "Failed to load backup launcher_state.json.bak; falling back to default state", err)
             }.getOrNull()
             if (fallback != null) return@synchronized fallback
         }
@@ -87,6 +95,8 @@ class LauncherStorage(context: Context) {
                 runCatching { tempFile.delete() }
             }
             stateFile.lastModified()
+        }.onFailure { err ->
+            LauncherLogger.e(TAG, "Failed to save launcher_state.json", err)
         }.getOrDefault(if (stateFile.exists()) stateFile.lastModified() else 0L)
     }
 
@@ -904,6 +914,7 @@ class LauncherStorage(context: Context) {
     }
 
     companion object {
+        private const val TAG = "LauncherStorage"
         const val BACKUP_FORMAT = "minimal-launcher-backup"
         const val BACKUP_VERSION = 4
     }

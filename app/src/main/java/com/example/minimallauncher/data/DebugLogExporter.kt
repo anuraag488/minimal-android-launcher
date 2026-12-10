@@ -1,5 +1,7 @@
 package com.example.minimallauncher.data
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -10,9 +12,12 @@ import android.util.Log
 import com.example.minimallauncher.model.HomeItem
 import com.example.minimallauncher.model.LauncherState
 import java.io.File
+import java.time.Instant
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.ArrayDeque
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -23,10 +28,14 @@ object DebugLogExporter {
     private const val MAX_LOGCAT_LINES = 4000
     private const val MAX_LOGCAT_CHARS = 1_200_000
     private const val LOGCAT_TIMEOUT_SECONDS = 4L
+    private const val MAX_EXIT_REASONS = 10
+    private const val MAX_EXIT_TRACE_LINES = 30
+    private const val MAX_EXIT_TRACE_CHARS = 3_000
 
     private val crashHandlerInstalled = AtomicBoolean(false)
 
     fun installCrashHandler(context: Context) {
+        LauncherLogger.init(context)
         if (!crashHandlerInstalled.compareAndSet(false, true)) return
         val appContext = context.applicationContext
         val previous = Thread.getDefaultUncaughtExceptionHandler()
@@ -51,10 +60,18 @@ object DebugLogExporter {
         return file.exists() && file.length() > 0L
     }
 
+    fun hasSavedErrorLog(context: Context): Boolean = LauncherLogger.hasSavedErrorLog(context)
+
     fun clearSavedCrashLog(context: Context): Boolean {
         val file = File(context.applicationContext.filesDir, CRASH_FILE_NAME)
         if (!file.exists()) return false
         return runCatching { file.delete() }.getOrDefault(false)
+    }
+
+    fun clearSavedCrashAndErrorLogs(context: Context): Pair<Boolean, Boolean> {
+        val crashCleared = clearSavedCrashLog(context)
+        val errorCleared = LauncherLogger.clearErrorLog(context)
+        return crashCleared to errorCleared
     }
 
     fun buildDebugReport(
@@ -79,7 +96,7 @@ object DebugLogExporter {
         val folderWidgets = state.folders.values.flatMap { it.widgets }
         val settings = state.settings
 
-        return buildString(if (errorsOnly) 16 * 1024 else 64 * 1024) {
+        return buildString(if (errorsOnly) 24 * 1024 else 64 * 1024) {
             appendLine(
                 if (errorsOnly) "=== Minimal Launcher Error Log Report ==="
                 else "=== Minimal Launcher Debug Report ==="
@@ -88,7 +105,12 @@ object DebugLogExporter {
             appendLine("Package: $pkgName")
             appendLine("Version: $versionName ($versionCode)")
             appendLine("PID: ${Process.myPid()} | UID: ${Process.myUid()}")
-            appendLine("Scope: ${if (errorsOnly) "Errors & Fatal (*:E) + Crash Log" else "All Process Logs"}")
+            val scopeLabel = if (errorsOnly) {
+                "Errors & Fatal (*:E) + Crash Log + Persistent Error Log + Exit Reasons"
+            } else {
+                "All Process Logs + Crash Log + Persistent Error Log + Exit Reasons"
+            }
+            appendLine("Scope: $scopeLabel")
             appendLine()
 
             appendLine("=== Device & OS ===")
@@ -134,6 +156,10 @@ object DebugLogExporter {
             appendLine("Weather: enabled=${settings.showWeatherInNotificationCard}, apiKey=${if (settings.weatherApiKey.isBlank()) "<empty>" else "<set>"}, manualLocation=${if (settings.weatherManualLocation.isBlank()) "<empty>" else "<set>"}, intervalMin=${settings.weatherUpdateIntervalMinutes}")
             appendLine()
 
+            appendLine("=== Recent Process Exit Reasons (OS Kills / ANRs / Crashes) ===")
+            appendLine(collectHistoricalExitReasons(appContext))
+            appendLine()
+
             appendLine("=== Previous Uncaught Crash ===")
             val crashFile = File(appContext.filesDir, CRASH_FILE_NAME)
             if (crashFile.exists() && crashFile.length() > 0L) {
@@ -143,6 +169,11 @@ object DebugLogExporter {
             }
             appendLine()
 
+            appendLine("=== Persistent Launcher Error Log (Survives Restarts) ===")
+            val persistedErrors = LauncherLogger.readErrorLog(appContext)
+            appendLine(if (persistedErrors.isNotBlank()) persistedErrors else "(none recorded)")
+            appendLine()
+
             val pid = Process.myPid()
             appendLine(
                 if (errorsOnly) "=== Process Error Logcat (PID $pid, E/F only) ==="
@@ -150,6 +181,108 @@ object DebugLogExporter {
             )
             appendLine(collectOwnProcessLogcat(pid, errorsOnly))
         }
+    }
+
+    private fun collectHistoricalExitReasons(context: Context): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return "(requires Android 11+)"
+        }
+        return runCatching {
+            val am = context.getSystemService(ActivityManager::class.java)
+                ?: return@runCatching "(ActivityManager unavailable)"
+            val exits = am.getHistoricalProcessExitReasons(context.packageName, 0, MAX_EXIT_REASONS)
+            if (exits.isEmpty()) {
+                return@runCatching "(no historical process exits recorded)"
+            }
+            val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z")
+            val zone = ZoneId.systemDefault()
+            buildString {
+                exits.forEachIndexed { idx, info ->
+                    val ts = fmt.format(Instant.ofEpochMilli(info.timestamp).atZone(zone))
+                    val reason = exitReasonName(info.reason)
+                    val importance = importanceName(info.importance)
+                    val pssMb = String.format(Locale.US, "%.1fMB", info.pss / 1024.0)
+                    val rssMb = String.format(Locale.US, "%.1fMB", info.rss / 1024.0)
+                    append("#${idx + 1} [$ts] pid=${info.pid} reason=$reason status=${info.status} importance=$importance pss=$pssMb rss=$rssMb")
+                    val desc = info.description?.trim()
+                    if (!desc.isNullOrEmpty()) {
+                        append(" desc=\"$desc\"")
+                    }
+                    appendLine()
+                    if (
+                        info.reason == ApplicationExitInfo.REASON_ANR ||
+                        info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE
+                    ) {
+                        val excerpt = readExitTraceExcerpt(info)
+                        if (excerpt.isNotBlank()) {
+                            appendLine("  --- trace excerpt ---")
+                            excerpt.lines().forEach { line ->
+                                appendLine("  $line")
+                            }
+                        }
+                    }
+                }
+            }.trimEnd()
+        }.getOrElse { err ->
+            "(failed to query exit reasons: ${err.message})"
+        }
+    }
+
+    private fun readExitTraceExcerpt(info: ApplicationExitInfo): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return ""
+        return runCatching {
+            info.traceInputStream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                val out = StringBuilder()
+                var lines = 0
+                while (lines < MAX_EXIT_TRACE_LINES && out.length < MAX_EXIT_TRACE_CHARS) {
+                    val line = reader.readLine() ?: break
+                    out.appendLine(line)
+                    lines++
+                }
+                out.toString().trimEnd()
+            }.orEmpty()
+        }.getOrDefault("")
+    }
+
+    private fun exitReasonName(reason: Int): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return reason.toString()
+        return when (reason) {
+            ApplicationExitInfo.REASON_EXIT_SELF -> "EXIT_SELF"
+            ApplicationExitInfo.REASON_SIGNALED -> "SIGNALED"
+            ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY"
+            ApplicationExitInfo.REASON_CRASH -> "CRASH"
+            ApplicationExitInfo.REASON_CRASH_NATIVE -> "CRASH_NATIVE"
+            ApplicationExitInfo.REASON_ANR -> "ANR"
+            ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "INIT_FAILURE"
+            ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "PERMISSION_CHANGE"
+            ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "EXCESSIVE_RESOURCE_USAGE"
+            ApplicationExitInfo.REASON_USER_REQUESTED -> "USER_REQUESTED"
+            ApplicationExitInfo.REASON_USER_STOPPED -> "USER_STOPPED"
+            ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "DEPENDENCY_DIED"
+            ApplicationExitInfo.REASON_OTHER -> "OTHER"
+            else -> when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    reason == ApplicationExitInfo.REASON_FREEZER -> "FREEZER"
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                    reason == ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE -> "PACKAGE_STATE_CHANGE"
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                    reason == ApplicationExitInfo.REASON_PACKAGE_UPDATED -> "PACKAGE_UPDATED"
+                else -> "UNKNOWN($reason)"
+            }
+        }
+    }
+
+    private fun importanceName(importance: Int): String = when (importance) {
+        ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND -> "FOREGROUND"
+        ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE -> "FG_SERVICE"
+        ActivityManager.RunningAppProcessInfo.IMPORTANCE_TOP_SLEEPING -> "TOP_SLEEPING"
+        ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE -> "VISIBLE"
+        ActivityManager.RunningAppProcessInfo.IMPORTANCE_PERCEPTIBLE -> "PERCEPTIBLE"
+        ActivityManager.RunningAppProcessInfo.IMPORTANCE_CANT_SAVE_STATE -> "CANT_SAVE_STATE"
+        ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE -> "SERVICE"
+        ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED -> "CACHED"
+        ActivityManager.RunningAppProcessInfo.IMPORTANCE_GONE -> "GONE"
+        else -> importance.toString()
     }
 
     private fun resolveVersionInfo(context: Context, packageName: String): Pair<String, Long> {

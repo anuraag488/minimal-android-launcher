@@ -35,6 +35,7 @@ import android.widget.Toast
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.example.minimallauncher.data.LauncherLogger
 import com.example.minimallauncher.data.LauncherStorage
 import com.example.minimallauncher.data.toImageBitmap
 import com.example.minimallauncher.model.NotificationRule
@@ -343,6 +344,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     override fun onCreate() {
         super.onCreate()
+        LauncherLogger.init(applicationContext)
         ensureSyncHandler()
     }
 
@@ -355,6 +357,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                 runCatching {
                     NotificationHub.rules = LauncherStorage(applicationContext).load().notificationRules
                     NotificationHub.rulesLoaded = true
+                }.onFailure { err ->
+                    LauncherLogger.e(TAG, "Failed to load notification rules on listener connect", err)
                 }
             }
             syncActiveNotificationsInternal()
@@ -552,6 +556,9 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     private fun syncActiveNotificationsInternal() {
         pruneExpiredPendingCancels()
         val rawList = runCatching { activeNotifications?.toList().orEmpty() }
+            .onFailure { err ->
+                LauncherLogger.e(TAG, "Failed to fetch activeNotifications", err)
+            }
             .getOrDefault(emptyList())
             .filterNot { pendingCancelKeys.containsKey(it.key) }
         val pm = packageManager
@@ -739,7 +746,9 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         if (snoozeRule != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                             val durationMs = snoozeRule.snoozeDurationMinutes.coerceIn(5, 240) * 60_000L
                             pendingCancelKeys[sbn.key] = nowRuleMs
-                            runCatching { snoozeNotification(sbn.key, durationMs) }
+                            runCatching { snoozeNotification(sbn.key, durationMs) }.onFailure { err ->
+                                LauncherLogger.e(TAG, "Failed to snooze notification ${sbn.packageName}", err)
+                            }
                             return@mapNotNull null
                         }
 
@@ -804,6 +813,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         customContentView = customContentView,
                         customBigContentView = customBigContentView
                     )
+                }.onFailure { err ->
+                    LauncherLogger.e(TAG, "Failed to parse notification from ${sbn.packageName}", err)
                 }.getOrNull()
             }
             .sortedWith(
@@ -925,6 +936,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             val created = ActiveMediaSessionHandle(token, controller, callback)
             mediaSessions[sbnKey] = created
             created
+        }.onFailure { err ->
+            LauncherLogger.w(TAG, "Failed to attach MediaController for $sbnKey", err)
         }.getOrNull()
     }
 
@@ -1220,10 +1233,13 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             } else {
                 pendingIntent.send()
             }
+        }.onFailure { err ->
+            LauncherLogger.e(TAG, "Auto-tap notification PendingIntent failed", err)
         }
     }
 
     companion object {
+        private const val TAG = "NotifListenerService"
         private const val MAX_PARSED_MESSAGES = 20
         private const val PENDING_CANCEL_TTL_MS = 3_000L
         private const val MAX_CACHED_ICONS = 160

@@ -71,7 +71,8 @@ class LauncherStateHolder(
         if (saveScheduled.compareAndSet(false, true)) {
             runCatching {
                 saveExecutor.execute { drainPendingSaves() }
-            }.onFailure {
+            }.onFailure { err ->
+                LauncherLogger.e("LauncherStateHolder", "Async save scheduling failed; falling back to sync save", err)
                 saveScheduled.set(false)
                 val fallback = pendingSaveState.getAndSet(null)
                 if (fallback != null) {
@@ -90,7 +91,9 @@ class LauncherStateHolder(
         } finally {
             saveScheduled.set(false)
             if (pendingSaveState.get() != null && saveScheduled.compareAndSet(false, true)) {
-                runCatching { saveExecutor.execute { drainPendingSaves() } }
+                runCatching { saveExecutor.execute { drainPendingSaves() } }.onFailure { err ->
+                    LauncherLogger.e("LauncherStateHolder", "Failed to re-enqueue pending state save", err)
+                }
             }
         }
     }

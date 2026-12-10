@@ -256,6 +256,7 @@ fun LauncherSettingsDialog(
     ).count { it }
     val context = LocalContext.current
     var hasSavedCrashLog by remember { mutableStateOf(DebugLogExporter.hasSavedCrashLog(context)) }
+    var hasSavedErrorLog by remember { mutableStateOf(DebugLogExporter.hasSavedErrorLog(context)) }
     val systemSummary = "$enabledPermissionsCount/3 permissions • Backup & Debug Logs"
 
     LauncherBottomSheetDialog(
@@ -1376,13 +1377,16 @@ fun LauncherSettingsDialog(
                             onRestoreLayout()
                         }
 
+                        val logBadgeSuffix = when {
+                            hasSavedCrashLog && hasSavedErrorLog -> " (crash & errors captured)"
+                            hasSavedCrashLog -> " (crash log captured)"
+                            hasSavedErrorLog -> " (errors captured)"
+                            else -> ""
+                        }
+
                         ActionMenuRow(
                             iconRes = R.drawable.ic_info,
-                            label = if (hasSavedCrashLog) {
-                                "Export debug logs (crash log captured)"
-                            } else {
-                                "Export debug logs"
-                            },
+                            label = "Export debug logs$logBadgeSuffix",
                             tint = if (hasSavedCrashLog) palette.warning else palette.textPrimary
                         ) {
                             onDismiss()
@@ -1391,24 +1395,26 @@ fun LauncherSettingsDialog(
 
                         ActionMenuRow(
                             iconRes = R.drawable.ic_info,
-                            label = if (hasSavedCrashLog) {
-                                "Export error logs only (crash log captured)"
-                            } else {
-                                "Export error logs only"
-                            },
-                            tint = if (hasSavedCrashLog) palette.warning else palette.textPrimary
+                            label = "Export error logs only$logBadgeSuffix",
+                            tint = if (hasSavedCrashLog || hasSavedErrorLog) palette.warning else palette.textPrimary
                         ) {
                             onDismiss()
                             onExportErrorLogs()
                         }
 
-                        if (hasSavedCrashLog) {
+                        if (hasSavedCrashLog || hasSavedErrorLog) {
+                            val clearLabel = when {
+                                hasSavedCrashLog && hasSavedErrorLog -> "Clear saved crash & error logs"
+                                hasSavedCrashLog -> "Clear saved crash log"
+                                else -> "Clear saved error logs"
+                            }
                             ActionMenuRow(
                                 iconRes = R.drawable.ic_delete,
-                                label = "Clear saved crash log",
+                                label = clearLabel,
                                 tint = palette.danger
                             ) {
                                 hasSavedCrashLog = false
+                                hasSavedErrorLog = false
                                 onClearCrashLog()
                             }
                         }
