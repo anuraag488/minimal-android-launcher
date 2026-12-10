@@ -1,0 +1,1145 @@
+package com.anu.launcher
+
+import android.Manifest
+import android.app.ActivityOptions
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
+import android.content.ContentUris
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
+import android.content.pm.LauncherApps
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.CalendarContract
+import android.provider.ContactsContract
+import android.provider.Settings
+import android.util.Log
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.core.view.WindowCompat
+import com.anu.launcher.data.AppRepository
+import com.anu.launcher.data.ContactsRepository
+import com.anu.launcher.data.DebugLogExporter
+import com.anu.launcher.data.LauncherLogger
+import com.anu.launcher.data.UpcomingCalendarEvent
+import com.anu.launcher.data.LauncherStateHolder
+import com.anu.launcher.data.LauncherStorage
+import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.CachedContact
+import com.anu.launcher.model.CreateShortcutActivityItem
+import com.anu.launcher.model.HomeGridConfig
+import com.anu.launcher.model.PinDestination
+import com.anu.launcher.model.WidgetDestination
+import com.anu.launcher.model.WidgetProviderItem
+import com.anu.launcher.service.ActiveNotificationItem
+import com.anu.launcher.service.LauncherAccessibilityService
+import com.anu.launcher.service.LegacyPinShortcutHub
+import com.anu.launcher.service.LockScreenResult
+import com.anu.launcher.service.NotificationActionItem
+import com.anu.launcher.service.NotificationHub
+import com.anu.launcher.ui.theme.MinimalLauncherTheme
+import com.anu.launcher.widget.LauncherAppWidgetHost
+import kotlinx.coroutines.launch
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import kotlin.math.ceil
+
+class MainActivity : ComponentActivity() {
+
+    private lateinit var appWidgetManager: AppWidgetManager
+    private lateinit var appWidgetHost: LauncherAppWidgetHost
+    private lateinit var stateHolder: LauncherStateHolder
+
+    private var pendingWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+    private var pendingWidgetHeightDp: Int = 180
+    private var pendingWidgetColSpan: Int = 4
+    private var pendingWidgetRowSpan: Int = 2
+    private var pendingWidgetDestination: WidgetDestination = WidgetDestination.HomePageTarget(0)
+    private var pendingProviderInfo: AppWidgetProviderInfo? = null
+    private var pendingCreateShortcutDestination: PinDestination = PinDestination.HomePageTarget(0)
+    private var pendingCreateShortcutPackage: String = ""
+    private var pendingCreateContactDestination: PinDestination? = null
+    private var pendingCreatedContactResult by mutableStateOf<Pair<Uri, PinDestination>?>(null)
+    private var resumeTick by mutableIntStateOf(0)
+    private var themeConfigTick by mutableIntStateOf(0)
+    private var lastNightMode: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
+    private var permissionTick by mutableIntStateOf(0)
+    private var isActivityStarted by mutableStateOf(false)
+
+    private val locationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionTick++
+        if (!granted) {
+            showToast("Location denied — you can enter a city in Weather settings")
+        }
+    }
+
+    private val calendarPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionTick++
+        if (!granted) {
+            showToast("Calendar permission denied")
+        }
+    }
+
+    private val contactsPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionTick++
+        if (!granted) {
+            showToast("Contacts permission denied")
+        }
+    }
+
+    private val createContactLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val dest = pendingCreateContactDestination
+        pendingCreateContactDestination = null
+        val contactUri = result.data?.data
+        if (result.resultCode == RESULT_OK && contactUri != null && dest != null) {
+            pendingCreatedContactResult = contactUri to dest
+        }
+    }
+    private var pendingSystemPinRequest by mutableStateOf<LauncherApps.PinItemRequest?>(null)
+
+    private val createShortcutLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == RESULT_OK && data != null) {
+            val pinned = AppRepository.buildPinnedShortcutFromCreateResult(
+                context = this,
+                resultData = data,
+                fallbackPackage = pendingCreateShortcutPackage
+            )
+            if (pinned != null) {
+                when (val dest = pendingCreateShortcutDestination) {
+                    is PinDestination.HomePageTarget -> {
+                        stateHolder.addPinnedShortcutToHome(pinned, dest.pageIndex)
+                        showToast("Shortcut '${pinned.label}' added to Home")
+                    }
+                    is PinDestination.FolderTarget -> {
+                        stateHolder.addPinnedShortcutToFolder(pinned, dest.folderId)
+                        val fName = stateHolder.state.folders[dest.folderId]?.name ?: "folder"
+                        showToast("Shortcut '${pinned.label}' added to $fName")
+                    }
+                    PinDestination.DrawerTarget -> {
+                        stateHolder.addPinnedShortcutToDrawer(pinned)
+                        showToast("Shortcut '${pinned.label}' added to App Drawer")
+                    }
+                }
+            } else {
+                showToast("No shortcut returned")
+            }
+        }
+    }
+
+    private val bindWidgetLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val widgetId = pendingWidgetId
+        val provider = pendingProviderInfo
+        if (result.resultCode == RESULT_OK && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID && provider != null) {
+            configureOrCompleteWidget(
+                widgetId = widgetId,
+                providerInfo = provider,
+                heightDp = pendingWidgetHeightDp,
+                colSpan = pendingWidgetColSpan,
+                rowSpan = pendingWidgetRowSpan,
+                destination = pendingWidgetDestination
+            )
+        } else {
+            cleanupPendingWidget()
+        }
+    }
+
+    private val backupDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            val json = stateHolder.exportBackupJson { widgetId ->
+                appWidgetManager.getAppWidgetInfo(widgetId)?.provider?.flattenToString()
+            }
+            contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(json.toByteArray(Charsets.UTF_8))
+                out.flush()
+            } ?: error("Could not open destination file")
+        }.onSuccess {
+            showToast("Backup saved")
+        }.onFailure { err ->
+            LauncherLogger.e(ERROR_TAG, "Backup export failed", err)
+            showToast("Backup failed: ${err.localizedMessage ?: "unknown error"}")
+        }
+    }
+
+    private val restoreDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: error("Could not read selected file")
+        }.onSuccess { rawJson ->
+            val installedProviders = appWidgetManager.installedProviders
+                .map { it.provider.flattenToString() }
+                .toSet()
+            stateHolder.restoreFromBackupJson(
+                rawJson = rawJson,
+                isWidgetBound = { widgetId -> appWidgetManager.getAppWidgetInfo(widgetId) != null },
+                isProviderInstalled = { comp -> comp in installedProviders }
+            ).onSuccess { summary ->
+                val notes = buildList {
+                    if (summary.widgetsNeedRebind > 0) {
+                        add("${summary.widgetsNeedRebind} widget(s) ready to tap-to-restore")
+                    }
+                    if (summary.skippedUnavailableWidgets > 0) {
+                        add("${summary.skippedUnavailableWidgets} unavailable widget(s) skipped")
+                    }
+                }
+                val suffix = if (notes.isEmpty()) "" else " (${notes.joinToString(", ")})"
+                showToast("Restored ${summary.pageCount} page(s), ${summary.folderCount} folder(s)$suffix")
+            }.onFailure { err ->
+                LauncherLogger.e(ERROR_TAG, "Backup restore failed during parse/apply", err)
+                showToast("Restore failed: ${err.localizedMessage ?: "invalid backup"}")
+            }
+        }.onFailure { err ->
+            LauncherLogger.e(ERROR_TAG, "Backup restore failed reading selected document", err)
+            showToast("Restore failed: ${err.localizedMessage ?: "unable to open file"}")
+        }
+    }
+
+    private var pendingLogExportErrorsOnly: Boolean = false
+
+    private val exportLogsDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        val errorsOnly = pendingLogExportErrorsOnly
+        pendingLogExportErrorsOnly = false
+        if (uri == null) return@registerForActivityResult
+        val stateSnapshot = stateHolder.state
+        showToast(if (errorsOnly) "Exporting error logs…" else "Exporting debug logs…")
+        Thread({
+            val result = runCatching {
+                val report = DebugLogExporter.buildDebugReport(
+                    context = this,
+                    state = stateSnapshot,
+                    appWidgetManager = appWidgetManager,
+                    errorsOnly = errorsOnly
+                )
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(report.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                } ?: error("Could not open destination file")
+            }
+            runOnUiThread {
+                result.onSuccess {
+                    showToast(if (errorsOnly) "Error logs saved" else "Debug logs saved")
+                }.onFailure { err ->
+                    LauncherLogger.e(ERROR_TAG, "Log export failed (errorsOnly=$errorsOnly)", err)
+                    showToast("Log export failed: ${err.localizedMessage ?: "unknown error"}")
+                }
+            }
+        }, "DebugLogExport").start()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        LauncherLogger.init(this)
+        DebugLogExporter.installCrashHandler(this)
+        val cleanRestart = clearSavedStateOnNextCreate
+        clearSavedStateOnNextCreate = false
+        super.onCreate(if (cleanRestart) null else savedInstanceState)
+        lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        Log.d(
+            LIFECYCLE_TAG,
+            "onCreate@${System.identityHashCode(this)} cleanRestart=$cleanRestart savedState=${savedInstanceState != null} orient=${resources.configuration.orientation}"
+        )
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
+
+        appWidgetManager = AppWidgetManager.getInstance(this)
+        appWidgetHost = LauncherAppWidgetHost(this, LauncherAppWidgetHost.HOST_ID)
+        stateHolder = LauncherStateHolder(
+            storage = LauncherStorage(this),
+            onDeleteWidgetId = { widgetId ->
+                runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+            }
+        )
+
+        handleIncomingPinIntent(intent)
+
+        setContent {
+            val currentSettings = stateHolder.state.settings
+            MinimalLauncherTheme(
+                themeMode = currentSettings.themeMode,
+                wallpaperVariant = currentSettings.wallpaperThemeVariant,
+                wallpaperColorSource = currentSettings.wallpaperColorSource,
+                themeAccent = currentSettings.themeAccent,
+                surfaceOpacityPercent = currentSettings.surfaceOpacityPercent,
+                refreshTick = resumeTick + themeConfigTick
+            ) {
+                LaunchedEffect(pendingCreatedContactResult) {
+                    val pending = pendingCreatedContactResult ?: return@LaunchedEffect
+                    pendingCreatedContactResult = null
+                    val (contactUri, dest) = pending
+                    val created = ContactsRepository.loadContactByUri(this@MainActivity, contactUri)
+                    if (created != null) {
+                        when (dest) {
+                            is PinDestination.HomePageTarget -> {
+                                stateHolder.addContactToHome(created, dest.pageIndex)
+                                showToast("Contact '${created.displayName}' added to Home")
+                            }
+                            is PinDestination.FolderTarget -> {
+                                stateHolder.addContactToFolder(created, dest.folderId)
+                                val fName = stateHolder.state.folders[dest.folderId]?.name ?: "folder"
+                                showToast("Contact '${created.displayName}' added to $fName")
+                            }
+                            PinDestination.DrawerTarget -> {
+                                stateHolder.addContactToDrawer(created)
+                                showToast("Contact '${created.displayName}' added to App Drawer")
+                            }
+                        }
+                    }
+                }
+                val activityCallbacks = remember {
+                    LauncherActivityCallbacks(
+                        onRequestAddWidget = ::startWidgetBindFlow,
+                        onRequestCreateShortcutActivity = ::launchCreateShortcutActivity,
+                        onRequestRebindWidget = ::startSavedWidgetRebind,
+                        onOpenWidgetSettings = ::reconfigureWidget,
+                        onUpdateSystemBarAppearance = ::updateSystemBarAppearance,
+                        onLaunchApp = ::launchApp,
+                        onLaunchShortcut = { shortcut ->
+                            if (!AppRepository.launchShortcut(this@MainActivity, shortcut)) {
+                                showToast("Unable to open shortcut")
+                            }
+                        },
+                        onLaunchPinnedShortcut = { pinned ->
+                            if (!AppRepository.launchPinnedShortcut(this@MainActivity, pinned)) {
+                                showToast("Unable to open shortcut")
+                            }
+                        },
+                        onDismissSystemPinRequest = { pendingSystemPinRequest = null },
+                        onAcceptSystemPinRequest = ::acceptSystemPinRequest,
+                        onOpenAppInfo = ::openAppInfo,
+                        onUninstallApp = ::uninstallApp,
+                        onChangeWallpaper = ::openWallpaperPicker,
+                        onOpenDefaultHomeSettings = ::openDefaultHomeSettings,
+                        onRestartLauncher = ::restartLauncher,
+                        onBackupLayout = ::startBackupExport,
+                        onRestoreLayout = ::startBackupImport,
+                        onExportDebugLogs = ::startDebugLogExport,
+                        onExportErrorLogs = ::startErrorLogExport,
+                        onClearCrashLog = ::clearSavedCrashLog,
+                        onRequestLocationPermission = {
+                            locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                        },
+                        onRequestCalendarPermission = {
+                            calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                        },
+                        onRequestContactsPermission = {
+                            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                        },
+                        onRequestCreateContact = ::launchCreateContact,
+                        onOpenContact = ::openContactCard,
+                        onDialContact = ::dialPhoneNumber,
+                        onMessageContact = ::messagePhoneNumber,
+                        onOpenCalendarEvent = ::openCalendarEvent,
+                        onOpenCalendarApp = ::openCalendarApp,
+                        onOpenWeatherDetails = ::openWeatherDetails,
+                        onOpenNotificationAccessSettings = ::openNotificationAccessSettings,
+                        onOpenAccessibilitySettings = ::openAccessibilitySettings,
+                        onOpenNotification = ::openNotificationContent,
+                        onTriggerNotificationAction = ::triggerNotificationAction,
+                        onSendDirectReply = ::sendDirectReply,
+                        onLockScreen = ::performLockScreen,
+                        onShowToast = ::showToast
+                    )
+                }
+                LauncherRoot(
+                    stateHolder = stateHolder,
+                    appWidgetHost = appWidgetHost,
+                    appWidgetManager = appWidgetManager,
+                    callbacks = activityCallbacks,
+                    pendingSystemPinRequest = pendingSystemPinRequest,
+                    resumeTick = resumeTick,
+                    isActivityStarted = isActivityStarted,
+                    permissionTick = permissionTick
+                )
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        isActivityStarted = true
+        runCatching { appWidgetHost.startListening() }.onFailure { err ->
+            LauncherLogger.e(ERROR_TAG, "appWidgetHost.startListening() failed", err)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingPinIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        LegacyPinShortcutHub.isActivityActive = true
+        stateHolder.reloadFromStorage()
+        resumeTick++
+        NotificationHub.refresh()
+    }
+
+    override fun onPause() {
+        LegacyPinShortcutHub.isActivityActive = false
+        stateHolder.flushPendingSave()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        isActivityStarted = false
+        stateHolder.flushPendingSave()
+        super.onStop()
+        runCatching { appWidgetHost.stopListening() }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val newNightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val nightChanged = newNightMode != lastNightMode
+        lastNightMode = newNightMode
+        if (nightChanged) {
+            themeConfigTick++
+        }
+        Log.d(
+            LIFECYCLE_TAG,
+            "onConfigurationChanged@${System.identityHashCode(this)} orient=${newConfig.orientation} size=${newConfig.screenWidthDp}x${newConfig.screenHeightDp}dp nightChanged=$nightChanged"
+        )
+    }
+
+    override fun onDestroy() {
+        Log.d(
+            LIFECYCLE_TAG,
+            "onDestroy@${System.identityHashCode(this)} finishing=$isFinishing changingConfigs=$isChangingConfigurations"
+        )
+        stateHolder.shutdown()
+        super.onDestroy()
+    }
+
+    private fun handleIncomingPinIntent(intent: Intent?) {
+        if (intent == null) return
+        val action = intent.action
+        if (
+            action != LauncherApps.ACTION_CONFIRM_PIN_SHORTCUT &&
+            action != LauncherApps.ACTION_CONFIRM_PIN_APPWIDGET
+        ) {
+            return
+        }
+        val launcherApps = getSystemService(LauncherApps::class.java) ?: return
+        val request = runCatching { launcherApps.getPinItemRequest(intent) }.getOrNull() ?: return
+        if (request.isValid) {
+            pendingSystemPinRequest = request
+        }
+    }
+
+    private fun acceptSystemPinRequest(
+        request: LauncherApps.PinItemRequest,
+        destination: PinDestination
+    ) {
+        pendingSystemPinRequest = null
+        if (!request.isValid) {
+            showToast("Pin request expired")
+            return
+        }
+
+        when (request.requestType) {
+            LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT -> {
+                val info = request.shortcutInfo ?: return
+                val accepted = runCatching { request.accept() }.onFailure { err ->
+                    LauncherLogger.e(ERROR_TAG, "PinItemRequest.accept() failed for shortcut ${info.`package`}/${info.id}", err)
+                }.getOrDefault(false)
+                if (!accepted) {
+                    showToast("Unable to pin shortcut")
+                    return
+                }
+                val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(this, info)
+                when (destination) {
+                    is PinDestination.HomePageTarget -> {
+                        stateHolder.addPinnedShortcutToHome(pinned, destination.pageIndex)
+                        showToast("Shortcut '${pinned.label}' added to Home")
+                    }
+                    is PinDestination.FolderTarget -> {
+                        stateHolder.addPinnedShortcutToFolder(pinned, destination.folderId)
+                        val fName = stateHolder.state.folders[destination.folderId]?.name ?: "folder"
+                        showToast("Shortcut '${pinned.label}' added to $fName")
+                    }
+                    PinDestination.DrawerTarget -> {
+                        stateHolder.addPinnedShortcutToDrawer(pinned)
+                        showToast("Shortcut '${pinned.label}' added to App Drawer")
+                    }
+                }
+                AppRepository.syncSystemPinnedShortcutsForPackage(
+                    this,
+                    pinned.packageName,
+                    stateHolder.referencedLauncherShortcutIdsForPackage(pinned.packageName)
+                )
+            }
+
+            LauncherApps.PinItemRequest.REQUEST_TYPE_APPWIDGET -> {
+                val providerInfo = request.getAppWidgetProviderInfo(this) ?: return
+                val widgetId = appWidgetHost.allocateAppWidgetId()
+                val extras = Bundle().apply {
+                    putInt(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                }
+                val accepted = runCatching { request.accept(extras) }.onFailure { err ->
+                    LauncherLogger.e(ERROR_TAG, "PinItemRequest.accept() failed for widget ${providerInfo.provider}", err)
+                }.getOrDefault(false)
+                if (!accepted) {
+                    runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                    showToast("Unable to add widget")
+                    return
+                }
+                val density = resources.displayMetrics.density
+                val minWidthDp = (providerInfo.minWidth / density).coerceAtLeast(60f)
+                val minHeightDp = (providerInfo.minHeight / density).coerceAtLeast(60f)
+                val heightDp = (minHeightDp.toInt() + 24).coerceIn(110, 320)
+                val colSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && providerInfo.targetCellWidth > 0) {
+                    providerInfo.targetCellWidth.coerceIn(1, HomeGridConfig.MAX_COLUMNS)
+                } else {
+                    ceil(minWidthDp / 85.0).toInt().coerceIn(2, HomeGridConfig.DEFAULT_COLUMNS)
+                }
+                val rowSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && providerInfo.targetCellHeight > 0) {
+                    providerInfo.targetCellHeight.coerceIn(1, HomeGridConfig.MAX_ROWS)
+                } else {
+                    ceil(minHeightDp / 95.0).toInt().coerceIn(1, 4)
+                }
+                val providerComp = providerInfo.provider.flattenToString()
+                val widgetDest = when (destination) {
+                    is PinDestination.HomePageTarget -> WidgetDestination.HomePageTarget(destination.pageIndex)
+                    is PinDestination.FolderTarget -> WidgetDestination.FolderTarget(destination.folderId)
+                    PinDestination.DrawerTarget -> WidgetDestination.HomePageTarget(0)
+                }
+                commitWidget(widgetId, heightDp, colSpan, rowSpan, widgetDest, providerComp)
+            }
+        }
+    }
+
+    @Deprecated("Required for AppWidgetHost.startAppWidgetConfigureActivityForResult")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CONFIGURE_WIDGET) {
+            val widgetId = pendingWidgetId
+            val heightDp = pendingWidgetHeightDp
+            val colSpan = pendingWidgetColSpan
+            val rowSpan = pendingWidgetRowSpan
+            val destination = pendingWidgetDestination
+            val providerComp = pendingProviderInfo?.provider?.flattenToString()
+            clearPendingReferences()
+            if (resultCode == RESULT_OK && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                commitWidget(widgetId, heightDp, colSpan, rowSpan, destination, providerComp)
+            } else if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+            }
+        }
+    }
+
+    private fun updateSystemBarAppearance(
+        lightStatusBarIcons: Boolean,
+        lightNavBarIcons: Boolean
+    ) {
+        val statusStyle = if (lightStatusBarIcons) {
+            SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        }
+        val navStyle = if (lightNavBarIcons) {
+            SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        }
+        enableEdgeToEdge(
+            statusBarStyle = statusStyle,
+            navigationBarStyle = navStyle
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = lightStatusBarIcons
+            isAppearanceLightNavigationBars = lightNavBarIcons
+        }
+    }
+
+
+    private fun reconfigureWidget(appWidgetId: Int) {
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        val info = appWidgetManager.getAppWidgetInfo(appWidgetId)
+        if (info?.configure == null) {
+            showToast("This widget has no settings")
+            return
+        }
+        runCatching {
+            appWidgetHost.startAppWidgetConfigureActivityForResult(
+                this,
+                appWidgetId,
+                0,
+                REQUEST_RECONFIGURE_WIDGET,
+                null
+            )
+        }.onFailure { err ->
+            LauncherLogger.e(ERROR_TAG, "Failed to open widget settings for widgetId=$appWidgetId", err)
+            showToast("Unable to open widget settings")
+        }
+    }
+
+    private fun startSavedWidgetRebind(providerComponent: String, destination: WidgetDestination) {
+        val targetComp = ComponentName.unflattenFromString(providerComponent)
+        val info = appWidgetManager.installedProviders.firstOrNull { it.provider == targetComp }
+        if (info == null) {
+            showToast("Widget app is not installed on this device")
+            return
+        }
+        val item = WidgetProviderItem(
+            providerInfo = info,
+            label = info.loadLabel(packageManager),
+            appName = info.provider.packageName,
+            defaultHeightDp = 180,
+            defaultColSpan = 4,
+            defaultRowSpan = 2,
+            preview = null
+        )
+        startWidgetBindFlow(item, destination)
+    }
+
+    private fun startWidgetBindFlow(item: WidgetProviderItem, destination: WidgetDestination) {
+        val widgetId = appWidgetHost.allocateAppWidgetId()
+        pendingWidgetId = widgetId
+        pendingProviderInfo = item.providerInfo
+        pendingWidgetHeightDp = item.defaultHeightDp
+        pendingWidgetColSpan = item.defaultColSpan
+        pendingWidgetRowSpan = item.defaultRowSpan
+        pendingWidgetDestination = destination
+
+        val allowed = appWidgetManager.bindAppWidgetIdIfAllowed(
+            widgetId,
+            item.providerInfo.provider
+        )
+        if (allowed) {
+            configureOrCompleteWidget(
+                widgetId = widgetId,
+                providerInfo = item.providerInfo,
+                heightDp = item.defaultHeightDp,
+                colSpan = item.defaultColSpan,
+                rowSpan = item.defaultRowSpan,
+                destination = destination
+            )
+        } else {
+            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, item.providerInfo.provider)
+            }
+            runCatching {
+                bindWidgetLauncher.launch(intent)
+            }.onFailure { err ->
+                LauncherLogger.e(ERROR_TAG, "Failed to launch ACTION_APPWIDGET_BIND for ${item.providerInfo.provider}", err)
+                cleanupPendingWidget()
+                showToast("Unable to bind widget")
+            }
+        }
+    }
+
+    private fun configureOrCompleteWidget(
+        widgetId: Int,
+        providerInfo: AppWidgetProviderInfo,
+        heightDp: Int,
+        colSpan: Int,
+        rowSpan: Int,
+        destination: WidgetDestination
+    ) {
+        val isConfigOptional = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            (providerInfo.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL) != 0
+        } else {
+            false
+        }
+        val providerComp = providerInfo.provider.flattenToString()
+
+        if (providerInfo.configure != null && !isConfigOptional) {
+            runCatching {
+                appWidgetHost.startAppWidgetConfigureActivityForResult(
+                    this,
+                    widgetId,
+                    0,
+                    REQUEST_CONFIGURE_WIDGET,
+                    null
+                )
+            }.onFailure { err ->
+                LauncherLogger.w(ERROR_TAG, "Widget configure activity failed for $providerComp; committing widget anyway", err)
+                clearPendingReferences()
+                commitWidget(widgetId, heightDp, colSpan, rowSpan, destination, providerComp)
+            }
+        } else {
+            clearPendingReferences()
+            commitWidget(widgetId, heightDp, colSpan, rowSpan, destination, providerComp)
+        }
+    }
+
+    private fun commitWidget(
+        widgetId: Int,
+        heightDp: Int,
+        colSpan: Int,
+        rowSpan: Int,
+        destination: WidgetDestination,
+        providerComponent: String?
+    ) {
+        when (destination) {
+            is WidgetDestination.HomePageTarget -> {
+                stateHolder.addWidgetToHome(
+                    appWidgetId = widgetId,
+                    heightDp = heightDp,
+                    colSpanFullCells = colSpan,
+                    rowSpanFullCells = rowSpan,
+                    pageIndex = destination.pageIndex,
+                    providerComponent = providerComponent
+                )
+                showToast("Widget added to Home")
+            }
+            is WidgetDestination.FolderTarget -> {
+                stateHolder.addWidgetToFolder(
+                    folderId = destination.folderId,
+                    appWidgetId = widgetId,
+                    heightDp = heightDp,
+                    providerComponent = providerComponent
+                )
+                val folderName = stateHolder.state.folders[destination.folderId]?.name ?: "folder"
+                showToast("Widget added to $folderName")
+            }
+            is WidgetDestination.RebindHomeWidget -> {
+                stateHolder.updateBoundHomeWidgetId(
+                    itemId = destination.itemId,
+                    newAppWidgetId = widgetId,
+                    providerComponent = providerComponent
+                )
+                showToast("Widget restored")
+            }
+            is WidgetDestination.RebindFolderWidget -> {
+                stateHolder.updateBoundFolderWidgetId(
+                    folderId = destination.folderId,
+                    folderWidgetId = destination.folderWidgetId,
+                    newAppWidgetId = widgetId,
+                    providerComponent = providerComponent
+                )
+                showToast("Folder widget restored")
+            }
+        }
+    }
+
+    private fun cleanupPendingWidget() {
+        val widgetId = pendingWidgetId
+        clearPendingReferences()
+        if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+        }
+    }
+
+    private fun clearPendingReferences() {
+        pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+        pendingProviderInfo = null
+    }
+
+    private fun launchCreateShortcutActivity(
+        item: CreateShortcutActivityItem,
+        destination: PinDestination
+    ) {
+        pendingCreateShortcutDestination = destination
+        pendingCreateShortcutPackage = item.packageName
+        val intent = Intent(Intent.ACTION_CREATE_SHORTCUT).apply {
+            component = ComponentName(item.packageName, item.activityName)
+        }
+        runCatching {
+            createShortcutLauncher.launch(intent)
+        }.onFailure { err ->
+            LauncherLogger.e(ERROR_TAG, "Failed to open shortcut creator ${item.packageName}/${item.activityName}", err)
+            showToast("Unable to open shortcut creator")
+        }
+    }
+
+    private fun launchApp(app: AppInfo) {
+        val intent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            component = ComponentName(app.packageName, app.activityName)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+        }
+        runCatching { startActivity(intent) }.onFailure { err ->
+            LauncherLogger.e(ERROR_TAG, "Failed to launch app ${app.packageName}/${app.activityName}", err)
+            showToast("Unable to open ${app.label}")
+        }
+    }
+
+    private fun openAppInfo(app: AppInfo) {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", app.packageName, null)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }
+    }
+
+    private fun uninstallApp(app: AppInfo) {
+        val pkgUri = Uri.fromParts("package", app.packageName, null)
+        val appFlags = runCatching { packageManager.getApplicationInfo(app.packageName, 0).flags }.getOrDefault(0)
+        val isNonUpdatedSystemApp = (appFlags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
+            (appFlags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+        if (isNonUpdatedSystemApp) {
+            showToast("System app cannot be uninstalled — opening App Info")
+            openAppInfo(app)
+            return
+        }
+
+        val deleteIntent = Intent(Intent.ACTION_DELETE, pkgUri)
+        val launched = runCatching { startActivity(deleteIntent) }.isSuccess ||
+            runCatching {
+                @Suppress("DEPRECATION")
+                startActivity(Intent(Intent.ACTION_UNINSTALL_PACKAGE, pkgUri))
+            }.isSuccess
+        if (!launched) {
+            showToast("Opening App Info to uninstall")
+            openAppInfo(app)
+        }
+    }
+
+    private fun openWallpaperPicker() {
+        val intent = Intent(Intent.ACTION_SET_WALLPAPER)
+        runCatching {
+            startActivity(Intent.createChooser(intent, "Select Wallpaper"))
+        }.onFailure {
+            showToast("No wallpaper picker found")
+        }
+    }
+
+    private fun openDefaultHomeSettings() {
+        val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
+    private fun restartLauncher() {
+        clearSavedStateOnNextCreate = true
+        showToast("Restarting launcher…")
+        NotificationHub.refresh()
+        window.decorView.post {
+            recreate()
+        }
+    }
+
+    private fun startBackupExport() {
+        val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmm").format(LocalDateTime.now())
+        runCatching {
+            backupDocumentLauncher.launch("minimal-launcher-backup-$stamp.json")
+        }.onFailure {
+            showToast("Unable to open file picker")
+        }
+    }
+
+    private fun startBackupImport() {
+        runCatching {
+            restoreDocumentLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        }.onFailure {
+            showToast("Unable to open file picker")
+        }
+    }
+
+    private fun startDebugLogExport() {
+        pendingLogExportErrorsOnly = false
+        val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(LocalDateTime.now())
+        runCatching {
+            exportLogsDocumentLauncher.launch("minimal-launcher-logs-$stamp.txt")
+        }.onFailure {
+            showToast("Unable to open file picker")
+        }
+    }
+
+    private fun startErrorLogExport() {
+        pendingLogExportErrorsOnly = true
+        val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(LocalDateTime.now())
+        runCatching {
+            exportLogsDocumentLauncher.launch("minimal-launcher-errors-$stamp.txt")
+        }.onFailure {
+            pendingLogExportErrorsOnly = false
+            showToast("Unable to open file picker")
+        }
+    }
+
+
+    private fun clearSavedCrashLog() {
+        val (crashCleared, errorCleared) = DebugLogExporter.clearSavedCrashAndErrorLogs(this)
+        val msg = when {
+            crashCleared && errorCleared -> "Saved crash & error logs cleared"
+            crashCleared -> "Saved crash log cleared"
+            errorCleared -> "Saved error logs cleared"
+            else -> "No saved crash or error logs"
+        }
+        showToast(msg)
+    }
+
+    private fun openCalendarEvent(event: UpcomingCalendarEvent) {
+        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.eventId)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            data = uri
+            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.beginMillis)
+            putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.endMillis)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure { openCalendarApp() }
+    }
+
+    private fun openCalendarApp() {
+        val uri = CalendarContract.CONTENT_URI.buildUpon()
+            .appendPath("time")
+            .appendPath(System.currentTimeMillis().toString())
+            .build()
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            showToast("No calendar app found")
+        }
+    }
+
+    private fun launchCreateContact(destination: PinDestination?) {
+        pendingCreateContactDestination = destination
+        val intent = Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI).apply {
+            putExtra("finishActivityOnSaveCompleted", true)
+        }
+        runCatching {
+            createContactLauncher.launch(intent)
+        }.onFailure {
+            pendingCreateContactDestination = null
+            showToast("No contacts app found")
+        }
+    }
+
+    private fun openContactCard(contact: CachedContact) {
+        val uri = ContactsContract.Contacts.getLookupUri(contact.contactId, contact.lookupKey)
+            ?: ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contact.contactId)
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            if (!contact.primaryPhone.isNullOrBlank()) {
+                dialPhoneNumber(contact.primaryPhone)
+            } else {
+                showToast("Unable to open contact")
+            }
+        }
+    }
+
+    private fun dialPhoneNumber(phoneNumber: String) {
+        val cleaned = phoneNumber.trim()
+        if (cleaned.isEmpty()) return
+        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(cleaned)}")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            showToast("No phone app found")
+        }
+    }
+
+    private fun messagePhoneNumber(phoneNumber: String) {
+        val cleaned = phoneNumber.trim()
+        if (cleaned.isEmpty()) return
+        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(cleaned)}")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            showToast("No messaging app found")
+        }
+    }
+
+    private fun openWeatherDetails(locationName: String?) {
+        val query = if (!locationName.isNullOrBlank() && locationName != "Local Weather") {
+            "weather $locationName"
+        } else {
+            "weather"
+        }
+        val uri = Uri.parse("https://www.google.com/search?q=${Uri.encode(query)}")
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            showToast("Unable to open weather forecast")
+        }
+    }
+
+    private fun openNotificationAccessSettings() {
+        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            showToast("Unable to open Notification Access settings")
+        }
+    }
+
+    private fun openAccessibilitySettings() {
+        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            showToast("Unable to open Accessibility settings")
+        }
+    }
+
+    private fun buildPendingIntentOptions(): Bundle? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
+        val options = ActivityOptions.makeBasic()
+        val mode = if (Build.VERSION.SDK_INT >= 36) {
+            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
+        } else {
+            @Suppress("DEPRECATION")
+            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+        }
+        options.setPendingIntentBackgroundActivityStartMode(mode)
+        return options.toBundle()
+    }
+
+    private fun sendPendingIntentCompat(
+        pendingIntent: PendingIntent,
+        fillInIntent: Intent? = null
+    ) {
+        val options = buildPendingIntentOptions()
+        when {
+            fillInIntent != null -> {
+                pendingIntent.send(this, 0, fillInIntent, null, null, null, options)
+            }
+            options != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> {
+                pendingIntent.send(options)
+            }
+            else -> {
+                pendingIntent.send()
+            }
+        }
+    }
+
+    private fun openNotificationContent(item: ActiveNotificationItem) {
+        val pending = item.contentIntent
+        if (pending != null) {
+            runCatching { sendPendingIntentCompat(pending) }.onFailure { err ->
+                LauncherLogger.w(ERROR_TAG, "Notification contentIntent failed for ${item.packageName}; falling back to launch intent", err)
+                val launch = packageManager.getLaunchIntentForPackage(item.packageName)
+                if (launch != null) runCatching { startActivity(launch) }
+            }
+        } else {
+            val launch = packageManager.getLaunchIntentForPackage(item.packageName)
+            if (launch != null) runCatching { startActivity(launch) }
+        }
+    }
+
+    private fun triggerNotificationAction(
+        item: ActiveNotificationItem,
+        action: NotificationActionItem
+    ) {
+        if (action.hasRemoteInput) {
+            openNotificationContent(item)
+            return
+        }
+        runCatching {
+            sendPendingIntentCompat(action.actionIntent)
+        }.onSuccess {
+            window.decorView.postDelayed({ NotificationHub.refresh() }, 350L)
+        }.onFailure { err ->
+            LauncherLogger.w(ERROR_TAG, "Notification action '${action.title}' failed for ${item.packageName}", err)
+            openNotificationContent(item)
+        }
+    }
+
+    private fun sendDirectReply(
+        item: ActiveNotificationItem,
+        action: NotificationActionItem,
+        replyText: String,
+        fromChoice: Boolean
+    ) {
+        val trimmed = replyText.trim()
+        if (trimmed.isEmpty()) return
+        if (action.remoteInputs.isEmpty()) {
+            triggerNotificationAction(item, action)
+            return
+        }
+        val fillInIntent = Intent()
+        val results = Bundle()
+        action.remoteInputs.forEach { remoteInput ->
+            results.putCharSequence(remoteInput.resultKey, trimmed)
+        }
+        RemoteInput.addResultsToIntent(action.remoteInputs.toTypedArray(), fillInIntent, results)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            RemoteInput.setResultsSource(
+                fillInIntent,
+                if (fromChoice) RemoteInput.SOURCE_CHOICE else RemoteInput.SOURCE_FREE_FORM_INPUT
+            )
+        }
+        runCatching {
+            sendPendingIntentCompat(action.actionIntent, fillInIntent)
+        }.onSuccess {
+            showToast("Reply sent")
+            window.decorView.postDelayed({ NotificationHub.refresh() }, 450L)
+        }.onFailure { err ->
+            LauncherLogger.e(ERROR_TAG, "Direct reply failed for ${item.packageName}", err)
+            showToast("Unable to send reply directly; opening app")
+            openNotificationContent(item)
+        }
+    }
+
+    private fun performLockScreen() {
+        when (LauncherAccessibilityService.lockScreen(this)) {
+            LockScreenResult.LOCKED -> Unit
+            LockScreenResult.NEEDS_PERMISSION -> {
+                showToast("Enable 'Minimal Launcher Lock Screen' in Accessibility settings")
+                openAccessibilitySettings()
+            }
+            LockScreenResult.UNSUPPORTED_ANDROID_VERSION -> {
+                showToast("Lock screen via Accessibility requires Android 9+")
+            }
+        }
+    }
+
+    private fun showToast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    companion object {
+        private const val LIFECYCLE_TAG = "LauncherLifecycle"
+        private const val ERROR_TAG = "MainActivity"
+        private const val REQUEST_CONFIGURE_WIDGET = 4001
+        private const val REQUEST_RECONFIGURE_WIDGET = 4002
+
+        @Volatile
+        private var clearSavedStateOnNextCreate: Boolean = false
+    }
+}

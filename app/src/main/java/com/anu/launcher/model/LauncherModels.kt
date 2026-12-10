@@ -1,0 +1,1099 @@
+package com.anu.launcher.model
+
+import android.appwidget.AppWidgetProviderInfo
+import android.content.pm.ShortcutInfo
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlin.math.pow
+
+object HomeGridConfig {
+    const val SUBGRID_SCALE = 2 // 1 full grid cell = 2 sub-grid units (0.5-cell precision)
+
+    const val DEFAULT_COLUMNS = 4
+    const val MIN_COLUMNS = 3
+    const val MAX_COLUMNS = 8
+
+    const val DEFAULT_ROWS = 6
+    const val MIN_ROWS = 4
+    const val MAX_ROWS = 10
+
+    const val DEFAULT_DRAWER_COLUMNS = 4
+    const val MIN_DRAWER_COLUMNS = 3
+    const val MAX_DRAWER_COLUMNS = 6
+
+    fun formatSubSpan(subUnits: Int): String {
+        val whole = subUnits / SUBGRID_SCALE
+        val rem = subUnits % SUBGRID_SCALE
+        return if (rem == 0) "$whole" else "$whole.5"
+    }
+}
+
+/**
+ * Coordinates in sub-grid units (1 full cell = [HomeGridConfig.SUBGRID_SCALE] units).
+ */
+object MostUsedConfig {
+    const val HALF_LIFE_DAYS = 7.0
+    const val HALF_LIFE_MILLIS = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0
+    const val MIN_EFFECTIVE_SCORE = 0.001
+    const val DRAWER_MAX_ROWS = 2
+}
+
+object MostUsedKeys {
+    const val SHORTCUT_PREFIX = "shortcut:"
+    const val CONTACT_PREFIX = "contact:"
+
+    fun forShortcut(shortcutId: String): String = "$SHORTCUT_PREFIX$shortcutId"
+    fun forContact(lookupKey: String): String = "$CONTACT_PREFIX$lookupKey"
+
+    fun isShortcutKey(key: String): Boolean = key.startsWith(SHORTCUT_PREFIX)
+    fun isContactKey(key: String): Boolean = key.startsWith(CONTACT_PREFIX)
+
+    fun shortcutIdFromKey(key: String): String? =
+        if (isShortcutKey(key)) key.removePrefix(SHORTCUT_PREFIX).takeIf { it.isNotBlank() } else null
+
+    fun contactLookupKeyFromKey(key: String): String? =
+        if (isContactKey(key)) key.removePrefix(CONTACT_PREFIX).takeIf { it.isNotBlank() } else null
+}
+
+/**
+ * Exponentially decaying recency-weighted usage entry for a single app.
+ * Effective score at time t is `score * 2^(-(t - lastLaunchMillis) / HALF_LIFE_MILLIS)`.
+ * Updating on a new launch with `newScore = effectiveScore(now) + 1.0` equals the exact
+ * sum of decayed weights across all past launches in O(1) storage per app.
+ */
+data class AppUsageStats(
+    val score: Double,
+    val lastLaunchMillis: Long,
+    val totalLaunches: Int = 1
+) {
+    fun effectiveScore(nowMillis: Long = System.currentTimeMillis()): Double {
+        if (score <= 0.0 || !score.isFinite()) return 0.0
+        val elapsedMs = (nowMillis - lastLaunchMillis).coerceAtLeast(0L).toDouble()
+        val halfLives = elapsedMs / MostUsedConfig.HALF_LIFE_MILLIS
+        return score * 2.0.pow(-halfLives)
+    }
+}
+
+object SmartFolders {
+    const val MOST_USED_ID = "__smart_most_used__"
+    const val MOST_USED_NAME = "Most Used"
+    const val SMART_FOLDER_APP_LIMIT = 12
+    const val MIN_FOLDER_LIMIT = 4
+    const val MAX_FOLDER_LIMIT = 32
+    const val FOLDER_LIMIT_STEP = 2
+
+    fun isSmartFolder(folderId: String): Boolean = folderId == MOST_USED_ID
+}
+
+object RecentSearchConfig {
+    const val STORAGE_MAX_ITEMS = 20
+    const val DEFAULT_LIMIT = 8
+    const val MIN_LIMIT = 2
+    const val MAX_LIMIT = 20
+    const val LIMIT_STEP = 1
+    const val DEFAULT_CORNER_RADIUS_DP = 12
+    const val MIN_CORNER_RADIUS_DP = 0
+    const val MAX_CORNER_RADIUS_DP = 24
+    const val CORNER_RADIUS_STEP_DP = 2
+}
+
+enum class RecentSearchStyleOption(
+    val storageKey: String,
+    val label: String
+) {
+    ICON_GRID("icon_grid", "Icon grid"),
+    CHIPS("chips", "Compact chips");
+
+    companion object {
+        fun fromStorageKey(key: String?): RecentSearchStyleOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: ICON_GRID
+        }
+    }
+}
+
+object DrawerLayoutConfig {
+    const val DEFAULT_HEIGHT_PERCENT = 100
+    const val MIN_HEIGHT_PERCENT = 55
+    const val MAX_HEIGHT_PERCENT = 100
+    const val HEIGHT_STEP_PERCENT = 5
+}
+
+enum class DrawerSearchBarPosition(
+    val storageKey: String,
+    val label: String
+) {
+    TOP("top", "Top"),
+    BOTTOM("bottom", "Bottom");
+
+    companion object {
+        fun fromStorageKey(key: String?): DrawerSearchBarPosition {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: TOP
+        }
+    }
+}
+
+enum class HomeGestureAction(
+    val storageKey: String,
+    val label: String
+) {
+    NONE("none", "Off"),
+    LOCK_SCREEN("lock_screen", "Lock screen"),
+    OPEN_DRAWER("open_drawer", "App Drawer"),
+    OPEN_SEARCH("open_search", "Search"),
+    OPEN_SETTINGS("open_settings", "Settings");
+
+    companion object {
+        fun fromStorageKey(key: String?, default: HomeGestureAction): HomeGestureAction {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: default
+        }
+    }
+}
+
+enum class HideFolderAppsMode(
+    val storageKey: String,
+    val label: String
+) {
+    OFF("off", "Show all"),
+    DRAWER_FOLDERS("drawer_folders", "Drawer folders"),
+    ALL_FOLDERS("all_folders", "All folders");
+
+    companion object {
+        fun fromStorageKey(key: String?): HideFolderAppsMode {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: DRAWER_FOLDERS
+        }
+    }
+}
+
+enum class DrawerAzRailPosition(
+    val storageKey: String,
+    val label: String
+) {
+    OFF("off", "Off"),
+    LEFT("left", "Left"),
+    RIGHT("right", "Right");
+
+    companion object {
+        fun fromStorageKey(key: String?): DrawerAzRailPosition {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: OFF
+        }
+    }
+}
+
+sealed interface RecentSearchItem {
+    val id: String
+
+    data class App(val appKey: String) : RecentSearchItem {
+        override val id: String get() = "app:$appKey"
+    }
+
+    data class Shortcut(val shortcutId: String) : RecentSearchItem {
+        override val id: String get() = "shortcut:$shortcutId"
+    }
+
+    data class Folder(val folderId: String) : RecentSearchItem {
+        override val id: String get() = "folder:$folderId"
+    }
+
+    data class Contact(val lookupKey: String) : RecentSearchItem {
+        override val id: String get() = "contact:$lookupKey"
+    }
+}
+
+enum class ThemeModeOption(
+    val storageKey: String,
+    val label: String
+) {
+    DARK("dark", "Dark"),
+    AMOLED("amoled", "AMOLED"),
+    LIGHT("light", "Light"),
+    SYSTEM("system", "System"),
+    WALLPAPER("wallpaper", "Wallpaper");
+
+    companion object {
+        fun fromStorageKey(key: String?): ThemeModeOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: DARK
+        }
+    }
+}
+
+enum class ThemeAccentOption(
+    val storageKey: String,
+    val label: String,
+    val darkPrimaryArgb: Int?,
+    val lightPrimaryArgb: Int?
+) {
+    AUTO("auto", "Auto", null, null),
+    WALLPAPER("wallpaper", "Wallpaper", null, null),
+    SKY("sky", "Sky", 0xFF60A5FA.toInt(), 0xFF2563EB.toInt()),
+    EMERALD("emerald", "Emerald", 0xFF34D399.toInt(), 0xFF059669.toInt()),
+    AMBER("amber", "Amber", 0xFFFBBF24.toInt(), 0xFFD97706.toInt()),
+    ROSE("rose", "Rose", 0xFFFB7185.toInt(), 0xFFE11D48.toInt()),
+    VIOLET("violet", "Violet", 0xFFA78BFA.toInt(), 0xFF7C3AED.toInt()),
+    CYAN("cyan", "Cyan", 0xFF22D3EE.toInt(), 0xFF0891B2.toInt()),
+    MONO("mono", "Mono", 0xFFE5E7EB.toInt(), 0xFF1F2937.toInt());
+
+    companion object {
+        fun fromStorageKey(key: String?): ThemeAccentOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: AUTO
+        }
+    }
+}
+
+object ThemeAppearanceConfig {
+    const val DEFAULT_SURFACE_OPACITY_PERCENT = 85
+    const val MIN_SURFACE_OPACITY_PERCENT = 40
+    const val MAX_SURFACE_OPACITY_PERCENT = 100
+    const val SURFACE_OPACITY_STEP_PERCENT = 5
+}
+
+
+enum class WallpaperThemeVariant(
+    val storageKey: String,
+    val label: String
+) {
+    SYSTEM("system", "System"),
+    LIGHT("light", "Light"),
+    DARK("dark", "Dark");
+
+    companion object {
+        fun fromStorageKey(key: String?): WallpaperThemeVariant {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SYSTEM
+        }
+    }
+}
+
+enum class WallpaperColorSource(
+    val storageKey: String,
+    val label: String
+) {
+    DIRECT("direct", "Direct Wallpaper"),
+    MATERIAL_YOU("material_you", "Material You");
+
+    companion object {
+        fun fromStorageKey(key: String?): WallpaperColorSource {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: DIRECT
+        }
+    }
+}
+
+enum class IconShapeOption(
+    val storageKey: String,
+    val label: String
+) {
+    SYSTEM("system", "System"),
+    CIRCLE("circle", "Circle"),
+    SQUIRCLE("squircle", "Squircle"),
+    ROUNDED_SQUARE("rounded_square", "Rounded"),
+    TEARDROP("teardrop", "Teardrop"),
+    SQUARE("square", "Square");
+
+    companion object {
+        fun fromStorageKey(key: String?): IconShapeOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SYSTEM
+        }
+    }
+}
+
+object IconAppearanceConfig {
+    const val DEFAULT_SIZE_PERCENT = 100
+    const val MIN_SIZE_PERCENT = 70
+    const val MAX_SIZE_PERCENT = 180
+    const val SIZE_STEP_PERCENT = 5
+}
+
+object LayoutSpacingConfig {
+    const val DEFAULT_HOME_HORIZONTAL_MARGIN_DP = 12
+    const val MIN_HOME_HORIZONTAL_MARGIN_DP = 0
+    const val MAX_HOME_HORIZONTAL_MARGIN_DP = 32
+
+    const val DEFAULT_HOME_VERTICAL_MARGIN_DP = 10
+    const val MIN_HOME_VERTICAL_MARGIN_DP = 0
+    const val MAX_HOME_VERTICAL_MARGIN_DP = 32
+
+    const val DEFAULT_ICON_TILE_PADDING_DP = 4
+    const val MIN_ICON_TILE_PADDING_DP = 0
+    const val MAX_ICON_TILE_PADDING_DP = 16
+}
+
+object NotificationWidgetConfig {
+    const val DEFAULT_MAX_HEIGHT_DP = 360
+    const val MIN_MAX_HEIGHT_DP = 160
+    const val MAX_MAX_HEIGHT_DP = 640
+    const val HEIGHT_STEP_DP = 40
+
+    const val DEFAULT_CORNER_RADIUS_DP = 20
+    const val MIN_CORNER_RADIUS_DP = 0
+    const val MAX_CORNER_RADIUS_DP = 32
+    const val CORNER_RADIUS_STEP_DP = 2
+
+}
+
+object WeatherConfig {
+    const val DEFAULT_UPDATE_INTERVAL_MINUTES = 60
+    const val MIN_UPDATE_INTERVAL_MINUTES = 15
+    const val MAX_UPDATE_INTERVAL_MINUTES = 360
+    val PRESET_INTERVALS_MINUTES = listOf(15, 30, 60, 120, 180, 360)
+
+    fun formatIntervalLabel(minutes: Int): String = when {
+        minutes < 60 -> "$minutes min"
+        minutes % 60 == 0 -> "${minutes / 60} hr"
+        else -> "${minutes / 60}h ${minutes % 60}m"
+    }
+}
+
+enum class NotificationTextMatchMode(
+    val storageKey: String,
+    val label: String
+) {
+    IGNORE("ignore", "Any"),
+    CONTAINS("contains", "Contains"),
+    STARTS_WITH("starts_with", "Starts with"),
+    REGEX("regex", "Regex");
+
+    companion object {
+        fun fromStorageKey(key: String?): NotificationTextMatchMode {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: IGNORE
+        }
+    }
+}
+
+enum class NotificationFlagFilter(
+    val storageKey: String,
+    val label: String
+) {
+    ANY("any", "Any"),
+    ONGOING_ONLY("ongoing", "Ongoing"),
+    NON_ONGOING_ONLY("non_ongoing", "Non-ongoing"),
+    MEDIA_ONLY("media", "Media"),
+    NON_MEDIA_ONLY("non_media", "Non-media");
+
+    companion object {
+        fun fromStorageKey(key: String?): NotificationFlagFilter {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: ANY
+        }
+    }
+}
+
+object NotificationRuleDefaults {
+    const val DEFAULT_HIGHLIGHT_COLOR_ARGB: Int = 0xFFF59E0B.toInt()
+    const val DEFAULT_SNOOZE_MINUTES: Int = 15
+    const val MIN_SNOOZE_MINUTES: Int = 5
+    const val MAX_SNOOZE_MINUTES: Int = 240
+}
+
+data class NotificationRule(
+    val id: String,
+    val name: String,
+    val enabled: Boolean = true,
+    // Match conditions
+    val packageName: String? = null,
+    val appLabel: String? = null,
+    val titleMatchMode: NotificationTextMatchMode = NotificationTextMatchMode.IGNORE,
+    val titlePattern: String = "",
+    val textMatchMode: NotificationTextMatchMode = NotificationTextMatchMode.IGNORE,
+    val textPattern: String = "",
+    val flagFilter: NotificationFlagFilter = NotificationFlagFilter.ANY,
+    val timeWindowEnabled: Boolean = false,
+    val startMinuteOfDay: Int = 9 * 60,
+    val endMinuteOfDay: Int = 18 * 60,
+    // Combinable actions
+    val actionIncludeInCard: Boolean = false,
+    val actionPinToTop: Boolean = false,
+    val actionHighlight: Boolean = false,
+    val highlightColorArgb: Int = NotificationRuleDefaults.DEFAULT_HIGHLIGHT_COLOR_ARGB,
+    val actionAutoCopyOtp: Boolean = false,
+    val actionAutoTap: Boolean = false,
+    val autoTapActionQuery: String = "",
+    val actionSnooze: Boolean = false,
+    val snoozeDurationMinutes: Int = NotificationRuleDefaults.DEFAULT_SNOOZE_MINUTES,
+    val actionAutoDismiss: Boolean = false
+) {
+    val hasAnyCondition: Boolean
+        get() = !packageName.isNullOrBlank() ||
+            (titleMatchMode != NotificationTextMatchMode.IGNORE && titlePattern.isNotBlank()) ||
+            (textMatchMode != NotificationTextMatchMode.IGNORE && textPattern.isNotBlank()) ||
+            flagFilter != NotificationFlagFilter.ANY ||
+            timeWindowEnabled
+
+    val hasAnyAction: Boolean
+        get() = actionIncludeInCard ||
+            actionPinToTop ||
+            actionHighlight ||
+            actionAutoCopyOtp ||
+            (actionAutoTap && autoTapActionQuery.isNotBlank()) ||
+            actionSnooze ||
+            actionAutoDismiss
+}
+
+object CalendarWidgetConfig {
+    const val DEFAULT_EVENT_COUNT = 6
+    const val MIN_EVENT_COUNT = 3
+    const val MAX_EVENT_COUNT = 8
+}
+
+data class GridCell(
+    val col: Int,
+    val row: Int
+)
+
+/**
+ * Rectangle in sub-grid units (1 full cell = [HomeGridConfig.SUBGRID_SCALE] units).
+ */
+data class GridRect(
+    val col: Int,
+    val row: Int,
+    val colSpan: Int,
+    val rowSpan: Int
+) {
+    fun overlaps(other: GridRect): Boolean {
+        return col < other.col + other.colSpan &&
+            col + colSpan > other.col &&
+            row < other.row + other.rowSpan &&
+            row + rowSpan > other.row
+    }
+
+    fun isWithinGrid(subColumns: Int, subRows: Int): Boolean {
+        return col >= 0 && row >= 0 && colSpan >= 1 && rowSpan >= 1 &&
+            col + colSpan <= subColumns && row + rowSpan <= subRows
+    }
+}
+
+/**
+ * Shared matching & ranking utilities for searching apps by display label or Android packageName
+ * (e.g., typing "twitter" finds X via com.twitter.android) and word-boundary matching in the A–Z rail.
+ */
+object AppSearchMatcher {
+    private val COMMON_PACKAGE_ROOTS = setOf(
+        "com", "org", "net", "io", "co", "in", "me", "dev", "app", "edu", "gov",
+        "uk", "de", "jp", "cn", "ru", "fr", "eu", "au", "ca", "br", "tv", "gg",
+        "ai", "xyz", "info", "biz"
+    )
+
+    fun hasWordStartingWith(text: String, query: String): Boolean {
+        val trimmed = text.trimStart()
+        if (query.isEmpty() || trimmed.length <= query.length) return false
+        for (i in 1..(trimmed.length - query.length)) {
+            val prev = trimmed[i - 1]
+            val ch = trimmed[i]
+            val isBoundary = !prev.isLetterOrDigit() || (ch.isUpperCase() && prev.isLowerCase())
+            if (isBoundary && trimmed.regionMatches(i, query, 0, query.length, ignoreCase = true)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    fun hasWordStartingWithChar(text: String, targetUpper: Char): Boolean {
+        val trimmed = text.trimStart()
+        for (i in 1 until trimmed.length) {
+            val ch = trimmed[i]
+            if (ch.uppercaseChar() != targetUpper) continue
+            val prev = trimmed[i - 1]
+            val isBoundary = !prev.isLetterOrDigit() || (ch.isUpperCase() && prev.isLowerCase())
+            if (isBoundary) return true
+        }
+        return false
+    }
+
+    /**
+     * Returns 0 for a prefix match on a meaningful package segment (or dotted package prefix),
+     * 1 for a substring match, or -1 if no match.
+     * Skips generic leading reverse-DNS roots (com/org/net/...) unless the query contains '.'
+     * so typing "com" or a single letter doesn't flood results with unrelated apps.
+     */
+    fun packageMatchRank(packageName: String, query: String): Int {
+        val q = query.trim()
+        if (q.isEmpty() || packageName.isBlank()) return -1
+        if (q.contains('.')) {
+            return when {
+                packageName.startsWith(q, ignoreCase = true) -> 0
+                packageName.contains(q, ignoreCase = true) -> 1
+                else -> -1
+            }
+        }
+        if (q.length < 2) return -1
+        val segments = packageName.split('.')
+        val startIdx = if (segments.size > 1 && segments[0].lowercase() in COMMON_PACKAGE_ROOTS) 1 else 0
+        var hasContains = false
+        for (i in startIdx until segments.size) {
+            val seg = segments[i]
+            if (seg.startsWith(q, ignoreCase = true)) return 0
+            if (seg.contains(q, ignoreCase = true)) hasContains = true
+        }
+        return if (hasContains) 1 else -1
+    }
+
+    /**
+     * Unified search relevance tier (lower is better, -1 means no match):
+     * 0 = label starts with query
+     * 1 = a word in label starts with query
+     * 2 = label contains query
+     * 3 = packageName segment starts with query (e.g. "twitter" -> com.twitter.android)
+     * 4 = packageName segment contains query
+     */
+    fun labelOrPackageMatchRank(label: String, packageName: String, query: String): Int {
+        val q = query.trim()
+        if (q.isEmpty()) return 0
+        val trimmedLabel = label.trimStart()
+        if (trimmedLabel.startsWith(q, ignoreCase = true)) return 0
+        if (hasWordStartingWith(trimmedLabel, q)) return 1
+        if (trimmedLabel.contains(q, ignoreCase = true)) return 2
+        return when (packageMatchRank(packageName, q)) {
+            0 -> 3
+            1 -> 4
+            else -> -1
+        }
+    }
+}
+
+data class AppInfo(
+    val label: String,
+    val packageName: String,
+    val activityName: String,
+    val icon: ImageBitmap?
+) {
+    val key: String get() = "$packageName/$activityName"
+}
+
+data class AppShortcutItem(
+    val shortcutInfo: ShortcutInfo,
+    val label: String,
+    val icon: ImageBitmap?
+)
+
+data class AvailableAppShortcutItem(
+    val shortcutInfo: ShortcutInfo,
+    val label: String,
+    val appName: String,
+    val packageName: String,
+    val icon: ImageBitmap?
+)
+
+data class CreateShortcutActivityItem(
+    val label: String,
+    val appName: String,
+    val packageName: String,
+    val activityName: String,
+    val icon: ImageBitmap?
+)
+
+/**
+ * Canonical pinned shortcut stored in launcher state.
+ * Supports both Android 8+ [LauncherApps] shortcuts ([shortcutId] != null)
+ * and legacy intent-based shortcuts ([intentUri] != null).
+ */
+data class PinnedShortcut(
+    val id: String,
+    val label: String,
+    val packageName: String,
+    val shortcutId: String? = null,
+    val intentUri: String? = null,
+    val iconBase64: String? = null
+) {
+    val isLauncherShortcut: Boolean get() = !shortcutId.isNullOrBlank()
+}
+
+/**
+ * Persisted summary for a contact cached in Most Used.
+ */
+data class CachedContact(
+    val lookupKey: String,
+    val contactId: Long,
+    val displayName: String,
+    val primaryPhone: String? = null,
+    val photoUri: String? = null
+)
+
+/**
+ * In-memory contact search / display item with optional shaped avatar bitmap.
+ */
+data class ContactInfo(
+    val lookupKey: String,
+    val contactId: Long,
+    val displayName: String,
+    val primaryPhone: String? = null,
+    val photoUri: String? = null,
+    val photo: ImageBitmap? = null
+) {
+    fun toCachedContact(): CachedContact = CachedContact(
+        lookupKey = lookupKey,
+        contactId = contactId,
+        displayName = displayName,
+        primaryPhone = primaryPhone,
+        photoUri = photoUri
+    )
+}
+
+sealed interface MostUsedEntry {
+    val usageKey: String
+
+    data class App(val appKey: String) : MostUsedEntry {
+        override val usageKey: String get() = appKey
+    }
+
+    data class Shortcut(val shortcutId: String) : MostUsedEntry {
+        override val usageKey: String get() = MostUsedKeys.forShortcut(shortcutId)
+    }
+
+    data class Contact(val contact: CachedContact) : MostUsedEntry {
+        override val usageKey: String get() = MostUsedKeys.forContact(contact.lookupKey)
+    }
+}
+
+/**
+ * Widget hosted directly inside a folder.
+ * [providerComponent] is persisted in backups so widgets can be re-bound in-place after a clean restore.
+ */
+data class FolderWidget(
+    val id: String,
+    val appWidgetId: Int,
+    val heightDp: Int = 160,
+    val providerComponent: String? = null,
+    val removePadding: Boolean? = null
+)
+
+/**
+ * Canonical folder entity.
+ * Both the App Drawer and Home Screen pages reference folders by [id].
+ * Dragging a folder from Drawer to Home links the same [id] so name, apps, and folder widgets stay synced.
+ */
+data class LauncherFolder(
+    val id: String,
+    val name: String,
+    val appKeys: List<String>,
+    val widgets: List<FolderWidget> = emptyList(),
+    val shortcutIds: List<String> = emptyList(),
+    val contactLookupKeys: List<String> = emptyList()
+)
+
+/**
+ * All [col], [row], [colSpan], [rowSpan] values are stored in sub-grid units
+ * where 2 units = 1 full grid cell (0.5-cell precision).
+ */
+sealed interface HomeItem {
+    val id: String
+    val col: Int
+    val row: Int
+    val colSpan: Int
+    val rowSpan: Int
+
+    fun gridRect(): GridRect = GridRect(col, row, colSpan, rowSpan)
+
+    data class AppShortcut(
+        override val id: String,
+        val appKey: String,
+        override val col: Int = 0,
+        override val row: Int = 0
+    ) : HomeItem {
+        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+    }
+
+    data class FolderRef(
+        override val id: String,
+        val folderId: String,
+        override val col: Int = 0,
+        override val row: Int = 0
+    ) : HomeItem {
+        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+    }
+
+    data class Widget(
+        override val id: String,
+        val appWidgetId: Int,
+        override val col: Int = 0,
+        override val row: Int = 0,
+        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
+        override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
+        val heightDp: Int = 180,
+        val providerComponent: String? = null,
+        val removePadding: Boolean? = null
+    ) : HomeItem
+
+    data class NotificationCard(
+        override val id: String,
+        override val col: Int = 0,
+        override val row: Int = 0,
+        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
+        override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE
+    ) : HomeItem
+
+
+    data class LockScreenShortcut(
+        override val id: String,
+        override val col: Int = 0,
+        override val row: Int = 0
+    ) : HomeItem {
+        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+    }
+
+    data class PinnedShortcutRef(
+        override val id: String,
+        val shortcutId: String,
+        override val col: Int = 0,
+        override val row: Int = 0
+    ) : HomeItem {
+        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+    }
+
+    data class ContactRef(
+        override val id: String,
+        val lookupKey: String,
+        override val col: Int = 0,
+        override val row: Int = 0
+    ) : HomeItem {
+        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+    }
+}
+
+data class HomePage(
+    val id: String,
+    val items: List<HomeItem> = emptyList()
+)
+
+data class LauncherSettings(
+    val showClockAndDate: Boolean = true,
+    val showPageIndicator: Boolean = true,
+    val homeHorizontalMarginDp: Int = LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP,
+    val homeVerticalMarginDp: Int = LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP,
+    val iconTilePaddingDp: Int = LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP,
+    val hideFolderAppsMode: HideFolderAppsMode = HideFolderAppsMode.DRAWER_FOLDERS,
+    val hideHomeAppsInDrawer: Boolean = false,
+    val hideFolderAppsInDrawerHighlights: Boolean = true,
+    val showFolderSections: Boolean = false,
+    val homeColumns: Int = HomeGridConfig.DEFAULT_COLUMNS,
+    val homeRows: Int = HomeGridConfig.DEFAULT_ROWS,
+    val drawerColumns: Int = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
+    val drawerHeightPercent: Int = DrawerLayoutConfig.DEFAULT_HEIGHT_PERCENT,
+    val drawerSearchBarPosition: DrawerSearchBarPosition = DrawerSearchBarPosition.TOP,
+    val drawerAzRailPosition: DrawerAzRailPosition = DrawerAzRailPosition.OFF,
+    val subGridPositioning: Boolean = true,
+    val hideOngoingNotifications: Boolean = false,
+    val notificationDynamicHeight: Boolean = false,
+    val notificationMaxHeightDp: Int = NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP,
+    val notificationSwipeToCancel: Boolean = true,
+    val showNotificationCloseButton: Boolean = true,
+    val notificationCloseButtonOnLeft: Boolean = false,
+    val notificationCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
+    val showMostUsedAppsInDrawer: Boolean = true,
+    val showMostUsedFolderInDrawer: Boolean = true,
+    val showDrawerSections: Boolean = false,
+    val showMostUsedFolderSections: Boolean = false,
+    val mostUsedIncludeApps: Boolean = true,
+    val mostUsedIncludeShortcuts: Boolean = true,
+    val mostUsedIncludeContacts: Boolean = true,
+    val mostUsedFolderLimit: Int = SmartFolders.SMART_FOLDER_APP_LIMIT,
+    val showRecentSearchesInDrawer: Boolean = true,
+    val recentSearchLimit: Int = RecentSearchConfig.DEFAULT_LIMIT,
+    val recentSearchStyle: RecentSearchStyleOption = RecentSearchStyleOption.ICON_GRID,
+    val recentSearchCornerRadiusDp: Int = RecentSearchConfig.DEFAULT_CORNER_RADIUS_DP,
+    val iconSizePercent: Int = IconAppearanceConfig.DEFAULT_SIZE_PERCENT,
+    val iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    val reshapeLegacyIcons: Boolean = false,
+    val removeWidgetPadding: Boolean = false,
+    val transparentStatusBar: Boolean = true,
+    val transparentNavigationBar: Boolean = true,
+    val themeMode: ThemeModeOption = ThemeModeOption.DARK,
+    val wallpaperThemeVariant: WallpaperThemeVariant = WallpaperThemeVariant.SYSTEM,
+    val wallpaperColorSource: WallpaperColorSource = WallpaperColorSource.DIRECT,
+    val themeAccent: ThemeAccentOption = ThemeAccentOption.AUTO,
+    val surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
+    val showWeatherInNotificationCard: Boolean = true,
+    val weatherApiKey: String = "",
+    val weatherUseFahrenheit: Boolean = false,
+    val weatherManualLocation: String = "",
+    val weatherUpdateIntervalMinutes: Int = WeatherConfig.DEFAULT_UPDATE_INTERVAL_MINUTES,
+    val showCalendarInNotificationCard: Boolean = true,
+    val calendarEventCount: Int = CalendarWidgetConfig.DEFAULT_EVENT_COUNT,
+    val doubleTapHomeAction: HomeGestureAction = HomeGestureAction.LOCK_SCREEN,
+    val swipeUpHomeAction: HomeGestureAction = HomeGestureAction.OPEN_DRAWER,
+    val swipeDownHomeAction: HomeGestureAction = HomeGestureAction.OPEN_SEARCH,
+    val drawerSwipeDownToClose: Boolean = true
+) {
+    val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
+    val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE
+}
+
+data class LauncherState(
+    val folders: Map<String, LauncherFolder> = emptyMap(),
+    val drawerFolderIds: List<String> = emptyList(),
+    val drawerShortcutIds: List<String> = emptyList(),
+    val drawerContactLookupKeys: List<String> = emptyList(),
+    val pages: List<HomePage> = listOf(HomePage(id = "page_default")),
+    val primaryPageIndex: Int = 0,
+    val settings: LauncherSettings = LauncherSettings(),
+    val appUsageStats: Map<String, AppUsageStats> = emptyMap(),
+    val pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap(),
+    val cachedContacts: Map<String, CachedContact> = emptyMap(),
+    val recentSearchItems: List<RecentSearchItem> = emptyList(),
+    val notificationRules: List<NotificationRule> = emptyList()
+) {
+    val subColumns: Int get() = settings.subColumns
+    val subRows: Int get() = settings.subRows
+    val safePrimaryPageIndex: Int get() = primaryPageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+
+
+    fun topMostUsedEntries(
+        limit: Int,
+        availableAppKeys: Set<String>? = null,
+        nowMillis: Long = System.currentTimeMillis(),
+        includeApps: Boolean = settings.mostUsedIncludeApps,
+        includeShortcuts: Boolean = settings.mostUsedIncludeShortcuts,
+        includeContacts: Boolean = settings.mostUsedIncludeContacts
+    ): List<MostUsedEntry> {
+        if (!includeApps && !includeShortcuts && !includeContacts) return emptyList()
+        return appUsageStats.entries
+            .asSequence()
+            .mapNotNull { (key, stats) ->
+                val decayed = stats.effectiveScore(nowMillis)
+                if (decayed < MostUsedConfig.MIN_EFFECTIVE_SCORE) return@mapNotNull null
+                val entry: MostUsedEntry = when {
+                    MostUsedKeys.isShortcutKey(key) -> {
+                        if (!includeShortcuts) return@mapNotNull null
+                        val sid = MostUsedKeys.shortcutIdFromKey(key) ?: return@mapNotNull null
+                        if (sid !in pinnedShortcuts) return@mapNotNull null
+                        MostUsedEntry.Shortcut(sid)
+                    }
+                    MostUsedKeys.isContactKey(key) -> {
+                        if (!includeContacts) return@mapNotNull null
+                        val lookup = MostUsedKeys.contactLookupKeyFromKey(key) ?: return@mapNotNull null
+                        val cached = cachedContacts[lookup] ?: return@mapNotNull null
+                        MostUsedEntry.Contact(cached)
+                    }
+                    else -> {
+                        if (!includeApps) return@mapNotNull null
+                        if (availableAppKeys != null && key !in availableAppKeys) return@mapNotNull null
+                        MostUsedEntry.App(key)
+                    }
+                }
+                Triple(entry, decayed, stats.lastLaunchMillis)
+            }
+            .sortedWith(
+                compareByDescending<Triple<MostUsedEntry, Double, Long>> { it.second }
+                    .thenByDescending { it.third }
+                    .thenBy { it.first.usageKey }
+            )
+            .take(limit.coerceAtLeast(0))
+            .map { it.first }
+            .toList()
+    }
+
+    fun topMostUsedAppKeys(
+        limit: Int,
+        availableAppKeys: Set<String>? = null,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<String> {
+        return appUsageStats.entries
+            .asSequence()
+            .filter { (key, _) ->
+                !MostUsedKeys.isShortcutKey(key) &&
+                    !MostUsedKeys.isContactKey(key) &&
+                    (availableAppKeys == null || key in availableAppKeys)
+            }
+            .map { (key, stats) -> Triple(key, stats.effectiveScore(nowMillis), stats.lastLaunchMillis) }
+            .filter { (_, decayed, _) -> decayed >= MostUsedConfig.MIN_EFFECTIVE_SCORE }
+            .sortedWith(
+                compareByDescending<Triple<String, Double, Long>> { it.second }
+                    .thenByDescending { it.third }
+                    .thenBy { it.first }
+            )
+            .take(limit.coerceAtLeast(0))
+            .map { it.first }
+            .toList()
+    }
+
+    fun resolveFolder(
+        folderId: String,
+        availableAppKeys: Set<String>? = null,
+        nowMillis: Long = System.currentTimeMillis()
+    ): LauncherFolder? {
+        if (folderId == SmartFolders.MOST_USED_ID) {
+            val topEntries = topMostUsedEntries(settings.mostUsedFolderLimit, availableAppKeys, nowMillis)
+            val appKeys = topEntries.filterIsInstance<MostUsedEntry.App>().map { it.appKey }
+            val shortcutIds = topEntries.filterIsInstance<MostUsedEntry.Shortcut>().map { it.shortcutId }
+            val contactKeys = topEntries.filterIsInstance<MostUsedEntry.Contact>().map { it.contact.lookupKey }
+            return LauncherFolder(
+                id = SmartFolders.MOST_USED_ID,
+                name = SmartFolders.MOST_USED_NAME,
+                appKeys = appKeys,
+                widgets = emptyList(),
+                shortcutIds = shortcutIds,
+                contactLookupKeys = contactKeys
+            )
+        }
+        return folders[folderId]
+    }
+
+    fun isFolderInDrawer(folderId: String): Boolean = when (folderId) {
+        SmartFolders.MOST_USED_ID -> settings.showMostUsedFolderInDrawer
+        else -> folderId in drawerFolderIds
+    }
+
+    fun isFolderOnHome(folderId: String): Boolean =
+        pages.any { page -> page.items.any { it is HomeItem.FolderRef && it.folderId == folderId } }
+
+    fun isShortcutInDrawer(shortcutId: String): Boolean = shortcutId in drawerShortcutIds
+
+    fun isContactInDrawer(lookupKey: String): Boolean = lookupKey in drawerContactLookupKeys
+
+    fun isFolderLinked(folderId: String): Boolean =
+        isFolderInDrawer(folderId) && isFolderOnHome(folderId)
+
+    fun appsHiddenInDrawer(): Set<String> = buildSet {
+        when (settings.hideFolderAppsMode) {
+            HideFolderAppsMode.OFF -> Unit
+            HideFolderAppsMode.DRAWER_FOLDERS -> drawerFolderIds
+                .mapNotNull { folders[it] }
+                .forEach { addAll(it.appKeys) }
+            HideFolderAppsMode.ALL_FOLDERS -> folders.values
+                .forEach { addAll(it.appKeys) }
+        }
+        if (settings.hideHomeAppsInDrawer) {
+            pages.forEach { page ->
+                page.items.filterIsInstance<HomeItem.AppShortcut>()
+                    .forEach { add(it.appKey) }
+            }
+        }
+    }
+}
+
+data class WidgetProviderItem(
+    val providerInfo: AppWidgetProviderInfo,
+    val label: String,
+    val appName: String,
+    val defaultHeightDp: Int,
+    val defaultColSpan: Int = 4, // in full grid cells for display
+    val defaultRowSpan: Int = 2, // in full grid cells for display
+    val preview: ImageBitmap?
+)
+
+enum class FolderLocation {
+    HOME,
+    DRAWER
+}
+
+sealed interface WidgetDestination {
+    data class HomePageTarget(val pageIndex: Int) : WidgetDestination
+    data class FolderTarget(val folderId: String) : WidgetDestination
+    data class RebindHomeWidget(val itemId: String) : WidgetDestination
+    data class RebindFolderWidget(val folderId: String, val folderWidgetId: String) : WidgetDestination
+}
+
+sealed interface DragPayload {
+    data class DrawerFolder(val folderId: String) : DragPayload
+    data class DrawerApp(val appKey: String) : DragPayload
+    data class DrawerShortcut(val shortcutId: String) : DragPayload
+    data class DrawerContact(val lookupKey: String) : DragPayload
+    data class HomeApp(val itemId: String, val appKey: String, val sourcePageIndex: Int) : DragPayload
+    data class HomeFolder(val itemId: String, val folderId: String, val sourcePageIndex: Int) : DragPayload
+    data class HomeWidget(
+        val itemId: String,
+        val appWidgetId: Int,
+        val colSpan: Int,
+        val rowSpan: Int,
+        val sourcePageIndex: Int
+    ) : DragPayload
+    data class HomeNotificationCard(
+        val itemId: String,
+        val colSpan: Int,
+        val rowSpan: Int,
+        val sourcePageIndex: Int
+    ) : DragPayload
+    data class HomeLockShortcut(
+        val itemId: String,
+        val sourcePageIndex: Int
+    ) : DragPayload
+    data class HomePinnedShortcut(
+        val itemId: String,
+        val shortcutId: String,
+        val sourcePageIndex: Int
+    ) : DragPayload
+    data class HomeContact(
+        val itemId: String,
+        val lookupKey: String,
+        val sourcePageIndex: Int
+    ) : DragPayload
+    data class FolderApp(
+        val folderId: String,
+        val appKey: String,
+        val fromLocation: FolderLocation,
+        val isSmartFolder: Boolean = false
+    ) : DragPayload
+    data class FolderShortcut(
+        val folderId: String,
+        val shortcutId: String,
+        val fromLocation: FolderLocation,
+        val isSmartFolder: Boolean = false
+    ) : DragPayload
+    data class FolderContact(
+        val folderId: String,
+        val lookupKey: String,
+        val fromLocation: FolderLocation,
+        val isSmartFolder: Boolean = false
+    ) : DragPayload
+}
+
+sealed interface PinDestination {
+    data class HomePageTarget(val pageIndex: Int) : PinDestination
+    data class FolderTarget(val folderId: String) : PinDestination
+    data object DrawerTarget : PinDestination
+}
+
+sealed interface HoverTarget {
+    data class DrawerApp(val appKey: String) : HoverTarget
+    data class DrawerFolder(val folderId: String) : HoverTarget
+    data class HomeApp(val itemId: String, val appKey: String) : HoverTarget
+    data class HomeFolder(val itemId: String, val folderId: String) : HoverTarget
+    data class HomeGridSlot(val rect: GridRect, val canPlace: Boolean) : HoverTarget
+    data object TopHomeDropZone : HoverTarget
+    data object TopRemoveZone : HoverTarget
+    data object TopUninstallZone : HoverTarget
+    data object BottomCancelZone : HoverTarget
+}
+
+data class ActiveDrag(
+    val payload: DragPayload,
+    val currentPosition: Offset,
+    val totalDistancePx: Float = 0f,
+    val promotedToHome: Boolean = false,
+    val dragThresholdPx: Float = when (payload) {
+        is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard -> 10f
+        is DragPayload.FolderApp, is DragPayload.FolderShortcut, is DragPayload.FolderContact -> 18f
+        else -> 28f
+    }
+) {
+    val hasEnteredDragMode: Boolean
+        get() = totalDistancePx >= dragThresholdPx
+
+    val isDraggingOutOfFolder: Boolean
+        get() = hasEnteredDragMode && (
+            payload is DragPayload.FolderApp ||
+                payload is DragPayload.FolderShortcut ||
+                payload is DragPayload.FolderContact
+            )
+
+    val isOverHomeCanvas: Boolean
+        get() = when (payload) {
+            is DragPayload.HomeApp,
+            is DragPayload.HomeFolder,
+            is DragPayload.HomeWidget,
+            is DragPayload.HomeNotificationCard,
+            is DragPayload.HomeLockShortcut,
+            is DragPayload.HomePinnedShortcut,
+            is DragPayload.HomeContact -> hasEnteredDragMode
+            is DragPayload.DrawerFolder -> hasEnteredDragMode
+            is DragPayload.DrawerApp,
+            is DragPayload.DrawerShortcut,
+            is DragPayload.DrawerContact -> hasEnteredDragMode && promotedToHome
+            is DragPayload.FolderApp ->
+                hasEnteredDragMode && (payload.fromLocation == FolderLocation.HOME || promotedToHome)
+            is DragPayload.FolderShortcut ->
+                hasEnteredDragMode && (payload.fromLocation == FolderLocation.HOME || promotedToHome)
+            is DragPayload.FolderContact ->
+                hasEnteredDragMode && (payload.fromLocation == FolderLocation.HOME || promotedToHome)
+        }
+}
