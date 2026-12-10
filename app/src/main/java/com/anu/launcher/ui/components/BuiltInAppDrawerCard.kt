@@ -1,7 +1,9 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +24,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,13 +37,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
+import com.anu.launcher.data.AppRepository
+import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.CachedContact
@@ -51,12 +60,54 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
+import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.service.ActiveNotificationItem
-import com.anu.launcher.ui.screens.AppDrawerContent
+import com.anu.launcher.ui.screens.AppDrawerOverlay
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+
+class AppDrawerWidgetHostBridge(
+    val isFullDrawerOpen: Boolean,
+    val hasContactsPermission: Boolean,
+    val refreshKey: Int,
+    val isDraggingOverHome: Boolean,
+    val isDraggingDrawerAppInDrawer: Boolean,
+    val draggedAppKey: String?,
+    val draggedShortcutId: String?,
+    val draggedContactLookupKey: String?,
+    val hoverTarget: HoverTarget?,
+    val onRegisterDrawerBounds: (key: String, rect: Rect) -> Unit,
+    val onUnregisterDrawerBounds: (key: String) -> Unit,
+    val onRegisterDrawerTopY: (Float) -> Unit,
+    val onCreateDrawerFolder: () -> Unit,
+    val onAddDrawerShortcut: () -> Unit,
+    val onAddDrawerContact: () -> Unit,
+    val onCreateContact: () -> Unit,
+    val onOpenSettings: () -> Unit,
+    val onBackupLayout: () -> Unit,
+    val onRestoreLayout: () -> Unit,
+    val onRequestContactsPermission: () -> Unit,
+    val onLaunchApp: (app: AppInfo, wasSearch: Boolean) -> Unit,
+    val onLaunchPinnedShortcut: (shortcut: PinnedShortcut, wasSearch: Boolean) -> Unit,
+    val onLaunchAvailableShortcut: (item: AvailableAppShortcutItem, wasSearch: Boolean) -> Unit,
+    val onPinAvailableShortcut: (AvailableAppShortcutItem) -> Unit,
+    val onOpenContact: (contact: CachedContact, wasSearch: Boolean) -> Unit,
+    val onDialContact: (contact: CachedContact, wasSearch: Boolean) -> Unit,
+    val onMessageContact: (contact: CachedContact, wasSearch: Boolean) -> Unit,
+    val onLongPressContact: (CachedContact) -> Unit,
+    val onFolderClick: (folder: LauncherFolder, wasSearch: Boolean) -> Unit,
+    val onLongPressRecentSearchItem: (RecentSearchItem, Rect?) -> Unit,
+    val onClearRecentSearches: () -> Unit,
+    val onStartDrag: (DragPayload, Offset) -> Unit,
+    val onDragDelta: (Offset) -> Unit,
+    val onEndDrag: (wasShortLongPress: Boolean) -> Unit,
+    val onCancelDrag: () -> Unit
+)
+
+val LocalAppDrawerWidgetHostBridge = compositionLocalOf<AppDrawerWidgetHostBridge?> { null }
 
 private class AppDrawerWidgetBarOffsetHolder {
     var rootPos: Offset = Offset.Zero
@@ -64,10 +115,11 @@ private class AppDrawerWidgetBarOffsetHolder {
 
 /**
  * Resizable built-in Home Screen App Drawer widget.
- * Uses the exact same [AppDrawerContent] layout, sections, search bar position,
- * A–Z fast-scroll rail, Folders, Notifications, Most Used, Recently Searched,
- * and unified grid as the full App Drawer.
+ * Embeds the exact same [AppDrawerOverlay] layout (top/bottom search bar, 3-dot overflow menu,
+ * A–Z fast-scroll rail, Folders, Notifications row, Most Used, Recently Searched, unified apps/shortcuts/contacts,
+ * drag-and-drop, and live shortcut/contact search) inside a resizable Home card.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun BuiltInAppDrawerCard(
     item: HomeItem.AppDrawerWidget,
@@ -77,50 +129,19 @@ fun BuiltInAppDrawerCard(
     appsByKey: Map<String, AppInfo>,
     shortcutIcons: Map<String, ImageBitmap?>,
     cachedContactPhotos: Map<String, ImageBitmap?>,
-    appShortcutSearchResults: List<AvailableAppShortcutItem> = emptyList(),
-    contactSearchResults: List<ContactInfo> = emptyList(),
-    hasContactsPermission: Boolean = false,
     notifications: List<ActiveNotificationItem>,
-    refreshKey: Int = 0,
     isResizing: Boolean,
-    cornerRadiusDp: Int = 20,
+    cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     removeOuterPadding: Boolean = false,
-    draggedAppKey: String? = null,
-    draggedShortcutId: String? = null,
-    draggedContactLookupKey: String? = null,
-    hoverTarget: HoverTarget? = null,
     maxSubColumns: Int,
     maxSubRows: Int,
     subCellWidthPx: Float,
     subCellHeightPx: Float,
-    onSearchQueryChangedForLiveSearch: (String) -> Unit = {},
-    onRegisterDrawerBounds: (key: String, rect: Rect) -> Unit = { _, _ -> },
-    onUnregisterDrawerBounds: (key: String) -> Unit = {},
-    onCreateDrawerFolder: () -> Unit = {},
-    onAddDrawerShortcut: () -> Unit = {},
-    onAddDrawerContact: () -> Unit = {},
-    onCreateContact: () -> Unit = {},
-    onOpenSettings: () -> Unit = {},
-    onBackupLayout: () -> Unit = {},
-    onRestoreLayout: () -> Unit = {},
-    onRequestContactsPermission: () -> Unit = {},
     onLaunchApp: (AppInfo) -> Unit,
-    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit = {},
-    onLaunchAvailableShortcut: (AvailableAppShortcutItem) -> Unit = {},
-    onPinAvailableShortcut: (AvailableAppShortcutItem) -> Unit = {},
-    onOpenContact: (CachedContact) -> Unit = {},
-    onDialContact: (CachedContact) -> Unit = {},
-    onMessageContact: (CachedContact) -> Unit = {},
-    onLongPressContact: (CachedContact) -> Unit = {},
-    onFolderClick: (LauncherFolder) -> Unit,
-    onLongPressRecentSearchItem: (RecentSearchItem, Rect?) -> Unit = { _, _ -> },
-    onClearRecentSearches: () -> Unit = {},
-    onRecordRecentSearch: (RecentSearchItem) -> Unit = {},
-    onRecordRecentContact: (CachedContact) -> Unit = {},
-    onStartItemDrag: (DragPayload, Offset) -> Unit = { _, _ -> },
-    onItemDragDelta: (Offset) -> Unit = {},
-    onEndItemDrag: (wasShortLongPress: Boolean) -> Unit = {},
-    onCancelItemDrag: () -> Unit = {},
+    onLongPressApp: (AppInfo, Rect?) -> Unit,
+    onFolderClick: (LauncherFolder, Rect?) -> Unit,
+    onLongPressFolder: (LauncherFolder, Rect?) -> Unit,
+    onOpenFullDrawer: () -> Unit,
     onLongPressCard: () -> Unit,
     onFinishResize: () -> Unit,
     onResizeSpan: (newColSpan: Int, newRowSpan: Int) -> Unit,
@@ -132,7 +153,10 @@ fun BuiltInAppDrawerCard(
     onCancelDrag: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val palette = LocalLauncherPalette.current
+    val haptic = LocalHapticFeedback.current
+    val bridge = LocalAppDrawerWidgetHostBridge.current
     val barPosHolder = remember(item.id) { AppDrawerWidgetBarOffsetHolder() }
     val latestItem by rememberUpdatedState(item)
     val latestPage by rememberUpdatedState(pageIndex)
@@ -141,10 +165,57 @@ fun BuiltInAppDrawerCard(
     val latestEndDrag by rememberUpdatedState(onEndDrag)
     val latestCancelDrag by rememberUpdatedState(onCancelDrag)
 
-    var query by remember(item.id) { mutableStateOf("") }
-    var selectedAzLetter by remember(item.id) { mutableStateOf<String?>(null) }
+    var widgetSearchQuery by remember(item.id) { mutableStateOf("") }
+    var widgetAzLetter by remember(item.id) { mutableStateOf<String?>(null) }
+    var widgetAppShortcuts by remember(item.id) { mutableStateOf<List<AvailableAppShortcutItem>>(emptyList()) }
+    var widgetContacts by remember(item.id) { mutableStateOf<List<ContactInfo>>(emptyList()) }
 
-    val safeRadiusDp = cornerRadiusDp.coerceIn(0, 32)
+    val hasContactsPermission = bridge?.hasContactsPermission ?: false
+    val refreshKey = bridge?.refreshKey ?: 0
+
+    LaunchedEffect(
+        widgetSearchQuery,
+        state.settings.iconShape,
+        state.settings.reshapeLegacyIcons,
+        refreshKey
+    ) {
+        val q = widgetSearchQuery.trim()
+        if (q.isEmpty()) {
+            widgetAppShortcuts = emptyList()
+            return@LaunchedEffect
+        }
+        delay(90L)
+        widgetAppShortcuts = AppRepository.searchAppShortcuts(
+            context = context,
+            query = q,
+            iconShape = state.settings.iconShape,
+            reshapeLegacyIcons = state.settings.reshapeLegacyIcons
+        )
+    }
+
+    LaunchedEffect(
+        widgetSearchQuery,
+        hasContactsPermission,
+        state.settings.iconShape,
+        refreshKey
+    ) {
+        val q = widgetSearchQuery.trim()
+        if (q.isEmpty() || !hasContactsPermission) {
+            widgetContacts = emptyList()
+            return@LaunchedEffect
+        }
+        delay(100L)
+        widgetContacts = ContactsRepository.searchContacts(
+            context = context,
+            query = q,
+            iconShape = state.settings.iconShape
+        )
+    }
+
+    val safeRadiusDp = cornerRadiusDp.coerceIn(
+        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+    )
     val outerShape = RoundedCornerShape(safeRadiusDp.dp)
     val headerBarRadius = (safeRadiusDp * 0.6f).roundToInt().coerceIn(0, safeRadiusDp).dp
 
@@ -160,12 +231,17 @@ fun BuiltInAppDrawerCard(
                     color = if (isResizing) palette.primary else palette.borderSubtle,
                     shape = outerShape
                 )
+                .padding(
+                    start = if (isResizing) 10.dp else 6.dp,
+                    end = if (isResizing) 10.dp else 6.dp,
+                    top = if (isResizing) 11.dp else 4.dp,
+                    bottom = if (isResizing) 10.dp else 6.dp
+                )
         ) {
             if (isResizing) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 10.dp, end = 10.dp, top = 11.dp)
                         .onGloballyPositioned { barPosHolder.rootPos = it.positionInRoot() }
                         .clip(RoundedCornerShape(headerBarRadius))
                         .background(palette.cardSurfaceElevated)
@@ -236,109 +312,198 @@ fun BuiltInAppDrawerCard(
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(6.dp))
+            } else {
+                // Sleek App Drawer-style top handle strip: long-press or tap resize icon to resize/move
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(20.dp)
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onLongPressCard()
+                            }
+                        )
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .width(40.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.borderStrong)
+                    )
+                    IconButton(
+                        onClick = onLongPressCard,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(20.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_resize),
+                            contentDescription = "Resize or move App Drawer widget",
+                            tint = palette.textHint,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(2.dp))
             }
 
-            AppDrawerContent(
-                state = state,
-                allApps = allApps,
-                appsByKey = appsByKey,
-                shortcutIcons = shortcutIcons,
-                cachedContactPhotos = cachedContactPhotos,
-                appShortcutSearchResults = appShortcutSearchResults,
-                contactSearchResults = contactSearchResults,
-                hasContactsPermission = hasContactsPermission,
-                notifications = notifications,
-                searchQuery = query,
-                selectedAzLetter = selectedAzLetter,
-                autoFocusSearch = false,
-                refreshKey = refreshKey,
-                embeddedInWidget = true,
-                isDraggingOverHome = false,
-                isDraggingDrawerAppInDrawer = false,
-                draggedAppKey = draggedAppKey,
-                draggedShortcutId = draggedShortcutId,
-                draggedContactLookupKey = draggedContactLookupKey,
-                hoverTarget = hoverTarget,
-                onRegisterDrawerBounds = onRegisterDrawerBounds,
-                onUnregisterDrawerBounds = onUnregisterDrawerBounds,
-                onSearchQueryChange = { q ->
-                    query = q
-                    if (q.isNotBlank()) selectedAzLetter = null
-                    onSearchQueryChangedForLiveSearch(q)
-                },
-                onSelectAzLetter = { selectedAzLetter = it },
-                onCreateDrawerFolder = onCreateDrawerFolder,
-                onAddDrawerShortcut = onAddDrawerShortcut,
-                onAddDrawerContact = onAddDrawerContact,
-                onCreateContact = onCreateContact,
-                onOpenSettings = onOpenSettings,
-                onBackupLayout = onBackupLayout,
-                onRestoreLayout = onRestoreLayout,
-                onRequestContactsPermission = onRequestContactsPermission,
-                onLaunchApp = { app ->
-                    if (query.isNotBlank()) {
-                        onRecordRecentSearch(RecentSearchItem.App(app.key))
-                    }
-                    query = ""
-                    onSearchQueryChangedForLiveSearch("")
-                    onLaunchApp(app)
-                },
-                onLaunchPinnedShortcut = { sc ->
-                    if (query.isNotBlank()) {
-                        onRecordRecentSearch(RecentSearchItem.Shortcut(sc.id))
-                    }
-                    query = ""
-                    onSearchQueryChangedForLiveSearch("")
-                    onLaunchPinnedShortcut(sc)
-                },
-                onLaunchAvailableShortcut = { scItem ->
-                    query = ""
-                    onSearchQueryChangedForLiveSearch("")
-                    onLaunchAvailableShortcut(scItem)
-                },
-                onPinAvailableShortcut = onPinAvailableShortcut,
-                onOpenContact = { contact ->
-                    if (query.isNotBlank()) {
-                        onRecordRecentContact(contact)
-                    }
-                    query = ""
-                    onSearchQueryChangedForLiveSearch("")
-                    onOpenContact(contact)
-                },
-                onDialContact = { contact ->
-                    if (query.isNotBlank()) {
-                        onRecordRecentContact(contact)
-                    }
-                    query = ""
-                    onSearchQueryChangedForLiveSearch("")
-                    onDialContact(contact)
-                },
-                onMessageContact = { contact ->
-                    if (query.isNotBlank()) {
-                        onRecordRecentContact(contact)
-                    }
-                    query = ""
-                    onSearchQueryChangedForLiveSearch("")
-                    onMessageContact(contact)
-                },
-                onLongPressContact = onLongPressContact,
-                onFolderClick = { folder ->
-                    if (query.isNotBlank()) {
-                        onRecordRecentSearch(RecentSearchItem.Folder(folder.id))
-                    }
-                    onFolderClick(folder)
-                },
-                onLongPressRecentSearchItem = onLongPressRecentSearchItem,
-                onClearRecentSearches = onClearRecentSearches,
-                onStartDrag = onStartItemDrag,
-                onDragDelta = onItemDragDelta,
-                onEndDrag = onEndItemDrag,
-                onCancelDrag = onCancelItemDrag,
-                onLongPressEmptyArea = onLongPressCard,
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-            )
+            ) {
+                val canRegisterBounds = bridge != null && !bridge.isFullDrawerOpen && !isResizing
+                AppDrawerOverlay(
+                    state = state,
+                    allApps = allApps,
+                    appsByKey = appsByKey,
+                    shortcutIcons = shortcutIcons,
+                    cachedContactPhotos = cachedContactPhotos,
+                    appShortcutSearchResults = widgetAppShortcuts,
+                    contactSearchResults = widgetContacts,
+                    hasContactsPermission = hasContactsPermission,
+                    notifications = notifications,
+                    searchQuery = widgetSearchQuery,
+                    selectedAzLetter = widgetAzLetter,
+                    autoFocusSearch = false,
+                    refreshKey = refreshKey,
+                    isDraggingOverHome = bridge?.isDraggingOverHome == true,
+                    isDraggingDrawerAppInDrawer = bridge != null && !bridge.isFullDrawerOpen && bridge.isDraggingDrawerAppInDrawer,
+                    draggedAppKey = if (bridge != null && !bridge.isFullDrawerOpen) bridge.draggedAppKey else null,
+                    draggedShortcutId = if (bridge != null && !bridge.isFullDrawerOpen) bridge.draggedShortcutId else null,
+                    draggedContactLookupKey = if (bridge != null && !bridge.isFullDrawerOpen) bridge.draggedContactLookupKey else null,
+                    hoverTarget = if (bridge != null && !bridge.isFullDrawerOpen) bridge.hoverTarget else null,
+                    onSearchAutoFocusConsumed = {},
+                    onRegisterDrawerBounds = { key, rect ->
+                        if (canRegisterBounds) bridge?.onRegisterDrawerBounds?.invoke(key, rect)
+                    },
+                    onUnregisterDrawerBounds = { key ->
+                        if (canRegisterBounds) bridge?.onUnregisterDrawerBounds?.invoke(key)
+                    },
+                    onRegisterDrawerTopY = { topY ->
+                        if (canRegisterBounds) bridge?.onRegisterDrawerTopY?.invoke(topY)
+                    },
+                    onSearchQueryChange = { q ->
+                        widgetSearchQuery = q
+                        if (q.isNotBlank()) widgetAzLetter = null
+                    },
+                    onSelectAzLetter = { widgetAzLetter = it },
+                    onClose = {
+                        widgetSearchQuery = ""
+                        widgetAzLetter = null
+                    },
+                    onCreateDrawerFolder = { bridge?.onCreateDrawerFolder?.invoke() },
+                    onAddDrawerShortcut = { bridge?.onAddDrawerShortcut?.invoke() },
+                    onAddDrawerContact = { bridge?.onAddDrawerContact?.invoke() },
+                    onCreateContact = { bridge?.onCreateContact?.invoke() },
+                    onOpenSettings = { bridge?.onOpenSettings?.invoke() },
+                    onBackupLayout = { bridge?.onBackupLayout?.invoke() },
+                    onRestoreLayout = { bridge?.onRestoreLayout?.invoke() },
+                    onRequestContactsPermission = { bridge?.onRequestContactsPermission?.invoke() },
+                    onLaunchApp = { app ->
+                        val wasSearch = widgetSearchQuery.isNotBlank()
+                        widgetSearchQuery = ""
+                        if (isResizing) {
+                            onFinishResize()
+                        } else if (bridge != null) {
+                            bridge.onLaunchApp(app, wasSearch)
+                        } else {
+                            onLaunchApp(app)
+                        }
+                    },
+                    onLaunchPinnedShortcut = { sc ->
+                        val wasSearch = widgetSearchQuery.isNotBlank()
+                        widgetSearchQuery = ""
+                        if (isResizing) {
+                            onFinishResize()
+                        } else {
+                            bridge?.onLaunchPinnedShortcut?.invoke(sc, wasSearch)
+                        }
+                    },
+                    onLaunchAvailableShortcut = { scItem ->
+                        val wasSearch = widgetSearchQuery.isNotBlank()
+                        widgetSearchQuery = ""
+                        if (isResizing) {
+                            onFinishResize()
+                        } else {
+                            bridge?.onLaunchAvailableShortcut?.invoke(scItem, wasSearch)
+                        }
+                    },
+                    onPinAvailableShortcut = { scItem ->
+                        bridge?.onPinAvailableShortcut?.invoke(scItem)
+                    },
+                    onOpenContact = { contact ->
+                        val wasSearch = widgetSearchQuery.isNotBlank()
+                        widgetSearchQuery = ""
+                        if (isResizing) {
+                            onFinishResize()
+                        } else {
+                            bridge?.onOpenContact?.invoke(contact, wasSearch)
+                        }
+                    },
+                    onDialContact = { contact ->
+                        val wasSearch = widgetSearchQuery.isNotBlank()
+                        widgetSearchQuery = ""
+                        if (isResizing) {
+                            onFinishResize()
+                        } else {
+                            bridge?.onDialContact?.invoke(contact, wasSearch)
+                        }
+                    },
+                    onMessageContact = { contact ->
+                        val wasSearch = widgetSearchQuery.isNotBlank()
+                        widgetSearchQuery = ""
+                        if (isResizing) {
+                            onFinishResize()
+                        } else {
+                            bridge?.onMessageContact?.invoke(contact, wasSearch)
+                        }
+                    },
+                    onLongPressContact = { contact ->
+                        bridge?.onLongPressContact?.invoke(contact)
+                    },
+                    onFolderClick = { folder ->
+                        val wasSearch = widgetSearchQuery.isNotBlank()
+                        if (isResizing) {
+                            onFinishResize()
+                        } else if (bridge != null) {
+                            bridge.onFolderClick(folder, wasSearch)
+                        } else {
+                            onFolderClick(folder, null)
+                        }
+                    },
+                    onLongPressRecentSearchItem = { recentItem, rect ->
+                        bridge?.onLongPressRecentSearchItem?.invoke(recentItem, rect)
+                    },
+                    onClearRecentSearches = {
+                        bridge?.onClearRecentSearches?.invoke()
+                    },
+                    onStartDrag = { payload, startPos ->
+                        if (!isResizing) {
+                            bridge?.onStartDrag?.invoke(payload, startPos)
+                        }
+                    },
+                    onDragDelta = { delta ->
+                        if (!isResizing) {
+                            bridge?.onDragDelta?.invoke(delta)
+                        }
+                    },
+                    onEndDrag = { wasShort ->
+                        if (!isResizing) {
+                            bridge?.onEndDrag?.invoke(wasShort)
+                        }
+                    },
+                    onCancelDrag = {
+                        bridge?.onCancelDrag?.invoke()
+                    },
+                    isEmbeddedWidget = true
+                )
+            }
         }
 
         if (isResizing) {

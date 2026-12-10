@@ -78,6 +78,8 @@ import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.NotificationRuleEngine
+import com.anu.launcher.ui.components.AppDrawerWidgetHostBridge
+import com.anu.launcher.ui.components.LocalAppDrawerWidgetHostBridge
 import com.anu.launcher.ui.components.LocalLauncherFolders
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.ui.components.LocalNotificationCardBehavior
@@ -181,7 +183,6 @@ internal class LauncherUiState {
     var isDrawerOpen by mutableStateOf(false)
     var drawerAutoFocusSearch by mutableStateOf(false)
     var drawerSearchQuery by mutableStateOf("")
-    var widgetDrawerSearchQuery by mutableStateOf("")
     var drawerAzFilterLetter by mutableStateOf<String?>(null)
     var resizingWidgetId by mutableStateOf<String?>(null)
 
@@ -800,11 +801,192 @@ internal fun LauncherRoot(
         }
     }
 
+    val isDraggingOverHomeGlobal = ui.activeDrag?.isOverHomeCanvas == true
+    val isDraggingDrawerAppInDrawerGlobal = ui.activeDrag?.let {
+        val p = it.payload
+        it.hasEnteredDragMode && !it.promotedToHome && (
+            p is DragPayload.DrawerApp ||
+                p is DragPayload.DrawerShortcut ||
+                p is DragPayload.DrawerContact ||
+                (p is DragPayload.FolderApp && p.fromLocation == FolderLocation.DRAWER) ||
+                (p is DragPayload.FolderShortcut && p.fromLocation == FolderLocation.DRAWER) ||
+                (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER) ||
+                (p is DragPayload.FolderSubfolder && p.fromLocation == FolderLocation.DRAWER)
+            )
+    } == true
+
+    val appDrawerWidgetBridge = AppDrawerWidgetHostBridge(
+        isFullDrawerOpen = ui.isDrawerOpen,
+        hasContactsPermission = hasContactsPermission,
+        refreshKey = resumeTick,
+        isDraggingOverHome = isDraggingOverHomeGlobal,
+        isDraggingDrawerAppInDrawer = isDraggingDrawerAppInDrawerGlobal,
+        draggedAppKey = draggedDrawerAppKey,
+        draggedShortcutId = draggedDrawerShortcutId,
+        draggedContactLookupKey = draggedDrawerContactLookupKey,
+        hoverTarget = hoverTarget,
+        onRegisterDrawerBounds = { key, rect -> ui.drawerTileBounds[key] = rect },
+        onUnregisterDrawerBounds = { key -> ui.drawerTileBounds.remove(key) },
+        onRegisterDrawerTopY = { topY -> ui.drawerTopY = topY },
+        onCreateDrawerFolder = { ui.creatingFolderLocation = FolderLocation.DRAWER },
+        onAddDrawerShortcut = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
+        onAddDrawerContact = { ui.contactPickerDestination = PinDestination.DrawerTarget },
+        onCreateContact = { callbacks.onRequestCreateContact(null) },
+        onOpenSettings = { ui.isSettingsOpen = true },
+        onBackupLayout = callbacks.onBackupLayout,
+        onRestoreLayout = callbacks.onRestoreLayout,
+        onRequestContactsPermission = callbacks.onRequestContactsPermission,
+        onLaunchApp = { app, wasSearch ->
+            if (wasSearch) {
+                stateHolder.recordRecentSearchItem(RecentSearchItem.App(app.key))
+            }
+            launchOrPreviewApp(app)
+        },
+        onLaunchPinnedShortcut = { sc, wasSearch ->
+            if (wasSearch) {
+                stateHolder.recordRecentSearchItem(RecentSearchItem.Shortcut(sc.id))
+            }
+            stateHolder.recordShortcutLaunch(sc.id)
+            callbacks.onLaunchPinnedShortcut(sc)
+        },
+        onLaunchAvailableShortcut = { item, wasSearch ->
+            val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
+            val savedId = stateHolder.recordAppShortcutLaunch(cached)
+            if (wasSearch) {
+                stateHolder.recordRecentSearchItem(RecentSearchItem.Shortcut(savedId))
+            }
+            if (!AppRepository.launchShortcutInfo(context, item.shortcutInfo)) {
+                callbacks.onShowToast("Unable to open shortcut")
+            }
+        },
+        onPinAvailableShortcut = { item -> ui.pendingPinSearchShortcut = item },
+        onOpenContact = { contact, wasSearch ->
+            if (wasSearch) {
+                stateHolder.recordRecentSearchContact(contact)
+            }
+            stateHolder.recordContactInteraction(contact)
+            callbacks.onOpenContact(contact)
+        },
+        onDialContact = { contact, wasSearch ->
+            if (wasSearch) {
+                stateHolder.recordRecentSearchContact(contact)
+            }
+            stateHolder.recordContactInteraction(contact)
+            val phone = contact.primaryPhone
+            if (phone.isNullOrBlank()) callbacks.onOpenContact(contact) else callbacks.onDialContact(phone)
+        },
+        onMessageContact = { contact, wasSearch ->
+            if (wasSearch) {
+                stateHolder.recordRecentSearchContact(contact)
+            }
+            stateHolder.recordContactInteraction(contact)
+            val phone = contact.primaryPhone
+            if (phone.isNullOrBlank()) callbacks.onOpenContact(contact) else callbacks.onMessageContact(phone)
+        },
+        onLongPressContact = { contact ->
+            val inDrawer = launcherState.isContactInDrawer(contact.lookupKey)
+            ui.contactMenuTarget = ContactMenuTarget(
+                contact = contact,
+                isInDrawer = inDrawer,
+                isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in launcherState.appUsageStats)
+            )
+        },
+        onFolderClick = { folder, wasSearch ->
+            if (wasSearch) {
+                stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
+            }
+            val anchor = ui.drawerTileBounds["folder:${folder.id}"]
+            ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER, anchor)
+        },
+        onLongPressRecentSearchItem = { recentItem, anchorRect ->
+            when (recentItem) {
+                is RecentSearchItem.App -> {
+                    appsByKey[recentItem.appKey]?.let { app ->
+                        ui.appMenuTarget = AppMenuTarget(
+                            app = app,
+                            homeItemId = null,
+                            anchorRect = anchorRect,
+                            recentSearchItemId = recentItem.id
+                        )
+                    }
+                }
+                is RecentSearchItem.Folder -> {
+                    ui.folderOptionsTarget = FolderContextTarget(
+                        folderId = recentItem.folderId,
+                        location = FolderLocation.DRAWER,
+                        anchorRect = anchorRect,
+                        recentSearchItemId = recentItem.id
+                    )
+                }
+                is RecentSearchItem.Shortcut -> {
+                    val inDrawer = launcherState.isShortcutInDrawer(recentItem.shortcutId)
+                    ui.shortcutMenuTarget = PinnedShortcutMenuTarget(
+                        shortcutId = recentItem.shortcutId,
+                        homeItemId = null,
+                        folderId = null,
+                        isInDrawer = inDrawer,
+                        isMostUsedOnly = !inDrawer,
+                        anchorRect = anchorRect,
+                        recentSearchItemId = recentItem.id
+                    )
+                }
+                is RecentSearchItem.Contact -> {
+                    launcherState.cachedContacts[recentItem.lookupKey]?.let { contact ->
+                        val inDrawer = launcherState.isContactInDrawer(contact.lookupKey)
+                        ui.contactMenuTarget = ContactMenuTarget(
+                            contact = contact,
+                            isInDrawer = inDrawer,
+                            isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in launcherState.appUsageStats),
+                            anchorRect = anchorRect,
+                            recentSearchItemId = recentItem.id
+                        )
+                    }
+                }
+            }
+        },
+        onClearRecentSearches = {
+            stateHolder.clearRecentSearchItems()
+            callbacks.onShowToast("Recent searches cleared")
+        },
+        onStartDrag = { payload, startPos ->
+            ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))
+            ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, startPos)
+        },
+        onDragDelta = { delta ->
+            ui.activeDrag = ui.activeDrag?.let { current ->
+                val nextPos = current.currentPosition + delta
+                val nextDist = current.totalDistancePx + delta.getDistance()
+                val isPromotableDrawerItem =
+                    current.payload is DragPayload.DrawerApp ||
+                        current.payload is DragPayload.DrawerShortcut ||
+                        current.payload is DragPayload.DrawerContact
+                val shouldPromote = current.promotedToHome ||
+                    (isPromotableDrawerItem && nextDist >= current.dragThresholdPx && nextPos.y < getDrawerHomeDropY())
+                val next = current.copy(
+                    currentPosition = nextPos,
+                    totalDistancePx = nextDist,
+                    promotedToHome = shouldPromote
+                )
+                if (next.hasEnteredDragMode) {
+                    ui.dismissImmediateOverlays()
+                }
+                next
+            }
+        },
+        onEndDrag = onEndDragAction,
+        onCancelDrag = {
+            val wasDragging = ui.activeDrag?.hasEnteredDragMode == true
+            ui.activeDrag = null
+            if (wasDragging) ui.dismissImmediateOverlays()
+        }
+    )
+
     CompositionLocalProvider(
         LocalWeatherDisplayOptions provides weatherDisplayOptions,
         LocalLauncherFolders provides launcherState.folders,
         LocalNotificationCardBehavior provides notificationCardBehavior,
-        LocalNotificationCountsByPackage provides notificationCountsByPackage
+        LocalNotificationCountsByPackage provides notificationCountsByPackage,
+        LocalAppDrawerWidgetHostBridge provides appDrawerWidgetBridge
     ) {
     Box(
         modifier = Modifier
@@ -818,13 +1000,6 @@ internal fun LauncherRoot(
             appsByKey = appsByKey,
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
-            appShortcutSearchResults = ui.appShortcutSearchResults,
-            contactSearchResults = ui.contactSearchResults,
-            hasContactsPermission = hasContactsPermission,
-            refreshKey = resumeTick,
-            draggedDrawerAppKey = draggedDrawerAppKey,
-            draggedDrawerShortcutId = draggedDrawerShortcutId,
-            draggedDrawerContactLookupKey = draggedDrawerContactLookupKey,
             appWidgetHost = appWidgetHost,
             appWidgetManager = appWidgetManager,
             notifications = visibleNotifications,
@@ -990,98 +1165,20 @@ internal fun LauncherRoot(
                 ui.notificationRuleEditorSeed = NotificationRuleEditorSeed(fromNotification = notif)
             },
             onClearAllClearableNotifications = { NotificationHub.clearAllClearable() },
-            onWidgetDrawerSearchQueryChanged = { q -> ui.widgetDrawerSearchQuery = q },
-            onRegisterDrawerBounds = { key, rect -> ui.drawerTileBounds[key] = rect },
-            onUnregisterDrawerBounds = { key -> ui.drawerTileBounds.remove(key) },
-            onCreateDrawerFolder = { ui.creatingFolderLocation = FolderLocation.DRAWER },
-            onAddDrawerShortcut = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
-            onAddDrawerContact = { ui.contactPickerDestination = PinDestination.DrawerTarget },
-            onCreateContact = { callbacks.onRequestCreateContact(null) },
-            onOpenSettings = { ui.isSettingsOpen = true },
-            onBackupLayout = callbacks.onBackupLayout,
-            onRestoreLayout = callbacks.onRestoreLayout,
-            onRequestContactsPermission = callbacks.onRequestContactsPermission,
-            onLaunchAvailableShortcut = { item ->
-                val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
-                val savedId = stateHolder.recordAppShortcutLaunch(cached)
-                if (ui.widgetDrawerSearchQuery.isNotBlank()) {
-                    stateHolder.recordRecentSearchItem(RecentSearchItem.Shortcut(savedId))
-                }
-                if (!AppRepository.launchShortcutInfo(context, item.shortcutInfo)) {
-                    callbacks.onShowToast("Unable to open shortcut")
-                }
+            onOpenDrawer = {
+                ui.resizingWidgetId = null
+                ui.drawerAutoFocusSearch = false
+                ui.isDrawerOpen = true
             },
-            onPinAvailableShortcut = { item -> ui.pendingPinSearchShortcut = item },
-            onDialContact = { contact ->
-                stateHolder.recordContactInteraction(contact)
-                val phone = contact.primaryPhone
-                if (phone.isNullOrBlank()) callbacks.onOpenContact(contact) else callbacks.onDialContact(phone)
+            onLongPressAppInWidget = { app, anchor ->
+                ui.appMenuTarget = AppMenuTarget(app = app, homeItemId = null, anchorRect = anchor)
             },
-            onMessageContact = { contact ->
-                stateHolder.recordContactInteraction(contact)
-                val phone = contact.primaryPhone
-                if (phone.isNullOrBlank()) callbacks.onOpenContact(contact) else callbacks.onMessageContact(phone)
+            onClickFolderInWidget = { folder, anchor ->
+                ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER, anchor)
             },
-            onLongPressContact = { contact ->
-                val inDrawer = launcherState.isContactInDrawer(contact.lookupKey)
-                ui.contactMenuTarget = ContactMenuTarget(
-                    contact = contact,
-                    isInDrawer = inDrawer,
-                    isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in launcherState.appUsageStats)
-                )
+            onLongPressFolderInWidget = { folder, anchor ->
+                ui.folderOptionsTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER, anchor)
             },
-            onLongPressRecentSearchItem = { recentItem, anchorRect ->
-                when (recentItem) {
-                    is RecentSearchItem.App -> {
-                        appsByKey[recentItem.appKey]?.let { app ->
-                            ui.appMenuTarget = AppMenuTarget(
-                                app = app,
-                                homeItemId = null,
-                                anchorRect = anchorRect,
-                                recentSearchItemId = recentItem.id
-                            )
-                        }
-                    }
-                    is RecentSearchItem.Folder -> {
-                        ui.folderOptionsTarget = FolderContextTarget(
-                            folderId = recentItem.folderId,
-                            location = FolderLocation.DRAWER,
-                            anchorRect = anchorRect,
-                            recentSearchItemId = recentItem.id
-                        )
-                    }
-                    is RecentSearchItem.Shortcut -> {
-                        val inDrawer = launcherState.isShortcutInDrawer(recentItem.shortcutId)
-                        ui.shortcutMenuTarget = PinnedShortcutMenuTarget(
-                            shortcutId = recentItem.shortcutId,
-                            homeItemId = null,
-                            folderId = null,
-                            isInDrawer = inDrawer,
-                            isMostUsedOnly = !inDrawer,
-                            anchorRect = anchorRect,
-                            recentSearchItemId = recentItem.id
-                        )
-                    }
-                    is RecentSearchItem.Contact -> {
-                        launcherState.cachedContacts[recentItem.lookupKey]?.let { contact ->
-                            val inDrawer = launcherState.isContactInDrawer(contact.lookupKey)
-                            ui.contactMenuTarget = ContactMenuTarget(
-                                contact = contact,
-                                isInDrawer = inDrawer,
-                                isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in launcherState.appUsageStats),
-                                anchorRect = anchorRect,
-                                recentSearchItemId = recentItem.id
-                            )
-                        }
-                    }
-                }
-            },
-            onClearRecentSearches = {
-                stateHolder.clearRecentSearchItems()
-                callbacks.onShowToast("Recent searches cleared")
-            },
-            onRecordRecentSearch = { recentItem -> stateHolder.recordRecentSearchItem(recentItem) },
-            onRecordRecentContact = { contact -> stateHolder.recordRecentSearchContact(contact) },
             onLockScreenClick = callbacks.onLockScreen
         )
 
@@ -1576,14 +1673,13 @@ private fun LauncherDataEffects(
     LaunchedEffect(
         ui.isDrawerOpen,
         ui.drawerSearchQuery,
-        ui.widgetDrawerSearchQuery,
         launcherState.settings.iconShape,
         launcherState.settings.reshapeLegacyIcons,
         ui.refreshTrigger,
         resumeTick
     ) {
-        val q = if (ui.isDrawerOpen) ui.drawerSearchQuery.trim() else ui.widgetDrawerSearchQuery.trim()
-        if (q.isEmpty()) {
+        val q = ui.drawerSearchQuery.trim()
+        if (!ui.isDrawerOpen || q.isEmpty()) {
             ui.appShortcutSearchResults = emptyList()
             return@LaunchedEffect
         }
@@ -1599,13 +1695,12 @@ private fun LauncherDataEffects(
     LaunchedEffect(
         ui.isDrawerOpen,
         ui.drawerSearchQuery,
-        ui.widgetDrawerSearchQuery,
         hasContactsPermission,
         launcherState.settings.iconShape,
         permissionTick
     ) {
-        val q = if (ui.isDrawerOpen) ui.drawerSearchQuery.trim() else ui.widgetDrawerSearchQuery.trim()
-        if (q.isEmpty() || !hasContactsPermission) {
+        val q = ui.drawerSearchQuery.trim()
+        if (!ui.isDrawerOpen || q.isEmpty() || !hasContactsPermission) {
             ui.contactSearchResults = emptyList()
             return@LaunchedEffect
         }

@@ -59,8 +59,6 @@ import androidx.compose.ui.zIndex
 import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.model.AppInfo
-import com.anu.launcher.model.AvailableAppShortcutItem
-import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.GridRect
@@ -70,7 +68,6 @@ import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentSearchItem
 import androidx.compose.ui.res.stringResource
 import com.anu.launcher.R
 import com.anu.launcher.service.ActiveNotificationItem
@@ -96,13 +93,6 @@ fun HomeScreen(
     appsByKey: Map<String, AppInfo>,
     shortcutIcons: Map<String, ImageBitmap?>,
     cachedContactPhotos: Map<String, ImageBitmap?>,
-    appShortcutSearchResults: List<AvailableAppShortcutItem> = emptyList(),
-    contactSearchResults: List<ContactInfo> = emptyList(),
-    hasContactsPermission: Boolean = false,
-    refreshKey: Int = 0,
-    draggedDrawerAppKey: String? = null,
-    draggedDrawerShortcutId: String? = null,
-    draggedDrawerContactLookupKey: String? = null,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     notifications: List<ActiveNotificationItem>,
@@ -155,26 +145,10 @@ fun HomeScreen(
     onDismissNotification: (String) -> Unit,
     onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit = {},
     onClearAllClearableNotifications: () -> Unit,
-    onWidgetDrawerSearchQueryChanged: (String) -> Unit = {},
-    onRegisterDrawerBounds: (key: String, rect: Rect) -> Unit = { _, _ -> },
-    onUnregisterDrawerBounds: (key: String) -> Unit = {},
-    onCreateDrawerFolder: () -> Unit = {},
-    onAddDrawerShortcut: () -> Unit = {},
-    onAddDrawerContact: () -> Unit = {},
-    onCreateContact: () -> Unit = {},
-    onOpenSettings: () -> Unit = {},
-    onBackupLayout: () -> Unit = {},
-    onRestoreLayout: () -> Unit = {},
-    onRequestContactsPermission: () -> Unit = {},
-    onLaunchAvailableShortcut: (AvailableAppShortcutItem) -> Unit = {},
-    onPinAvailableShortcut: (AvailableAppShortcutItem) -> Unit = {},
-    onDialContact: (CachedContact) -> Unit = {},
-    onMessageContact: (CachedContact) -> Unit = {},
-    onLongPressContact: (CachedContact) -> Unit = {},
-    onLongPressRecentSearchItem: (RecentSearchItem, Rect?) -> Unit = { _, _ -> },
-    onClearRecentSearches: () -> Unit = {},
-    onRecordRecentSearch: (RecentSearchItem) -> Unit = {},
-    onRecordRecentContact: (CachedContact) -> Unit = {},
+    onOpenDrawer: () -> Unit = {},
+    onLongPressAppInWidget: (AppInfo, Rect?) -> Unit = { _, _ -> },
+    onClickFolderInWidget: (LauncherFolder, Rect?) -> Unit = { folder, _ -> },
+    onLongPressFolderInWidget: (LauncherFolder, Rect?) -> Unit = { _, _ -> },
     onLockScreenClick: () -> Unit
 ) {
     val density = LocalDensity.current
@@ -662,33 +636,14 @@ fun HomeScreen(
                                                 appsByKey = appsByKey,
                                                 shortcutIcons = shortcutIcons,
                                                 cachedContactPhotos = cachedContactPhotos,
-                                                appShortcutSearchResults = appShortcutSearchResults,
-                                                contactSearchResults = contactSearchResults,
-                                                hasContactsPermission = hasContactsPermission,
                                                 notifications = notifications,
-                                                refreshKey = refreshKey,
                                                 isResizing = isDrawerCardResizing,
                                                 cornerRadiusDp = state.settings.notificationCornerRadiusDp,
                                                 removeOuterPadding = state.settings.removeWidgetPadding,
-                                                draggedAppKey = draggedDrawerAppKey,
-                                                draggedShortcutId = draggedDrawerShortcutId,
-                                                draggedContactLookupKey = draggedDrawerContactLookupKey,
-                                                hoverTarget = hoverTarget,
                                                 maxSubColumns = state.subColumns,
                                                 maxSubRows = state.subRows,
                                                 subCellWidthPx = subCellWidthPx,
                                                 subCellHeightPx = subCellHeightPx,
-                                                onSearchQueryChangedForLiveSearch = onWidgetDrawerSearchQueryChanged,
-                                                onRegisterDrawerBounds = onRegisterDrawerBounds,
-                                                onUnregisterDrawerBounds = onUnregisterDrawerBounds,
-                                                onCreateDrawerFolder = onCreateDrawerFolder,
-                                                onAddDrawerShortcut = onAddDrawerShortcut,
-                                                onAddDrawerContact = onAddDrawerContact,
-                                                onCreateContact = onCreateContact,
-                                                onOpenSettings = onOpenSettings,
-                                                onBackupLayout = onBackupLayout,
-                                                onRestoreLayout = onRestoreLayout,
-                                                onRequestContactsPermission = onRequestContactsPermission,
                                                 onLaunchApp = { app ->
                                                     if (resizingWidgetId != null) {
                                                         onFinishResizeWidget()
@@ -696,40 +651,10 @@ fun HomeScreen(
                                                         onLaunchApp(app)
                                                     }
                                                 },
-                                                onLaunchPinnedShortcut = { sc ->
-                                                    if (resizingWidgetId != null) {
-                                                        onFinishResizeWidget()
-                                                    } else {
-                                                        onLaunchPinnedShortcut(sc)
-                                                    }
-                                                },
-                                                onLaunchAvailableShortcut = onLaunchAvailableShortcut,
-                                                onPinAvailableShortcut = onPinAvailableShortcut,
-                                                onOpenContact = { contact ->
-                                                    if (resizingWidgetId != null) {
-                                                        onFinishResizeWidget()
-                                                    } else {
-                                                        onOpenContact(contact)
-                                                    }
-                                                },
-                                                onDialContact = onDialContact,
-                                                onMessageContact = onMessageContact,
-                                                onLongPressContact = onLongPressContact,
-                                                onFolderClick = { folder ->
-                                                    if (resizingWidgetId != null) {
-                                                        onFinishResizeWidget()
-                                                    } else {
-                                                        onFolderClick(folder)
-                                                    }
-                                                },
-                                                onLongPressRecentSearchItem = onLongPressRecentSearchItem,
-                                                onClearRecentSearches = onClearRecentSearches,
-                                                onRecordRecentSearch = onRecordRecentSearch,
-                                                onRecordRecentContact = onRecordRecentContact,
-                                                onStartItemDrag = onStartHomeDrag,
-                                                onItemDragDelta = onHomeDragDelta,
-                                                onEndItemDrag = onEndHomeDrag,
-                                                onCancelItemDrag = onCancelHomeDrag,
+                                                onLongPressApp = onLongPressAppInWidget,
+                                                onFolderClick = onClickFolderInWidget,
+                                                onLongPressFolder = onLongPressFolderInWidget,
+                                                onOpenFullDrawer = onOpenDrawer,
                                                 onLongPressCard = { onLongPressWidget(item.id) },
                                                 onFinishResize = onFinishResizeWidget,
                                                 onResizeSpan = { newC, newR ->
