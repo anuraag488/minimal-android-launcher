@@ -27,6 +27,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
@@ -41,6 +42,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -184,6 +187,8 @@ internal class LauncherUiState {
     var drawerAutoFocusSearch by mutableStateOf(false)
     var drawerSearchQuery by mutableStateOf("")
     var drawerAzFilterLetter by mutableStateOf<String?>(null)
+    val widgetSearchQueries = mutableStateMapOf<String, String>()
+    val widgetAzFilterLetters = mutableStateMapOf<String, String>()
     var resizingWidgetId by mutableStateOf<String?>(null)
 
     var activeDrag by mutableStateOf<ActiveDrag?>(null)
@@ -606,7 +611,36 @@ internal fun LauncherRoot(
         hasContactsPermission = hasContactsPermission
     )
 
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(launcherState.pages) {
+        val activeWidgetIds = launcherState.pages
+            .asSequence()
+            .flatMap { it.items.asSequence() }
+            .filterIsInstance<HomeItem.AppDrawerWidget>()
+            .mapTo(HashSet()) { it.id }
+        ui.widgetSearchQueries.keys.toList().forEach { id ->
+            if (id !in activeWidgetIds) ui.widgetSearchQueries.remove(id)
+        }
+        ui.widgetAzFilterLetters.keys.toList().forEach { id ->
+            if (id !in activeWidgetIds) ui.widgetAzFilterLetters.remove(id)
+        }
+    }
+
     BackHandler(enabled = true) {
+        val currentPageDrawerWidgets = launcherState.pages
+            .getOrNull(pagerState.currentPage)
+            ?.items
+            ?.filterIsInstance<HomeItem.AppDrawerWidget>()
+            .orEmpty()
+        val activeSearchWidgetId = currentPageDrawerWidgets.firstOrNull {
+            !ui.widgetSearchQueries[it.id].isNullOrEmpty()
+        }?.id
+        val activeAzWidgetId = currentPageDrawerWidgets.firstOrNull {
+            !ui.widgetAzFilterLetters[it.id].isNullOrEmpty()
+        }?.id
+
         when {
             ui.activeDrag != null -> {
                 ui.activeDrag = null
@@ -625,6 +659,14 @@ internal fun LauncherRoot(
             ui.isDrawerOpen -> {
                 ui.drawerAutoFocusSearch = false
                 ui.isDrawerOpen = false
+            }
+            activeSearchWidgetId != null -> {
+                ui.widgetSearchQueries.remove(activeSearchWidgetId)
+                keyboardController?.hide()
+                focusManager.clearFocus()
+            }
+            activeAzWidgetId != null -> {
+                ui.widgetAzFilterLetters.remove(activeAzWidgetId)
             }
             pagerState.currentPage != launcherState.safePrimaryPageIndex -> scope.launch { pagerState.animateScrollToPage(launcherState.safePrimaryPageIndex) }
         }
@@ -819,6 +861,14 @@ internal fun LauncherRoot(
         isFullDrawerOpen = ui.isDrawerOpen,
         hasContactsPermission = hasContactsPermission,
         refreshKey = resumeTick,
+        getWidgetSearchQuery = { id -> ui.widgetSearchQueries[id].orEmpty() },
+        onWidgetSearchQueryChange = { id, q ->
+            if (q.isEmpty()) ui.widgetSearchQueries.remove(id) else ui.widgetSearchQueries[id] = q
+        },
+        getWidgetAzLetter = { id -> ui.widgetAzFilterLetters[id] },
+        onWidgetAzLetterChange = { id, letter ->
+            if (letter.isNullOrEmpty()) ui.widgetAzFilterLetters.remove(id) else ui.widgetAzFilterLetters[id] = letter
+        },
         isDraggingOverHome = isDraggingOverHomeGlobal,
         isDraggingDrawerAppInDrawer = isDraggingDrawerAppInDrawerGlobal,
         draggedAppKey = draggedDrawerAppKey,

@@ -573,6 +573,13 @@ fun AppDrawerOverlay(
 
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
+    var prevAzLetter by remember { mutableStateOf(selectedAzLetter) }
+    LaunchedEffect(selectedAzLetter) {
+        if (prevAzLetter != null && selectedAzLetter == null) {
+            gridState.scrollToItem(0)
+        }
+        prevAzLetter = selectedAzLetter
+    }
     val density = LocalDensity.current
     val closeGridDragThresholdPx = with(density) { 72.dp.toPx() }
     val closeGridFlingThresholdPx = with(density) { 420.dp.toPx() }

@@ -73,6 +73,10 @@ class AppDrawerWidgetHostBridge(
     val isFullDrawerOpen: Boolean,
     val hasContactsPermission: Boolean,
     val refreshKey: Int,
+    val getWidgetSearchQuery: (widgetId: String) -> String,
+    val onWidgetSearchQueryChange: (widgetId: String, query: String) -> Unit,
+    val getWidgetAzLetter: (widgetId: String) -> String?,
+    val onWidgetAzLetterChange: (widgetId: String, letter: String?) -> Unit,
     val isDraggingOverHome: Boolean,
     val isDraggingDrawerAppInDrawer: Boolean,
     val draggedAppKey: String?,
@@ -165,8 +169,16 @@ fun BuiltInAppDrawerCard(
     val latestEndDrag by rememberUpdatedState(onEndDrag)
     val latestCancelDrag by rememberUpdatedState(onCancelDrag)
 
-    var widgetSearchQuery by remember(item.id) { mutableStateOf("") }
-    var widgetAzLetter by remember(item.id) { mutableStateOf<String?>(null) }
+    var fallbackSearchQuery by remember(item.id) { mutableStateOf("") }
+    var fallbackAzLetter by remember(item.id) { mutableStateOf<String?>(null) }
+    val widgetSearchQuery = bridge?.getWidgetSearchQuery?.invoke(item.id) ?: fallbackSearchQuery
+    val widgetAzLetter = bridge?.getWidgetAzLetter?.invoke(item.id) ?: fallbackAzLetter
+    val setWidgetSearchQuery: (String) -> Unit = { q ->
+        if (bridge != null) bridge.onWidgetSearchQueryChange(item.id, q) else fallbackSearchQuery = q
+    }
+    val setWidgetAzLetter: (String?) -> Unit = { letter ->
+        if (bridge != null) bridge.onWidgetAzLetterChange(item.id, letter) else fallbackAzLetter = letter
+    }
     var widgetAppShortcuts by remember(item.id) { mutableStateOf<List<AvailableAppShortcutItem>>(emptyList()) }
     var widgetContacts by remember(item.id) { mutableStateOf<List<ContactInfo>>(emptyList()) }
 
@@ -389,13 +401,13 @@ fun BuiltInAppDrawerCard(
                         if (canRegisterBounds) bridge?.onRegisterDrawerTopY?.invoke(topY)
                     },
                     onSearchQueryChange = { q ->
-                        widgetSearchQuery = q
-                        if (q.isNotBlank()) widgetAzLetter = null
+                        setWidgetSearchQuery(q)
+                        if (q.isNotBlank()) setWidgetAzLetter(null)
                     },
-                    onSelectAzLetter = { widgetAzLetter = it },
+                    onSelectAzLetter = { setWidgetAzLetter(it) },
                     onClose = {
-                        widgetSearchQuery = ""
-                        widgetAzLetter = null
+                        setWidgetSearchQuery("")
+                        setWidgetAzLetter(null)
                     },
                     onCreateDrawerFolder = { bridge?.onCreateDrawerFolder?.invoke() },
                     onAddDrawerShortcut = { bridge?.onAddDrawerShortcut?.invoke() },
@@ -407,7 +419,7 @@ fun BuiltInAppDrawerCard(
                     onRequestContactsPermission = { bridge?.onRequestContactsPermission?.invoke() },
                     onLaunchApp = { app ->
                         val wasSearch = widgetSearchQuery.isNotBlank()
-                        widgetSearchQuery = ""
+                        setWidgetSearchQuery("")
                         if (isResizing) {
                             onFinishResize()
                         } else if (bridge != null) {
@@ -418,7 +430,7 @@ fun BuiltInAppDrawerCard(
                     },
                     onLaunchPinnedShortcut = { sc ->
                         val wasSearch = widgetSearchQuery.isNotBlank()
-                        widgetSearchQuery = ""
+                        setWidgetSearchQuery("")
                         if (isResizing) {
                             onFinishResize()
                         } else {
@@ -427,7 +439,7 @@ fun BuiltInAppDrawerCard(
                     },
                     onLaunchAvailableShortcut = { scItem ->
                         val wasSearch = widgetSearchQuery.isNotBlank()
-                        widgetSearchQuery = ""
+                        setWidgetSearchQuery("")
                         if (isResizing) {
                             onFinishResize()
                         } else {
@@ -439,7 +451,7 @@ fun BuiltInAppDrawerCard(
                     },
                     onOpenContact = { contact ->
                         val wasSearch = widgetSearchQuery.isNotBlank()
-                        widgetSearchQuery = ""
+                        setWidgetSearchQuery("")
                         if (isResizing) {
                             onFinishResize()
                         } else {
@@ -448,7 +460,7 @@ fun BuiltInAppDrawerCard(
                     },
                     onDialContact = { contact ->
                         val wasSearch = widgetSearchQuery.isNotBlank()
-                        widgetSearchQuery = ""
+                        setWidgetSearchQuery("")
                         if (isResizing) {
                             onFinishResize()
                         } else {
@@ -457,7 +469,7 @@ fun BuiltInAppDrawerCard(
                     },
                     onMessageContact = { contact ->
                         val wasSearch = widgetSearchQuery.isNotBlank()
-                        widgetSearchQuery = ""
+                        setWidgetSearchQuery("")
                         if (isResizing) {
                             onFinishResize()
                         } else {
