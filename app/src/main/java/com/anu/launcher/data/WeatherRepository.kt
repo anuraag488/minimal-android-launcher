@@ -44,6 +44,8 @@ data class WeatherSnapshot(
     val windSpeedText: String?,
     val sunriseTimeText: String? = null,
     val sunsetTimeText: String? = null,
+    val sunriseEpochMillis: Long? = null,
+    val sunsetEpochMillis: Long? = null,
     val locationName: String,
     val latitude: Double,
     val longitude: Double,
@@ -68,10 +70,17 @@ object WeatherRepository {
 
     private const val LAST_KNOWN_MAX_AGE_MS = 5L * 60L * 1000L // 5 min
 
+    private data class CachedSunEvents(
+        val sunriseText: String? = null,
+        val sunsetText: String? = null,
+        val sunriseEpochMillis: Long? = null,
+        val sunsetEpochMillis: Long? = null
+    )
+
     @Volatile
     private var cachedSunCacheKey: String? = null
     @Volatile
-    private var cachedSunTimes: Pair<String?, String?> = null to null
+    private var cachedSunEvents: CachedSunEvents = CachedSunEvents()
 
     fun refreshIntervalMillis(minutes: Int): Long =
         minutes.coerceIn(15, 360).toLong() * 60L * 1000L
@@ -219,17 +228,14 @@ object WeatherRepository {
                 "${speed.roundToInt()} $windUnit"
             }
 
-            val (sunriseText, sunsetText) = if (includeSunTimes) {
-                fetchOrGetCachedSunTimes(
-                    context = context,
-                    apiKey = trimmedKey,
-                    latitude = coords.latitude,
-                    longitude = coords.longitude,
-                    forceRefresh = forceFreshLocation
-                )
-            } else {
-                previous?.sunriseTimeText to previous?.sunsetTimeText
-            }
+            // Fetch & cache today's sunrise/sunset once per day per ~11 km (1 decimal) cell
+            val sunEvents = fetchOrGetCachedSunTimes(
+                context = context,
+                apiKey = trimmedKey,
+                latitude = coords.latitude,
+                longitude = coords.longitude,
+                forceRefresh = forceFreshLocation && includeSunTimes
+            )
 
             WeatherUiState.Loaded(
                 WeatherSnapshot(
@@ -243,8 +249,10 @@ object WeatherRepository {
                     humidityPercent = humidity,
                     rainProbabilityPercent = rainProb,
                     windSpeedText = windSpeedText,
-                    sunriseTimeText = sunriseText,
-                    sunsetTimeText = sunsetText,
+                    sunriseTimeText = sunEvents.sunriseText ?: previous?.sunriseTimeText,
+                    sunsetTimeText = sunEvents.sunsetText ?: previous?.sunsetTimeText,
+                    sunriseEpochMillis = sunEvents.sunriseEpochMillis ?: previous?.sunriseEpochMillis,
+                    sunsetEpochMillis = sunEvents.sunsetEpochMillis ?: previous?.sunsetEpochMillis,
                     locationName = coords.displayName,
                     latitude = coords.latitude,
                     longitude = coords.longitude,
@@ -267,13 +275,13 @@ object WeatherRepository {
         latitude: Double,
         longitude: Double,
         forceRefresh: Boolean
-    ): Pair<String?, String?> {
+    ): CachedSunEvents {
         val is24h = DateFormat.is24HourFormat(context)
         val dateKey = LocalDate.now().toString()
-        val locKey = String.format(Locale.US, "%.2f,%.2f", latitude, longitude)
+        val locKey = String.format(Locale.US, "%.1f,%.1f", latitude, longitude)
         val cacheKey = "$dateKey|$locKey|$is24h"
-        val existing = cachedSunTimes
-        if (!forceRefresh && cachedSunCacheKey == cacheKey && (existing.first != null || existing.second != null)) {
+        val existing = cachedSunEvents
+        if (!forceRefresh && cachedSunCacheKey == cacheKey && (existing.sunriseText != null || existing.sunsetText != null)) {
             return existing
         }
 
@@ -302,13 +310,20 @@ object WeatherRepository {
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val days = JSONObject(body).optJSONArray("forecastDays") ?: return existing
             val today = days.optJSONObject(0) ?: return existing
-            val sunEvents = today.optJSONObject("sunEvents") ?: return existing
-            val sunrise = formatIsoLocalTime(sunEvents.optString("sunriseTime"), is24h)
-            val sunset = formatIsoLocalTime(sunEvents.optString("sunsetTime"), is24h)
-            val result = sunrise to sunset
-            if (sunrise != null || sunset != null) {
+            val sunObj = today.optJSONObject("sunEvents") ?: return existing
+            val sunriseIso = sunObj.optString("sunriseTime")
+            val sunsetIso = sunObj.optString("sunsetTime")
+            val sunriseInstant = parseIsoInstant(sunriseIso)
+            val sunsetInstant = parseIsoInstant(sunsetIso)
+            val result = CachedSunEvents(
+                sunriseText = sunriseInstant?.let { formatInstantLocalTime(it, is24h) },
+                sunsetText = sunsetInstant?.let { formatInstantLocalTime(it, is24h) },
+                sunriseEpochMillis = sunriseInstant?.toEpochMilli(),
+                sunsetEpochMillis = sunsetInstant?.toEpochMilli()
+            )
+            if (result.sunriseText != null || result.sunsetText != null) {
                 cachedSunCacheKey = cacheKey
-                cachedSunTimes = result
+                cachedSunEvents = result
             }
             result
         } catch (_: Throwable) {
@@ -318,11 +333,14 @@ object WeatherRepository {
         }
     }
 
-    private fun formatIsoLocalTime(iso: String?, is24Hour: Boolean): String? {
+    private fun parseIsoInstant(iso: String?): Instant? {
         val raw = iso?.trim().orEmpty()
         if (raw.isEmpty()) return null
+        return runCatching { Instant.parse(raw) }.getOrNull()
+    }
+
+    private fun formatInstantLocalTime(instant: Instant, is24Hour: Boolean): String? {
         return runCatching {
-            val instant = Instant.parse(raw)
             val local = instant.atZone(ZoneId.systemDefault())
             val pattern = if (is24Hour) "HH:mm" else "h:mm a"
             DateTimeFormatter.ofPattern(pattern, Locale.getDefault()).format(local)

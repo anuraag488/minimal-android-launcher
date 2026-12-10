@@ -45,6 +45,7 @@ import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.HoverTarget
+import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
@@ -423,6 +424,10 @@ fun PinnedShortcutIcon(
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     modifier: Modifier = Modifier
 ) {
+    if (LauncherBuiltinShortcuts.isLockScreen(shortcut)) {
+        LockScreenShortcutIcon(size = size, iconShape = iconShape, modifier = modifier)
+        return
+    }
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
     val badgeSize = (size * 0.36f).coerceIn(14.dp, 22.dp)
 

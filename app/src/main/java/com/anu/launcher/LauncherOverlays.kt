@@ -45,6 +45,7 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.HoverTarget
+import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedKeys
@@ -306,7 +307,11 @@ internal fun LauncherInWindowOverlays(
                     ui.isDrawerOpen = false
                     ui.drawerAutoFocusSearch = false
                     stateHolder.recordShortcutLaunch(sc.id)
-                    callbacks.onLaunchPinnedShortcut(sc)
+                    if (LauncherBuiltinShortcuts.isLockScreen(sc)) {
+                        callbacks.onLockScreen()
+                    } else {
+                        callbacks.onLaunchPinnedShortcut(sc)
+                    }
                 },
                 onOpenContact = { contact ->
                     ui.isDrawerOpen = false
@@ -615,6 +620,11 @@ internal fun LauncherInWindowOverlays(
                         stateHolder.removeRecentSearchItem(recentId)
                         callbacks.onShowToast("Removed from recent searches")
                     }
+                },
+                onOpenAccessibilitySettings = if (LauncherBuiltinShortcuts.isLockScreen(sc) && !hasLockAccessibility) {
+                    callbacks.onOpenAccessibilitySettings
+                } else {
+                    null
                 }
             )
         }
@@ -673,7 +683,11 @@ internal fun LauncherInWindowOverlays(
                     ui.openFolderTarget = null
                     ui.isDrawerOpen = false
                     stateHolder.recordShortcutLaunch(sc.id)
-                    callbacks.onLaunchPinnedShortcut(sc)
+                    if (LauncherBuiltinShortcuts.isLockScreen(sc)) {
+                        callbacks.onLockScreen()
+                    } else {
+                        callbacks.onLaunchPinnedShortcut(sc)
+                    }
                 },
                 onMoveToHome = when {
                     target.folderId != null -> {
@@ -1612,24 +1626,34 @@ internal fun LauncherDialogsHost(
             is PinDestination.FolderTarget -> "Add Shortcut to ${launcherState.folders[dest.folderId]?.name ?: "Folder"}"
             PinDestination.DrawerTarget -> "Add Shortcut to App Drawer"
         }
-        val builtInShortcuts = if (dest is PinDestination.HomePageTarget) {
-            listOf(
-                LauncherBuiltinShortcutOption(
-                    id = "launcher_lock_screen",
-                    label = "Lock Screen",
-                    subtitle = "Lock device screen with one tap",
-                    iconRes = R.drawable.ic_lock,
-                    searchKeywords = "lock screen sleep power",
-                    onSelect = {
-                        ui.shortcutPickerDestination = null
-                        stateHolder.addLockShortcutToHome(dest.pageIndex)
-                        callbacks.onShowToast("Lock Screen shortcut added")
+        val builtInShortcuts = listOf(
+            LauncherBuiltinShortcutOption(
+                id = "launcher_lock_screen",
+                label = "Lock Screen",
+                subtitle = "Lock device screen with one tap",
+                iconRes = R.drawable.ic_lock,
+                searchKeywords = "lock screen sleep power",
+                onSelect = {
+                    ui.shortcutPickerDestination = null
+                    val lockSc = LauncherBuiltinShortcuts.lockScreenShortcut()
+                    when (dest) {
+                        is PinDestination.HomePageTarget -> {
+                            stateHolder.addPinnedShortcutToHome(lockSc, dest.pageIndex)
+                            callbacks.onShowToast("Lock Screen shortcut added to Page ${dest.pageIndex + 1}")
+                        }
+                        is PinDestination.FolderTarget -> {
+                            stateHolder.addPinnedShortcutToFolder(lockSc, dest.folderId)
+                            val fName = launcherState.folders[dest.folderId]?.name ?: "folder"
+                            callbacks.onShowToast("Lock Screen shortcut added to $fName")
+                        }
+                        PinDestination.DrawerTarget -> {
+                            stateHolder.addPinnedShortcutToDrawer(lockSc)
+                            callbacks.onShowToast("Lock Screen shortcut added to App Drawer")
+                        }
                     }
-                )
+                }
             )
-        } else {
-            emptyList()
-        }
+        )
         ShortcutPickerDialog(
             title = pickerTitle,
             builtInShortcuts = builtInShortcuts,

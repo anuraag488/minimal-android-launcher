@@ -744,6 +744,25 @@ data class CreateShortcutActivityItem(
  * Supports both Android 8+ [LauncherApps] shortcuts ([shortcutId] != null)
  * and legacy intent-based shortcuts ([intentUri] != null).
  */
+object LauncherBuiltinShortcuts {
+    const val PACKAGE_NAME = "__launcher_builtin__"
+    const val LOCK_SCREEN_ID = "builtin_lock_screen"
+    const val LOCK_SCREEN_URI = "launcher://builtin/lock_screen"
+
+    fun lockScreenShortcut(): PinnedShortcut = PinnedShortcut(
+        id = LOCK_SCREEN_ID,
+        label = "Lock Screen",
+        packageName = PACKAGE_NAME,
+        intentUri = LOCK_SCREEN_URI
+    )
+
+    fun isLockScreen(shortcut: PinnedShortcut): Boolean =
+        shortcut.intentUri == LOCK_SCREEN_URI || shortcut.id == LOCK_SCREEN_ID
+
+    fun isBuiltin(shortcut: PinnedShortcut): Boolean =
+        shortcut.packageName == PACKAGE_NAME || isLockScreen(shortcut)
+}
+
 data class PinnedShortcut(
     val id: String,
     val label: String,

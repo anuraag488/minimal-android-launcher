@@ -56,6 +56,7 @@ import com.anu.launcher.model.AppShortcutItem
 import com.anu.launcher.model.CreateShortcutActivityItem
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.IconShapeOption
+import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.PinnedShortcut
@@ -892,7 +893,8 @@ fun PinnedShortcutOptionsOverlay(
     onAddToDrawer: (() -> Unit)? = null,
     onMoveToFolder: (String) -> Unit,
     onRemove: () -> Unit,
-    onRemoveFromRecentSearches: (() -> Unit)? = null
+    onRemoveFromRecentSearches: (() -> Unit)? = null,
+    onOpenAccessibilitySettings: (() -> Unit)? = null
 ) {
     var pickingFolder by remember(shortcut.id) { mutableStateOf(false) }
 
@@ -943,6 +945,8 @@ fun PinnedShortcutOptionsOverlay(
                         Text(
                             text = if (isPointerStillDown) {
                                 "Lift to select • Drag to move"
+                            } else if (LauncherBuiltinShortcuts.isBuiltin(shortcut)) {
+                                "Launcher shortcut"
                             } else {
                                 shortcut.packageName.ifBlank { "Pinned shortcut" }
                             },
@@ -986,9 +990,19 @@ fun PinnedShortcutOptionsOverlay(
                         }
                     }
                 } else {
-                    ActionMenuRow(R.drawable.ic_shortcut, "Open shortcut") {
+                    val isLockBuiltin = LauncherBuiltinShortcuts.isLockScreen(shortcut)
+                    ActionMenuRow(
+                        iconRes = if (isLockBuiltin) R.drawable.ic_lock else R.drawable.ic_shortcut,
+                        label = if (isLockBuiltin) "Lock screen" else "Open shortcut"
+                    ) {
                         onDismiss()
                         onOpen()
+                    }
+                    if (isLockBuiltin && onOpenAccessibilitySettings != null) {
+                        ActionMenuRow(R.drawable.ic_settings, "Enable Accessibility lock") {
+                            onDismiss()
+                            onOpenAccessibilitySettings()
+                        }
                     }
                     if (onOpenParentApp != null && !parentAppLabel.isNullOrBlank()) {
                         ActionMenuRow(R.drawable.ic_apps, "Open $parentAppLabel") {

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.LauncherApps
 import android.os.Build
+import android.os.PowerManager
 import android.util.DisplayMetrics
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -68,6 +69,7 @@ import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
+import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.PinDestination
@@ -484,7 +486,7 @@ internal fun syncPinnedShortcutsForPkg(
     stateHolder: LauncherStateHolder,
     pkg: String
 ) {
-    if (pkg.isNotBlank()) {
+    if (pkg.isNotBlank() && pkg != LauncherBuiltinShortcuts.PACKAGE_NAME) {
         AppRepository.syncSystemPinnedShortcutsForPackage(
             context,
             pkg,
@@ -946,7 +948,11 @@ internal fun LauncherRoot(
                 stateHolder.recordRecentSearchItem(RecentSearchItem.Shortcut(sc.id))
             }
             stateHolder.recordShortcutLaunch(sc.id)
-            callbacks.onLaunchPinnedShortcut(sc)
+            if (LauncherBuiltinShortcuts.isLockScreen(sc)) {
+                callbacks.onLockScreen()
+            } else {
+                callbacks.onLaunchPinnedShortcut(sc)
+            }
         },
         onLaunchAvailableShortcut = { item, wasSearch ->
             val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
@@ -1186,7 +1192,11 @@ internal fun LauncherRoot(
             },
             onLaunchPinnedShortcut = { sc ->
                 stateHolder.recordShortcutLaunch(sc.id)
-                callbacks.onLaunchPinnedShortcut(sc)
+                if (LauncherBuiltinShortcuts.isLockScreen(sc)) {
+                    callbacks.onLockScreen()
+                } else {
+                    callbacks.onLaunchPinnedShortcut(sc)
+                }
             },
             onOpenContact = { contact ->
                 stateHolder.recordContactInteraction(contact)
@@ -1353,7 +1363,11 @@ internal fun LauncherRoot(
                     ui.drawerAutoFocusSearch = false
                     ui.drawerSearchQuery = ""
                     stateHolder.recordShortcutLaunch(sc.id)
-                    callbacks.onLaunchPinnedShortcut(sc)
+                    if (LauncherBuiltinShortcuts.isLockScreen(sc)) {
+                        callbacks.onLockScreen()
+                    } else {
+                        callbacks.onLaunchPinnedShortcut(sc)
+                    }
                 },
                 onLaunchAvailableShortcut = { item ->
                     val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
@@ -1594,7 +1608,17 @@ private fun LauncherDataEffects(
         launcherState.settings.weatherUpdateIntervalMinutes
     )
 
-    // Schedule automatic weather refresh on the configured interval while Home is active
+    val powerManager = remember(context) {
+        context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    }
+    val isScreenInteractive: () -> Boolean = {
+        powerManager?.isInteractive != false
+    }
+    val sunEventBufferMs = 60_000L
+
+    // Schedule automatic weather refresh on the configured interval (measured from last fetch,
+    // including manual refreshes) and 1 minute after sunrise/sunset to flip day/night icons.
+    // Strictly pauses when the activity is stopped or the screen is off.
     LaunchedEffect(
         isActivityStarted,
         hasNotificationCardOnHome,
@@ -1603,20 +1627,39 @@ private fun LauncherDataEffects(
         weatherRefreshIntervalMs,
         ui.weatherState
     ) {
-        if (!isActivityStarted || !hasNotificationCardOnHome || !launcherState.settings.showWeatherInNotificationCard) {
+        if (
+            !isActivityStarted ||
+            !isScreenInteractive() ||
+            !hasNotificationCardOnHome ||
+            !launcherState.settings.showWeatherInNotificationCard
+        ) {
             return@LaunchedEffect
         }
         if (launcherState.settings.weatherApiKey.isBlank()) return@LaunchedEffect
         val loaded = (ui.weatherState as? WeatherUiState.Loaded)?.snapshot ?: return@LaunchedEffect
-        val elapsed = (System.currentTimeMillis() - loaded.fetchedAtMillis).coerceAtLeast(0L)
-        val remaining = (weatherRefreshIntervalMs - elapsed).coerceAtLeast(1_000L)
+        val nowMs = System.currentTimeMillis()
+        val elapsed = (nowMs - loaded.fetchedAtMillis).coerceAtLeast(0L)
+        var remaining = (weatherRefreshIntervalMs - elapsed).coerceAtLeast(1_000L)
+
+        // Also wake 1 minute after today's sunrise or sunset if it arrives sooner than the interval
+        listOfNotNull(loaded.sunriseEpochMillis, loaded.sunsetEpochMillis).forEach { sunMs ->
+            val triggerAt = sunMs + sunEventBufferMs
+            if (loaded.fetchedAtMillis < triggerAt) {
+                val untilSun = (triggerAt - nowMs).coerceAtLeast(1_000L)
+                if (untilSun < remaining) remaining = untilSun
+            }
+        }
+
         delay(remaining)
-        ui.weatherScheduleTick++
+        if (isActivityStarted && isScreenInteractive()) {
+            ui.weatherScheduleTick++
+        }
     }
 
     val includeSunTimes = launcherState.settings.weatherShowSunrise || launcherState.settings.weatherShowSunset
 
     LaunchedEffect(
+        isActivityStarted,
         hasNotificationCardOnHome,
         launcherState.settings.showWeatherInNotificationCard,
         launcherState.settings.weatherApiKey,
@@ -1630,7 +1673,9 @@ private fun LauncherDataEffects(
         resumeTick
     ) {
         val settings = launcherState.settings
-        if (!hasNotificationCardOnHome || !settings.showWeatherInNotificationCard) return@LaunchedEffect
+        if (!isActivityStarted || !isScreenInteractive() || !hasNotificationCardOnHome || !settings.showWeatherInNotificationCard) {
+            return@LaunchedEffect
+        }
 
         val configKey = "${settings.weatherApiKey}|${settings.weatherUseFahrenheit}|${settings.weatherManualLocation}|$hasLocationPermission|$includeSunTimes"
         val prevSnapshot = when (val cur = ui.weatherState) {
@@ -1640,10 +1685,19 @@ private fun LauncherDataEffects(
             else -> null
         }
 
+        val nowMs = System.currentTimeMillis()
         val isManualRefresh = ui.weatherRefreshTick != ui.lastHandledWeatherRefreshTick
         val isConfigChanged = configKey != ui.lastWeatherFetchKey
+        val crossedSunBoundary = prevSnapshot != null && listOfNotNull(
+            prevSnapshot.sunriseEpochMillis,
+            prevSnapshot.sunsetEpochMillis
+        ).any { sunMs ->
+            val triggerAt = sunMs + sunEventBufferMs
+            prevSnapshot.fetchedAtMillis < triggerAt && nowMs >= triggerAt
+        }
         val isStale = prevSnapshot == null ||
-            (System.currentTimeMillis() - prevSnapshot.fetchedAtMillis) >= weatherRefreshIntervalMs
+            (nowMs - prevSnapshot.fetchedAtMillis) >= weatherRefreshIntervalMs ||
+            crossedSunBoundary
 
         if (
             !isManualRefresh &&

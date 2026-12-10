@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -55,6 +56,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -957,16 +959,32 @@ fun FolderOpenOverlay(
 
     // Keep modifier node structure constant across drag states so active pointerInput is never cancelled
     val overlayPalette = LocalLauncherPalette.current
-    val estimatedRowHeightDp = folderIconSize + 36.dp
+    val density = LocalDensity.current
+    var measuredTileRowHeightPx by remember(folder.id, effectiveColumns, folderIconSize) { mutableIntStateOf(0) }
+    val labelLineHeightDp = with(density) {
+        val lh = MaterialTheme.typography.labelSmall.lineHeight
+        if (lh.isSp) lh.toDp() else 16.dp
+    }
+    val exactRowHeightDp = if (measuredTileRowHeightPx > 0) {
+        with(density) { measuredTileRowHeightPx.toDp() }
+    } else {
+        // Exact tile height: 6.dp top + folderIconSize + 5.dp spacer + 1-line label + 6.dp bottom
+        folderIconSize + 17.dp + labelLineHeightDp
+    }
     val folderContentMaxHeightDp = if (effectiveRows in FolderGridConfig.MIN_ROWS..FolderGridConfig.MAX_ROWS) {
-        (estimatedRowHeightDp * effectiveRows + 10.dp * (effectiveRows - 1) + 6.dp).coerceIn(88.dp, 620.dp)
+        (exactRowHeightDp * effectiveRows + 10.dp * (effectiveRows - 1)).coerceIn(72.dp, 620.dp)
     } else {
         500.dp
     }
     val folderPopupMaxHeightDp = if (effectiveRows in FolderGridConfig.MIN_ROWS..FolderGridConfig.MAX_ROWS) {
-        (folderContentMaxHeightDp + 132.dp).coerceIn(210.dp, 740.dp)
+        (folderContentMaxHeightDp + 132.dp).coerceIn(200.dp, 740.dp)
     } else {
         620.dp
+    }
+    val onFirstRowMeasured: (Int) -> Unit = { h ->
+        if (h > 0 && h != measuredTileRowHeightPx) {
+            measuredTileRowHeightPx = h
+        }
     }
     val folderPopupHeightFraction = if (effectiveRows >= 6) 0.84f else 0.74f
 
@@ -1512,7 +1530,8 @@ fun FolderOpenOverlay(
                                             onStartFolderDrag = onStartFolderDrag,
                                             onFolderDragDelta = onFolderDragDelta,
                                             onEndFolderDrag = onEndFolderDrag,
-                                            onCancelFolderDrag = onCancelFolderDrag
+                                            onCancelFolderDrag = onCancelFolderDrag,
+                                            onMeasureFirstRowHeight = onFirstRowMeasured
                                         )
                                     }
                                 }
@@ -1537,7 +1556,8 @@ fun FolderOpenOverlay(
                                     onStartFolderDrag = onStartFolderDrag,
                                     onFolderDragDelta = onFolderDragDelta,
                                     onEndFolderDrag = onEndFolderDrag,
-                                    onCancelFolderDrag = onCancelFolderDrag
+                                    onCancelFolderDrag = onCancelFolderDrag,
+                                            onMeasureFirstRowHeight = onFirstRowMeasured
                                 )
                             }
                         } else {
@@ -1658,7 +1678,8 @@ fun FolderOpenOverlay(
                                                 onStartFolderDrag = onStartFolderDrag,
                                                 onFolderDragDelta = onFolderDragDelta,
                                                 onEndFolderDrag = onEndFolderDrag,
-                                                onCancelFolderDrag = onCancelFolderDrag
+                                                onCancelFolderDrag = onCancelFolderDrag,
+                                            onMeasureFirstRowHeight = onFirstRowMeasured
                                             )
                                         }
                                     }
@@ -1689,7 +1710,8 @@ fun FolderOpenOverlay(
                                         onStartFolderDrag = onStartFolderDrag,
                                         onFolderDragDelta = onFolderDragDelta,
                                         onEndFolderDrag = onEndFolderDrag,
-                                        onCancelFolderDrag = onCancelFolderDrag
+                                        onCancelFolderDrag = onCancelFolderDrag,
+                                            onMeasureFirstRowHeight = onFirstRowMeasured
                                     )
                                 }
                             }
@@ -1792,15 +1814,24 @@ private fun RegularFolderTilesGrid(
     onStartFolderDrag: (DragPayload, Offset) -> Unit,
     onFolderDragDelta: (Offset) -> Unit,
     onEndFolderDrag: (wasShortLongPress: Boolean) -> Unit,
-    onCancelFolderDrag: () -> Unit
+    onCancelFolderDrag: () -> Unit,
+    onMeasureFirstRowHeight: ((Int) -> Unit)? = null
 ) {
     val safeCols = columns.coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
     val rows = remember(tiles, safeCols) { tiles.chunked(safeCols) }
     val rowGap = if (safeCols >= 5) 4.dp else 8.dp
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        rows.forEach { rowTiles ->
+        rows.forEachIndexed { rowIndex, rowTiles ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (rowIndex == 0 && onMeasureFirstRowHeight != null) {
+                            Modifier.onSizeChanged { onMeasureFirstRowHeight(it.height) }
+                        } else {
+                            Modifier
+                        }
+                    ),
                 horizontalArrangement = Arrangement.spacedBy(rowGap)
             ) {
                 rowTiles.forEach { tile ->
@@ -1990,15 +2021,24 @@ private fun SmartFolderEntriesGrid(
     onStartFolderDrag: (DragPayload, Offset) -> Unit,
     onFolderDragDelta: (Offset) -> Unit,
     onEndFolderDrag: (wasShortLongPress: Boolean) -> Unit,
-    onCancelFolderDrag: () -> Unit
+    onCancelFolderDrag: () -> Unit,
+    onMeasureFirstRowHeight: ((Int) -> Unit)? = null
 ) {
     val safeCols = columns.coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
     val rankedRows = remember(entries, safeCols) { entries.chunked(safeCols) }
     val rowGap = if (safeCols >= 5) 4.dp else 8.dp
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        rankedRows.forEach { rowEntries ->
+        rankedRows.forEachIndexed { rowIndex, rowEntries ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (rowIndex == 0 && onMeasureFirstRowHeight != null) {
+                            Modifier.onSizeChanged { onMeasureFirstRowHeight(it.height) }
+                        } else {
+                            Modifier
+                        }
+                    ),
                 horizontalArrangement = Arrangement.spacedBy(rowGap)
             ) {
                 rowEntries.forEach { entry ->
