@@ -770,9 +770,7 @@ data class PinnedShortcut(
     val shortcutId: String? = null,
     val intentUri: String? = null,
     val iconBase64: String? = null
-) {
-    val isLauncherShortcut: Boolean get() = !shortcutId.isNullOrBlank()
-}
+)
 
 /**
  * Persisted summary for a contact cached in Most Used.
@@ -915,15 +913,6 @@ sealed interface HomeItem {
     ) : HomeItem
 
 
-    data class LockScreenShortcut(
-        override val id: String,
-        override val col: Int = 0,
-        override val row: Int = 0
-    ) : HomeItem {
-        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
-        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
-    }
-
     data class PinnedShortcutRef(
         override val id: String,
         val shortcutId: String,
@@ -976,7 +965,6 @@ data class LauncherSettings(
     val hideOngoingNotifications: Boolean = false,
     val notificationDynamicHeight: Boolean = false,
     val notificationMaxHeightDp: Int = NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP,
-    val notificationSwipeToCancel: Boolean = true,
     val notificationSwipeLeftAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
     val notificationSwipeRightAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
     val notificationSnoozeMinutes: Int = NotificationWidgetConfig.DEFAULT_SNOOZE_MINUTES,
@@ -1097,30 +1085,6 @@ data class LauncherState(
             .toList()
     }
 
-    fun topMostUsedAppKeys(
-        limit: Int,
-        availableAppKeys: Set<String>? = null,
-        nowMillis: Long = System.currentTimeMillis()
-    ): List<String> {
-        return appUsageStats.entries
-            .asSequence()
-            .filter { (key, _) ->
-                !MostUsedKeys.isShortcutKey(key) &&
-                    !MostUsedKeys.isContactKey(key) &&
-                    (availableAppKeys == null || key in availableAppKeys)
-            }
-            .map { (key, stats) -> Triple(key, stats.effectiveScore(nowMillis), stats.lastLaunchMillis) }
-            .filter { (_, decayed, _) -> decayed >= MostUsedConfig.MIN_EFFECTIVE_SCORE }
-            .sortedWith(
-                compareByDescending<Triple<String, Double, Long>> { it.second }
-                    .thenByDescending { it.third }
-                    .thenBy { it.first }
-            )
-            .take(limit.coerceAtLeast(0))
-            .map { it.first }
-            .toList()
-    }
-
     fun resolveFolder(
         folderId: String,
         availableAppKeys: Set<String>? = null,
@@ -1167,9 +1131,6 @@ data class LauncherState(
 
     fun parentFolderIdOf(folderId: String): String? =
         folders.values.firstOrNull { folderId in it.childFolderIds }?.id
-
-    fun isFolderReferencedAnywhere(folderId: String): Boolean =
-        isFolderOnHome(folderId) || isFolderInDrawer(folderId) || isFolderNestedInAnyParent(folderId)
 
     fun isDescendantFolder(ancestorId: String, candidateChildId: String): Boolean {
         if (ancestorId == candidateChildId) return true
@@ -1259,12 +1220,6 @@ data class LauncherState(
         }
     }
 
-    fun appsHiddenInDrawer(): Set<String> = buildSet {
-        addAll(folderAppsHiddenInDrawer())
-        if (settings.hideHomeAppsInDrawer) {
-            addAll(homeScreenAppKeys())
-        }
-    }
 }
 
 data class WidgetProviderItem(
@@ -1313,10 +1268,6 @@ sealed interface DragPayload {
         val itemId: String,
         val colSpan: Int,
         val rowSpan: Int,
-        val sourcePageIndex: Int
-    ) : DragPayload
-    data class HomeLockShortcut(
-        val itemId: String,
         val sourcePageIndex: Int
     ) : DragPayload
     data class HomePinnedShortcut(
@@ -1401,7 +1352,6 @@ data class ActiveDrag(
             is DragPayload.HomeWidget,
             is DragPayload.HomeNotificationCard,
             is DragPayload.HomeAppDrawerWidget,
-            is DragPayload.HomeLockShortcut,
             is DragPayload.HomePinnedShortcut,
             is DragPayload.HomeContact -> hasEnteredDragMode
             is DragPayload.DrawerFolder -> hasEnteredDragMode

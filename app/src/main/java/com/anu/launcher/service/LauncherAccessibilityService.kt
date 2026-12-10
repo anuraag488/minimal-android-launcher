@@ -1,10 +1,8 @@
 package com.anu.launcher.service
 
 import android.accessibilityservice.AccessibilityService
-import android.content.ComponentName
 import android.content.Context
 import android.os.Build
-import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 
 enum class LockScreenResult {
@@ -40,24 +38,12 @@ class LauncherAccessibilityService : AccessibilityService() {
         private var activeInstance: LauncherAccessibilityService? = null
 
         fun isServiceEnabled(context: Context): Boolean {
-            if (activeInstance != null) return true
-            val enabled = runCatching {
-                Settings.Secure.getString(
-                    context.contentResolver,
-                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-                )
-            }.getOrNull().orEmpty()
-            if (enabled.isBlank()) return false
-            val expected = ComponentName(context, LauncherAccessibilityService::class.java)
-            val flatFull = expected.flattenToString()
-            val flatShort = expected.flattenToShortString()
-            return enabled.split(':').any { token ->
-                token.equals(flatFull, ignoreCase = true) ||
-                    token.equals(flatShort, ignoreCase = true)
-            }
+            // Only report ready when the accessibility service is actively bound so Settings
+            // never displays "Enabled" if the OS killed the background service.
+            return activeInstance != null
         }
 
-        fun lockScreen(context: Context): LockScreenResult {
+        fun lockScreen(): LockScreenResult {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
                 return LockScreenResult.UNSUPPORTED_ANDROID_VERSION
             }

@@ -9,12 +9,10 @@ import android.util.DisplayMetrics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -76,7 +74,6 @@ import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.NotificationRuleEditorDialog
 import com.anu.launcher.ui.components.NotificationRuleEditorSeed
 import com.anu.launcher.ui.components.NotificationRulesDialog
-import com.anu.launcher.ui.components.LockShortcutOptionsOverlay
 import com.anu.launcher.ui.components.PinnedShortcutOptionsOverlay
 import com.anu.launcher.ui.components.PickFolderForWidgetDialog
 import com.anu.launcher.ui.components.RenameFolderDialog
@@ -112,7 +109,6 @@ internal fun BoxScope.LauncherDragChromeOverlay(
         drag.payload is DragPayload.HomeWidget ||
         drag.payload is DragPayload.HomeNotificationCard ||
         drag.payload is DragPayload.HomeAppDrawerWidget ||
-        drag.payload is DragPayload.HomeLockShortcut ||
         drag.payload is DragPayload.HomePinnedShortcut ||
         drag.payload is DragPayload.HomeContact
 
@@ -623,22 +619,6 @@ internal fun LauncherInWindowOverlays(
                 }
             )
         }
-    }
-
-    // In-window Lock Screen Shortcut Long-Press overlay
-    ui.lockOptionsItemId?.let { lockId ->
-        LockShortcutOptionsOverlay(
-            hasAccessibilityEnabled = hasLockAccessibility,
-            isPointerStillDown = isLongPressHeld,
-            anchorRect = ui.lockOptionsAnchorRect,
-            onDismiss = {
-                ui.lockOptionsItemId = null
-                ui.lockOptionsAnchorRect = null
-            },
-            onLockNow = callbacks.onLockScreen,
-            onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
-            onRemoveFromHome = { stateHolder.removeHomeItem(lockId) }
-        )
     }
 
     // In-window Pinned Shortcut Long-Press overlay
@@ -1183,7 +1163,6 @@ internal fun LauncherDialogsHost(
             onToggleHideOngoingNotifications = { stateHolder.setHideOngoingNotifications(it) },
             onToggleNotificationDynamicHeight = { stateHolder.setNotificationDynamicHeight(it) },
             onNotificationMaxHeightChange = { stateHolder.setNotificationMaxHeightDp(it) },
-            onToggleNotificationSwipeToCancel = { stateHolder.setNotificationSwipeToCancel(it) },
             onNotificationSwipeLeftActionChange = { stateHolder.setNotificationSwipeLeftAction(it) },
             onNotificationSwipeRightActionChange = { stateHolder.setNotificationSwipeRightAction(it) },
             onNotificationSnoozeMinutesChange = { stateHolder.setNotificationSnoozeMinutes(it) },

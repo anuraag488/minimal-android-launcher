@@ -4,7 +4,7 @@ import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ListView
+import android.widget.AbsListView
 import android.widget.ScrollView
 import android.os.Build
 import android.os.Bundle
@@ -853,7 +853,7 @@ private fun ResizeHandleGrip(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    var handleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val handleCoordsHolder = remember(itemId, handle) { ResizeHandleCoordsHolder() }
 
     val latestRect by rememberUpdatedState(currentRect)
     val latestMinCol by rememberUpdatedState(minColSpan)
@@ -879,7 +879,7 @@ private fun ResizeHandleGrip(
     Box(
         modifier = modifier
             .then(touchModifier)
-            .onGloballyPositioned { coords -> handleCoords = coords }
+            .onGloballyPositioned { coords -> handleCoordsHolder.coords = coords }
             .pointerInput(itemId, handle) {
                 var anchorRoot = Offset.Zero
                 var startRect = GridRect(0, 0, 1, 1)
@@ -888,7 +888,7 @@ private fun ResizeHandleGrip(
 
                 detectDragGestures(
                     onDragStart = { localOffset ->
-                        val coords = handleCoords
+                        val coords = handleCoordsHolder.coords
                         if (coords != null && coords.isAttached) {
                             anchorRoot = coords.localToRoot(localOffset)
                             startRect = latestRect
@@ -903,7 +903,7 @@ private fun ResizeHandleGrip(
                     onDrag = { change, _ ->
                         change.consume()
                         if (!hasAnchor) return@detectDragGestures
-                        val coords = handleCoords
+                        val coords = handleCoordsHolder.coords
                         if (coords == null || !coords.isAttached) return@detectDragGestures
 
                         val currentRoot = coords.localToRoot(change.position)
@@ -1011,13 +1011,17 @@ private fun enableWidgetNestedScroll(view: View) {
             enableWidgetNestedScroll(view.getChildAt(i))
         }
     }
-    if (view is ListView || view is ScrollView) {
+    if (view is AbsListView || view is ScrollView) {
         view.isNestedScrollingEnabled = true
     }
 }
 
 private class WidgetBarOffsetHolder {
     var rootPos: Offset = Offset.Zero
+}
+
+private class ResizeHandleCoordsHolder {
+    var coords: LayoutCoordinates? = null
 }
 
 private class WidgetViewAppliedState {

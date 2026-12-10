@@ -6,6 +6,7 @@ import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationTextMatchMode
 import java.util.Calendar
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 data class NotificationRuleDisplayResult(
     val forceIncludeInCard: Boolean = false,
@@ -19,6 +20,8 @@ object NotificationRuleEngine {
         "(?i)(?:otp|code|passcode|pin|verification|verify|security|login|sign[ -]?in|2fa|auth|one[- ]?time|token)"
     )
     private val OTP_DIGITS_REGEX = Regex("\\b(\\d{4,8})\\b")
+    private const val MAX_CACHED_REGEX = 64
+    private val regexCache = ConcurrentHashMap<String, Regex>()
 
     fun matches(
         rule: NotificationRule,
@@ -204,7 +207,11 @@ object NotificationRuleEngine {
             NotificationTextMatchMode.CONTAINS -> target.contains(trimmed, ignoreCase = true)
             NotificationTextMatchMode.STARTS_WITH -> target.trimStart().startsWith(trimmed, ignoreCase = true)
             NotificationTextMatchMode.REGEX -> runCatching {
-                Regex(trimmed, RegexOption.IGNORE_CASE).containsMatchIn(target)
+                val compiled = regexCache[trimmed] ?: Regex(trimmed, RegexOption.IGNORE_CASE).also { r ->
+                    if (regexCache.size >= MAX_CACHED_REGEX) regexCache.clear()
+                    regexCache[trimmed] = r
+                }
+                compiled.containsMatchIn(target)
             }.getOrDefault(false)
         }
     }

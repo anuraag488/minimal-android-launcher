@@ -21,10 +21,12 @@ import android.util.Base64
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.AppShortcutItem
 import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.CreateShortcutActivityItem
 import com.anu.launcher.model.IconShapeOption
+import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
 import java.io.ByteArrayOutputStream
 import java.util.UUID
@@ -154,7 +156,8 @@ object AppRepository {
     }
 
     fun launchPinnedShortcut(context: Context, shortcut: PinnedShortcut): Boolean {
-        if (shortcut.isLauncherShortcut) {
+        if (LauncherBuiltinShortcuts.isBuiltin(shortcut)) return false
+        if (!shortcut.shortcutId.isNullOrBlank()) {
             val launcherApps = context.getSystemService(LauncherApps::class.java)
             val sid = shortcut.shortcutId
             if (launcherApps != null && !sid.isNullOrBlank()) {
@@ -241,7 +244,7 @@ object AppRepository {
                 LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
                 LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST
             val packages = shortcuts.values
-                .filter { it.isLauncherShortcut && it.packageName.isNotBlank() }
+                .filter { !it.shortcutId.isNullOrBlank() && it.packageName.isNotBlank() && !LauncherBuiltinShortcuts.isBuiltin(it) }
                 .map { it.packageName }
                 .distinct()
             packages.forEach { pkg ->
@@ -257,7 +260,8 @@ object AppRepository {
         }
 
         shortcuts.mapValues { (_, pinned) ->
-            val liveDrawable = if (pinned.isLauncherShortcut && launcherApps != null) {
+            if (LauncherBuiltinShortcuts.isBuiltin(pinned)) return@mapValues null
+            val liveDrawable = if (!pinned.shortcutId.isNullOrBlank() && launcherApps != null) {
                 val info = liveShortcutsByPkgAndId[pinned.packageName to (pinned.shortcutId ?: "")]
                 if (info != null) {
                     runCatching { launcherApps.getShortcutIconDrawable(info, densityDpi) }.getOrNull()
@@ -406,13 +410,17 @@ object AppRepository {
                         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
                     }.getOrDefault(pkg)
                 }
-                val rank = when {
-                    label.startsWith(q, ignoreCase = true) -> 0
-                    label.contains(q, ignoreCase = true) -> 1
-                    appName.startsWith(q, ignoreCase = true) -> 2
-                    appName.contains(q, ignoreCase = true) -> 3
-                    else -> return@mapNotNull null
+                val labelRank = AppSearchMatcher.labelOrPackageMatchRank(label, pkg, q)
+                val appRank = when (AppSearchMatcher.labelOrPackageMatchRank(appName, pkg, q)) {
+                    0 -> 2
+                    1 -> 3
+                    2 -> 4
+                    3 -> 5
+                    4 -> 6
+                    else -> -1
                 }
+                val rank = listOf(labelRank, appRank).filter { it >= 0 }.minOrNull()
+                    ?: return@mapNotNull null
                 Triple(info, Pair(label, appName), rank)
             }
             .sortedWith(
@@ -568,7 +576,11 @@ object AppRepository {
                 bitmap
             }
             val baos = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.PNG, 100, baos)
+            try {
+                scaled.compress(Bitmap.CompressFormat.PNG, 100, baos)
+            } finally {
+                if (scaled !== bitmap) scaled.recycle()
+            }
             Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
         }.getOrNull()
     }
@@ -585,7 +597,11 @@ object AppRepository {
             drawable.setBounds(0, 0, canvas.width, canvas.height)
             drawable.draw(canvas)
             val baos = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, baos)
+            try {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, baos)
+            } finally {
+                bitmap.recycle()
+            }
             Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
         }.getOrNull()
     }
@@ -718,6 +734,7 @@ private fun renderLegacyReshaped(
         outCanvas.drawColor(0xFFF3F4F6.toInt())
         outCanvas.drawBitmap(rawBitmap, 0f, 0f, paint)
         outCanvas.restoreToCount(save)
+        rawBitmap.recycle()
         return output
     }
 
@@ -752,6 +769,7 @@ private fun renderLegacyReshaped(
     }
 
     outCanvas.restoreToCount(save)
+    rawBitmap.recycle()
     return output
 }
 

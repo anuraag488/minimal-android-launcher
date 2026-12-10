@@ -94,6 +94,12 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
         hasPerformedLongPress = false
     }
 
+    override fun onDetachedFromWindow() {
+        removeCallbacks(longPressRunnable)
+        hasPerformedLongPress = false
+        super.onDetachedFromWindow()
+    }
+
     override fun getErrorView(): View {
         return TextView(context).apply {
             text = "Widget failed to load"

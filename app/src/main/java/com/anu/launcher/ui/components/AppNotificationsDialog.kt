@@ -182,8 +182,6 @@ fun AppNotificationsPreviewDialog(
                     ) { notif ->
                         SwipeableNotificationRow(
                             notification = notif,
-                            swipeToCancelEnabled = swipeLeftAction != NotificationSwipeAction.OFF ||
-                                swipeRightAction != NotificationSwipeAction.OFF,
                             swipeLeftAction = swipeLeftAction,
                             swipeRightAction = swipeRightAction,
                             defaultSnoozeMinutes = defaultSnoozeMinutes,

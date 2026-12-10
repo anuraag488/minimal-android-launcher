@@ -911,11 +911,11 @@ fun AppDrawerOverlay(
                 }
             }
             buildList {
-                add(DrawerAzEntry("★", 0))
-                if (hasHash) add(DrawerAzEntry("#", 0))
+                add(DrawerAzEntry("★"))
+                if (hasHash) add(DrawerAzEntry("#"))
                 for (i in 0 until 26) {
                     if (presentLetters[i]) {
-                        add(DrawerAzEntry(('A' + i).toString(), 0))
+                        add(DrawerAzEntry(('A' + i).toString()))
                     }
                 }
             }
@@ -1961,7 +1961,8 @@ fun AppDrawerOverlay(
                                                     pinnedShortcuts = state.pinnedShortcuts,
                                                     shortcutIcons = shortcutIcons,
                                                     cachedContacts = state.cachedContacts,
-                                                    cachedContactPhotos = cachedContactPhotos
+                                                    cachedContactPhotos = cachedContactPhotos,
+                                                    showNotificationBadge = true
                                                 )
                                                 Spacer(modifier = Modifier.height(drawerLabelGap))
                                                 GridTileLabel(folder.name)

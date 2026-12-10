@@ -1,6 +1,7 @@
 package com.anu.launcher.ui.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import android.text.format.DateFormat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -936,14 +938,15 @@ private fun CalendarSidePane(
             }
 
             else -> {
+                val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     events.forEach { event ->
                         key("${event.eventId}_${event.beginMillis}") {
-                            val scheduleText = remember(event, compact) {
+                            val scheduleText = remember(event, compact, is24Hour) {
                                 if (compact) {
-                                    CalendarRepository.formatCompactEventSchedule(event)
+                                    CalendarRepository.formatCompactEventSchedule(event, is24Hour = is24Hour)
                                 } else {
-                                    CalendarRepository.formatEventSchedule(event)
+                                    CalendarRepository.formatEventSchedule(event, is24Hour = is24Hour)
                                 }
                             }
                             val barColor = if (event.displayColor != 0) {

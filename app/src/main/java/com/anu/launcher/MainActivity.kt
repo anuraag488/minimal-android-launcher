@@ -31,7 +31,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.ContactsRepository
@@ -44,6 +43,7 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.CreateShortcutActivityItem
 import com.anu.launcher.model.HomeGridConfig
+import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.model.WidgetProviderItem
@@ -55,7 +55,6 @@ import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.theme.MinimalLauncherTheme
 import com.anu.launcher.widget.LauncherAppWidgetHost
-import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.ceil
@@ -176,56 +175,77 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri == null) return@registerForActivityResult
-        runCatching {
-            val json = stateHolder.exportBackupJson { widgetId ->
+        val jsonResult = runCatching {
+            stateHolder.exportBackupJson { widgetId ->
                 appWidgetManager.getAppWidgetInfo(widgetId)?.provider?.flattenToString()
             }
-            contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(json.toByteArray(Charsets.UTF_8))
-                out.flush()
-            } ?: error("Could not open destination file")
-        }.onSuccess {
-            showToast("Backup saved")
-        }.onFailure { err ->
-            LauncherLogger.e(ERROR_TAG, "Backup export failed", err)
-            showToast("Backup failed: ${err.localizedMessage ?: "unknown error"}")
         }
+        val json = jsonResult.getOrElse { err ->
+            LauncherLogger.e(ERROR_TAG, "Backup serialization failed", err)
+            showToast("Backup failed: ${err.localizedMessage ?: "unknown error"}")
+            return@registerForActivityResult
+        }
+        showToast("Saving backup…")
+        Thread({
+            val writeResult = runCatching {
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                } ?: error("Could not open destination file")
+            }
+            runOnUiThread {
+                writeResult.onSuccess {
+                    showToast("Backup saved")
+                }.onFailure { err ->
+                    LauncherLogger.e(ERROR_TAG, "Backup export failed", err)
+                    showToast("Backup failed: ${err.localizedMessage ?: "unknown error"}")
+                }
+            }
+        }, "BackupExport").start()
     }
 
     private val restoreDocumentLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@registerForActivityResult
-        runCatching {
-            contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                ?: error("Could not read selected file")
-        }.onSuccess { rawJson ->
-            val installedProviders = appWidgetManager.installedProviders
-                .map { it.provider.flattenToString() }
-                .toSet()
-            stateHolder.restoreFromBackupJson(
-                rawJson = rawJson,
-                isWidgetBound = { widgetId -> appWidgetManager.getAppWidgetInfo(widgetId) != null },
-                isProviderInstalled = { comp -> comp in installedProviders }
-            ).onSuccess { summary ->
-                val notes = buildList {
-                    if (summary.widgetsNeedRebind > 0) {
-                        add("${summary.widgetsNeedRebind} widget(s) ready to tap-to-restore")
-                    }
-                    if (summary.skippedUnavailableWidgets > 0) {
-                        add("${summary.skippedUnavailableWidgets} unavailable widget(s) skipped")
-                    }
-                }
-                val suffix = if (notes.isEmpty()) "" else " (${notes.joinToString(", ")})"
-                showToast("Restored ${summary.pageCount} page(s), ${summary.folderCount} folder(s)$suffix")
-            }.onFailure { err ->
-                LauncherLogger.e(ERROR_TAG, "Backup restore failed during parse/apply", err)
-                showToast("Restore failed: ${err.localizedMessage ?: "invalid backup"}")
+        showToast("Restoring backup…")
+        Thread({
+            val readResult = runCatching {
+                contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: error("Could not read selected file")
             }
-        }.onFailure { err ->
-            LauncherLogger.e(ERROR_TAG, "Backup restore failed reading selected document", err)
-            showToast("Restore failed: ${err.localizedMessage ?: "unable to open file"}")
-        }
+            val installedProviders = runCatching {
+                appWidgetManager.installedProviders
+                    .map { it.provider.flattenToString() }
+                    .toSet()
+            }.getOrDefault(emptySet())
+            runOnUiThread {
+                readResult.onSuccess { rawJson ->
+                    stateHolder.restoreFromBackupJson(
+                        rawJson = rawJson,
+                        isWidgetBound = { widgetId -> appWidgetManager.getAppWidgetInfo(widgetId) != null },
+                        isProviderInstalled = { comp -> comp in installedProviders }
+                    ).onSuccess { summary ->
+                        val notes = buildList {
+                            if (summary.widgetsNeedRebind > 0) {
+                                add("${summary.widgetsNeedRebind} widget(s) ready to tap-to-restore")
+                            }
+                            if (summary.skippedUnavailableWidgets > 0) {
+                                add("${summary.skippedUnavailableWidgets} unavailable widget(s) skipped")
+                            }
+                        }
+                        val suffix = if (notes.isEmpty()) "" else " (${notes.joinToString(", ")})"
+                        showToast("Restored ${summary.pageCount} page(s), ${summary.folderCount} folder(s)$suffix")
+                    }.onFailure { err ->
+                        LauncherLogger.e(ERROR_TAG, "Backup restore failed during parse/apply", err)
+                        showToast("Restore failed: ${err.localizedMessage ?: "invalid backup"}")
+                    }
+                }.onFailure { err ->
+                    LauncherLogger.e(ERROR_TAG, "Backup restore failed reading selected document", err)
+                    showToast("Restore failed: ${err.localizedMessage ?: "unable to open file"}")
+                }
+            }
+        }, "BackupImport").start()
     }
 
     private var pendingLogExportErrorsOnly: Boolean = false
@@ -336,7 +356,9 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onLaunchPinnedShortcut = { pinned ->
-                            if (!AppRepository.launchPinnedShortcut(this@MainActivity, pinned)) {
+                            if (LauncherBuiltinShortcuts.isLockScreen(pinned)) {
+                                performLockScreen()
+                            } else if (!AppRepository.launchPinnedShortcut(this@MainActivity, pinned)) {
                                 showToast("Unable to open shortcut")
                             }
                         },
@@ -540,7 +562,7 @@ class MainActivity : ComponentActivity() {
                 val widgetDest = when (destination) {
                     is PinDestination.HomePageTarget -> WidgetDestination.HomePageTarget(destination.pageIndex)
                     is PinDestination.FolderTarget -> WidgetDestination.FolderTarget(destination.folderId)
-                    PinDestination.DrawerTarget -> WidgetDestination.HomePageTarget(0)
+                    PinDestination.DrawerTarget -> WidgetDestination.HomePageTarget(stateHolder.state.safePrimaryPageIndex)
                 }
                 commitWidget(widgetId, heightDp, colSpan, rowSpan, widgetDest, providerComp)
             }
@@ -1117,7 +1139,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun performLockScreen() {
-        when (LauncherAccessibilityService.lockScreen(this)) {
+        when (LauncherAccessibilityService.lockScreen()) {
             LockScreenResult.LOCKED -> Unit
             LockScreenResult.NEEDS_PERMISSION -> {
                 showToast("Enable 'Minimal Launcher Lock Screen' in Accessibility settings")

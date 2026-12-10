@@ -31,6 +31,10 @@ object CalendarRepository {
 
     private const val LOOKAHEAD_DAYS_MS = 30L * 24L * 60L * 60L * 1000L
     private const val ALL_DAY_LOOKBACK_MS = 24L * 60L * 60L * 1000L
+    private val TIME_FMT_24H: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+    private val TIME_FMT_12H: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
+    private val DAY_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+    private val MONTH_DAY_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
 
     fun hasCalendarPermission(context: Context): Boolean {
         return ContextCompat.checkSelfPermission(
@@ -150,20 +154,19 @@ object CalendarRepository {
 
     fun formatEventSchedule(
         event: UpcomingCalendarEvent,
+        is24Hour: Boolean = true,
         nowMillis: Long = System.currentTimeMillis()
     ): String {
         val localZone = ZoneId.systemDefault()
         val today = Instant.ofEpochMilli(nowMillis).atZone(localZone).toLocalDate()
         val tomorrow = today.plusDays(1)
-        val timeFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
-        val dayFmt = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
-        val monthDayFmt = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
+        val timeFmt = if (is24Hour) TIME_FMT_24H else TIME_FMT_12H
 
         fun dayLabel(date: LocalDate): String = when {
             date == today -> "Today"
             date == tomorrow -> "Tomorrow"
-            date.isAfter(today) && !date.isAfter(today.plusDays(6)) -> date.format(dayFmt)
-            else -> date.format(monthDayFmt)
+            date.isAfter(today) && !date.isAfter(today.plusDays(6)) -> date.format(DAY_FMT)
+            else -> date.format(MONTH_DAY_FMT)
         }
 
         if (event.allDay) {
@@ -184,14 +187,13 @@ object CalendarRepository {
 
     fun formatCompactEventSchedule(
         event: UpcomingCalendarEvent,
+        is24Hour: Boolean = true,
         nowMillis: Long = System.currentTimeMillis()
     ): String {
         val localZone = ZoneId.systemDefault()
         val today = Instant.ofEpochMilli(nowMillis).atZone(localZone).toLocalDate()
         val tomorrow = today.plusDays(1)
-        val timeFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
-        val dayFmt = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
-        val monthDayFmt = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
+        val timeFmt = if (is24Hour) TIME_FMT_24H else TIME_FMT_12H
 
         if (event.allDay) {
             val startDate = Instant.ofEpochMilli(event.beginMillis).atZone(ZoneOffset.UTC).toLocalDate()
@@ -199,8 +201,8 @@ object CalendarRepository {
             return when {
                 effectiveDate == today -> "Today"
                 effectiveDate == tomorrow -> "Tmrw"
-                effectiveDate.isAfter(today) && !effectiveDate.isAfter(today.plusDays(6)) -> effectiveDate.format(dayFmt)
-                else -> effectiveDate.format(monthDayFmt)
+                effectiveDate.isAfter(today) && !effectiveDate.isAfter(today.plusDays(6)) -> effectiveDate.format(DAY_FMT)
+                else -> effectiveDate.format(MONTH_DAY_FMT)
             }
         }
 
@@ -214,8 +216,8 @@ object CalendarRepository {
             startDate == today -> startZdt.format(timeFmt)
             startDate == tomorrow -> "Tmrw ${startZdt.format(timeFmt)}"
             startDate.isAfter(today) && !startDate.isAfter(today.plusDays(6)) ->
-                "${startDate.format(dayFmt)} ${startZdt.format(timeFmt)}"
-            else -> startDate.format(monthDayFmt)
+                "${startDate.format(DAY_FMT)} ${startZdt.format(timeFmt)}"
+            else -> startDate.format(MONTH_DAY_FMT)
         }
     }
 }

@@ -39,8 +39,6 @@ import com.anu.launcher.model.WallpaperThemeVariant
 @Immutable
 data class LauncherPalette(
     val isDark: Boolean,
-    val isAmoled: Boolean,
-    val isWallpaperBased: Boolean,
     val homeUsesDarkText: Boolean,
     val extractedWallpaperColors: List<Color>,
     // Brand & semantic accents
@@ -55,9 +53,7 @@ data class LauncherPalette(
     val warning: Color,
     val warningContainer: Color,
     // Surfaces & overlays
-    val scrimOverlay: Color,
     val scrimOverlayLight: Color,
-    val homeScrim: Color,
     val homeScrimTop: Color,
     val homeScrimCenter: Color,
     val homeScrimBottom: Color,
@@ -69,7 +65,6 @@ data class LauncherPalette(
     val mediaRowSurface: Color,
     val outgoingBubbleSurface: Color,
     val outgoingBubbleBorder: Color,
-    val systemBarColor: Color,
     // Text & icons on themed surfaces (Drawer, Dialogs, Notification card, Menus)
     val textPrimary: Color,
     val textSecondary: Color,
@@ -77,7 +72,6 @@ data class LauncherPalette(
     val textHint: Color,
     // Text & icons directly over Home wallpaper
     val homeTextPrimary: Color,
-    val homeTextSecondary: Color,
     val homeTextMuted: Color,
     val homeTextShadow: Color,
     val homeDotActive: Color,
@@ -91,8 +85,7 @@ data class LauncherPalette(
     val folderIconBorder: Color,
     val widgetIdleSurface: Color,
     val widgetIdleBorder: Color,
-    val pillBackground: Color,
-    val pillActiveBackground: Color
+    val pillBackground: Color
 )
 
 private val LauncherTypography = Typography(
@@ -332,7 +325,6 @@ private fun buildPaletteFromColorScheme(
     scheme: ColorScheme,
     isDark: Boolean,
     isAmoled: Boolean,
-    isWallpaperBased: Boolean,
     homeUsesDarkText: Boolean,
     surfaceOpacityPercent: Int,
     extractedWallpaperColors: List<Color>
@@ -361,8 +353,6 @@ private fun buildPaletteFromColorScheme(
 
     return LauncherPalette(
         isDark = isDark,
-        isAmoled = isAmoled,
-        isWallpaperBased = isWallpaperBased,
         homeUsesDarkText = homeUsesDarkText,
         extractedWallpaperColors = extractedWallpaperColors,
         primary = scheme.primary,
@@ -375,13 +365,7 @@ private fun buildPaletteFromColorScheme(
         dangerContainer = Color(0xDDDC2626),
         warning = if (isDark) Color(0xFFFDE68A) else Color(0xFFB45309),
         warningContainer = if (isDark) Color(0x33D97706) else Color(0x33F59E0B),
-        scrimOverlay = if (isDark) Color(0x90000000) else Color(0x660F172A),
         scrimOverlayLight = if (isDark) Color(0x55000000) else Color(0x400F172A),
-        homeScrim = when {
-            isDark -> Color(0x28000000)
-            homeUsesDarkText -> Color(0x10FFFFFF)
-            else -> Color(0x1C000000)
-        },
         homeScrimTop = when {
             isDark -> Color(0x52000000)
             homeUsesDarkText -> Color(0x22FFFFFF)
@@ -405,13 +389,11 @@ private fun buildPaletteFromColorScheme(
         mediaRowSurface = mediaBase.copy(alpha = elevAlpha),
         outgoingBubbleSurface = scheme.primaryContainer.copy(alpha = if (isDark) 0.80f else 0.94f),
         outgoingBubbleBorder = scheme.primary.copy(alpha = 0.45f),
-        systemBarColor = Color.Black,
         textPrimary = onSurf,
         textSecondary = onSurf.copy(alpha = if (isDark) 0.84f else 0.78f),
         textMuted = onSurf.copy(alpha = if (isDark) 0.64f else 0.60f),
         textHint = onSurf.copy(alpha = if (isDark) 0.48f else 0.48f),
         homeTextPrimary = if (!isDark && homeUsesDarkText) Color(0xFF0F172A) else Color.White,
-        homeTextSecondary = if (!isDark && homeUsesDarkText) Color(0xCC0F172A) else Color(0xDDFFFFFF),
         homeTextMuted = if (!isDark && homeUsesDarkText) Color(0x990F172A) else Color(0xB3FFFFFF),
         homeTextShadow = if (!isDark && homeUsesDarkText) Color(0x55FFFFFF) else Color(0xAA000000),
         homeDotActive = if (!isDark && homeUsesDarkText) Color(0xFF0F172A) else Color.White,
@@ -423,8 +405,7 @@ private fun buildPaletteFromColorScheme(
         folderIconBorder = onSurf.copy(alpha = if (isAmoled) 0.28f else if (isDark) 0.24f else 0.20f),
         widgetIdleSurface = if (isDark) Color(0x20000000) else Color(0x30FFFFFF),
         widgetIdleBorder = onSurf.copy(alpha = if (isDark) 0.14f else 0.15f),
-        pillBackground = scheme.primary.copy(alpha = if (isDark) 0.22f else 0.14f),
-        pillActiveBackground = scheme.primary.copy(alpha = if (isDark) 0.65f else 1f)
+        pillBackground = scheme.primary.copy(alpha = if (isDark) 0.22f else 0.14f)
     )
 }
 
@@ -530,7 +511,6 @@ val LocalLauncherPalette = staticCompositionLocalOf {
         scheme = ClassicDarkColorScheme,
         isDark = true,
         isAmoled = false,
-        isWallpaperBased = false,
         homeUsesDarkText = false,
         surfaceOpacityPercent = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
         extractedWallpaperColors = emptyList()
@@ -587,7 +567,7 @@ fun MinimalLauncherTheme(
     }
 
     val isWallpaperMode = themeMode == ThemeModeOption.WALLPAPER
-    val wallpaperColors = remember(context, wallpaperTick, refreshTick) {
+    val wallpaperColors = remember(context, wallpaperTick) {
         readWallpaperColors(context)
     }
     val extractedSwatches = remember(wallpaperColors) {
@@ -639,7 +619,6 @@ fun MinimalLauncherTheme(
             scheme = colorScheme,
             isDark = isDark,
             isAmoled = isAmoled,
-            isWallpaperBased = isWallpaperMode,
             homeUsesDarkText = homeUsesDarkText,
             surfaceOpacityPercent = surfaceOpacityPercent,
             extractedWallpaperColors = extractedSwatches

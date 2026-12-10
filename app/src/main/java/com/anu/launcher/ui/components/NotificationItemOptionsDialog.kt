@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -137,8 +138,9 @@ internal fun NotificationItemOptionsDialog(
     val detectedCode = remember(titleText, bodyText) {
         extractVerificationCode(titleText, bodyText)
     }
-    val timeLabel = remember(notification.postTime) {
-        SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(notification.postTime))
+    val is24Hour = DateFormat.is24HourFormat(context)
+    val timeLabel = remember(notification.postTime, is24Hour) {
+        SimpleDateFormat(if (is24Hour) "HH:mm" else "h:mm a", Locale.getDefault()).format(Date(notification.postTime))
     }
     val borderAccent = remember(notification.accentColorArgb, notification.isMedia, palette.isDark, palette.primary, palette.borderSubtle) {
         resolveNotificationBorderColor(

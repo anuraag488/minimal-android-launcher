@@ -219,23 +219,27 @@ object ContactsRepository {
                 BitmapFactory.decodeStream(stream)
             } ?: return@runCatching null
 
-            val safeSize = sizePx.coerceAtLeast(32)
-            val output = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(output)
-            val maskPath = createIconMaskPath(iconShape, safeSize.toFloat())
-            val save = canvas.save()
-            canvas.clipPath(maskPath)
+            try {
+                val safeSize = sizePx.coerceAtLeast(32)
+                val output = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(output)
+                val maskPath = createIconMaskPath(iconShape, safeSize.toFloat())
+                val save = canvas.save()
+                canvas.clipPath(maskPath)
 
-            // Center-crop square from raw contact photo
-            val minDim = minOf(raw.width, raw.height).coerceAtLeast(1)
-            val srcLeft = (raw.width - minDim) / 2
-            val srcTop = (raw.height - minDim) / 2
-            val srcRect = Rect(srcLeft, srcTop, srcLeft + minDim, srcTop + minDim)
-            val dstRect = Rect(0, 0, safeSize, safeSize)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            canvas.drawBitmap(raw, srcRect, dstRect, paint)
-            canvas.restoreToCount(save)
-            output.asImageBitmap()
+                // Center-crop square from raw contact photo
+                val minDim = minOf(raw.width, raw.height).coerceAtLeast(1)
+                val srcLeft = (raw.width - minDim) / 2
+                val srcTop = (raw.height - minDim) / 2
+                val srcRect = Rect(srcLeft, srcTop, srcLeft + minDim, srcTop + minDim)
+                val dstRect = Rect(0, 0, safeSize, safeSize)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                canvas.drawBitmap(raw, srcRect, dstRect, paint)
+                canvas.restoreToCount(save)
+                output.asImageBitmap()
+            } finally {
+                raw.recycle()
+            }
         }.getOrNull()
     }
 

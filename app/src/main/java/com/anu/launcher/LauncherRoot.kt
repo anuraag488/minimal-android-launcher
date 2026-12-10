@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -87,6 +88,7 @@ import com.anu.launcher.ui.components.AppDrawerWidgetHostBridge
 import com.anu.launcher.ui.components.LocalAppDrawerWidgetHostBridge
 import com.anu.launcher.ui.components.LocalLauncherFolders
 import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.ui.components.LocalIsLauncherStarted
 import com.anu.launcher.ui.components.LocalNotificationCardBehavior
 import com.anu.launcher.ui.components.LocalNotificationBadgesByPackage
 import com.anu.launcher.ui.components.NotificationBadgeInfo
@@ -243,8 +245,6 @@ internal class LauncherUiState {
         }
     }
     var movingWidgetToFolderId by mutableStateOf<String?>(null)
-    var lockOptionsItemId by mutableStateOf<String?>(null)
-    var lockOptionsAnchorRect by mutableStateOf<Rect?>(null)
     var shortcutMenuTarget by mutableStateOf<PinnedShortcutMenuTarget?>(null)
     var contactMenuTarget by mutableStateOf<ContactMenuTarget?>(null)
     var shortcutIcons by mutableStateOf<Map<String, ImageBitmap?>>(emptyMap())
@@ -283,8 +283,6 @@ internal class LauncherUiState {
     fun dismissImmediateOverlays() {
         appMenuTarget = null
         folderOptionsTarget = null
-        lockOptionsItemId = null
-        lockOptionsAnchorRect = null
         shortcutMenuTarget = null
         contactMenuTarget = null
     }
@@ -305,7 +303,6 @@ internal class LauncherUiState {
         return when (payload) {
             is DragPayload.HomeApp -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
             is DragPayload.HomeFolder -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
-            is DragPayload.HomeLockShortcut -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
             is DragPayload.HomePinnedShortcut -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
             is DragPayload.HomeContact -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
             is DragPayload.DrawerFolder -> closestDrawerRect(
@@ -396,10 +393,6 @@ internal class LauncherUiState {
                 appsByKey[payload.appKey]?.let { app ->
                     appMenuTarget = AppMenuTarget(app = app, homeItemId = payload.itemId, anchorRect = anchor)
                 }
-            }
-            is DragPayload.HomeLockShortcut -> {
-                lockOptionsItemId = payload.itemId
-                lockOptionsAnchorRect = anchor
             }
             is DragPayload.HomePinnedShortcut -> {
                 shortcutMenuTarget = PinnedShortcutMenuTarget(
@@ -661,7 +654,6 @@ internal fun LauncherRoot(
             ui.shortcutMenuTarget != null -> ui.shortcutMenuTarget = null
             ui.appMenuTarget != null -> ui.appMenuTarget = null
             ui.folderOptionsTarget != null -> ui.folderOptionsTarget = null
-            ui.lockOptionsItemId != null -> ui.lockOptionsItemId = null
             ui.openFolderStack.size > 1 -> ui.popFolder()
             ui.openFolderTarget != null -> ui.openFolderTarget = null
             ui.resizingWidgetId != null -> ui.resizingWidgetId = null
@@ -720,7 +712,6 @@ internal fun LauncherRoot(
                         is DragPayload.HomeWidget -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
                         is DragPayload.HomeNotificationCard -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
                         is DragPayload.HomeAppDrawerWidget -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
-                        is DragPayload.HomeLockShortcut -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
                         is DragPayload.HomePinnedShortcut -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
                         is DragPayload.HomeContact -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
                         else -> p
@@ -768,7 +759,6 @@ internal fun LauncherRoot(
         is DragPayload.HomeWidget -> payload.itemId
         is DragPayload.HomeNotificationCard -> payload.itemId
         is DragPayload.HomeAppDrawerWidget -> payload.itemId
-        is DragPayload.HomeLockShortcut -> payload.itemId
         is DragPayload.HomePinnedShortcut -> payload.itemId
         is DragPayload.HomeContact -> payload.itemId
         else -> null
@@ -878,20 +868,27 @@ internal fun LauncherRoot(
         NotificationUiRuntimeStore.pruneSeenNotifications(visibleNotifications)
     }
 
-    val notificationBadgesByPackage = if (!launcherState.settings.showNotificationBadges || visibleNotifications.isEmpty()) {
-        emptyMap()
-    } else {
-        val grouped = LinkedHashMap<String, NotificationBadgeInfo>()
-        visibleNotifications.forEach { notif ->
-            val unseen = !NotificationUiRuntimeStore.isNotificationSeen(notif)
-            val prev = grouped[notif.packageName]
-            grouped[notif.packageName] = if (prev == null) {
-                NotificationBadgeInfo(count = 1, hasUnseen = unseen)
+    val notificationBadgesByPackage by remember(
+        visibleNotifications,
+        launcherState.settings.showNotificationBadges
+    ) {
+        derivedStateOf {
+            if (!launcherState.settings.showNotificationBadges || visibleNotifications.isEmpty()) {
+                emptyMap()
             } else {
-                NotificationBadgeInfo(count = prev.count + 1, hasUnseen = prev.hasUnseen || unseen)
+                val grouped = LinkedHashMap<String, NotificationBadgeInfo>()
+                visibleNotifications.forEach { notif ->
+                    val unseen = !NotificationUiRuntimeStore.isNotificationSeen(notif)
+                    val prev = grouped[notif.packageName]
+                    grouped[notif.packageName] = if (prev == null) {
+                        NotificationBadgeInfo(count = 1, hasUnseen = unseen)
+                    } else {
+                        NotificationBadgeInfo(count = prev.count + 1, hasUnseen = prev.hasUnseen || unseen)
+                    }
+                }
+                grouped
             }
         }
-        grouped
     }
 
     val launchOrPreviewApp: (AppInfo) -> Unit = { app ->
@@ -1115,7 +1112,8 @@ internal fun LauncherRoot(
         LocalLauncherFolders provides launcherState.folders,
         LocalNotificationCardBehavior provides notificationCardBehavior,
         LocalNotificationBadgesByPackage provides notificationBadgesByPackage,
-        LocalAppDrawerWidgetHostBridge provides appDrawerWidgetBridge
+        LocalAppDrawerWidgetHostBridge provides appDrawerWidgetBridge,
+        LocalIsLauncherStarted provides isActivityStarted
     ) {
     Box(
         modifier = Modifier
@@ -1297,21 +1295,9 @@ internal fun LauncherRoot(
                 ui.notificationRuleEditorSeed = NotificationRuleEditorSeed(fromNotification = notif)
             },
             onClearAllClearableNotifications = { NotificationHub.clearAllClearable() },
-            onOpenDrawer = {
-                ui.resizingWidgetId = null
-                ui.drawerAutoFocusSearch = false
-                ui.isDrawerOpen = true
-            },
-            onLongPressAppInWidget = { app, anchor ->
-                ui.appMenuTarget = AppMenuTarget(app = app, homeItemId = null, anchorRect = anchor)
-            },
             onClickFolderInWidget = { folder, anchor ->
                 ui.openFolderTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER, anchor)
-            },
-            onLongPressFolderInWidget = { folder, anchor ->
-                ui.folderOptionsTarget = FolderContextTarget(folder.id, FolderLocation.DRAWER, anchor)
-            },
-            onLockScreenClick = callbacks.onLockScreen
+            }
         )
 
         if (ui.isDrawerOpen) {

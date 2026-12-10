@@ -70,14 +70,11 @@ import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.PinnedShortcut
-import androidx.compose.ui.res.stringResource
-import com.anu.launcher.R
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.ui.components.AppIconImage
 import com.anu.launcher.ui.components.BuiltInAppDrawerCard
 import com.anu.launcher.ui.components.BuiltInNotificationCard
-import com.anu.launcher.ui.components.LockScreenShortcutIcon
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.ContactAvatarIcon
 import com.anu.launcher.ui.components.FolderPreviewIcon
@@ -145,11 +142,7 @@ fun HomeScreen(
     onDismissNotification: (String) -> Unit,
     onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit = {},
     onClearAllClearableNotifications: () -> Unit,
-    onOpenDrawer: () -> Unit = {},
-    onLongPressAppInWidget: (AppInfo, Rect?) -> Unit = { _, _ -> },
-    onClickFolderInWidget: (LauncherFolder, Rect?) -> Unit = { folder, _ -> },
-    onLongPressFolderInWidget: (LauncherFolder, Rect?) -> Unit = { _, _ -> },
-    onLockScreenClick: () -> Unit
+    onClickFolderInWidget: (LauncherFolder, Rect?) -> Unit = { _, _ -> }
 ) {
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
@@ -569,7 +562,6 @@ fun HomeScreen(
                                                 isResizing = isCardResizing,
                                                 dynamicHeight = state.settings.notificationDynamicHeight,
                                                 maxHeightDp = effectiveMaxHeightDp,
-                                                swipeToCancelEnabled = state.settings.notificationSwipeToCancel,
                                                 showCloseButton = state.settings.showNotificationCloseButton,
                                                 closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
                                                 cornerRadiusDp = state.settings.notificationCornerRadiusDp,
@@ -646,10 +638,7 @@ fun HomeScreen(
                                                         onLaunchApp(app)
                                                     }
                                                 },
-                                                onLongPressApp = onLongPressAppInWidget,
                                                 onFolderClick = onClickFolderInWidget,
-                                                onLongPressFolder = onLongPressFolderInWidget,
-                                                onOpenFullDrawer = onOpenDrawer,
                                                 onLongPressCard = { onLongPressWidget(item.id) },
                                                 onFinishResize = onFinishResizeWidget,
                                                 onResizeSpan = { newC, newR ->
@@ -666,45 +655,6 @@ fun HomeScreen(
                                                 onEndDrag = { onEndHomeDrag(false) },
                                                 onCancelDrag = onCancelHomeDrag
                                             )
-                                        }
-                                    }
-
-                                    is HomeItem.LockScreenShortcut -> {
-                                        Box(
-                                            modifier = itemModifier,
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            DraggableHomeTile(
-                                                payload = DragPayload.HomeLockShortcut(
-                                                    itemId = item.id,
-                                                    sourcePageIndex = pageIndex
-                                                ),
-                                                boundsKey = "$pageIndex:${item.id}",
-                                                isBeingDragged = draggedHomeItemId == item.id,
-                                                isMergeHighlighted = false,
-                                                tilePadding = tilePadding,
-                                                onBoundsChanged = { rect ->
-                                                    onRegisterTileBounds(pageIndex, item.id, rect)
-                                                },
-                                                onDisposeBounds = {
-                                                    onUnregisterTileBounds(pageIndex, item.id)
-                                                },
-                                                onClick = {
-                                                    if (resizingWidgetId != null) {
-                                                        onFinishResizeWidget()
-                                                    } else {
-                                                        onLockScreenClick()
-                                                    }
-                                                },
-                                                onStartDrag = onStartHomeDrag,
-                                                onDragDelta = onHomeDragDelta,
-                                                onEndDrag = onEndHomeDrag,
-                                                onCancelDrag = onCancelHomeDrag
-                                            ) {
-                                                LockScreenShortcutIcon(size = adaptiveIconSize, iconShape = iconShape)
-                                                Spacer(modifier = Modifier.height(tileLabelGap))
-                                                GridTileLabel(stringResource(R.string.lock_screen_label), onWallpaper = true)
-                                            }
                                         }
                                     }
 

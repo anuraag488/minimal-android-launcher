@@ -149,7 +149,6 @@ fun LauncherSettingsDialog(
     onToggleHideOngoingNotifications: (Boolean) -> Unit,
     onToggleNotificationDynamicHeight: (Boolean) -> Unit,
     onNotificationMaxHeightChange: (Int) -> Unit,
-    onToggleNotificationSwipeToCancel: (Boolean) -> Unit,
     onNotificationSwipeLeftActionChange: (NotificationSwipeAction) -> Unit = {},
     onNotificationSwipeRightActionChange: (NotificationSwipeAction) -> Unit = {},
     onNotificationSnoozeMinutesChange: (Int) -> Unit = {},

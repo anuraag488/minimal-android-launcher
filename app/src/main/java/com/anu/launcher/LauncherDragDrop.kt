@@ -350,41 +350,6 @@ internal fun handleLauncherDragEnd(
         }
 
 
-        is DragPayload.HomeLockShortcut -> {
-            when (finalHover) {
-                HoverTarget.TopRemoveZone -> {
-                    stateHolder.removeHomeItem(payload.itemId)
-                    callbacks.onShowToast("Lock shortcut removed")
-                }
-                is HoverTarget.HomeApp -> {
-                    if (payload.sourcePageIndex == livePageIndex) {
-                        stateHolder.swapHomeItemsOnPage(livePageIndex, payload.itemId, finalHover.itemId)
-                    } else {
-                        stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
-                    }
-                }
-                is HoverTarget.HomeFolder -> {
-                    if (payload.sourcePageIndex == livePageIndex) {
-                        stateHolder.swapHomeItemsOnPage(livePageIndex, payload.itemId, finalHover.itemId)
-                    } else {
-                        stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
-                    }
-                }
-                is HoverTarget.HomeGridSlot -> {
-                    stateHolder.moveHomeItemToCell(
-                        itemId = payload.itemId,
-                        targetPageIndex = livePageIndex,
-                        targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
-                    )
-                }
-                else -> {
-                    if (payload.sourcePageIndex != livePageIndex) {
-                        stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
-                    }
-                }
-            }
-        }
-
         is DragPayload.HomePinnedShortcut -> {
             val pkg = liveState.pinnedShortcuts[payload.shortcutId]?.packageName.orEmpty()
             when (finalHover) {
@@ -890,8 +855,9 @@ internal fun computeHoverTarget(
         }
         for (folderId in state.drawerFolderIds) {
             if (folderId == sourceFolderId || folderId == draggedSubfolderId) continue
-            val rect = drawerTileBounds["folder:$folderId"] ?: continue
-            if (rect.contains(pos)) {
+            val mainRect = drawerTileBounds["folder:$folderId"]
+            val recentRect = drawerTileBounds["recent_folder:$folderId"]
+            if ((mainRect != null && mainRect.contains(pos)) || (recentRect != null && recentRect.contains(pos))) {
                 return HoverTarget.DrawerFolder(folderId)
             }
         }
@@ -902,8 +868,12 @@ internal fun computeHoverTarget(
         }
         if (draggedAppKey != null) {
             for ((key, rect) in drawerTileBounds) {
-                if (!key.startsWith("app:")) continue
-                val appKey = key.removePrefix("app:")
+                val appKey = when {
+                    key.startsWith("app:") -> key.removePrefix("app:")
+                    key.startsWith("notified_app:") -> key.removePrefix("notified_app:")
+                    key.startsWith("recent_app:") -> key.removePrefix("recent_app:")
+                    else -> continue
+                }
                 if (appKey == draggedAppKey) continue
                 if (rect.contains(pos)) {
                     return HoverTarget.DrawerApp(appKey)
@@ -943,7 +913,6 @@ internal fun computeHoverTarget(
             is DragPayload.HomeWidget,
             is DragPayload.HomeNotificationCard,
             is DragPayload.HomeAppDrawerWidget,
-            is DragPayload.HomeLockShortcut,
             is DragPayload.HomePinnedShortcut,
             is DragPayload.HomeContact -> {
                 return HoverTarget.TopRemoveZone
@@ -958,7 +927,6 @@ internal fun computeHoverTarget(
         is DragPayload.HomeWidget -> p.itemId
         is DragPayload.HomeNotificationCard -> p.itemId
         is DragPayload.HomeAppDrawerWidget -> p.itemId
-        is DragPayload.HomeLockShortcut -> p.itemId
         is DragPayload.HomePinnedShortcut -> p.itemId
         is DragPayload.HomeContact -> p.itemId
         else -> null
@@ -994,7 +962,6 @@ internal fun computeHoverTarget(
                     is HomeItem.Widget,
                     is HomeItem.NotificationCard,
                     is HomeItem.AppDrawerWidget,
-                    is HomeItem.LockScreenShortcut,
                     is HomeItem.PinnedShortcutRef,
                     is HomeItem.ContactRef -> Unit
                 }
@@ -1023,10 +990,16 @@ internal fun computeHoverTarget(
             drag.payload is DragPayload.HomeNotificationCard ||
             drag.payload is DragPayload.HomeAppDrawerWidget
 
-        val centeredCol = rawSubCol - (colSpan / 2)
-        val centeredRow = rawSubRow - (rowSpan / 2)
-        val snappedCol = if (useSubSnap) centeredCol else (centeredCol / iconSpan) * iconSpan
-        val snappedRow = if (useSubSnap) centeredRow else (centeredRow / iconSpan) * iconSpan
+        val snappedCol = if (useSubSnap) {
+            rawSubCol - (colSpan / 2)
+        } else {
+            (rawSubCol / iconSpan) * iconSpan
+        }
+        val snappedRow = if (useSubSnap) {
+            rawSubRow - (rowSpan / 2)
+        } else {
+            (rawSubRow / iconSpan) * iconSpan
+        }
 
         val targetCol = snappedCol.coerceIn(0, (subCols - colSpan).coerceAtLeast(0))
         val targetRow = snappedRow.coerceIn(0, (subRows - rowSpan).coerceAtLeast(0))

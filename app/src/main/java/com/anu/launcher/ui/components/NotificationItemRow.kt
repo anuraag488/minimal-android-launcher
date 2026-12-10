@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import android.os.Build
 import android.os.SystemClock
+import android.text.format.DateFormat
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.RemoteViews
@@ -70,6 +71,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -114,9 +116,8 @@ private val ConsumeHorizontalNestedScroll = object : NestedScrollConnection {
 @Composable
 internal fun SwipeableNotificationRow(
     notification: ActiveNotificationItem,
-    swipeToCancelEnabled: Boolean,
-    swipeLeftAction: NotificationSwipeAction = if (swipeToCancelEnabled) NotificationSwipeAction.DISMISS else NotificationSwipeAction.OFF,
-    swipeRightAction: NotificationSwipeAction = if (swipeToCancelEnabled) NotificationSwipeAction.DISMISS else NotificationSwipeAction.OFF,
+    swipeLeftAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
+    swipeRightAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
     defaultSnoozeMinutes: Int = NotificationWidgetConfig.DEFAULT_SNOOZE_MINUTES,
     showCloseButton: Boolean = true,
     closeButtonOnLeft: Boolean,
@@ -143,8 +144,10 @@ internal fun SwipeableNotificationRow(
     var replyDraft by remember(notification.key) { mutableStateOf("") }
     var snoozeMenuExpanded by remember(notification.key) { mutableStateOf(false) }
 
-    val timeLabel = remember(notification.postTime) {
-        SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(notification.postTime))
+    val context = LocalContext.current
+    val is24Hour = DateFormat.is24HourFormat(context)
+    val timeLabel = remember(notification.postTime, is24Hour) {
+        SimpleDateFormat(if (is24Hour) "HH:mm" else "h:mm a", Locale.getDefault()).format(Date(notification.postTime))
     }
 
     val canSnooze = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && notification.isClearable && !notification.isOngoing
@@ -1055,7 +1058,8 @@ private fun MessagingConversationSection(
         messages.takeLast(COLLAPSED_MESSAGE_LIMIT)
     }
 
-    val timeFormatter = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+    val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
+    val timeFormatter = remember(is24Hour) { SimpleDateFormat(if (is24Hour) "HH:mm" else "h:mm a", Locale.getDefault()) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1325,7 +1329,9 @@ private fun MediaProgressSection(
         mutableLongStateOf(SystemClock.elapsedRealtime())
     }
 
+    val isLauncherStarted = LocalIsLauncherStarted.current
     LaunchedEffect(
+        isLauncherStarted,
         notificationKey,
         progress.isPlaying,
         progress.positionMs,
@@ -1334,7 +1340,13 @@ private fun MediaProgressSection(
         progress.playbackSpeed
     ) {
         nowElapsedMs = SystemClock.elapsedRealtime()
-        if (progress.isTimeBased && progress.isPlaying && progress.playbackSpeed > 0f && progress.durationMs > 0L) {
+        if (
+            isLauncherStarted &&
+            progress.isTimeBased &&
+            progress.isPlaying &&
+            progress.playbackSpeed > 0f &&
+            progress.durationMs > 0L
+        ) {
             while (true) {
                 delay(500L)
                 nowElapsedMs = SystemClock.elapsedRealtime()

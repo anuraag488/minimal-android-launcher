@@ -106,8 +106,7 @@ internal class DrawerSwipeCloseTracker {
 }
 
 internal data class DrawerAzEntry(
-    val label: String,
-    val gridIndex: Int
+    val label: String
 )
 
 internal class DrawerRectHolder {

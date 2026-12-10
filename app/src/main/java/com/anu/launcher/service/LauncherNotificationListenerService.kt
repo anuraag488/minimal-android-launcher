@@ -232,6 +232,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     private val pendingCancelKeys = ConcurrentHashMap<String, Long>()
     private val processedOtpFingerprints = ConcurrentHashMap<String, Long>()
     private val processedAutoTapFingerprints = ConcurrentHashMap<String, Long>()
+    private val processedSnoozeFingerprints = ConcurrentHashMap<String, Long>()
     private val mediaSessions = ConcurrentHashMap<String, ActiveMediaSessionHandle>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var syncThread: HandlerThread? = null
@@ -804,21 +805,25 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                             }
                         }
 
-                        // 3. Snooze (Android 8+)
+                        // 3. Snooze (Android 8+, once per content fingerprint so re-posted notifications don't loop)
                         val snoozeRule = matchedRules.firstOrNull { it.actionSnooze }
                         if (snoozeRule != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            val durationMs = snoozeRule.snoozeDurationMinutes.coerceIn(5, 240) * 60_000L
-                            pendingCancelKeys[sbn.key] = nowRuleMs
-                            runCatching { snoozeNotification(sbn.key, durationMs) }.onFailure { err ->
-                                LauncherLogger.e(TAG, "Failed to snooze notification ${sbn.packageName}", err)
+                            val snoozeKey = "$fingerprint|${snoozeRule.id}"
+                            if (processedSnoozeFingerprints.putIfAbsent(snoozeKey, nowRuleMs) == null) {
+                                pruneFingerprintMap(processedSnoozeFingerprints)
+                                val durationMs = snoozeRule.snoozeDurationMinutes.coerceIn(5, 240) * 60_000L
+                                pendingCancelKeys[sbn.key] = nowRuleMs
+                                runCatching { snoozeNotification(sbn.key, durationMs) }.onFailure { err ->
+                                    LauncherLogger.e(TAG, "Failed to snooze notification ${sbn.packageName}", err)
+                                }
+                                return@mapNotNull null
                             }
-                            return@mapNotNull null
                         }
 
                         // 4. Auto-dismiss
                         if (matchedRules.any { it.actionAutoDismiss }) {
-                            pendingCancelKeys[sbn.key] = nowRuleMs
                             if (sbn.isClearable) {
+                                pendingCancelKeys[sbn.key] = nowRuleMs
                                 runCatching { cancelNotification(sbn.key) }
                             }
                             return@mapNotNull null
@@ -1354,7 +1359,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     ): ImageBitmap? {
         if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
         return runCatching {
-            val src = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bitmap.config == Bitmap.Config.HARDWARE) {
+            val copiedFromHardware = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bitmap.config == Bitmap.Config.HARDWARE
+            val src = if (copiedFromHardware) {
                 bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return@runCatching null
             } else {
                 bitmap
@@ -1365,7 +1371,9 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                 val scale = maxDimPx.toFloat() / maxOf(w, h).toFloat()
                 val dstW = (w * scale).toInt().coerceAtLeast(1)
                 val dstH = (h * scale).toInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(src, dstW, dstH, true)
+                val scaled = Bitmap.createScaledBitmap(src, dstW, dstH, true)
+                if (copiedFromHardware && scaled !== src) src.recycle()
+                scaled
             } else {
                 src
             }
@@ -1385,7 +1393,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             if (rawW <= 0 || rawH <= 0) return@runCatching null
 
             var sample = 1
-            while ((rawW / (sample * 2)) >= maxDimPx && (rawH / (sample * 2)) >= maxDimPx) {
+            while ((maxOf(rawW, rawH) / (sample * 2)) >= maxDimPx) {
                 sample *= 2
             }
 

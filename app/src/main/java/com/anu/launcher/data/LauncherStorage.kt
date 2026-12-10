@@ -20,6 +20,7 @@ import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LayoutSpacingConfig
+import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.LauncherState
@@ -200,7 +201,6 @@ class LauncherStorage(context: Context) {
                 settingsObj?.optInt("notificationMaxHeightDp", NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP)
                     ?: NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP
                 ).coerceIn(NotificationWidgetConfig.MIN_MAX_HEIGHT_DP, NotificationWidgetConfig.MAX_MAX_HEIGHT_DP),
-            notificationSwipeToCancel = settingsObj?.optBoolean("notificationSwipeToCancel", true) ?: true,
             notificationSwipeLeftAction = NotificationSwipeAction.fromStorageKey(
                 settingsObj?.optString("notificationSwipeLeftAction"),
                 if (settingsObj?.optBoolean("notificationSwipeToCancel", true) != false) {
@@ -683,7 +683,7 @@ class LauncherStorage(context: Context) {
     private fun parseHomeItems(
         arr: JSONArray,
         foldersMap: Map<String, LauncherFolder>,
-        shortcutsMap: Map<String, PinnedShortcut>,
+        shortcutsMap: MutableMap<String, PinnedShortcut>,
         contactsMap: Map<String, CachedContact>,
         settings: LauncherSettings
     ): List<HomeItem> {
@@ -811,10 +811,13 @@ class LauncherStorage(context: Context) {
                     )
                 }
                 "lock_shortcut" -> {
+                    val lockSc = LauncherBuiltinShortcuts.lockScreenShortcut()
+                    shortcutsMap.putIfAbsent(lockSc.id, lockSc)
                     val rect = allocateRect(reqCol, reqRow, iconSpan, iconSpan)
                     placed.add(
-                        HomeItem.LockScreenShortcut(
+                        HomeItem.PinnedShortcutRef(
                             id = id,
+                            shortcutId = lockSc.id,
                             col = rect.col,
                             row = rect.row
                         )
@@ -885,7 +888,6 @@ class LauncherStorage(context: Context) {
             put("hideOngoingNotifications", state.settings.hideOngoingNotifications)
             put("notificationDynamicHeight", state.settings.notificationDynamicHeight)
             put("notificationMaxHeightDp", state.settings.notificationMaxHeightDp)
-            put("notificationSwipeToCancel", state.settings.notificationSwipeToCancel)
             put("notificationSwipeLeftAction", state.settings.notificationSwipeLeftAction.storageKey)
             put("notificationSwipeRightAction", state.settings.notificationSwipeRightAction.storageKey)
             put("notificationSnoozeMinutes", state.settings.notificationSnoozeMinutes)
@@ -1036,9 +1038,6 @@ class LauncherStorage(context: Context) {
                         obj.put("type", "app_drawer_widget")
                         obj.put("colSpan", item.colSpan)
                         obj.put("rowSpan", item.rowSpan)
-                    }
-                    is HomeItem.LockScreenShortcut -> {
-                        obj.put("type", "lock_shortcut")
                     }
                     is HomeItem.PinnedShortcutRef -> {
                         obj.put("type", "shortcut")

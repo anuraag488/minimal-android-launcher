@@ -145,6 +145,7 @@ val LocalLauncherFolders = compositionLocalOf<Map<String, LauncherFolder>> { emp
 private sealed interface MiniFolderPreviewItem {
     data class BitmapOrInitial(val bitmap: ImageBitmap?, val label: String) : MiniFolderPreviewItem
     data class NestedFolderBadge(val label: String) : MiniFolderPreviewItem
+    data class BuiltinIconBadge(val iconRes: Int, val label: String) : MiniFolderPreviewItem
 }
 
 @Composable
@@ -226,7 +227,11 @@ fun FolderPreviewIcon(
                 add(MiniFolderPreviewItem.BitmapOrInitial(app.icon, app.label))
             }
             folder.shortcutIds.mapNotNull { pinnedShortcuts[it] }.forEach { sc ->
-                add(MiniFolderPreviewItem.BitmapOrInitial(shortcutIcons[sc.id], sc.label))
+                if (LauncherBuiltinShortcuts.isLockScreen(sc)) {
+                    add(MiniFolderPreviewItem.BuiltinIconBadge(R.drawable.ic_lock, sc.label))
+                } else {
+                    add(MiniFolderPreviewItem.BitmapOrInitial(shortcutIcons[sc.id], sc.label))
+                }
             }
             folder.contactLookupKeys.mapNotNull { cachedContacts[it] }.forEach { c ->
                 add(MiniFolderPreviewItem.BitmapOrInitial(cachedContactPhotos[c.lookupKey], c.displayName))
@@ -401,6 +406,23 @@ private fun MiniFolderCell(
                     contentDescription = item.label,
                     tint = palette.primary,
                     modifier = Modifier.size((cellSize * 0.68f).coerceAtLeast(8.dp))
+                )
+            }
+        }
+        is MiniFolderPreviewItem.BuiltinIconBadge -> {
+            Box(
+                modifier = Modifier
+                    .size(cellSize)
+                    .clip(cellShape)
+                    .background(palette.cardSurfaceElevated)
+                    .border(0.5.dp, palette.primary.copy(alpha = 0.6f), cellShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(item.iconRes),
+                    contentDescription = item.label,
+                    tint = palette.primary,
+                    modifier = Modifier.size((cellSize * 0.62f).coerceAtLeast(8.dp))
                 )
             }
         }
@@ -668,7 +690,6 @@ fun DragFloatingPreview(
             is DragPayload.HomeWidget -> "Drop on grid, onto a folder, or top to remove"
             is DragPayload.HomeNotificationCard -> "Drop on grid, or top to remove"
             is DragPayload.HomeAppDrawerWidget -> "Drop on grid, or top to remove"
-            is DragPayload.HomeLockShortcut -> "Drop on grid, or top to remove"
             is DragPayload.HomePinnedShortcut -> "Drop on grid, onto a folder, or top to remove"
             is DragPayload.DrawerContact -> "Drop on folder, or drag up for Home"
             is DragPayload.HomeContact -> "Drop on grid, onto a folder, or top to remove"
@@ -801,11 +822,6 @@ fun DragFloatingPreview(
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     DragPreviewLabels("App Drawer (${HomeGridConfig.formatSubSpan(payload.colSpan)}×${HomeGridConfig.formatSubSpan(payload.rowSpan)})", subtitle, accentColor)
-                }
-                is DragPayload.HomeLockShortcut -> {
-                    LockScreenShortcutIcon(size = 38.dp, iconShape = iconShape)
-                    Spacer(modifier = Modifier.width(10.dp))
-                    DragPreviewLabels("Lock Screen", subtitle, accentColor)
                 }
                 is DragPayload.DrawerShortcut -> {
                     val sc = pinnedShortcuts[payload.shortcutId]

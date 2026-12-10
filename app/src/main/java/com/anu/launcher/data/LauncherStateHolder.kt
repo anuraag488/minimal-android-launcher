@@ -543,42 +543,15 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(openNotificationDialogOnAppTap = enabled)) }
     }
 
-    fun setNotificationSwipeToCancel(enabled: Boolean) {
-        val action = if (enabled) NotificationSwipeAction.DISMISS else NotificationSwipeAction.OFF
-        update {
-            it.copy(
-                settings = it.settings.copy(
-                    notificationSwipeToCancel = enabled,
-                    notificationSwipeLeftAction = action,
-                    notificationSwipeRightAction = action
-                )
-            )
-        }
-    }
-
     fun setNotificationSwipeLeftAction(action: NotificationSwipeAction) {
         update {
-            val anySwipe = action != NotificationSwipeAction.OFF ||
-                it.settings.notificationSwipeRightAction != NotificationSwipeAction.OFF
-            it.copy(
-                settings = it.settings.copy(
-                    notificationSwipeLeftAction = action,
-                    notificationSwipeToCancel = anySwipe
-                )
-            )
+            it.copy(settings = it.settings.copy(notificationSwipeLeftAction = action))
         }
     }
 
     fun setNotificationSwipeRightAction(action: NotificationSwipeAction) {
         update {
-            val anySwipe = action != NotificationSwipeAction.OFF ||
-                it.settings.notificationSwipeLeftAction != NotificationSwipeAction.OFF
-            it.copy(
-                settings = it.settings.copy(
-                    notificationSwipeRightAction = action,
-                    notificationSwipeToCancel = anySwipe
-                )
-            )
+            it.copy(settings = it.settings.copy(notificationSwipeRightAction = action))
         }
     }
 
@@ -1722,26 +1695,54 @@ class LauncherStateHolder(
         removeAppFromFolder(folderId, appKey)
     }
 
+    private fun collectExclusivelyOwnedSubtree(current: LauncherState, rootFolderId: String): Set<String> {
+        val toDelete = LinkedHashSet<String>()
+        val queue = ArrayDeque<String>()
+        queue.add(rootFolderId)
+        toDelete.add(rootFolderId)
+        while (queue.isNotEmpty()) {
+            val curId = queue.removeFirst()
+            val cur = current.folders[curId] ?: continue
+            cur.childFolderIds.forEach { cid ->
+                if (cid !in toDelete) {
+                    val linkedElsewhere = current.isFolderOnHome(cid) ||
+                        cid in current.drawerFolderIds ||
+                        current.folders.values.any { it.id !in toDelete && cid in it.childFolderIds }
+                    if (!linkedElsewhere) {
+                        toDelete.add(cid)
+                        queue.addLast(cid)
+                    }
+                }
+            }
+        }
+        return toDelete
+    }
+
     fun unlinkFolderFromHome(folderId: String) {
-        val existing = state.folders[folderId]
         val stillKeptElsewhere = folderId in state.drawerFolderIds || state.isFolderNestedInAnyParent(folderId)
-        if (!stillKeptElsewhere && existing != null) {
-            existing.widgets.forEach { safeDeleteWidgetId(it.appWidgetId) }
+        val toDelete = if (!stillKeptElsewhere && folderId in state.folders) {
+            collectExclusivelyOwnedSubtree(state, folderId)
+        } else {
+            emptySet()
+        }
+        toDelete.forEach { delId ->
+            state.folders[delId]?.widgets?.forEach { safeDeleteWidgetId(it.appWidgetId) }
         }
         update { current ->
             val nextPages = current.pages.map { page ->
-                page.copy(items = page.items.filterNot { it is HomeItem.FolderRef && it.folderId == folderId })
+                page.copy(items = page.items.filterNot { it is HomeItem.FolderRef && (it.folderId == folderId || it.folderId in toDelete) })
             }
-            val keep = folderId in current.drawerFolderIds || current.isFolderNestedInAnyParent(folderId)
-            val nextFolders = if (keep) {
-                current.folders
+            if (toDelete.isEmpty()) {
+                current.copy(pages = nextPages)
             } else {
-                current.folders - folderId
+                current.copy(
+                    folders = current.folders - toDelete,
+                    pages = nextPages,
+                    recentSearchItems = current.recentSearchItems.filterNot {
+                        it is RecentSearchItem.Folder && it.folderId in toDelete
+                    }
+                )
             }
-            current.copy(
-                folders = nextFolders,
-                pages = nextPages
-            )
         }
     }
 
@@ -1750,23 +1751,28 @@ class LauncherStateHolder(
             setShowMostUsedFolderInDrawer(false)
             return
         }
-        val existing = state.folders[folderId]
         val stillKeptElsewhere = state.isFolderOnHome(folderId) || state.isFolderNestedInAnyParent(folderId)
-        if (!stillKeptElsewhere && existing != null) {
-            existing.widgets.forEach { safeDeleteWidgetId(it.appWidgetId) }
+        val toDelete = if (!stillKeptElsewhere && folderId in state.folders) {
+            collectExclusivelyOwnedSubtree(state, folderId)
+        } else {
+            emptySet()
+        }
+        toDelete.forEach { delId ->
+            state.folders[delId]?.widgets?.forEach { safeDeleteWidgetId(it.appWidgetId) }
         }
         update { current ->
-            val nextDrawer = current.drawerFolderIds.filterNot { it == folderId }
-            val keep = current.isFolderOnHome(folderId) || current.isFolderNestedInAnyParent(folderId)
-            val nextFolders = if (keep) {
-                current.folders
+            val nextDrawer = current.drawerFolderIds.filterNot { it == folderId || it in toDelete }
+            if (toDelete.isEmpty()) {
+                current.copy(drawerFolderIds = nextDrawer)
             } else {
-                current.folders - folderId
+                current.copy(
+                    folders = current.folders - toDelete,
+                    drawerFolderIds = nextDrawer,
+                    recentSearchItems = current.recentSearchItems.filterNot {
+                        it is RecentSearchItem.Folder && it.folderId in toDelete
+                    }
+                )
             }
-            current.copy(
-                folders = nextFolders,
-                drawerFolderIds = nextDrawer
-            )
         }
     }
 
@@ -1776,26 +1782,7 @@ class LauncherStateHolder(
             setShowMostUsedFolderInDrawer(false)
             return
         }
-        // Collect this folder and any exclusively nested descendant folders so widgets are cleaned up cleanly
-        val toDelete = LinkedHashSet<String>()
-        val queue = ArrayDeque<String>()
-        queue.add(folderId)
-        toDelete.add(folderId)
-        while (queue.isNotEmpty()) {
-            val curId = queue.removeFirst()
-            val cur = state.folders[curId] ?: continue
-            cur.childFolderIds.forEach { cid ->
-                if (cid !in toDelete) {
-                    val linkedElsewhere = state.isFolderOnHome(cid) ||
-                        cid in state.drawerFolderIds ||
-                        state.folders.values.any { it.id !in toDelete && cid in it.childFolderIds }
-                    if (!linkedElsewhere) {
-                        toDelete.add(cid)
-                        queue.addLast(cid)
-                    }
-                }
-            }
-        }
+        val toDelete = collectExclusivelyOwnedSubtree(state, folderId)
         toDelete.forEach { delId ->
             state.folders[delId]?.widgets?.forEach { safeDeleteWidgetId(it.appWidgetId) }
         }
@@ -2638,7 +2625,6 @@ class LauncherStateHolder(
             is HomeItem.AppShortcut,
             is HomeItem.NotificationCard,
             is HomeItem.AppDrawerWidget,
-            is HomeItem.LockScreenShortcut,
             is HomeItem.ContactRef -> {
                 update { current ->
                     val nextPages = current.pages.map { page ->
@@ -2756,25 +2742,6 @@ class LauncherStateHolder(
                     row = rect.row,
                     colSpan = rect.colSpan,
                     rowSpan = rect.rowSpan
-                )
-            }
-        }
-    }
-
-    fun addLockShortcutToHome(pageIndex: Int, preferredCell: GridCell? = null) {
-        val iconSpan = HomeGridConfig.SUBGRID_SCALE
-        update { current ->
-            placeItemWithOverflowPage(
-                current = current,
-                targetPageIndex = pageIndex,
-                colSpan = iconSpan,
-                rowSpan = iconSpan,
-                preferred = preferredCell
-            ) { rect ->
-                HomeItem.LockScreenShortcut(
-                    id = UUID.randomUUID().toString(),
-                    col = rect.col,
-                    row = rect.row
                 )
             }
         }
@@ -3065,7 +3032,6 @@ class LauncherStateHolder(
             colSpan = rect.colSpan,
             rowSpan = rect.rowSpan
         )
-        is HomeItem.LockScreenShortcut -> item.copy(col = rect.col, row = rect.row)
         is HomeItem.PinnedShortcutRef -> item.copy(col = rect.col, row = rect.row)
         is HomeItem.ContactRef -> item.copy(col = rect.col, row = rect.row)
     }

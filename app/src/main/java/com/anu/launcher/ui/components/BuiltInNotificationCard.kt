@@ -191,6 +191,7 @@ data class NotificationCardBehaviorConfig(
 )
 
 val LocalNotificationCardBehavior = compositionLocalOf { NotificationCardBehaviorConfig() }
+val LocalIsLauncherStarted = compositionLocalOf { true }
 
 /**
  * Built-in Home Screen Notification Widget component.
@@ -209,7 +210,6 @@ fun BuiltInNotificationCard(
     isResizing: Boolean,
     dynamicHeight: Boolean,
     maxHeightDp: Dp,
-    swipeToCancelEnabled: Boolean,
     showCloseButton: Boolean = true,
     closeButtonOnLeft: Boolean,
     cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
@@ -616,7 +616,6 @@ fun BuiltInNotificationCard(
                                 ) { notif ->
                                     SwipeableNotificationRow(
                                         notification = notif,
-                                        swipeToCancelEnabled = swipeToCancelEnabled,
                                         swipeLeftAction = behavior.swipeLeftAction,
                                         swipeRightAction = behavior.swipeRightAction,
                                         defaultSnoozeMinutes = behavior.defaultSnoozeMinutes,
