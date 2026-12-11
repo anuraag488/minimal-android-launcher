@@ -1,0 +1,1035 @@
+package com.anu.launcher.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.anu.launcher.R
+import com.anu.launcher.model.HomeGestureAction
+import com.anu.launcher.model.IconShapeOption
+import com.anu.launcher.model.NotificationSwipeAction
+import com.anu.launcher.model.ThemeAccentOption
+import com.anu.launcher.model.ThemeModeOption
+import com.anu.launcher.model.WallpaperColorSource
+import com.anu.launcher.model.WallpaperThemeVariant
+import com.anu.launcher.model.WeatherConfig
+import com.anu.launcher.ui.theme.LocalLauncherPalette
+import kotlin.math.roundToInt
+
+@Composable
+internal fun CollapsibleSettingsSection(
+    iconRes: Int,
+    title: String,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (expanded) palette.cardSurface else palette.cardSurfaceSubtle)
+            .border(
+                width = 1.dp,
+                color = if (expanded) palette.primary.copy(alpha = 0.45f) else palette.borderSubtle,
+                shape = RoundedCornerShape(16.dp)
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (expanded) palette.primaryContainer else palette.cardSurfaceElevated),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = if (expanded) palette.primary else palette.textSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                tint = if (expanded) palette.primary else palette.textMuted,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
+            ) {
+                HorizontalDivider(color = palette.divider)
+                Spacer(modifier = Modifier.height(10.dp))
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsFilterChip(
+    label: String,
+    iconRes: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) palette.primaryContainer else palette.cardSurfaceElevated)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) palette.primary else palette.borderSubtle,
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            painter = painterResource(if (selected) R.drawable.ic_check else iconRes),
+            contentDescription = null,
+            tint = if (selected) palette.onPrimaryContainer else palette.textMuted,
+            modifier = Modifier.size(14.dp)
+        )
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) palette.onPrimaryContainer else palette.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+internal fun GridStepperRow(
+    title: String,
+    value: Int,
+    min: Int,
+    max: Int,
+    step: Int = 1,
+    valueSuffix: String = "",
+    displayValue: String? = null,
+    onDecrease: (() -> Unit)? = null,
+    onIncrease: (() -> Unit)? = null,
+    onChange: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = LocalLauncherPalette.current.textPrimary
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = {
+                    if (value > min) {
+                        if (onDecrease != null) onDecrease() else onChange((value - step).coerceAtLeast(min))
+                    }
+                },
+                enabled = value > min,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_remove),
+                    contentDescription = "Decrease $title",
+                    tint = if (value > min) LocalLauncherPalette.current.textPrimary else LocalLauncherPalette.current.borderSubtle,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = displayValue ?: "$value$valueSuffix",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = LocalLauncherPalette.current.primary,
+                modifier = Modifier.padding(horizontal = 10.dp)
+            )
+            IconButton(
+                onClick = {
+                    if (value < max) {
+                        if (onIncrease != null) onIncrease() else onChange((value + step).coerceAtMost(max))
+                    }
+                },
+                enabled = value < max,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_add),
+                    contentDescription = "Increase $title",
+                    tint = if (value < max) LocalLauncherPalette.current.textPrimary else LocalLauncherPalette.current.borderSubtle,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SettingSliderRow(
+    title: String,
+    subtitle: String,
+    value: Int,
+    min: Int,
+    max: Int,
+    step: Int = 1,
+    valueSuffix: String = "dp",
+    onValueChange: (Int) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val safeStep = step.coerceAtLeast(1)
+    val totalSteps = (((max - min) / safeStep) - 1).coerceAtLeast(0)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(palette.pillBackground)
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = "$value$valueSuffix",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.primary
+                )
+            }
+        }
+        Slider(
+            value = value.coerceIn(min, max).toFloat(),
+            onValueChange = { raw ->
+                val snapped = min + (((raw - min) / safeStep).roundToInt() * safeStep)
+                val clamped = snapped.coerceIn(min, max)
+                if (clamped != value) {
+                    onValueChange(clamped)
+                }
+            },
+            valueRange = min.toFloat()..max.toFloat(),
+            steps = totalSteps,
+            colors = SliderDefaults.colors(
+                thumbColor = palette.primary,
+                activeTrackColor = palette.primary,
+                inactiveTrackColor = palette.borderSubtle,
+                activeTickColor = palette.onPrimary.copy(alpha = 0.5f),
+                inactiveTickColor = palette.textHint.copy(alpha = 0.4f)
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+internal fun SettingToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = LocalLauncherPalette.current.textPrimary
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = LocalLauncherPalette.current.textMuted
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
+    }
+}
+
+@Composable
+internal fun IconShapePickerGrid(
+    selectedShape: IconShapeOption,
+    onSelectShape: (IconShapeOption) -> Unit
+) {
+    val rows = remember { IconShapeOption.entries.chunked(3) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEach { rowShapes ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowShapes.forEach { option ->
+                    val isSelected = option == selectedShape
+                    val previewShape = remember(option) { iconComposeShape(option) }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isSelected) LocalLauncherPalette.current.primaryContainer else LocalLauncherPalette.current.cardSurfaceSubtle)
+                            .border(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) LocalLauncherPalette.current.primary else LocalLauncherPalette.current.borderSubtle,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable { onSelectShape(option) }
+                            .padding(vertical = 10.dp, horizontal = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(previewShape)
+                                .background(if (isSelected) LocalLauncherPalette.current.primary else LocalLauncherPalette.current.textHint)
+                                .border(1.dp, if (isSelected) LocalLauncherPalette.current.textPrimary else LocalLauncherPalette.current.borderStrong, previewShape)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSelected) LocalLauncherPalette.current.textPrimary else LocalLauncherPalette.current.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ThemeModePickerRow(
+    selectedMode: ThemeModeOption,
+    onSelectMode: (ThemeModeOption) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val rows = remember {
+        listOf(
+            listOf(ThemeModeOption.DARK, ThemeModeOption.AMOLED, ThemeModeOption.LIGHT),
+            listOf(ThemeModeOption.SYSTEM, ThemeModeOption.WALLPAPER, ThemeModeOption.TRANSPARENT)
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEach { rowModes ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowModes.forEach { option ->
+                    val isSelected = option == selectedMode
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                            .border(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) palette.primary else palette.borderSubtle,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable { onSelectMode(option) }
+                            .padding(vertical = 10.dp, horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ThemeAccentPickerRow(
+    selectedAccent: ThemeAccentOption,
+    isDark: Boolean,
+    onSelectAccent: (ThemeAccentOption) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ThemeAccentOption.entries.forEach { option ->
+            val isSelected = option == selectedAccent
+            val swatchArgb = if (isDark) option.darkPrimaryArgb else option.lightPrimaryArgb
+            val swatchColor = when {
+                option == ThemeAccentOption.WALLPAPER -> palette.extractedWallpaperColors.firstOrNull() ?: palette.primary
+                swatchArgb != null -> Color(swatchArgb)
+                else -> palette.primary
+            }
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                    .border(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) palette.primary else palette.borderSubtle,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onSelectAccent(option) }
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(swatchColor)
+                        .border(1.dp, palette.borderStrong, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSelected) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_check),
+                            contentDescription = null,
+                            tint = if (isDark && option == ThemeAccentOption.MONO) Color.Black else Color.White,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = option.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) palette.onPrimaryContainer else palette.textSecondary,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+
+@Composable
+internal fun WallpaperVariantPickerRow(
+    selectedVariant: WallpaperThemeVariant,
+    systemLabel: String = WallpaperThemeVariant.SYSTEM.label,
+    onSelectVariant: (WallpaperThemeVariant) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        WallpaperThemeVariant.entries.forEach { variant ->
+            val isSelected = variant == selectedVariant
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle)
+                    .border(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) palette.primary else palette.borderSubtle,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onSelectVariant(variant) }
+                    .padding(vertical = 8.dp, horizontal = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (variant == WallpaperThemeVariant.SYSTEM) systemLabel else variant.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WallpaperColorSourcePickerRow(
+    selectedSource: WallpaperColorSource,
+    supportsMaterialYou: Boolean,
+    onSelectSource: (WallpaperColorSource) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val options = if (supportsMaterialYou) {
+        WallpaperColorSource.entries
+    } else {
+        listOf(WallpaperColorSource.DIRECT)
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { source ->
+            val isSelected = source == selectedSource || (!supportsMaterialYou && source == WallpaperColorSource.DIRECT)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle)
+                    .border(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) palette.primary else palette.borderSubtle,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onSelectSource(source) }
+                    .padding(vertical = 8.dp, horizontal = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = source.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ExtractedWallpaperColorsStrip(
+    swatches: List<Color>
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.cardSurfaceSubtle)
+            .border(1.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = if (swatches.isNotEmpty()) "Extracted wallpaper colors" else "No wallpaper colors reported",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (swatches.isNotEmpty()) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                swatches.forEach { color ->
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(color)
+                            .border(1.dp, palette.borderStrong, CircleShape)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WeatherConfigDialog(
+    currentApiKey: String,
+    currentManualLocation: String,
+    currentUseFahrenheit: Boolean,
+    currentUpdateIntervalMinutes: Int,
+    currentShowFeelsLike: Boolean = true,
+    currentShowHighLow: Boolean = true,
+    currentShowHumidity: Boolean = true,
+    currentShowPrecipitation: Boolean = true,
+    currentShowWind: Boolean = false,
+    currentShowSunrise: Boolean = false,
+    currentShowSunset: Boolean = false,
+    hasLocationPermission: Boolean,
+    onDismiss: () -> Unit,
+    onRequestLocationPermission: () -> Unit,
+    onSave: (
+        apiKey: String,
+        manualLocation: String,
+        useFahrenheit: Boolean,
+        updateIntervalMinutes: Int,
+        showFeelsLike: Boolean,
+        showHighLow: Boolean,
+        showHumidity: Boolean,
+        showPrecipitation: Boolean,
+        showWind: Boolean,
+        showSunrise: Boolean,
+        showSunset: Boolean
+    ) -> Unit
+) {
+    var apiKey by remember(currentApiKey) { mutableStateOf(currentApiKey) }
+    var manualLocation by remember(currentManualLocation) { mutableStateOf(currentManualLocation) }
+    var useFahrenheit by remember(currentUseFahrenheit) { mutableStateOf(currentUseFahrenheit) }
+    var updateIntervalMinutes by remember(currentUpdateIntervalMinutes) { mutableStateOf(currentUpdateIntervalMinutes) }
+    var showFeelsLike by remember(currentShowFeelsLike) { mutableStateOf(currentShowFeelsLike) }
+    var showHighLow by remember(currentShowHighLow) { mutableStateOf(currentShowHighLow) }
+    var showHumidity by remember(currentShowHumidity) { mutableStateOf(currentShowHumidity) }
+    var showPrecipitation by remember(currentShowPrecipitation) { mutableStateOf(currentShowPrecipitation) }
+    var showWind by remember(currentShowWind) { mutableStateOf(currentShowWind) }
+    var showSunrise by remember(currentShowSunrise) { mutableStateOf(currentShowSunrise) }
+    var showSunset by remember(currentShowSunset) { mutableStateOf(currentShowSunset) }
+    val palette = LocalLauncherPalette.current
+
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.84f
+    ) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+        ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_weather),
+                        contentDescription = null,
+                        tint = palette.tertiary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Google Weather Settings",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.textPrimary
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Uses Google Maps Platform Weather API (weather.googleapis.com/v1/currentConditions:lookup). Enable \"Weather API\" on your Google Cloud project and paste your API key below.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Google Weather API Key") },
+                    placeholder = { Text("AIza...") }
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = manualLocation,
+                    onValueChange = { manualLocation = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("City or lat,lon (optional)") },
+                    placeholder = { Text("Leave blank for device location") }
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = if (manualLocation.isBlank()) {
+                        if (hasLocationPermission) {
+                            "Using automatic device location (updates every ${WeatherConfig.formatIntervalLabel(updateIntervalMinutes)})."
+                        } else {
+                            "Location permission is not granted yet — allow Location or enter a city name."
+                        }
+                    } else {
+                        "Using manual location: $manualLocation"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted
+                )
+
+                if (manualLocation.isBlank() && !hasLocationPermission) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TextButton(onClick = onRequestLocationPermission) {
+                        Text("Grant Location permission")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Update interval",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = "How often weather refreshes automatically while on Home",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    WeatherConfig.PRESET_INTERVALS_MINUTES.forEach { mins ->
+                        val selected = updateIntervalMinutes == mins
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (selected) palette.primaryContainer else palette.cardSurfaceSubtle)
+                                .border(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) palette.primary else palette.borderSubtle,
+                                    shape = RoundedCornerShape(999.dp)
+                                )
+                                .clickable { updateIntervalMinutes = mins }
+                                .padding(horizontal = 11.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = WeatherConfig.formatIntervalLabel(mins),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) palette.onPrimaryContainer else palette.textSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                SettingToggleRow(
+                    title = "Use Fahrenheit (°F)",
+                    subtitle = "Switch between Metric (°C) and Imperial (°F) units",
+                    checked = useFahrenheit,
+                    onCheckedChange = { useFahrenheit = it }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = palette.divider)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = "Show in Weather card",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = "Choose which details appear below the current temperature (Sunrise & Sunset use 1 daily forecast call)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SettingsFilterChip(
+                        label = "Feels like",
+                        iconRes = R.drawable.ic_weather,
+                        selected = showFeelsLike,
+                        onClick = { showFeelsLike = !showFeelsLike },
+                        modifier = Modifier.weight(1f)
+                    )
+                    SettingsFilterChip(
+                        label = "High / Low",
+                        iconRes = R.drawable.ic_weather,
+                        selected = showHighLow,
+                        onClick = { showHighLow = !showHighLow },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SettingsFilterChip(
+                        label = "Humidity",
+                        iconRes = R.drawable.ic_weather,
+                        selected = showHumidity,
+                        onClick = { showHumidity = !showHumidity },
+                        modifier = Modifier.weight(1f)
+                    )
+                    SettingsFilterChip(
+                        label = "Precipitation",
+                        iconRes = R.drawable.ic_weather,
+                        selected = showPrecipitation,
+                        onClick = { showPrecipitation = !showPrecipitation },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SettingsFilterChip(
+                        label = "Wind",
+                        iconRes = R.drawable.ic_weather,
+                        selected = showWind,
+                        onClick = { showWind = !showWind },
+                        modifier = Modifier.weight(1f)
+                    )
+                    SettingsFilterChip(
+                        label = "Sunrise",
+                        iconRes = R.drawable.ic_weather,
+                        selected = showSunrise,
+                        onClick = { showSunrise = !showSunrise },
+                        modifier = Modifier.weight(1f)
+                    )
+                    SettingsFilterChip(
+                        label = "Sunset",
+                        iconRes = R.drawable.ic_weather,
+                        selected = showSunset,
+                        onClick = { showSunset = !showSunset },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    TextButton(
+                        onClick = {
+                            onSave(
+                                apiKey.trim(),
+                                manualLocation.trim(),
+                                useFahrenheit,
+                                updateIntervalMinutes,
+                                showFeelsLike,
+                                showHighLow,
+                                showHumidity,
+                                showPrecipitation,
+                                showWind,
+                                showSunrise,
+                                showSunset
+                            )
+                            onDismiss()
+                        }
+                    ) {
+                        Text(stringResource(R.string.save))
+                    }
+                }
+            }
+    }
+}
+
+@Composable
+internal fun GestureActionPickerSection(
+    title: String,
+    subtitle: String,
+    selectedAction: HomeGestureAction,
+    options: List<HomeGestureAction>,
+    onSelectAction: (HomeGestureAction) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.textPrimary
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            options.forEach { action ->
+                val isSelected = action == selectedAction
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                        .border(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable { onSelectAction(action) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = action.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun NotificationSwipeActionRow(
+    selected: NotificationSwipeAction,
+    onSelect: (NotificationSwipeAction) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        NotificationSwipeAction.entries.forEach { action ->
+            val isSelected = action == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                    .border(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) palette.primary else palette.borderSubtle,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onSelect(action) }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = action.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
