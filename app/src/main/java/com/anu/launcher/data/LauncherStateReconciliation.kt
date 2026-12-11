@@ -1,0 +1,537 @@
+package com.anu.launcher.data
+
+import android.appwidget.AppWidgetManager
+import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.CachedContact
+import com.anu.launcher.model.DrawerPinnedItemKeys
+import com.anu.launcher.model.DrawerHiddenItemKeys
+import com.anu.launcher.model.FolderItemOrderKeys
+import com.anu.launcher.model.HomeItem
+import com.anu.launcher.model.HomePage
+import com.anu.launcher.model.LauncherBuiltinShortcuts
+import com.anu.launcher.model.LauncherFolder
+import com.anu.launcher.model.LauncherState
+import com.anu.launcher.model.MostUsedKeys
+import com.anu.launcher.model.PinnedShortcut
+import com.anu.launcher.model.RecentSearchItem
+
+internal fun pruneEmptyPagesFromState(current: LauncherState): LauncherState {
+    if (current.pages.size <= 1) return current
+    if (current.pages.none { it.items.isEmpty() }) return current
+    val primaryId = current.pages.getOrNull(current.safePrimaryPageIndex)?.id
+    val nonEmpty = current.pages.filter { it.items.isNotEmpty() }
+    val keptPages = if (nonEmpty.isNotEmpty()) {
+        nonEmpty
+    } else {
+        listOf(current.pages[current.safePrimaryPageIndex])
+    }
+    if (keptPages.size == current.pages.size) return current
+    val nextPrimary = primaryId
+        ?.let { pid -> keptPages.indexOfFirst { it.id == pid }.takeIf { it >= 0 } }
+        ?: current.safePrimaryPageIndex.coerceIn(0, (keptPages.size - 1).coerceAtLeast(0))
+    return current.copy(
+        pages = keptPages,
+        primaryPageIndex = nextPrimary
+    )
+}
+
+internal fun shortcutCanonicalKey(sc: PinnedShortcut): String = when {
+    LauncherBuiltinShortcuts.isLockScreen(sc) -> "builtin:lock_screen"
+    LauncherBuiltinShortcuts.isAllNotifications(sc) -> "builtin:all_notifications"
+    !sc.shortcutId.isNullOrBlank() -> "sc:${sc.packageName}/${sc.shortcutId}"
+    !sc.intentUri.isNullOrBlank() -> "uri:${sc.intentUri}"
+    else -> "id:${sc.id}"
+}
+
+internal fun findExistingMatchingShortcut(
+    current: LauncherState,
+    candidate: PinnedShortcut
+): PinnedShortcut? {
+    current.pinnedShortcuts[candidate.id]?.let { return it }
+    val targetKey = shortcutCanonicalKey(candidate)
+    return current.pinnedShortcuts.values.firstOrNull { shortcutCanonicalKey(it) == targetKey }
+}
+
+internal fun findExistingContactLookupKey(
+    current: LauncherState,
+    candidate: CachedContact
+): String? {
+    if (candidate.lookupKey in current.cachedContacts) return candidate.lookupKey
+    if (candidate.contactId > 0L) {
+        return current.cachedContacts.values
+            .firstOrNull { it.contactId == candidate.contactId }
+            ?.lookupKey
+    }
+    return null
+}
+
+internal fun deduplicateDrawerShortcutsAndContacts(raw: LauncherState): LauncherState {
+    // 1. Collapse equivalent shortcuts (same builtin, same pkg+shortcutId, or same intentUri)
+    val canonicalByKey = HashMap<String, String>()
+    val scRemap = HashMap<String, String>()
+    val orderedScIds = (raw.drawerShortcutIds + raw.pinnedShortcuts.keys).distinct()
+    for (sid in orderedScIds) {
+        val sc = raw.pinnedShortcuts[sid] ?: continue
+        val key = shortcutCanonicalKey(sc)
+        val canonical = canonicalByKey.putIfAbsent(key, sid) ?: sid
+        if (canonical != sid) {
+            scRemap[sid] = canonical
+        }
+    }
+
+    // 2. Collapse duplicate contacts (same lookupKey or same contactId > 0)
+    val canonicalByContactId = HashMap<Long, String>()
+    val contactRemap = HashMap<String, String>()
+    val orderedContactKeys = (raw.drawerContactLookupKeys + raw.cachedContacts.keys).distinct()
+    for (lk in orderedContactKeys) {
+        val c = raw.cachedContacts[lk] ?: continue
+        if (c.contactId > 0L) {
+            val canonical = canonicalByContactId.putIfAbsent(c.contactId, lk) ?: lk
+            if (canonical != lk) {
+                contactRemap[lk] = canonical
+            }
+        }
+    }
+
+    val hasListDups = raw.drawerShortcutIds.size != raw.drawerShortcutIds.distinct().size ||
+        raw.drawerContactLookupKeys.size != raw.drawerContactLookupKeys.distinct().size
+    if (scRemap.isEmpty() && contactRemap.isEmpty() && !hasListDups) {
+        return raw
+    }
+
+    fun mapSc(id: String): String = scRemap[id] ?: id
+    fun mapContact(lk: String): String = contactRemap[lk] ?: lk
+
+    val nextDrawerShortcuts = raw.drawerShortcutIds.map(::mapSc).distinct()
+    val nextPinnedDrawerShortcuts = raw.pinnedDrawerShortcutIds.map(::mapSc).distinct()
+    val nextPinnedOrder = raw.pinnedDrawerItemOrder.map { token ->
+        val sid = DrawerPinnedItemKeys.shortcutIdFrom(token)
+        if (sid != null) DrawerPinnedItemKeys.forShortcut(mapSc(sid)) else token
+    }.distinct()
+    val nextDrawerContacts = raw.drawerContactLookupKeys.map(::mapContact).distinct()
+    val nextHidden = raw.hiddenDrawerItemKeys.mapTo(LinkedHashSet()) { token ->
+        val sid = DrawerHiddenItemKeys.shortcutIdFrom(token)
+        val lk = DrawerHiddenItemKeys.contactLookupKeyFrom(token)
+        when {
+            sid != null -> DrawerHiddenItemKeys.forShortcut(mapSc(sid))
+            lk != null -> DrawerHiddenItemKeys.forContact(mapContact(lk))
+            else -> token
+        }
+    }
+    val nextFolders = raw.folders.mapValues { (_, f) ->
+        f.copy(
+            shortcutIds = f.shortcutIds.map(::mapSc).distinct(),
+            contactLookupKeys = f.contactLookupKeys.map(::mapContact).distinct(),
+            customItemOrder = f.customItemOrder.map { tok ->
+                when {
+                    tok.startsWith("shortcut:") -> FolderItemOrderKeys.forShortcut(mapSc(tok.removePrefix("shortcut:")))
+                    tok.startsWith("contact:") -> FolderItemOrderKeys.forContact(mapContact(tok.removePrefix("contact:")))
+                    else -> tok
+                }
+            }.distinct()
+        )
+    }
+    val nextPages = raw.pages.map { page ->
+        val seenScOnPage = HashSet<String>()
+        val seenContactOnPage = HashSet<String>()
+        val cleanedItems = page.items.mapNotNull { item ->
+            when (item) {
+                is HomeItem.PinnedShortcutRef -> {
+                    val mapped = mapSc(item.shortcutId)
+                    if (seenScOnPage.add(mapped)) item.copy(shortcutId = mapped) else null
+                }
+                is HomeItem.ContactRef -> {
+                    val mapped = mapContact(item.lookupKey)
+                    if (seenContactOnPage.add(mapped)) item.copy(lookupKey = mapped) else null
+                }
+                else -> item
+            }
+        }
+        page.copy(items = cleanedItems)
+    }
+    val nextRecent = raw.recentSearchItems.map { item ->
+        when (item) {
+            is RecentSearchItem.Shortcut -> RecentSearchItem.Shortcut(mapSc(item.shortcutId))
+            is RecentSearchItem.Contact -> RecentSearchItem.Contact(mapContact(item.lookupKey))
+            else -> item
+        }
+    }.distinctBy { it.id }
+    val nextShortcutsMap = raw.pinnedShortcuts.filterKeys { it !in scRemap }
+    val nextContactsMap = raw.cachedContacts.filterKeys { it !in contactRemap }
+
+    return raw.copy(
+        folders = nextFolders,
+        pages = nextPages,
+        drawerShortcutIds = nextDrawerShortcuts,
+        pinnedDrawerShortcutIds = nextPinnedDrawerShortcuts,
+        pinnedDrawerItemOrder = nextPinnedOrder,
+        drawerContactLookupKeys = nextDrawerContacts,
+        hiddenDrawerItemKeys = nextHidden,
+        recentSearchItems = nextRecent,
+        pinnedShortcuts = nextShortcutsMap,
+        cachedContacts = nextContactsMap
+    )
+}
+
+internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
+    val referencedShortcuts = buildSet {
+        current.pages.forEach { page ->
+            page.items.filterIsInstance<HomeItem.PinnedShortcutRef>()
+                .forEach { add(it.shortcutId) }
+        }
+        current.folders.values.forEach { folder ->
+            folder.shortcutIds.forEach { add(it) }
+        }
+        current.drawerShortcutIds.forEach { add(it) }
+        current.pinnedDrawerShortcutIds.forEach { add(it) }
+        current.appUsageStats.keys.forEach { key ->
+            MostUsedKeys.shortcutIdFromKey(key)?.let { add(it) }
+        }
+        current.recentSearchItems.filterIsInstance<RecentSearchItem.Shortcut>()
+            .forEach { add(it.shortcutId) }
+    }
+    val nextPinned = if (
+        current.pinnedShortcuts.isNotEmpty() &&
+        !current.pinnedShortcuts.keys.all { it in referencedShortcuts }
+    ) {
+        current.pinnedShortcuts.filterKeys { it in referencedShortcuts }
+    } else {
+        current.pinnedShortcuts
+    }
+
+    val referencedContacts = buildSet {
+        current.pages.forEach { page ->
+            page.items.filterIsInstance<HomeItem.ContactRef>()
+                .forEach { add(it.lookupKey) }
+        }
+        current.folders.values.forEach { folder ->
+            folder.contactLookupKeys.forEach { add(it) }
+        }
+        current.drawerContactLookupKeys.forEach { add(it) }
+        current.appUsageStats.keys.forEach { key ->
+            MostUsedKeys.contactLookupKeyFromKey(key)?.let { add(it) }
+        }
+        current.recentSearchItems.filterIsInstance<RecentSearchItem.Contact>()
+            .forEach { add(it.lookupKey) }
+    }
+    val nextContacts = if (
+        current.cachedContacts.isNotEmpty() &&
+        !current.cachedContacts.keys.all { it in referencedContacts }
+    ) {
+        current.cachedContacts.filterKeys { it in referencedContacts }
+    } else {
+        current.cachedContacts
+    }
+
+    val drawerFolderSet = current.drawerFolderIds.toSet()
+    val drawerShortcutSet = current.drawerShortcutIds.toSet()
+    val drawerContactSet = current.drawerContactLookupKeys.toSet()
+    val nextHidden = if (current.hiddenDrawerItemKeys.isNotEmpty()) {
+        current.hiddenDrawerItemKeys.filterTo(LinkedHashSet()) { token ->
+            val fid = DrawerHiddenItemKeys.folderIdFrom(token)
+            val sid = DrawerHiddenItemKeys.shortcutIdFrom(token)
+            val lk = DrawerHiddenItemKeys.contactLookupKeyFrom(token)
+            when {
+                fid != null -> fid in drawerFolderSet
+                sid != null -> sid in nextPinned && sid in drawerShortcutSet
+                lk != null -> lk in nextContacts && lk in drawerContactSet
+                else -> true
+            }
+        }
+    } else {
+        current.hiddenDrawerItemKeys
+    }
+
+    if (
+        nextPinned === current.pinnedShortcuts &&
+        nextContacts === current.cachedContacts &&
+        nextHidden.size == current.hiddenDrawerItemKeys.size
+    ) {
+        return current
+    }
+    return current.copy(
+        pinnedShortcuts = nextPinned,
+        cachedContacts = nextContacts,
+        hiddenDrawerItemKeys = nextHidden
+    )
+}
+
+internal fun isShortcutPinnedAnywhere(current: LauncherState, shortcutId: String): Boolean {
+    if (shortcutId in current.drawerShortcutIds) return true
+    if (shortcutId in current.pinnedDrawerShortcutIds) return true
+    if (current.folders.values.any { shortcutId in it.shortcutIds }) return true
+    return current.pages.any { page ->
+        page.items.any { it is HomeItem.PinnedShortcutRef && it.shortcutId == shortcutId }
+    }
+}
+
+internal fun collectExclusivelyOwnedSubtree(current: LauncherState, rootFolderId: String): Set<String> {
+    val toDelete = LinkedHashSet<String>()
+    val queue = ArrayDeque<String>()
+    queue.add(rootFolderId)
+    toDelete.add(rootFolderId)
+    while (queue.isNotEmpty()) {
+        val curId = queue.removeFirst()
+        val cur = current.folders[curId] ?: continue
+        cur.childFolderIds.forEach { cid ->
+            if (cid !in toDelete) {
+                val linkedElsewhere = current.isFolderOnHome(cid) ||
+                    cid in current.drawerFolderIds ||
+                    current.folders.values.any { it.id !in toDelete && cid in it.childFolderIds }
+                if (!linkedElsewhere) {
+                    toDelete.add(cid)
+                    queue.addLast(cid)
+                }
+            }
+        }
+    }
+    return toDelete
+}
+
+internal data class PreparedRestoreResult(
+    val cleanedState: LauncherState,
+    val widgetIdsToDelete: List<Int>,
+    val summary: RestoreSummary
+)
+
+internal fun prepareRestoredState(
+    currentState: LauncherState,
+    restoredRaw: LauncherState,
+    isWidgetBound: (Int) -> Boolean,
+    isProviderInstalled: (String) -> Boolean
+): PreparedRestoreResult {
+    var widgetsNeedRebind = 0
+    var skippedUnavailable = 0
+
+    val cleanedPages = restoredRaw.pages.map { page ->
+        val keptItems = page.items.mapNotNull { item ->
+            if (item is HomeItem.Widget) {
+                when {
+                    item.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && isWidgetBound(item.appWidgetId) -> item
+                    item.providerComponent != null && isProviderInstalled(item.providerComponent) -> {
+                        widgetsNeedRebind++
+                        item.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
+                    }
+                    else -> {
+                        skippedUnavailable++
+                        null
+                    }
+                }
+            } else {
+                item
+            }
+        }
+        page.copy(items = keptItems)
+    }.ifEmpty { listOf(HomePage(id = "page_default")) }
+
+    val cleanedFolders = restoredRaw.folders.mapValues { (_, folder) ->
+        val keptWidgets = folder.widgets.mapNotNull { fw ->
+            when {
+                fw.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && isWidgetBound(fw.appWidgetId) -> fw
+                fw.providerComponent != null && isProviderInstalled(fw.providerComponent) -> {
+                    widgetsNeedRebind++
+                    fw.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
+                }
+                else -> {
+                    skippedUnavailable++
+                    null
+                }
+            }
+        }
+        folder.copy(widgets = keptWidgets)
+    }
+
+    val restoredWidgetIds = buildSet {
+        cleanedPages.forEach { page ->
+            page.items.filterIsInstance<HomeItem.Widget>()
+                .map { it.appWidgetId }
+                .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+                .forEach { add(it) }
+        }
+        cleanedFolders.values.forEach { folder ->
+            folder.widgets.map { it.appWidgetId }
+                .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+                .forEach { add(it) }
+        }
+    }
+
+    val existingWidgetIds = buildSet {
+        currentState.pages.forEach { page ->
+            page.items.filterIsInstance<HomeItem.Widget>()
+                .map { it.appWidgetId }
+                .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+                .forEach { add(it) }
+        }
+        currentState.folders.values.forEach { folder ->
+            folder.widgets.map { it.appWidgetId }
+                .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+                .forEach { add(it) }
+        }
+    }
+    val widgetIdsToDelete = existingWidgetIds.filterNot { it in restoredWidgetIds }
+
+    val cleanedState = pruneOrphanPinnedShortcuts(
+        deduplicateDrawerShortcutsAndContacts(
+            restoredRaw.copy(
+                folders = cleanedFolders,
+                pages = cleanedPages,
+                primaryPageIndex = restoredRaw.primaryPageIndex.coerceIn(0, (cleanedPages.size - 1).coerceAtLeast(0))
+            )
+        )
+    )
+
+    return PreparedRestoreResult(
+        cleanedState = cleanedState,
+        widgetIdsToDelete = widgetIdsToDelete,
+        summary = RestoreSummary(
+            pageCount = cleanedState.pages.size,
+            folderCount = cleanedState.folders.size,
+            widgetsNeedRebind = widgetsNeedRebind,
+            skippedUnavailableWidgets = skippedUnavailable
+        )
+    )
+}
+
+internal fun reconcileInstalledAppsState(
+    current: LauncherState,
+    installedApps: List<AppInfo>
+): LauncherState? {
+    if (installedApps.isEmpty()) return null
+    val installedByKey = installedApps.associateBy { it.key }
+    val installedByPkg = installedApps.groupBy { it.packageName }
+
+    var pagesChanged = false
+    val updatedPages = current.pages.map { page ->
+        var pageModified = false
+        val nextItems = page.items.map { item ->
+            if (item is HomeItem.AppShortcut && item.appKey !in installedByKey) {
+                val pkg = item.appKey.substringBefore('/')
+                val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
+                if (replacement != null && replacement.key != item.appKey) {
+                    pageModified = true
+                    item.copy(appKey = replacement.key)
+                } else {
+                    item
+                }
+            } else {
+                item
+            }
+        }
+        if (pageModified) {
+            pagesChanged = true
+            page.copy(items = nextItems)
+        } else {
+            page
+        }
+    }
+
+    var foldersChanged = false
+    val updatedFolders = LinkedHashMap<String, LauncherFolder>(current.folders.size)
+    val allFolderAppKeys = HashSet<String>()
+
+    current.folders.forEach { (id, folder) ->
+        var keysChanged = false
+        val remappedOrder = folder.customItemOrder.toMutableList()
+        val nextAppKeys = folder.appKeys.map { storedKey ->
+            if (storedKey in installedByKey) {
+                storedKey
+            } else {
+                val pkg = storedKey.substringBefore('/')
+                val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
+                if (replacement != null && replacement.key != storedKey) {
+                    keysChanged = true
+                    val oldToken = FolderItemOrderKeys.forApp(storedKey)
+                    val newToken = FolderItemOrderKeys.forApp(replacement.key)
+                    val ordIdx = remappedOrder.indexOf(oldToken)
+                    if (ordIdx >= 0) remappedOrder[ordIdx] = newToken
+                    replacement.key
+                } else {
+                    storedKey
+                }
+            }
+        }.distinct()
+
+        allFolderAppKeys.addAll(nextAppKeys)
+        if (keysChanged) {
+            foldersChanged = true
+            updatedFolders[id] = folder.copy(
+                appKeys = nextAppKeys,
+                customItemOrder = remappedOrder.distinct()
+            )
+        } else {
+            updatedFolders[id] = folder
+        }
+    }
+
+    val nextRemembered = LinkedHashMap<String, String>()
+    allFolderAppKeys.forEach { key ->
+        val liveLabel = installedByKey[key]?.label
+        val existingLabel = current.rememberedAppLabels[key]
+        val resolved = liveLabel ?: existingLabel
+        if (!resolved.isNullOrBlank()) {
+            nextRemembered[key] = resolved
+        }
+    }
+
+    var pinnedChanged = false
+    val updatedPinnedApps = current.pinnedDrawerAppKeys.map { storedKey ->
+        if (storedKey in installedByKey) {
+            storedKey
+        } else {
+            val pkg = storedKey.substringBefore('/')
+            val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
+            if (replacement != null && replacement.key != storedKey) {
+                pinnedChanged = true
+                replacement.key
+            } else {
+                storedKey
+            }
+        }
+    }.distinct()
+    val updatedPinnedOrder = current.pinnedDrawerItemOrder.map { token ->
+        val storedAppKey = DrawerPinnedItemKeys.appKeyFrom(token)
+        if (storedAppKey == null || storedAppKey in installedByKey) {
+            token
+        } else {
+            val pkg = storedAppKey.substringBefore('/')
+            val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
+            if (replacement != null && replacement.key != storedAppKey) {
+                pinnedChanged = true
+                DrawerPinnedItemKeys.forApp(replacement.key)
+            } else {
+                token
+            }
+        }
+    }.distinct()
+
+    var hiddenChanged = false
+    val updatedHiddenKeys = current.hiddenDrawerItemKeys.mapTo(LinkedHashSet()) { token ->
+        val storedAppKey = DrawerHiddenItemKeys.appKeyFrom(token)
+        if (storedAppKey == null || storedAppKey in installedByKey) {
+            token
+        } else {
+            val pkg = storedAppKey.substringBefore('/')
+            val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
+            if (replacement != null && replacement.key != storedAppKey) {
+                hiddenChanged = true
+                DrawerHiddenItemKeys.forApp(replacement.key)
+            } else {
+                token
+            }
+        }
+    }
+
+    val labelsChanged = nextRemembered != current.rememberedAppLabels
+    if (!pagesChanged && !foldersChanged && !labelsChanged && !pinnedChanged && !hiddenChanged) {
+        return null
+    }
+
+    return current.copy(
+        pages = if (pagesChanged) updatedPages else current.pages,
+        folders = if (foldersChanged) updatedFolders else current.folders,
+        rememberedAppLabels = nextRemembered,
+        pinnedDrawerAppKeys = if (pinnedChanged) updatedPinnedApps else current.pinnedDrawerAppKeys,
+        pinnedDrawerItemOrder = if (pinnedChanged) updatedPinnedOrder else current.pinnedDrawerItemOrder,
+        hiddenDrawerItemKeys = if (hiddenChanged) updatedHiddenKeys else current.hiddenDrawerItemKeys
+    )
+}

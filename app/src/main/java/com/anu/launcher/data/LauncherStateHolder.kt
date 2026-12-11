@@ -29,7 +29,6 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.IconShapeOption
-import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
@@ -52,7 +51,6 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.abs
 
 data class RestoreSummary(
     val pageCount: Int,
@@ -133,26 +131,6 @@ class LauncherStateHolder(
         enqueueSave(next)
     }
 
-    private fun pruneEmptyPagesFromState(current: LauncherState): LauncherState {
-        if (current.pages.size <= 1) return current
-        if (current.pages.none { it.items.isEmpty() }) return current
-        val primaryId = current.pages.getOrNull(current.safePrimaryPageIndex)?.id
-        val nonEmpty = current.pages.filter { it.items.isNotEmpty() }
-        val keptPages = if (nonEmpty.isNotEmpty()) {
-            nonEmpty
-        } else {
-            listOf(current.pages[current.safePrimaryPageIndex])
-        }
-        if (keptPages.size == current.pages.size) return current
-        val nextPrimary = primaryId
-            ?.let { pid -> keptPages.indexOfFirst { it.id == pid }.takeIf { it >= 0 } }
-            ?: current.safePrimaryPageIndex.coerceIn(0, (keptPages.size - 1).coerceAtLeast(0))
-        return current.copy(
-            pages = keptPages,
-            primaryPageIndex = nextPrimary
-        )
-    }
-
     fun pruneEmptyPagesIfEnabled() {
         if (!state.settings.autoRemoveEmptyPages) return
         if (state.pages.size <= 1 || state.pages.none { it.items.isEmpty() }) return
@@ -168,246 +146,12 @@ class LauncherStateHolder(
         lastKnownDiskTimestamp = storage.lastModifiedMillis()
     }
 
-    private fun shortcutCanonicalKey(sc: PinnedShortcut): String = when {
-        LauncherBuiltinShortcuts.isLockScreen(sc) -> "builtin:lock_screen"
-        LauncherBuiltinShortcuts.isAllNotifications(sc) -> "builtin:all_notifications"
-        !sc.shortcutId.isNullOrBlank() -> "sc:${sc.packageName}/${sc.shortcutId}"
-        !sc.intentUri.isNullOrBlank() -> "uri:${sc.intentUri}"
-        else -> "id:${sc.id}"
-    }
-
-    private fun findExistingMatchingShortcut(
-        current: LauncherState,
-        candidate: PinnedShortcut
-    ): PinnedShortcut? {
-        current.pinnedShortcuts[candidate.id]?.let { return it }
-        val targetKey = shortcutCanonicalKey(candidate)
-        return current.pinnedShortcuts.values.firstOrNull { shortcutCanonicalKey(it) == targetKey }
-    }
-
-    private fun findExistingContactLookupKey(
-        current: LauncherState,
-        candidate: CachedContact
-    ): String? {
-        if (candidate.lookupKey in current.cachedContacts) return candidate.lookupKey
-        if (candidate.contactId > 0L) {
-            return current.cachedContacts.values
-                .firstOrNull { it.contactId == candidate.contactId }
-                ?.lookupKey
-        }
-        return null
-    }
-
-    private fun deduplicateDrawerShortcutsAndContacts(raw: LauncherState): LauncherState {
-        // 1. Collapse equivalent shortcuts (same builtin, same pkg+shortcutId, or same intentUri)
-        val canonicalByKey = HashMap<String, String>()
-        val scRemap = HashMap<String, String>()
-        val orderedScIds = (raw.drawerShortcutIds + raw.pinnedShortcuts.keys).distinct()
-        for (sid in orderedScIds) {
-            val sc = raw.pinnedShortcuts[sid] ?: continue
-            val key = shortcutCanonicalKey(sc)
-            val canonical = canonicalByKey.putIfAbsent(key, sid) ?: sid
-            if (canonical != sid) {
-                scRemap[sid] = canonical
-            }
-        }
-
-        // 2. Collapse duplicate contacts (same lookupKey or same contactId > 0)
-        val canonicalByContactId = HashMap<Long, String>()
-        val contactRemap = HashMap<String, String>()
-        val orderedContactKeys = (raw.drawerContactLookupKeys + raw.cachedContacts.keys).distinct()
-        for (lk in orderedContactKeys) {
-            val c = raw.cachedContacts[lk] ?: continue
-            if (c.contactId > 0L) {
-                val canonical = canonicalByContactId.putIfAbsent(c.contactId, lk) ?: lk
-                if (canonical != lk) {
-                    contactRemap[lk] = canonical
-                }
-            }
-        }
-
-        val hasListDups = raw.drawerShortcutIds.size != raw.drawerShortcutIds.distinct().size ||
-            raw.drawerContactLookupKeys.size != raw.drawerContactLookupKeys.distinct().size
-        if (scRemap.isEmpty() && contactRemap.isEmpty() && !hasListDups) {
-            return raw
-        }
-
-        fun mapSc(id: String): String = scRemap[id] ?: id
-        fun mapContact(lk: String): String = contactRemap[lk] ?: lk
-
-        val nextDrawerShortcuts = raw.drawerShortcutIds.map(::mapSc).distinct()
-        val nextPinnedDrawerShortcuts = raw.pinnedDrawerShortcutIds.map(::mapSc).distinct()
-        val nextPinnedOrder = raw.pinnedDrawerItemOrder.map { token ->
-            val sid = DrawerPinnedItemKeys.shortcutIdFrom(token)
-            if (sid != null) DrawerPinnedItemKeys.forShortcut(mapSc(sid)) else token
-        }.distinct()
-        val nextDrawerContacts = raw.drawerContactLookupKeys.map(::mapContact).distinct()
-        val nextHidden = raw.hiddenDrawerItemKeys.mapTo(LinkedHashSet()) { token ->
-            val sid = DrawerHiddenItemKeys.shortcutIdFrom(token)
-            val lk = DrawerHiddenItemKeys.contactLookupKeyFrom(token)
-            when {
-                sid != null -> DrawerHiddenItemKeys.forShortcut(mapSc(sid))
-                lk != null -> DrawerHiddenItemKeys.forContact(mapContact(lk))
-                else -> token
-            }
-        }
-        val nextFolders = raw.folders.mapValues { (_, f) ->
-            f.copy(
-                shortcutIds = f.shortcutIds.map(::mapSc).distinct(),
-                contactLookupKeys = f.contactLookupKeys.map(::mapContact).distinct(),
-                customItemOrder = f.customItemOrder.map { tok ->
-                    when {
-                        tok.startsWith("shortcut:") -> FolderItemOrderKeys.forShortcut(mapSc(tok.removePrefix("shortcut:")))
-                        tok.startsWith("contact:") -> FolderItemOrderKeys.forContact(mapContact(tok.removePrefix("contact:")))
-                        else -> tok
-                    }
-                }.distinct()
-            )
-        }
-        val nextPages = raw.pages.map { page ->
-            val seenScOnPage = HashSet<String>()
-            val seenContactOnPage = HashSet<String>()
-            val cleanedItems = page.items.mapNotNull { item ->
-                when (item) {
-                    is HomeItem.PinnedShortcutRef -> {
-                        val mapped = mapSc(item.shortcutId)
-                        if (seenScOnPage.add(mapped)) item.copy(shortcutId = mapped) else null
-                    }
-                    is HomeItem.ContactRef -> {
-                        val mapped = mapContact(item.lookupKey)
-                        if (seenContactOnPage.add(mapped)) item.copy(lookupKey = mapped) else null
-                    }
-                    else -> item
-                }
-            }
-            page.copy(items = cleanedItems)
-        }
-        val nextRecent = raw.recentSearchItems.map { item ->
-            when (item) {
-                is RecentSearchItem.Shortcut -> RecentSearchItem.Shortcut(mapSc(item.shortcutId))
-                is RecentSearchItem.Contact -> RecentSearchItem.Contact(mapContact(item.lookupKey))
-                else -> item
-            }
-        }.distinctBy { it.id }
-        val nextShortcutsMap = raw.pinnedShortcuts.filterKeys { it !in scRemap }
-        val nextContactsMap = raw.cachedContacts.filterKeys { it !in contactRemap }
-
-        return raw.copy(
-            folders = nextFolders,
-            pages = nextPages,
-            drawerShortcutIds = nextDrawerShortcuts,
-            pinnedDrawerShortcutIds = nextPinnedDrawerShortcuts,
-            pinnedDrawerItemOrder = nextPinnedOrder,
-            drawerContactLookupKeys = nextDrawerContacts,
-            hiddenDrawerItemKeys = nextHidden,
-            recentSearchItems = nextRecent,
-            pinnedShortcuts = nextShortcutsMap,
-            cachedContacts = nextContactsMap
-        )
-    }
-
-    private fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
-        val referencedShortcuts = buildSet {
-            current.pages.forEach { page ->
-                page.items.filterIsInstance<HomeItem.PinnedShortcutRef>()
-                    .forEach { add(it.shortcutId) }
-            }
-            current.folders.values.forEach { folder ->
-                folder.shortcutIds.forEach { add(it) }
-            }
-            current.drawerShortcutIds.forEach { add(it) }
-            current.pinnedDrawerShortcutIds.forEach { add(it) }
-            current.appUsageStats.keys.forEach { key ->
-                MostUsedKeys.shortcutIdFromKey(key)?.let { add(it) }
-            }
-            current.recentSearchItems.filterIsInstance<RecentSearchItem.Shortcut>()
-                .forEach { add(it.shortcutId) }
-        }
-        val nextPinned = if (
-            current.pinnedShortcuts.isNotEmpty() &&
-            !current.pinnedShortcuts.keys.all { it in referencedShortcuts }
-        ) {
-            current.pinnedShortcuts.filterKeys { it in referencedShortcuts }
-        } else {
-            current.pinnedShortcuts
-        }
-
-        val referencedContacts = buildSet {
-            current.pages.forEach { page ->
-                page.items.filterIsInstance<HomeItem.ContactRef>()
-                    .forEach { add(it.lookupKey) }
-            }
-            current.folders.values.forEach { folder ->
-                folder.contactLookupKeys.forEach { add(it) }
-            }
-            current.drawerContactLookupKeys.forEach { add(it) }
-            current.appUsageStats.keys.forEach { key ->
-                MostUsedKeys.contactLookupKeyFromKey(key)?.let { add(it) }
-            }
-            current.recentSearchItems.filterIsInstance<RecentSearchItem.Contact>()
-                .forEach { add(it.lookupKey) }
-        }
-        val nextContacts = if (
-            current.cachedContacts.isNotEmpty() &&
-            !current.cachedContacts.keys.all { it in referencedContacts }
-        ) {
-            current.cachedContacts.filterKeys { it in referencedContacts }
-        } else {
-            current.cachedContacts
-        }
-
-        val drawerFolderSet = current.drawerFolderIds.toSet()
-        val drawerShortcutSet = current.drawerShortcutIds.toSet()
-        val drawerContactSet = current.drawerContactLookupKeys.toSet()
-        val nextHidden = if (current.hiddenDrawerItemKeys.isNotEmpty()) {
-            current.hiddenDrawerItemKeys.filterTo(LinkedHashSet()) { token ->
-                val fid = DrawerHiddenItemKeys.folderIdFrom(token)
-                val sid = DrawerHiddenItemKeys.shortcutIdFrom(token)
-                val lk = DrawerHiddenItemKeys.contactLookupKeyFrom(token)
-                when {
-                    fid != null -> fid in drawerFolderSet
-                    sid != null -> sid in nextPinned && sid in drawerShortcutSet
-                    lk != null -> lk in nextContacts && lk in drawerContactSet
-                    else -> true
-                }
-            }
-        } else {
-            current.hiddenDrawerItemKeys
-        }
-
-        if (
-            nextPinned === current.pinnedShortcuts &&
-            nextContacts === current.cachedContacts &&
-            nextHidden.size == current.hiddenDrawerItemKeys.size
-        ) {
-            return current
-        }
-        return current.copy(
-            pinnedShortcuts = nextPinned,
-            cachedContacts = nextContacts,
-            hiddenDrawerItemKeys = nextHidden
-        )
-    }
-
-    private fun isShortcutPinnedAnywhere(current: LauncherState, shortcutId: String): Boolean {
-        if (shortcutId in current.drawerShortcutIds) return true
-        if (shortcutId in current.pinnedDrawerShortcutIds) return true
-        if (current.folders.values.any { shortcutId in it.shortcutIds }) return true
-        return current.pages.any { page ->
-            page.items.any { it is HomeItem.PinnedShortcutRef && it.shortcutId == shortcutId }
-        }
-    }
-
     fun referencedLauncherShortcutIdsForPackage(packageName: String): List<String> {
         if (packageName.isBlank()) return emptyList()
         return state.pinnedShortcuts.values
             .filter { it.packageName == packageName && !it.shortcutId.isNullOrBlank() }
             .mapNotNull { it.shortcutId }
             .distinct()
-    }
-
-    private fun safePageIndex(current: LauncherState, requested: Int): Int {
-        return requested.coerceIn(0, (current.pages.size - 1).coerceAtLeast(0))
     }
 
     private fun safeDeleteWidgetId(appWidgetId: Int) {
@@ -430,124 +174,6 @@ class LauncherStateHolder(
         return page.items.none { it.id != ignoreItemId && it.gridRect().overlaps(rect) }
     }
 
-    private fun canPlaceInList(
-        items: List<HomeItem>,
-        rect: GridRect,
-        subColumns: Int,
-        subRows: Int,
-        ignoreItemId: String? = null
-    ): Boolean {
-        if (!rect.isWithinGrid(subColumns, subRows)) return false
-        return items.none { it.id != ignoreItemId && it.gridRect().overlaps(rect) }
-    }
-
-    private fun findFreeCellInList(
-        items: List<HomeItem>,
-        subColumns: Int,
-        subRows: Int,
-        colSpan: Int = HomeGridConfig.SUBGRID_SCALE,
-        rowSpan: Int = HomeGridConfig.SUBGRID_SCALE,
-        preferred: GridCell? = null,
-        ignoreItemId: String? = null
-    ): GridRect? {
-        val cSpan = colSpan.coerceIn(1, subColumns)
-        val rSpan = rowSpan.coerceIn(1, subRows)
-
-        if (preferred != null) {
-            val c = preferred.col.coerceIn(0, subColumns - cSpan)
-            val r = preferred.row.coerceIn(0, subRows - rSpan)
-            val direct = GridRect(c, r, cSpan, rSpan)
-            if (canPlaceInList(items, direct, subColumns, subRows, ignoreItemId)) return direct
-        }
-
-        // First scan full-cell aligned positions so newly added icons line up cleanly
-        val wholeCandidates = mutableListOf<GridRect>()
-        run {
-            var r = 0
-            while (r <= subRows - rSpan) {
-                var c = 0
-                while (c <= subColumns - cSpan) {
-                    val rect = GridRect(c, r, cSpan, rSpan)
-                    if (canPlaceInList(items, rect, subColumns, subRows, ignoreItemId)) {
-                        wholeCandidates.add(rect)
-                    }
-                    c += HomeGridConfig.SUBGRID_SCALE
-                }
-                r += HomeGridConfig.SUBGRID_SCALE
-            }
-        }
-        val pool = if (wholeCandidates.isNotEmpty()) {
-            wholeCandidates
-        } else {
-            // Fall back to any half-cell sub-grid slot
-            buildList {
-                for (r in 0..(subRows - rSpan)) {
-                    for (c in 0..(subColumns - cSpan)) {
-                        val rect = GridRect(c, r, cSpan, rSpan)
-                        if (canPlaceInList(items, rect, subColumns, subRows, ignoreItemId)) {
-                            add(rect)
-                        }
-                    }
-                }
-            }
-        }
-        if (pool.isEmpty()) return null
-        if (preferred == null) return pool.first()
-        return pool.minByOrNull { rect ->
-            val dc = rect.col - preferred.col
-            val dr = rect.row - preferred.row
-            dc * dc + dr * dr
-        }
-    }
-
-    private fun placeItemWithOverflowPage(
-        current: LauncherState,
-        targetPageIndex: Int,
-        colSpan: Int,
-        rowSpan: Int,
-        preferred: GridCell? = null,
-        builder: (GridRect) -> HomeItem
-    ): LauncherState {
-        val subCols = current.subColumns
-        val idxSafe = safePageIndex(current, targetPageIndex)
-        val safeCSpan = colSpan.coerceIn(1, subCols)
-
-        // 1. Try the requested page first (honoring preferred cell if supplied)
-        val targetPage = current.pages[idxSafe]
-        val targetSubRows = current.pageMaxSubRows(targetPage)
-        val targetRSpan = rowSpan.coerceIn(1, targetSubRows)
-        val directSlot = findFreeCellInList(targetPage.items, subCols, targetSubRows, safeCSpan, targetRSpan, preferred)
-        if (directSlot != null) {
-            val item = builder(directSlot)
-            val nextPages = current.pages.mapIndexed { idx, page ->
-                if (idx == idxSafe) page.copy(items = page.items + item) else page
-            }
-            return current.copy(pages = nextPages)
-        }
-
-        // 2. Scan all other existing pages for empty cells before creating a new page
-        val fallbackPageOrder = ((idxSafe + 1) until current.pages.size) + (0 until idxSafe)
-        for (pageIdx in fallbackPageOrder) {
-            val candidatePage = current.pages[pageIdx]
-            val candidateSubRows = current.pageMaxSubRows(candidatePage)
-            val candidateRSpan = rowSpan.coerceIn(1, candidateSubRows)
-            val slot = findFreeCellInList(candidatePage.items, subCols, candidateSubRows, safeCSpan, candidateRSpan, preferred = null)
-            if (slot != null) {
-                val item = builder(slot)
-                val nextPages = current.pages.mapIndexed { idx, page ->
-                    if (idx == pageIdx) page.copy(items = page.items + item) else page
-                }
-                return current.copy(pages = nextPages)
-            }
-        }
-
-        // 3. Only append a new page when every existing page has no space that fits
-        val newPageRSpan = rowSpan.coerceIn(1, current.subRows)
-        val item = builder(GridRect(0, 0, safeCSpan, newPageRSpan))
-        val newPage = HomePage(id = UUID.randomUUID().toString(), items = listOf(item))
-        return current.copy(pages = current.pages + newPage)
-    }
-
     // -----------------------------------------------------------------------
     // Backup & Restore (keeps unbound widgets as tap-to-restore placeholders if provider is installed)
     // -----------------------------------------------------------------------
@@ -560,105 +186,19 @@ class LauncherStateHolder(
         isWidgetBound: (Int) -> Boolean,
         isProviderInstalled: (String) -> Boolean
     ): Result<RestoreSummary> {
-        val parsed = storage.parseBackupJson(rawJson)
-        val restoredRaw = parsed.getOrElse { return Result.failure(it) }
-
-        var widgetsNeedRebind = 0
-        var skippedUnavailable = 0
-
-        val cleanedPages = restoredRaw.pages.map { page ->
-            val keptItems = page.items.mapNotNull { item ->
-                if (item is HomeItem.Widget) {
-                    when {
-                        item.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && isWidgetBound(item.appWidgetId) -> item
-                        item.providerComponent != null && isProviderInstalled(item.providerComponent) -> {
-                            widgetsNeedRebind++
-                            item.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
-                        }
-                        else -> {
-                            skippedUnavailable++
-                            null
-                        }
-                    }
-                } else {
-                    item
-                }
-            }
-            page.copy(items = keptItems)
-        }.ifEmpty { listOf(HomePage(id = "page_default")) }
-
-        val cleanedFolders = restoredRaw.folders.mapValues { (_, folder) ->
-            val keptWidgets = folder.widgets.mapNotNull { fw ->
-                when {
-                    fw.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && isWidgetBound(fw.appWidgetId) -> fw
-                    fw.providerComponent != null && isProviderInstalled(fw.providerComponent) -> {
-                        widgetsNeedRebind++
-                        fw.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
-                    }
-                    else -> {
-                        skippedUnavailable++
-                        null
-                    }
-                }
-            }
-            folder.copy(widgets = keptWidgets)
-        }
-
-        val restoredWidgetIds = buildSet {
-            cleanedPages.forEach { page ->
-                page.items.filterIsInstance<HomeItem.Widget>()
-                    .map { it.appWidgetId }
-                    .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-                    .forEach { add(it) }
-            }
-            cleanedFolders.values.forEach { folder ->
-                folder.widgets.map { it.appWidgetId }
-                    .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-                    .forEach { add(it) }
-            }
-        }
-
-        // Delete currently bound widgets not present in the restored layout
-        val existingWidgetIds = buildSet {
-            state.pages.forEach { page ->
-                page.items.filterIsInstance<HomeItem.Widget>()
-                    .map { it.appWidgetId }
-                    .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-                    .forEach { add(it) }
-            }
-            state.folders.values.forEach { folder ->
-                folder.widgets.map { it.appWidgetId }
-                    .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-                    .forEach { add(it) }
-            }
-        }
-        existingWidgetIds
-            .filterNot { it in restoredWidgetIds }
-            .forEach { safeDeleteWidgetId(it) }
-
-        val cleanedState = pruneOrphanPinnedShortcuts(
-            deduplicateDrawerShortcutsAndContacts(
-                restoredRaw.copy(
-                    folders = cleanedFolders,
-                    pages = cleanedPages,
-                    primaryPageIndex = restoredRaw.primaryPageIndex.coerceIn(0, (cleanedPages.size - 1).coerceAtLeast(0))
-                )
-            )
+        val restoredRaw = storage.parseBackupJson(rawJson).getOrElse { return Result.failure(it) }
+        val prepared = prepareRestoredState(
+            currentState = state,
+            restoredRaw = restoredRaw,
+            isWidgetBound = isWidgetBound,
+            isProviderInstalled = isProviderInstalled
         )
-        state = cleanedState
+        prepared.widgetIdsToDelete.forEach { safeDeleteWidgetId(it) }
+        state = prepared.cleanedState
         pendingSaveState.set(null)
-        lastKnownDiskTimestamp = storage.save(cleanedState)
-
-        return Result.success(
-            RestoreSummary(
-                pageCount = cleanedState.pages.size,
-                folderCount = cleanedState.folders.size,
-                widgetsNeedRebind = widgetsNeedRebind,
-                skippedUnavailableWidgets = skippedUnavailable
-            )
-        )
+        lastKnownDiskTimestamp = storage.save(prepared.cleanedState)
+        return Result.success(prepared.summary)
     }
-
     // -----------------------------------------------------------------------
     // Settings & Configurable Grid Size
     // -----------------------------------------------------------------------
@@ -1429,56 +969,8 @@ class LauncherStateHolder(
         val clampedCols = columns.coerceIn(HomeGridConfig.MIN_COLUMNS, HomeGridConfig.MAX_COLUMNS)
         val clampedRows = rows.coerceIn(HomeGridConfig.MIN_ROWS, HomeGridConfig.MAX_ROWS)
         if (clampedCols == state.settings.homeColumns && clampedRows == state.settings.homeRows) return
-
-        update { current ->
-            val nextSettings = current.settings.copy(homeColumns = clampedCols, homeRows = clampedRows)
-            val subCols = nextSettings.subColumns
-            val subRows = nextSettings.subRows
-
-            val overflowItems = mutableListOf<HomeItem>()
-            val reflowedPages = current.pages.map { page ->
-                val pageSubRows = if (page.verticalScrollEnabled) {
-                    maxOf(subRows, HomeGridConfig.MAX_SCROLLABLE_SUB_ROWS)
-                } else {
-                    subRows
-                }
-                val placedOnPage = mutableListOf<HomeItem>()
-                page.items.forEach { item ->
-                    val cSpan = item.colSpan.coerceIn(1, subCols)
-                    val rSpan = item.rowSpan.coerceIn(1, pageSubRows)
-                    val slot = findFreeCellInList(
-                        items = placedOnPage,
-                        subColumns = subCols,
-                        subRows = pageSubRows,
-                        colSpan = cSpan,
-                        rowSpan = rSpan,
-                        preferred = GridCell(item.col, item.row)
-                    )
-                    if (slot != null) {
-                        placedOnPage.add(withPosition(item, slot))
-                    } else {
-                        overflowItems.add(withPosition(item, GridRect(0, 0, cSpan, rSpan)))
-                    }
-                }
-                page.copy(items = placedOnPage)
-            }
-
-            var result = current.copy(settings = nextSettings, pages = reflowedPages)
-            overflowItems.forEach { item ->
-                result = placeItemWithOverflowPage(
-                    current = result,
-                    targetPageIndex = result.pages.lastIndex,
-                    colSpan = item.colSpan,
-                    rowSpan = item.rowSpan,
-                    preferred = null
-                ) { rect ->
-                    withPosition(item, rect)
-                }
-            }
-            result
-        }
+        update { current -> reflowHomeGridSize(current, clampedCols, clampedRows) }
     }
-
     // -----------------------------------------------------------------------
     // Multi-page Home management
     // -----------------------------------------------------------------------
@@ -1520,57 +1012,16 @@ class LauncherStateHolder(
 
     fun setPageVerticalScrollEnabled(pageIndex: Int, enabled: Boolean) {
         if (pageIndex !in state.pages.indices) return
-        val existingPage = state.pages[pageIndex]
-        if (existingPage.verticalScrollEnabled == enabled) return
+        if (state.pages[pageIndex].verticalScrollEnabled == enabled) return
         update { current ->
-            val page = current.pages.getOrNull(pageIndex) ?: return@update current
             if (enabled) {
-                val nextPages = current.pages.mapIndexed { idx, p ->
-                    if (idx == pageIndex) p.copy(verticalScrollEnabled = true) else p
-                }
-                current.copy(pages = nextPages)
+                current.copy(
+                    pages = current.pages.mapIndexed { idx, p ->
+                        if (idx == pageIndex) p.copy(verticalScrollEnabled = true) else p
+                    }
+                )
             } else {
-                val subCols = current.subColumns
-                val subRows = current.subRows
-                val kept = mutableListOf<HomeItem>()
-                val overflow = mutableListOf<HomeItem>()
-                val (inBounds, outOfBounds) = page.items.partition {
-                    it.row + it.rowSpan <= subRows && it.col + it.colSpan <= subCols
-                }
-                kept.addAll(inBounds)
-                outOfBounds.forEach { item ->
-                    val cSpan = item.colSpan.coerceIn(1, subCols)
-                    val rSpan = item.rowSpan.coerceIn(1, subRows)
-                    val slot = findFreeCellInList(
-                        items = kept,
-                        subColumns = subCols,
-                        subRows = subRows,
-                        colSpan = cSpan,
-                        rowSpan = rSpan,
-                        preferred = GridCell(item.col, item.row.coerceAtMost(subRows - rSpan))
-                    )
-                    if (slot != null) {
-                        kept.add(withPosition(item, slot))
-                    } else {
-                        overflow.add(withPosition(item, GridRect(0, 0, cSpan, rSpan)))
-                    }
-                }
-                val nextPages = current.pages.mapIndexed { idx, p ->
-                    if (idx == pageIndex) p.copy(items = kept, verticalScrollEnabled = false) else p
-                }
-                var result = current.copy(pages = nextPages)
-                overflow.forEach { item ->
-                    result = placeItemWithOverflowPage(
-                        current = result,
-                        targetPageIndex = result.pages.lastIndex,
-                        colSpan = item.colSpan,
-                        rowSpan = item.rowSpan,
-                        preferred = null
-                    ) { rect ->
-                        withPosition(item, rect)
-                    }
-                }
-                result
+                reflowPageVerticalScrollDisabled(current, pageIndex)
             }
         }
     }
@@ -2220,170 +1671,12 @@ class LauncherStateHolder(
      */
     fun reconcileInstalledApps(installedApps: List<AppInfo>) {
         if (installedApps.isEmpty()) return
-        val installedByKey = installedApps.associateBy { it.key }
-        val installedByPkg = installedApps.groupBy { it.packageName }
-
-        var pagesChanged = false
-        val updatedPages = state.pages.map { page ->
-            var pageModified = false
-            val nextItems = page.items.map { item ->
-                if (item is HomeItem.AppShortcut && item.appKey !in installedByKey) {
-                    val pkg = item.appKey.substringBefore('/')
-                    val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
-                    if (replacement != null && replacement.key != item.appKey) {
-                        pageModified = true
-                        item.copy(appKey = replacement.key)
-                    } else {
-                        item
-                    }
-                } else {
-                    item
-                }
-            }
-            if (pageModified) {
-                pagesChanged = true
-                page.copy(items = nextItems)
-            } else {
-                page
-            }
-        }
-
-        var foldersChanged = false
-        val updatedFolders = LinkedHashMap<String, LauncherFolder>(state.folders.size)
-        val allFolderAppKeys = HashSet<String>()
-
-        state.folders.forEach { (id, folder) ->
-            var keysChanged = false
-            val remappedOrder = folder.customItemOrder.toMutableList()
-            val nextAppKeys = folder.appKeys.map { storedKey ->
-                if (storedKey in installedByKey) {
-                    storedKey
-                } else {
-                    val pkg = storedKey.substringBefore('/')
-                    val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
-                    if (replacement != null && replacement.key != storedKey) {
-                        keysChanged = true
-                        val oldToken = FolderItemOrderKeys.forApp(storedKey)
-                        val newToken = FolderItemOrderKeys.forApp(replacement.key)
-                        val ordIdx = remappedOrder.indexOf(oldToken)
-                        if (ordIdx >= 0) remappedOrder[ordIdx] = newToken
-                        replacement.key
-                    } else {
-                        storedKey
-                    }
-                }
-            }.distinct()
-
-            allFolderAppKeys.addAll(nextAppKeys)
-            if (keysChanged) {
-                foldersChanged = true
-                updatedFolders[id] = folder.copy(
-                    appKeys = nextAppKeys,
-                    customItemOrder = remappedOrder.distinct()
-                )
-            } else {
-                updatedFolders[id] = folder
-            }
-        }
-
-        val nextRemembered = LinkedHashMap<String, String>()
-        allFolderAppKeys.forEach { key ->
-            val liveLabel = installedByKey[key]?.label
-            val existingLabel = state.rememberedAppLabels[key]
-            val resolved = liveLabel ?: existingLabel
-            if (!resolved.isNullOrBlank()) {
-                nextRemembered[key] = resolved
-            }
-        }
-
-        var pinnedChanged = false
-        val updatedPinnedApps = state.pinnedDrawerAppKeys.map { storedKey ->
-            if (storedKey in installedByKey) {
-                storedKey
-            } else {
-                val pkg = storedKey.substringBefore('/')
-                val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
-                if (replacement != null && replacement.key != storedKey) {
-                    pinnedChanged = true
-                    replacement.key
-                } else {
-                    storedKey
-                }
-            }
-        }.distinct()
-        val updatedPinnedOrder = state.pinnedDrawerItemOrder.map { token ->
-            val storedAppKey = DrawerPinnedItemKeys.appKeyFrom(token)
-            if (storedAppKey == null || storedAppKey in installedByKey) {
-                token
-            } else {
-                val pkg = storedAppKey.substringBefore('/')
-                val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
-                if (replacement != null && replacement.key != storedAppKey) {
-                    pinnedChanged = true
-                    DrawerPinnedItemKeys.forApp(replacement.key)
-                } else {
-                    token
-                }
-            }
-        }.distinct()
-
-        var hiddenChanged = false
-        val updatedHiddenKeys = state.hiddenDrawerItemKeys.mapTo(LinkedHashSet()) { token ->
-            val storedAppKey = DrawerHiddenItemKeys.appKeyFrom(token)
-            if (storedAppKey == null || storedAppKey in installedByKey) {
-                token
-            } else {
-                val pkg = storedAppKey.substringBefore('/')
-                val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
-                if (replacement != null && replacement.key != storedAppKey) {
-                    hiddenChanged = true
-                    DrawerHiddenItemKeys.forApp(replacement.key)
-                } else {
-                    token
-                }
-            }
-        }
-
-        val labelsChanged = nextRemembered != state.rememberedAppLabels
-        if (!pagesChanged && !foldersChanged && !labelsChanged && !pinnedChanged && !hiddenChanged) return
-
-        update { current ->
-            current.copy(
-                pages = if (pagesChanged) updatedPages else current.pages,
-                folders = if (foldersChanged) updatedFolders else current.folders,
-                rememberedAppLabels = nextRemembered,
-                pinnedDrawerAppKeys = if (pinnedChanged) updatedPinnedApps else current.pinnedDrawerAppKeys,
-                pinnedDrawerItemOrder = if (pinnedChanged) updatedPinnedOrder else current.pinnedDrawerItemOrder,
-                hiddenDrawerItemKeys = if (hiddenChanged) updatedHiddenKeys else current.hiddenDrawerItemKeys
-            )
-        }
+        val next = reconcileInstalledAppsState(state, installedApps) ?: return
+        update { next }
     }
 
     fun forgetUninstalledAppInFolder(folderId: String, appKey: String) {
         removeAppFromFolder(folderId, appKey)
-    }
-
-    private fun collectExclusivelyOwnedSubtree(current: LauncherState, rootFolderId: String): Set<String> {
-        val toDelete = LinkedHashSet<String>()
-        val queue = ArrayDeque<String>()
-        queue.add(rootFolderId)
-        toDelete.add(rootFolderId)
-        while (queue.isNotEmpty()) {
-            val curId = queue.removeFirst()
-            val cur = current.folders[curId] ?: continue
-            cur.childFolderIds.forEach { cid ->
-                if (cid !in toDelete) {
-                    val linkedElsewhere = current.isFolderOnHome(cid) ||
-                        cid in current.drawerFolderIds ||
-                        current.folders.values.any { it.id !in toDelete && cid in it.childFolderIds }
-                    if (!linkedElsewhere) {
-                        toDelete.add(cid)
-                        queue.addLast(cid)
-                    }
-                }
-            }
-        }
-        return toDelete
     }
 
     fun unlinkFolderFromHome(folderId: String) {
@@ -3740,131 +3033,4 @@ class LauncherStateHolder(
         return true
     }
 
-    private fun resolveClosestValidResizeRect(
-        existingRect: GridRect,
-        desiredRect: GridRect,
-        items: List<HomeItem>,
-        subColumns: Int,
-        subRows: Int,
-        ignoreItemId: String
-    ): GridRect {
-        if (canPlaceInList(items, desiredRect, subColumns, subRows, ignoreItemId)) {
-            return desiredRect
-        }
-
-        fun stepHorizontal(base: GridRect): GridRect {
-            var best = base
-            val desiredLeft = desiredRect.col
-            val desiredRight = desiredRect.col + desiredRect.colSpan
-            val baseLeft = base.col
-            val baseRight = base.col + base.colSpan
-
-            if (desiredLeft != baseLeft) {
-                val dir = if (desiredLeft < baseLeft) -1 else 1
-                var c = baseLeft
-                while (c != desiredLeft) {
-                    val nextC = c + dir
-                    val next = GridRect(nextC, best.row, baseRight - nextC, best.rowSpan)
-                    if (next.colSpan >= 1 && canPlaceInList(items, next, subColumns, subRows, ignoreItemId)) {
-                        best = next
-                        c = nextC
-                    } else {
-                        break
-                    }
-                }
-            } else if (desiredRight != baseRight) {
-                val dir = if (desiredRight > baseRight) 1 else -1
-                var r = baseRight
-                while (r != desiredRight) {
-                    val nextR = r + dir
-                    val next = GridRect(best.col, best.row, nextR - best.col, best.rowSpan)
-                    if (next.colSpan >= 1 && canPlaceInList(items, next, subColumns, subRows, ignoreItemId)) {
-                        best = next
-                        r = nextR
-                    } else {
-                        break
-                    }
-                }
-            }
-            return best
-        }
-
-        fun stepVertical(base: GridRect): GridRect {
-            var best = base
-            val desiredTop = desiredRect.row
-            val desiredBottom = desiredRect.row + desiredRect.rowSpan
-            val baseTop = base.row
-            val baseBottom = base.row + base.rowSpan
-
-            if (desiredTop != baseTop) {
-                val dir = if (desiredTop < baseTop) -1 else 1
-                var t = baseTop
-                while (t != desiredTop) {
-                    val nextT = t + dir
-                    val next = GridRect(best.col, nextT, best.colSpan, baseBottom - nextT)
-                    if (next.rowSpan >= 1 && canPlaceInList(items, next, subColumns, subRows, ignoreItemId)) {
-                        best = next
-                        t = nextT
-                    } else {
-                        break
-                    }
-                }
-            } else if (desiredBottom != baseBottom) {
-                val dir = if (desiredBottom > baseBottom) 1 else -1
-                var b = baseBottom
-                while (b != desiredBottom) {
-                    val nextB = b + dir
-                    val next = GridRect(best.col, best.row, best.colSpan, nextB - best.row)
-                    if (next.rowSpan >= 1 && canPlaceInList(items, next, subColumns, subRows, ignoreItemId)) {
-                        best = next
-                        b = nextB
-                    } else {
-                        break
-                    }
-                }
-            }
-            return best
-        }
-
-        fun edgeDistance(rect: GridRect): Int {
-            val dl = abs(rect.col - desiredRect.col)
-            val dr = abs((rect.col + rect.colSpan) - (desiredRect.col + desiredRect.colSpan))
-            val dt = abs(rect.row - desiredRect.row)
-            val db = abs((rect.row + rect.rowSpan) - (desiredRect.row + desiredRect.rowSpan))
-            return dl + dr + dt + db
-        }
-
-        val horizThenVert = stepVertical(stepHorizontal(existingRect))
-        val vertThenHoriz = stepHorizontal(stepVertical(existingRect))
-        return if (edgeDistance(horizThenVert) <= edgeDistance(vertThenHoriz)) {
-            horizThenVert
-        } else {
-            vertThenHoriz
-        }
-    }
-
-    private fun withPosition(item: HomeItem, rect: GridRect): HomeItem = when (item) {
-        is HomeItem.AppShortcut -> item.copy(col = rect.col, row = rect.row)
-        is HomeItem.FolderRef -> item.copy(col = rect.col, row = rect.row)
-        is HomeItem.Widget -> item.copy(
-            col = rect.col,
-            row = rect.row,
-            colSpan = rect.colSpan,
-            rowSpan = rect.rowSpan
-        )
-        is HomeItem.NotificationCard -> item.copy(
-            col = rect.col,
-            row = rect.row,
-            colSpan = rect.colSpan,
-            rowSpan = rect.rowSpan
-        )
-        is HomeItem.AppDrawerWidget -> item.copy(
-            col = rect.col,
-            row = rect.row,
-            colSpan = rect.colSpan,
-            rowSpan = rect.rowSpan
-        )
-        is HomeItem.PinnedShortcutRef -> item.copy(col = rect.col, row = rect.row)
-        is HomeItem.ContactRef -> item.copy(col = rect.col, row = rect.row)
-    }
 }
