@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -212,6 +213,20 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                DisposableEffect(canAddLeft, canAddRight, pageCount) {
+                    if (!canAddLeft) ui.topPagePillBounds.remove("new_left")
+                    if (!canAddRight) ui.topPagePillBounds.remove("new_right")
+                    ui.topPagePillBounds.keys.toList().forEach { key ->
+                        if (key.startsWith("page:")) {
+                            val idx = key.removePrefix("page:").toIntOrNull()
+                            if (idx == null || idx !in 0 until pageCount) {
+                                ui.topPagePillBounds.remove(key)
+                            }
+                        }
+                    }
+                    onDispose {}
+                }
+
                 if (canAddLeft) {
                     val isHoveredLeft = hoverTarget == HoverTarget.TopNewPageDropZone(atLeft = true)
                     TopPageDropPill(
@@ -222,8 +237,6 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                             ui.topPagePillBounds["new_left"] = coords.boundsInRoot()
                         }
                     )
-                } else {
-                    ui.topPagePillBounds.remove("new_left")
                 }
 
                 for (idx in 0 until pageCount) {
@@ -248,8 +261,6 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                             ui.topPagePillBounds["new_right"] = coords.boundsInRoot()
                         }
                     )
-                } else {
-                    ui.topPagePillBounds.remove("new_right")
                 }
             }
         }

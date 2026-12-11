@@ -162,22 +162,22 @@ fun DrawerItemPickerDialog(
 ) {
     val palette = LocalLauncherPalette.current
     val iconShape = launcherState.settings.iconShape
-    var folderName by remember { mutableStateOf(initialName ?: "") }
-    var search by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf(DrawerPickerCategory.ALL) }
-    var hideFolderItems by remember {
+    var folderName by remember(editingFolderId, title) { mutableStateOf(initialName ?: "") }
+    var search by remember(editingFolderId, title) { mutableStateOf("") }
+    var selectedCategory by remember(editingFolderId, title) { mutableStateOf(DrawerPickerCategory.ALL) }
+    var hideFolderItems by remember(editingFolderId, title) {
         mutableStateOf(launcherState.settings.hideFolderAppsMode != HideFolderAppsMode.OFF)
     }
-    var showHidden by remember { mutableStateOf(false) }
+    var showHidden by remember(editingFolderId, title) { mutableStateOf(false) }
 
-    var selectedApps by remember { mutableStateOf(initialSelectedAppKeys) }
-    var selectedShortcuts by remember { mutableStateOf(initialSelectedShortcutIds) }
-    var selectedContacts by remember { mutableStateOf(initialSelectedContactKeys) }
-    var selectedFolders by remember { mutableStateOf(initialSelectedFolderIds) }
+    var selectedApps by remember(editingFolderId, title) { mutableStateOf(initialSelectedAppKeys) }
+    var selectedShortcuts by remember(editingFolderId, title) { mutableStateOf(initialSelectedShortcutIds) }
+    var selectedContacts by remember(editingFolderId, title) { mutableStateOf(initialSelectedContactKeys) }
+    var selectedFolders by remember(editingFolderId, title) { mutableStateOf(initialSelectedFolderIds) }
 
     // Auto-select shortcuts or contacts newly added to App Drawer while this picker is open
-    var knownDrawerShortcuts by remember { mutableStateOf(launcherState.drawerShortcutIds.toSet()) }
-    var knownDrawerContacts by remember { mutableStateOf(launcherState.drawerContactLookupKeys.toSet()) }
+    var knownDrawerShortcuts by remember(editingFolderId, title) { mutableStateOf(launcherState.drawerShortcutIds.toSet()) }
+    var knownDrawerContacts by remember(editingFolderId, title) { mutableStateOf(launcherState.drawerContactLookupKeys.toSet()) }
     LaunchedEffect(launcherState.drawerShortcutIds) {
         val currentSet = launcherState.drawerShortcutIds.toSet()
         val added = currentSet - knownDrawerShortcuts

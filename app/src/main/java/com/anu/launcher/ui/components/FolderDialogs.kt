@@ -25,7 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -37,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,7 +68,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
-import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.AppUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DragPayload
@@ -897,8 +896,10 @@ fun FolderOpenOverlay(
     var overflowMenuExpanded by remember(folder.id) { mutableStateOf(false) }
     var isReordering by remember(folder.id, initialReorderMode) { mutableStateOf(initialReorderMode && !isSmart) }
     var selectedReorderToken by remember(folder.id) { mutableStateOf<String?>(null) }
-    if (initialReorderMode) {
-        onReorderModeConsumed()
+    LaunchedEffect(folder.id, initialReorderMode) {
+        if (initialReorderMode) {
+            onReorderModeConsumed()
+        }
     }
 
     val nowMillis = remember(folder.id, launcherState.appUsageStats) { System.currentTimeMillis() }
@@ -2383,182 +2384,6 @@ private fun DraggableFolderTile(
     }
 }
 
-@Composable
-fun CreateOrEditFolderAppsDialog(
-    title: String,
-    initialName: String?,
-    allApps: List<AppInfo>,
-    initialSelectedKeys: Set<String>,
-    rememberedAppLabels: Map<String, String> = emptyMap(),
-    confirmLabel: String,
-    onDismiss: () -> Unit,
-    onConfirm: (folderName: String, selectedAppKeys: List<String>) -> Unit
-) {
-    val palette = LocalLauncherPalette.current
-    var folderName by remember { mutableStateOf(initialName ?: "") }
-    var search by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf(initialSelectedKeys) }
-    val installedKeys = remember(allApps) { allApps.mapTo(HashSet()) { it.key } }
-    val preservedUninstalled = remember(selected, installedKeys) {
-        selected.filter { it !in installedKeys }
-    }
-
-    val filtered = remember(allApps, search) {
-        val q = search.trim()
-        if (q.isEmpty()) {
-            allApps
-        } else {
-            allApps
-                .mapNotNull { app ->
-                    val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
-                    if (rank >= 0) rank to app else null
-                }
-                .sortedWith(compareBy<Pair<Int, AppInfo>> { it.first }.thenBy { it.second.label.lowercase() })
-                .map { it.second }
-        }
-    }
-
-    LauncherBottomSheetDialog(
-        onDismiss = onDismiss,
-        maxHeightFraction = 0.84f
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = palette.textPrimary
-                )
-
-                if (initialName != null) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = folderName,
-                        onValueChange = { folderName = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Folder name") },
-                        placeholder = { Text("e.g. Social, Work, Tools") }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    placeholder = { Text("Filter apps…") }
-                )
-
-                if (preservedUninstalled.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    val namesPreview = preservedUninstalled
-                        .take(3)
-                        .joinToString(", ") { k -> rememberedAppLabels[k] ?: k.substringBefore('/') }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(palette.cardSurfaceSubtle)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "${preservedUninstalled.size} uninstalled remembered ($namesPreview)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(
-                            onClick = { selected = selected - preservedUninstalled.toSet() },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                            modifier = Modifier.height(24.dp)
-                        ) {
-                            Text("Forget", style = MaterialTheme.typography.labelSmall, color = palette.danger)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    items(filtered, key = { it.key }) { app ->
-                        val isChecked = app.key in selected
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    selected = if (isChecked) selected - app.key else selected + app.key
-                                }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = isChecked,
-                                onCheckedChange = { checked ->
-                                    selected = if (checked) selected + app.key else selected - app.key
-                                }
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            AppIconImage(app = app, size = 34.dp)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = app.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val installedSelectedCount = selected.count { it in installedKeys }
-                    Text(
-                        text = if (preservedUninstalled.isNotEmpty()) {
-                            "$installedSelectedCount selected (+${preservedUninstalled.size} uninstalled)"
-                        } else {
-                            "$installedSelectedCount selected"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.textMuted
-                    )
-                    Row {
-                        TextButton(onClick = onDismiss) {
-                            Text(stringResource(R.string.cancel))
-                        }
-                        TextButton(
-                            onClick = {
-                                val orderedInstalled = allApps
-                                    .filter { it.key in selected }
-                                    .map { it.key }
-                                // Preserve remembered uninstalled app keys so editing a folder never erases them
-                                val finalKeys = (orderedInstalled + preservedUninstalled).distinct()
-                                onConfirm(folderName.trim().ifEmpty { "Folder" }, finalKeys)
-                            }
-                        ) {
-                            Text(confirmLabel)
-                        }
-                    }
-                }
-            }
-    }
-}
 
 @Composable
 fun RenameFolderDialog(
@@ -2566,7 +2391,7 @@ fun RenameFolderDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
-    var name by remember { mutableStateOf(currentName) }
+    var name by remember(currentName) { mutableStateOf(currentName) }
     val palette = LocalLauncherPalette.current
 
     LauncherBottomSheetDialog(

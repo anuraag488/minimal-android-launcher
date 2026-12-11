@@ -1,8 +1,6 @@
 package com.anu.launcher
 
 import android.content.Context
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
@@ -117,6 +115,7 @@ internal fun handleLauncherDragEnd(
             }
             val linked = stateHolder.linkFolderToHome(payload.folderId, livePageIndex, preferredCell)
             ui.isDrawerOpen = false
+            ui.drawerAutoFocusSearch = false
             ui.drawerSearchQuery = ""
             if (linked && folder != null) {
                 callbacks.onShowToast("Linked '${folder.name}' to Home Screen")
@@ -128,6 +127,7 @@ internal fun handleLauncherDragEnd(
         is DragPayload.DrawerApp -> {
             if (drag.promotedToHome || finalHover == HoverTarget.TopHomeDropZone) {
                 ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
                 ui.drawerSearchQuery = ""
                 when (finalHover) {
                     is HoverTarget.HomeApp -> {
@@ -178,6 +178,7 @@ internal fun handleLauncherDragEnd(
             val sc = liveState.pinnedShortcuts[payload.shortcutId]
             if (drag.promotedToHome || finalHover == HoverTarget.TopHomeDropZone) {
                 ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
                 ui.drawerSearchQuery = ""
                 when (finalHover) {
                     is HoverTarget.HomeFolder -> {
@@ -277,9 +278,15 @@ internal fun handleLauncherDragEnd(
         is DragPayload.HomeFolder -> {
             when (finalHover) {
                 HoverTarget.TopRemoveZone -> {
-                    stateHolder.removeHomeItem(payload.itemId)
-                    val wasLinked = liveState.isFolderLinked(payload.folderId)
-                    callbacks.onShowToast(if (wasLinked) "Unlinked from Home" else "Removed folder")
+                    val isSmart = SmartFolders.isSmartFolder(payload.folderId)
+                    val keptElsewhere = liveState.isFolderLinked(payload.folderId) ||
+                        liveState.isFolderNestedInAnyParent(payload.folderId)
+                    if (!isSmart && !keptElsewhere && payload.folderId in liveState.folders) {
+                        ui.pendingDeleteFolderId = payload.folderId
+                    } else {
+                        stateHolder.removeHomeItem(payload.itemId)
+                        callbacks.onShowToast("Removed from Home")
+                    }
                 }
                 is HoverTarget.HomeApp -> {
                     if (payload.sourcePageIndex == livePageIndex) {
@@ -448,6 +455,7 @@ internal fun handleLauncherDragEnd(
             val contact = liveState.cachedContacts[payload.lookupKey]
             if (drag.promotedToHome || finalHover == HoverTarget.TopHomeDropZone) {
                 ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
                 ui.drawerSearchQuery = ""
                 when (finalHover) {
                     is HoverTarget.HomeFolder -> {
@@ -945,6 +953,7 @@ internal fun computeHoverTarget(
                     key.startsWith("app:") -> key.removePrefix("app:")
                     key.startsWith("pinned_app:") -> key.removePrefix("pinned_app:")
                     key.startsWith("notified_app:") -> key.removePrefix("notified_app:")
+                    key.startsWith("most_used_app:") -> key.removePrefix("most_used_app:")
                     key.startsWith("recent_app:") -> key.removePrefix("recent_app:")
                     else -> continue
                 }

@@ -199,6 +199,7 @@ class MainActivity : ComponentActivity() {
                 } ?: error("Could not open destination file")
             }
             runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
                 writeResult.onSuccess {
                     showToast("Backup saved")
                 }.onFailure { err ->
@@ -225,6 +226,7 @@ class MainActivity : ComponentActivity() {
                     .toSet()
             }.getOrDefault(emptySet())
             runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
                 readResult.onSuccess { rawJson ->
                     stateHolder.restoreFromBackupJson(
                         rawJson = rawJson,
@@ -277,6 +279,7 @@ class MainActivity : ComponentActivity() {
                 } ?: error("Could not open destination file")
             }
             runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
                 result.onSuccess {
                     showToast(if (errorsOnly) "Error logs saved" else "Debug logs saved")
                 }.onFailure { err ->

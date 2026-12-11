@@ -636,10 +636,14 @@ class LauncherStateHolder(
             .filterNot { it in restoredWidgetIds }
             .forEach { safeDeleteWidgetId(it) }
 
-        val cleanedState = restoredRaw.copy(
-            folders = cleanedFolders,
-            pages = cleanedPages,
-            primaryPageIndex = restoredRaw.primaryPageIndex.coerceIn(0, (cleanedPages.size - 1).coerceAtLeast(0))
+        val cleanedState = pruneOrphanPinnedShortcuts(
+            deduplicateDrawerShortcutsAndContacts(
+                restoredRaw.copy(
+                    folders = cleanedFolders,
+                    pages = cleanedPages,
+                    primaryPageIndex = restoredRaw.primaryPageIndex.coerceIn(0, (cleanedPages.size - 1).coerceAtLeast(0))
+                )
+            )
         )
         state = cleanedState
         pendingSaveState.set(null)
@@ -863,22 +867,6 @@ class LauncherStateHolder(
         }
     }
 
-    fun setShowMostUsedAppsInDrawer(show: Boolean) {
-        update { current ->
-            val nextHidden = if (show) {
-                current.settings.hiddenDrawerSections - DrawerSectionOption.MOST_USED
-            } else {
-                current.settings.hiddenDrawerSections + DrawerSectionOption.MOST_USED
-            }
-            current.copy(
-                settings = current.settings.copy(
-                    showMostUsedAppsInDrawer = show,
-                    hiddenDrawerSections = nextHidden
-                )
-            )
-        }
-    }
-
     fun setShowMostUsedFolderInDrawer(show: Boolean) {
         update { it.copy(settings = it.settings.copy(showMostUsedFolderInDrawer = show)) }
     }
@@ -955,22 +943,6 @@ class LauncherStateHolder(
     fun setMostUsedFolderLimit(limit: Int) {
         val clamped = limit.coerceIn(SmartFolders.MIN_FOLDER_LIMIT, SmartFolders.MAX_FOLDER_LIMIT)
         update { it.copy(settings = it.settings.copy(mostUsedFolderLimit = clamped)) }
-    }
-
-    fun setShowRecentSearchesInDrawer(show: Boolean) {
-        update { current ->
-            val nextHidden = if (show) {
-                current.settings.hiddenDrawerSections - DrawerSectionOption.RECENT_SEARCHES
-            } else {
-                current.settings.hiddenDrawerSections + DrawerSectionOption.RECENT_SEARCHES
-            }
-            current.copy(
-                settings = current.settings.copy(
-                    showRecentSearchesInDrawer = show,
-                    hiddenDrawerSections = nextHidden
-                )
-            )
-        }
     }
 
     fun setRecentSearchIncludeApps(include: Boolean) {
@@ -1061,23 +1033,6 @@ class LauncherStateHolder(
 
     fun setReshapeLegacyIcons(reshape: Boolean) {
         update { it.copy(settings = it.settings.copy(reshapeLegacyIcons = reshape)) }
-    }
-
-    fun setRemoveWidgetPadding(remove: Boolean) {
-        update { current ->
-            val nextPad = if (remove) {
-                0
-            } else {
-                current.settings.widgetPaddingDp.takeIf { it > 0 }
-                    ?: LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
-            }
-            current.copy(
-                settings = current.settings.copy(
-                    removeWidgetPadding = remove,
-                    widgetPaddingDp = nextPad
-                )
-            )
-        }
     }
 
     fun setTransparentStatusBar(transparent: Boolean) {
@@ -1896,15 +1851,6 @@ class LauncherStateHolder(
         update { current ->
             current.copy(
                 folders = current.folders + (folderId to existing.copy(name = cleaned))
-            )
-        }
-    }
-
-    fun updateFolderApps(folderId: String, appKeys: List<String>) {
-        val existing = state.folders[folderId] ?: return
-        update { current ->
-            current.copy(
-                folders = current.folders + (folderId to existing.copy(appKeys = appKeys.distinct()))
             )
         }
     }
@@ -2954,23 +2900,6 @@ class LauncherStateHolder(
         return true
     }
 
-    fun removeShortcutFromDrawer(shortcutId: String) {
-        if (shortcutId !in state.drawerShortcutIds && shortcutId !in state.pinnedDrawerShortcutIds) return
-        update { current ->
-            val scToken = DrawerPinnedItemKeys.forShortcut(shortcutId)
-            val next = current.copy(
-                drawerShortcutIds = current.drawerShortcutIds.filterNot { it == shortcutId },
-                pinnedDrawerShortcutIds = current.pinnedDrawerShortcutIds.filterNot { it == shortcutId },
-                pinnedDrawerItemOrder = current.pinnedDrawerItemOrder.filterNot { it == scToken }
-            )
-            if (isShortcutPinnedAnywhere(next, shortcutId)) {
-                next
-            } else {
-                next.copy(appUsageStats = next.appUsageStats - MostUsedKeys.forShortcut(shortcutId))
-            }
-        }
-    }
-
     fun deleteShortcutEverywhere(shortcutId: String) {
         if (shortcutId.isBlank()) return
         update(pruneEmptyPages = true) { current ->
@@ -3345,13 +3274,6 @@ class LauncherStateHolder(
             current.copy(drawerContactLookupKeys = current.drawerContactLookupKeys + lookupKey)
         }
         return true
-    }
-
-    fun removeContactFromDrawer(lookupKey: String) {
-        if (lookupKey !in state.drawerContactLookupKeys) return
-        update { current ->
-            current.copy(drawerContactLookupKeys = current.drawerContactLookupKeys.filterNot { it == lookupKey })
-        }
     }
 
     fun deleteContactEverywhere(lookupKey: String) {
