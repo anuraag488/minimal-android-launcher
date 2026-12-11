@@ -1,6 +1,7 @@
 package com.anu.launcher.ui.components
 
 import android.appwidget.AppWidgetManager
+import android.content.res.Configuration
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AbsListView
@@ -38,6 +39,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +51,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.painterResource
@@ -65,10 +68,13 @@ import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalWallpaperChangeTick
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.widget.LauncherAppWidgetHostView
 import kotlin.math.roundToInt
 import android.appwidget.AppWidgetProviderInfo
+
+val LocalWidgetThemeEpoch = compositionLocalOf { 0 }
 
 @Composable
 private fun AppWidgetHostContent(
@@ -81,16 +87,21 @@ private fun AppWidgetHostContent(
     onLongPress: () -> Unit
 ) {
     val latestOnLongPress by rememberUpdatedState(onLongPress)
-    val appliedState = remember(appWidgetId) { WidgetViewAppliedState() }
+    val systemNightMode = LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK
+    val widgetThemeEpoch = LocalWidgetThemeEpoch.current
+    val wallpaperTick = LocalWallpaperChangeTick.current
+    val appliedState = remember(appWidgetId, systemNightMode, widgetThemeEpoch, wallpaperTick) {
+        WidgetViewAppliedState()
+    }
     val wInt = widthDp.roundToInt()
     val hInt = heightDp.roundToInt()
 
-    key(appWidgetId) {
+    key(appWidgetId, systemNightMode, widgetThemeEpoch, wallpaperTick) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 appWidgetHost.createView(
-                    ctx.applicationContext,
+                    ctx,
                     appWidgetId,
                     providerInfo
                 ).apply {

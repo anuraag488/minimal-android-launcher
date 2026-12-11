@@ -66,7 +66,9 @@ import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.components.AppLongPressMenuOverlay
 import com.anu.launcher.ui.components.AllNotificationsPreviewDialog
 import com.anu.launcher.ui.components.AppNotificationsPreviewDialog
+import com.anu.launcher.ui.components.ConfirmDeleteItemDialog
 import com.anu.launcher.ui.components.ConfirmExternalPinDialog
+import com.anu.launcher.ui.components.ContactAvatarIcon
 import com.anu.launcher.ui.components.ContactOptionsOverlay
 import com.anu.launcher.ui.components.ContactPickerDialog
 import com.anu.launcher.ui.components.DrawerItemPickerDialog
@@ -85,6 +87,7 @@ import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.NotificationRuleEditorDialog
 import com.anu.launcher.ui.components.NotificationRuleEditorSeed
 import com.anu.launcher.ui.components.NotificationRulesDialog
+import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.PinnedShortcutOptionsOverlay
 import com.anu.launcher.ui.components.PickFolderForWidgetDialog
 import com.anu.launcher.ui.components.RenameFolderDialog
@@ -915,17 +918,15 @@ internal fun LauncherInWindowOverlays(
                             callbacks.onShowToast("Removed '${sc.label}' from Most Used")
                         }
                         target.isInDrawer -> {
-                            stateHolder.removeShortcutFromDrawer(sc.id)
-                            callbacks.onShowToast("Removed '${sc.label}' from App Drawer")
+                            ui.pendingDeleteShortcutId = sc.id
                         }
                     }
-                    syncPinnedShortcutsForPkg(context, stateHolder, pkg)
+                    if (!target.isInDrawer) {
+                        syncPinnedShortcutsForPkg(context, stateHolder, pkg)
+                    }
                 },
                 onDeleteEverywhere = {
-                    val pkg = sc.packageName
-                    stateHolder.deleteShortcutEverywhere(sc.id)
-                    syncPinnedShortcutsForPkg(context, stateHolder, pkg)
-                    callbacks.onShowToast("Deleted '${sc.label}'")
+                    ui.pendingDeleteShortcutId = sc.id
                 },
                 isPinnedInDrawer = launcherState.isShortcutPinnedInDrawer(sc.id),
                 onTogglePinInDrawer = if (target.homeItemId == null && target.folderId == null) {
@@ -1100,8 +1101,7 @@ internal fun LauncherInWindowOverlays(
                             callbacks.onShowToast("Removed '${contact.displayName}' from folder")
                         }
                         target.isInDrawer -> {
-                            stateHolder.removeContactFromDrawer(contact.lookupKey)
-                            callbacks.onShowToast("Removed '${contact.displayName}' from App Drawer")
+                            ui.pendingDeleteContactLookupKey = contact.lookupKey
                         }
                         isInMostUsed -> {
                             stateHolder.removeFromMostUsed(usageKey)
@@ -1120,8 +1120,7 @@ internal fun LauncherInWindowOverlays(
                 contact.lookupKey in launcherState.cachedContacts
             ) {
                 {
-                    stateHolder.deleteContactEverywhere(contact.lookupKey)
-                    callbacks.onShowToast("Deleted '${contact.displayName}'")
+                    ui.pendingDeleteContactLookupKey = contact.lookupKey
                 }
             } else {
                 null
@@ -1182,6 +1181,7 @@ internal fun LauncherDialogsHost(
     LauncherPinConfirmDialogsHost(
         ui = ui,
         stateHolder = stateHolder,
+        appIconByPackage = appIconByPackage,
         currentPageIndex = currentPageIndex,
         pendingSystemPinRequest = pendingSystemPinRequest,
         pendingLegacyPinRequest = pendingLegacyPinRequest,
@@ -1236,6 +1236,7 @@ internal fun LauncherDialogsHost(
 private fun LauncherPinConfirmDialogsHost(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
+    appIconByPackage: Map<String, ImageBitmap?>,
     currentPageIndex: Int,
     pendingSystemPinRequest: LauncherApps.PinItemRequest?,
     pendingLegacyPinRequest: LegacyShortcutRequest?,
@@ -1244,6 +1245,65 @@ private fun LauncherPinConfirmDialogsHost(
 ) {
     val context = LocalContext.current
     val launcherState = stateHolder.state
+
+    ui.pendingDeleteShortcutId?.let { shortcutId ->
+        val sc = launcherState.pinnedShortcuts[shortcutId]
+        if (sc == null) {
+            ui.pendingDeleteShortcutId = null
+        } else {
+            ConfirmDeleteItemDialog(
+                title = "Delete shortcut?",
+                itemLabel = sc.label,
+                itemSubtitle = "Shortcut",
+                message = "Remove '${sc.label}' from App Drawer, Home pages, and all folders?",
+                confirmLabel = "Delete",
+                previewIcon = {
+                    PinnedShortcutIcon(
+                        shortcut = sc,
+                        icon = ui.shortcutIcons[sc.id],
+                        parentAppIcon = appIconByPackage[sc.packageName],
+                        size = 40.dp,
+                        iconShape = launcherState.settings.iconShape
+                    )
+                },
+                onDismiss = { ui.pendingDeleteShortcutId = null },
+                onConfirm = {
+                    val pkg = sc.packageName
+                    stateHolder.deleteShortcutEverywhere(sc.id)
+                    syncPinnedShortcutsForPkg(context, stateHolder, pkg)
+                    callbacks.onShowToast("Deleted '${sc.label}'")
+                }
+            )
+        }
+    }
+
+    ui.pendingDeleteContactLookupKey?.let { lookupKey ->
+        val contact = launcherState.cachedContacts[lookupKey]
+        if (contact == null) {
+            ui.pendingDeleteContactLookupKey = null
+        } else {
+            ConfirmDeleteItemDialog(
+                title = "Delete contact?",
+                itemLabel = contact.displayName,
+                itemSubtitle = contact.primaryPhone ?: "Contact",
+                message = "Remove '${contact.displayName}' from App Drawer, Home pages, and all folders? Your device contact will not be deleted.",
+                confirmLabel = "Delete",
+                previewIcon = {
+                    ContactAvatarIcon(
+                        displayName = contact.displayName,
+                        photo = ui.cachedContactPhotos[contact.lookupKey],
+                        size = 40.dp,
+                        iconShape = launcherState.settings.iconShape
+                    )
+                },
+                onDismiss = { ui.pendingDeleteContactLookupKey = null },
+                onConfirm = {
+                    stateHolder.deleteContactEverywhere(contact.lookupKey)
+                    callbacks.onShowToast("Deleted '${contact.displayName}'")
+                }
+            )
+        }
+    }
 
     // Pin an app shortcut directly from App Drawer search results
     ui.pendingPinSearchShortcut?.let { item ->

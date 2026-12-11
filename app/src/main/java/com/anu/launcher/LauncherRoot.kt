@@ -106,6 +106,7 @@ import com.anu.launcher.ui.components.LocalAppDrawerWidgetHostBridge
 import com.anu.launcher.ui.components.LocalLauncherFolders
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.ui.components.LocalIsLauncherStarted
+import com.anu.launcher.ui.components.LocalWidgetThemeEpoch
 import com.anu.launcher.ui.components.LocalNotificationCardBehavior
 import com.anu.launcher.ui.components.LocalNotificationBadgesByPackage
 import com.anu.launcher.ui.components.NotificationBadgeInfo
@@ -285,6 +286,8 @@ internal class LauncherUiState {
     var movingWidgetToFolderId by mutableStateOf<String?>(null)
     var shortcutMenuTarget by mutableStateOf<PinnedShortcutMenuTarget?>(null)
     var contactMenuTarget by mutableStateOf<ContactMenuTarget?>(null)
+    var pendingDeleteShortcutId by mutableStateOf<String?>(null)
+    var pendingDeleteContactLookupKey by mutableStateOf<String?>(null)
     var shortcutIcons by mutableStateOf<Map<String, ImageBitmap?>>(emptyMap())
     var cachedContactPhotos by mutableStateOf<Map<String, ImageBitmap?>>(emptyMap())
     var appShortcutSearchResults by mutableStateOf<List<AvailableAppShortcutItem>>(emptyList())
@@ -541,6 +544,7 @@ internal fun LauncherRoot(
     callbacks: LauncherActivityCallbacks,
     pendingSystemPinRequest: LauncherApps.PinItemRequest?,
     resumeTick: Int,
+    themeConfigTick: Int = 0,
     isActivityStarted: Boolean,
     permissionTick: Int
 ) {
@@ -1311,7 +1315,8 @@ internal fun LauncherRoot(
         LocalNotificationCardBehavior provides notificationCardBehavior,
         LocalNotificationBadgesByPackage provides notificationBadgesByPackage,
         LocalAppDrawerWidgetHostBridge provides appDrawerWidgetBridge,
-        LocalIsLauncherStarted provides isActivityStarted
+        LocalIsLauncherStarted provides isActivityStarted,
+        LocalWidgetThemeEpoch provides themeConfigTick
     ) {
     Box(
         modifier = Modifier

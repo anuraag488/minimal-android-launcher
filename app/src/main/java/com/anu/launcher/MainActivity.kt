@@ -414,6 +414,7 @@ class MainActivity : ComponentActivity() {
                     callbacks = activityCallbacks,
                     pendingSystemPinRequest = pendingSystemPinRequest,
                     resumeTick = resumeTick,
+                    themeConfigTick = themeConfigTick,
                     isActivityStarted = isActivityStarted,
                     permissionTick = permissionTick
                 )
@@ -438,6 +439,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         LegacyPinShortcutHub.isActivityActive = true
+        val curNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        if (curNightMode != lastNightMode) {
+            lastNightMode = curNightMode
+            themeConfigTick++
+        }
         stateHolder.reloadFromStorage()
         resumeTick++
         NotificationHub.refresh()
