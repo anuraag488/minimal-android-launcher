@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyRow
@@ -51,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +67,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -79,6 +82,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -117,7 +121,9 @@ import com.anu.launcher.ui.components.ContactAvatarIcon
 import com.anu.launcher.ui.components.FolderPreviewIcon
 import com.anu.launcher.ui.components.GridTileLabel
 import com.anu.launcher.ui.components.PinnedShortcutIcon
+import com.anu.launcher.ui.theme.LauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -241,7 +247,103 @@ private class EmbeddedSwipeUpTracker {
     fun canTrigger(): Boolean = startedAtBottom && !gestureScrolledGrid && !gestureMovedDown
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+
+private class AppDrawerChromeState {
+    var overflowMenuExpanded by mutableStateOf(false)
+    var isSearchFocused by mutableStateOf(false)
+    var isOverlaySearchBarOpen by mutableStateOf(false)
+    var isAzPadOverlayVisible by mutableStateOf(false)
+    var azPadHoveredLabel by mutableStateOf<String?>(null)
+    var azPadAnchorRect by mutableStateOf<Rect?>(null)
+    var hasEnteredAzPadInGesture by mutableStateOf(false)
+    val azPadBoundsHolder = DrawerAzPadBoundsHolder()
+    val searchFocusRequester = FocusRequester()
+
+    fun closeAzPad() {
+        isAzPadOverlayVisible = false
+        azPadHoveredLabel = null
+        azPadAnchorRect = null
+        hasEnteredAzPadInGesture = false
+    }
+}
+
+private class AppDrawerCatalogData(
+    val manuallyHiddenAppKeys: Set<String>,
+    val manuallyHiddenShortcutIds: Set<String>,
+    val manuallyHiddenContactKeys: Set<String>,
+    val totalHiddenItemsCount: Int,
+    val filteredHiddenFolders: List<LauncherFolder>,
+    val filteredHiddenTiles: List<DrawerUnifiedTile>,
+    val hasReorderablePinnedItems: Boolean,
+    val showOtherAppsSection: Boolean,
+    val pinnedDrawerTiles: List<ResolvedPinnedDrawerTile>,
+    val notifiedDrawerApps: List<AppInfo>,
+    val mostUsedTiles: List<ResolvedMostUsedTile>,
+    val drawerFolders: List<LauncherFolder>,
+    val unifiedTiles: List<DrawerUnifiedTile>,
+    val isSearching: Boolean,
+    val resolvedRecentSearches: List<ResolvedRecentSearch>,
+    val restUnifiedTiles: List<DrawerUnifiedTile>,
+    val visibleAppShortcuts: List<AvailableAppShortcutItem>,
+    val visibleContacts: List<ContactInfo>
+)
+
+private class AppDrawerAzData(
+    val activeOrderedSections: List<DrawerSectionOption>,
+    val restStartIndex: Int,
+    val azRailEntries: List<DrawerAzEntry>,
+    val azFilterResult: AzLetterFilterResult?,
+    val showAzRail: Boolean,
+    val azPadGridRows: List<List<DrawerAzPadCell>>
+)
+
+private class DrawerGridRenderEnv(
+    val palette: LauncherPalette,
+    val haptic: HapticFeedback,
+    val keyboardController: SoftwareKeyboardController?,
+    val scope: CoroutineScope,
+    val gridState: LazyGridState,
+    val state: LauncherState,
+    val appsByKey: Map<String, AppInfo>,
+    val appIconByPackage: Map<String, ImageBitmap?>,
+    val shortcutIcons: Map<String, ImageBitmap?>,
+    val cachedContactPhotos: Map<String, ImageBitmap?>,
+    val drawerCols: Int,
+    val drawerIconSize: Dp,
+    val drawerTilePadding: Dp,
+    val drawerLabelGap: Dp,
+    val iconShape: IconShapeOption,
+    val isEmbeddedWidget: Boolean,
+    val isTransparentDrawerSurface: Boolean,
+    val isSearching: Boolean,
+    val showSections: Boolean,
+    val widgetHorizScrollBlocker: NestedScrollConnection,
+    val draggedAppKey: String?,
+    val draggedShortcutId: String?,
+    val draggedContactLookupKey: String?,
+    val hoverTarget: HoverTarget?,
+    val onToggleShowHiddenItems: () -> Unit,
+    val onSelectAzLetter: (String?) -> Unit,
+    val onRegisterDrawerBounds: (key: String, rect: Rect) -> Unit,
+    val onUnregisterDrawerBounds: (key: String) -> Unit,
+    val onLaunchApp: (AppInfo) -> Unit,
+    val onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
+    val onLaunchAvailableShortcut: (AvailableAppShortcutItem) -> Unit,
+    val onPinAvailableShortcut: (AvailableAppShortcutItem) -> Unit,
+    val onOpenContact: (CachedContact) -> Unit,
+    val onDialContact: (CachedContact) -> Unit,
+    val onMessageContact: (CachedContact) -> Unit,
+    val onLongPressContact: (CachedContact) -> Unit,
+    val onFolderClick: (LauncherFolder) -> Unit,
+    val onLongPressRecentSearchItem: (RecentSearchItem, Rect?) -> Unit,
+    val onClearRecentSearches: () -> Unit,
+    val onRequestContactsPermission: () -> Unit,
+    val onStartDrag: (DragPayload, Offset) -> Unit,
+    val onDragDelta: (Offset) -> Unit,
+    val onEndDrag: (wasShortLongPress: Boolean) -> Unit,
+    val onCancelDrag: () -> Unit
+)
+
 @Composable
 fun AppDrawerOverlay(
     state: LauncherState,
@@ -307,33 +409,25 @@ fun AppDrawerOverlay(
 ) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
-    var overflowMenuExpanded by remember { mutableStateOf(false) }
-    var isSearchFocused by remember { mutableStateOf(false) }
+    val chrome = remember { AppDrawerChromeState() }
     val isBottomAzPadMode = state.settings.drawerAzRailPosition == DrawerAzRailPosition.PAD
-    var isOverlaySearchBarOpen by remember { mutableStateOf(false) }
-    var isAzPadOverlayVisible by remember { mutableStateOf(false) }
-    var azPadHoveredLabel by remember { mutableStateOf<String?>(null) }
-    var azPadAnchorRect by remember { mutableStateOf<Rect?>(null) }
-    var hasEnteredAzPadInGesture by remember { mutableStateOf(false) }
-    val azPadBoundsHolder = remember { DrawerAzPadBoundsHolder() }
-    val searchFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val clearSearchFocus: () -> Unit = {
         keyboardController?.hide()
         focusManager.clearFocus()
         if (isBottomAzPadMode) {
-            isOverlaySearchBarOpen = false
+            chrome.isOverlaySearchBarOpen = false
         }
     }
 
     LaunchedEffect(autoFocusSearch, isBottomAzPadMode) {
         if (autoFocusSearch) {
             if (isBottomAzPadMode) {
-                isOverlaySearchBarOpen = true
+                chrome.isOverlaySearchBarOpen = true
             }
             delay(80)
-            runCatching { searchFocusRequester.requestFocus() }
+            runCatching { chrome.searchFocusRequester.requestFocus() }
             keyboardController?.show()
             onSearchAutoFocusConsumed()
         }
@@ -345,6 +439,474 @@ fun AppDrawerOverlay(
         allApps.associate { it.packageName to it.icon }
     }
 
+    val catalog = rememberAppDrawerCatalogData(
+        state = state,
+        allApps = allApps,
+        appsByKey = appsByKey,
+        appShortcutSearchResults = appShortcutSearchResults,
+        contactSearchResults = contactSearchResults,
+        hasContactsPermission = hasContactsPermission,
+        notifications = notifications,
+        searchQuery = searchQuery,
+        showHiddenItems = showHiddenItems,
+        refreshKey = refreshKey,
+        drawerCols = drawerCols
+    )
+
+    val isAnyDragActive = isDraggingOverHome ||
+        isDraggingDrawerAppInDrawer ||
+        draggedAppKey != null ||
+        draggedShortcutId != null ||
+        draggedContactLookupKey != null
+
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    DisposableEffect(gridState, scope, onRegisterScrollController, onUnregisterScrollController) {
+        onRegisterScrollController?.invoke(
+            { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 },
+            { scope.launch { gridState.animateScrollToItem(0) } }
+        )
+        onDispose {
+            onUnregisterScrollController?.invoke()
+        }
+    }
+    LaunchedEffect(scrollToTopTrigger) {
+        if (scrollToTopTrigger > 0) {
+            gridState.animateScrollToItem(0)
+        }
+    }
+    var prevAzLetter by remember { mutableStateOf(selectedAzLetter) }
+    LaunchedEffect(selectedAzLetter) {
+        if (prevAzLetter != null && selectedAzLetter == null) {
+            gridState.scrollToItem(0)
+        }
+        prevAzLetter = selectedAzLetter
+    }
+
+    val density = LocalDensity.current
+    val closeGridDragThresholdPx = with(density) { 72.dp.toPx() }
+    val closeGridFlingThresholdPx = with(density) { 420.dp.toPx() }
+    val closeHandleDragThresholdPx = with(density) { 56.dp.toPx() }
+
+    val swipeDownToCloseEnabled = !isEmbeddedWidget && state.settings.drawerSwipeDownToClose
+    val swipeDownActionAtTop: (() -> Unit)? = if (isEmbeddedWidget) {
+        onEmbeddedSwipeDownAtTop
+    } else if (swipeDownToCloseEnabled) {
+        onClose
+    } else {
+        null
+    }
+    val swipeDownAtTopEnabled = swipeDownActionAtTop != null
+    val swipeUpActionAtBottom: (() -> Unit)? = if (isEmbeddedWidget) onEmbeddedSwipeUpAtBottom else null
+    val swipeUpAtBottomEnabled = swipeUpActionAtBottom != null
+    val widgetHorizScrollBlocker = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                Offset(x = available.x, y = 0f)
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+                Velocity(x = available.x, y = 0f)
+        }
+    }
+    val swipeCloseTracker = remember { DrawerSwipeCloseTracker() }
+    val swipeUpTracker = remember { EmbeddedSwipeUpTracker() }
+
+    val swipeDownToCloseConnection = rememberDrawerBoundarySwipeConnection(
+        swipeDownActionAtTop = swipeDownActionAtTop,
+        swipeDownAtTopEnabled = swipeDownAtTopEnabled,
+        swipeUpActionAtBottom = swipeUpActionAtBottom,
+        swipeUpAtBottomEnabled = swipeUpAtBottomEnabled,
+        isAnyDragActive = isAnyDragActive,
+        isEmbeddedWidget = isEmbeddedWidget,
+        isBottomAzPadMode = isBottomAzPadMode,
+        isOverlaySearchBarOpen = chrome.isOverlaySearchBarOpen,
+        searchQuery = searchQuery,
+        isSearchFocused = chrome.isSearchFocused,
+        gridState = gridState,
+        closeGridDragThresholdPx = closeGridDragThresholdPx,
+        closeGridFlingThresholdPx = closeGridFlingThresholdPx,
+        swipeCloseTracker = swipeCloseTracker,
+        swipeUpTracker = swipeUpTracker,
+        clearSearchFocus = clearSearchFocus,
+        keyboardController = keyboardController
+    )
+
+    val drawerHeightPercent = state.settings.drawerHeightPercent.coerceIn(
+        DrawerLayoutConfig.MIN_HEIGHT_PERCENT,
+        DrawerLayoutConfig.MAX_HEIGHT_PERCENT
+    )
+    val isCompactDrawer = drawerHeightPercent < 100
+    val isBottomSearch = state.settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM
+    val azRailPosition = state.settings.drawerAzRailPosition
+    val showSections = !catalog.isSearching && state.settings.showDrawerSections
+
+    val azData = rememberAppDrawerAzData(
+        state = state,
+        allApps = allApps,
+        catalog = catalog,
+        selectedAzLetter = selectedAzLetter,
+        showHiddenItems = showHiddenItems,
+        isAnyDragActive = isAnyDragActive,
+        azRailPosition = azRailPosition,
+        isBottomAzPadMode = isBottomAzPadMode,
+        showSections = showSections
+    )
+
+    LaunchedEffect(isAnyDragActive, catalog.isSearching, isBottomAzPadMode) {
+        if ((!isBottomAzPadMode || isAnyDragActive || catalog.isSearching) && chrome.isAzPadOverlayVisible) {
+            chrome.closeAzPad()
+        }
+    }
+
+    val azPadGapSlopPx = with(density) { 10.dp.toPx() }
+    LaunchedEffect(
+        onExternalAzPadOverlayChange,
+        isBottomAzPadMode,
+        chrome.isAzPadOverlayVisible,
+        azData.azPadGridRows,
+        chrome.azPadHoveredLabel,
+        azData.azFilterResult?.letter,
+        chrome.azPadAnchorRect
+    ) {
+        if (onExternalAzPadOverlayChange != null) {
+            if (isBottomAzPadMode && chrome.isAzPadOverlayVisible && azData.azPadGridRows.isNotEmpty()) {
+                onExternalAzPadOverlayChange(
+                    ActiveAzPadOverlayState(
+                        rows = azData.azPadGridRows,
+                        hoveredLabel = chrome.azPadHoveredLabel,
+                        activeAzLetter = azData.azFilterResult?.letter,
+                        anchorButtonRect = chrome.azPadAnchorRect,
+                        boundsHolder = chrome.azPadBoundsHolder
+                    )
+                )
+            } else {
+                onExternalAzPadOverlayChange(null)
+            }
+        }
+    }
+
+    DisposableEffect(onExternalAzPadOverlayChange) {
+        onDispose {
+            onExternalAzPadOverlayChange?.invoke(null)
+        }
+    }
+
+    val hasVisibleOtherAppsSection = DrawerSectionOption.OTHER_APPS in azData.activeOrderedSections
+    val currentVisibleRailLabelState = remember(
+        azData.azRailEntries,
+        catalog.restUnifiedTiles,
+        azData.restStartIndex,
+        hasVisibleOtherAppsSection
+    ) {
+        derivedStateOf {
+            if (azData.azRailEntries.isEmpty()) return@derivedStateOf null
+            val firstVis = gridState.firstVisibleItemIndex
+            val restEndExclusive = azData.restStartIndex + catalog.restUnifiedTiles.size
+            if (hasVisibleOtherAppsSection && catalog.restUnifiedTiles.isNotEmpty() && firstVis in azData.restStartIndex until restEndExclusive) {
+                val rel = (firstVis - azData.restStartIndex).coerceIn(0, catalog.restUnifiedTiles.lastIndex)
+                val ch = catalog.restUnifiedTiles[rel].sortLabel.trimStart().firstOrNull()?.uppercaseChar()
+                if (ch != null && ch in 'A'..'Z') ch.toString() else "#"
+            } else if (!hasVisibleOtherAppsSection || azData.restStartIndex > 0 || firstVis >= restEndExclusive) {
+                "★"
+            } else {
+                azData.azRailEntries.first().label
+            }
+        }
+    }
+
+    val topResultLabel = when {
+        catalog.unifiedTiles.isNotEmpty() -> catalog.unifiedTiles.first().sortLabel
+        catalog.drawerFolders.isNotEmpty() -> catalog.drawerFolders.first().name
+        catalog.visibleAppShortcuts.isNotEmpty() -> catalog.visibleAppShortcuts.first().label
+        catalog.visibleContacts.isNotEmpty() -> catalog.visibleContacts.first().displayName
+        else -> null
+    }
+    val hintText = when {
+        showHiddenItems -> "Showing hidden items • Long-press any item to unhide"
+        catalog.isSearching && topResultLabel != null -> "Tap Search on keyboard to open $topResultLabel"
+        azData.azFilterResult != null -> if (isBottomAzPadMode) "Filter \"${azData.azFilterResult.letter}\" • Swipe outside pad or tap Show all" else "Letter \"${azData.azFilterResult.letter}\" • Tap ★ or Show all for full drawer"
+        else -> if (swipeDownToCloseEnabled) "Swipe down to close • Drag apps together for folders • Drag folders to Home to link" else "Drag apps together for folders • Drag folders to Home to link"
+    }
+
+    val onSearchSubmit: () -> Unit = {
+        submitTopDrawerSearchResult(
+            catalog = catalog,
+            keyboardController = keyboardController,
+            onLaunchApp = onLaunchApp,
+            onLaunchPinnedShortcut = onLaunchPinnedShortcut,
+            onOpenContact = onOpenContact,
+            onFolderClick = onFolderClick,
+            onLaunchAvailableShortcut = onLaunchAvailableShortcut
+        )
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .alpha(if (!isEmbeddedWidget && isDraggingOverHome) 0f else 1f)
+    ) {
+        val fullViewportHeight = maxHeight
+        val targetSheetHeight = fullViewportHeight * (drawerHeightPercent / 100f)
+
+        if (!isEmbeddedWidget && isCompactDrawer) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(palette.scrimOverlayLight)
+                    .clickable(
+                        enabled = !isAnyDragActive,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        keyboardController?.hide()
+                        onClose()
+                    }
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (isEmbeddedWidget) Modifier
+                    else Modifier
+                        .statusBarsPadding()
+                        .imePadding()
+                )
+        ) {
+            val sheetShape = if (!isEmbeddedWidget && isCompactDrawer) {
+                RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+            } else {
+                RoundedCornerShape(0.dp)
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .then(
+                        when {
+                            isEmbeddedWidget -> Modifier.fillMaxSize()
+                            isCompactDrawer -> Modifier
+                                .height(targetSheetHeight)
+                                .clip(sheetShape)
+                                .background(palette.drawerBackground)
+                                .border(1.dp, palette.borderSubtle, sheetShape)
+                            else -> Modifier
+                                .fillMaxSize()
+                                .background(palette.drawerBackground)
+                        }
+                    )
+                    .onGloballyPositioned { coords ->
+                        onRegisterDrawerTopY(coords.positionInRoot().y)
+                    }
+                    .then(if (isEmbeddedWidget) Modifier else Modifier.navigationBarsPadding())
+                    .padding(
+                        horizontal = when {
+                            isEmbeddedWidget && azData.showAzRail -> 2.dp
+                            isEmbeddedWidget -> 4.dp
+                            azData.showAzRail -> 10.dp
+                            else -> 16.dp
+                        }
+                    )
+                    .then(
+                        if (isEmbeddedWidget) Modifier
+                        else Modifier.clickable(
+                            enabled = !isDraggingOverHome,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {}
+                    )
+            ) {
+                DrawerTopHeaderSection(
+                    state = state,
+                    chrome = chrome,
+                    palette = palette,
+                    keyboardController = keyboardController,
+                    searchQuery = searchQuery,
+                    isSearching = catalog.isSearching,
+                    isEmbeddedWidget = isEmbeddedWidget,
+                    isBottomSearch = isBottomSearch,
+                    isBottomAzPadMode = isBottomAzPadMode,
+                    isDraggingDrawerAppInDrawer = isDraggingDrawerAppInDrawer,
+                    isAnyDragActive = isAnyDragActive,
+                    hoverTarget = hoverTarget,
+                    swipeDownActionAtTop = swipeDownActionAtTop,
+                    swipeDownAtTopEnabled = swipeDownAtTopEnabled,
+                    closeHandleDragThresholdPx = closeHandleDragThresholdPx,
+                    topResultLabel = topResultLabel,
+                    hintText = hintText,
+                    azFilterResult = azData.azFilterResult,
+                    showHiddenItems = showHiddenItems,
+                    totalHiddenItemsCount = catalog.totalHiddenItemsCount,
+                    hasReorderablePinnedItems = catalog.hasReorderablePinnedItems,
+                    clearSearchFocus = clearSearchFocus,
+                    onSearchQueryChange = onSearchQueryChange,
+                    onSearchFocusChange = onSearchFocusChange,
+                    onSearchSubmit = onSearchSubmit,
+                    onToggleShowHiddenItems = onToggleShowHiddenItems,
+                    onCreateDrawerFolder = onCreateDrawerFolder,
+                    onReorderPinnedItems = onReorderPinnedItems,
+                    onAddDrawerShortcut = onAddDrawerShortcut,
+                    onAddDrawerContact = onAddDrawerContact,
+                    onCreateContact = onCreateContact,
+                    onOpenSettings = onOpenSettings,
+                    onBackupLayout = onBackupLayout,
+                    onRestoreLayout = onRestoreLayout
+                )
+
+                val showContactsPermissionBanner = catalog.isSearching && !hasContactsPermission
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    if (
+                        !showHiddenItems &&
+                        azData.azFilterResult == null &&
+                        azData.activeOrderedSections.isEmpty() &&
+                        catalog.visibleAppShortcuts.isEmpty() &&
+                        catalog.visibleContacts.isEmpty() &&
+                        !showContactsPermissionBanner
+                    ) {
+                        DrawerEmptyState(
+                            palette = palette,
+                            keyboardController = keyboardController,
+                            swipeDownActionAtTop = swipeDownActionAtTop,
+                            swipeDownAtTopEnabled = swipeDownAtTopEnabled,
+                            swipeUpActionAtBottom = swipeUpActionAtBottom,
+                            swipeUpAtBottomEnabled = swipeUpAtBottomEnabled,
+                            closeHandleDragThresholdPx = closeHandleDragThresholdPx
+                        )
+                    } else {
+                        AppDrawerGridViewport(
+                            state = state,
+                            chrome = chrome,
+                            catalog = catalog,
+                            azData = azData,
+                            palette = palette,
+                            haptic = haptic,
+                            keyboardController = keyboardController,
+                            scope = scope,
+                            gridState = gridState,
+                            appsByKey = appsByKey,
+                            appIconByPackage = appIconByPackage,
+                            shortcutIcons = shortcutIcons,
+                            cachedContactPhotos = cachedContactPhotos,
+                            drawerCols = drawerCols,
+                            isEmbeddedWidget = isEmbeddedWidget,
+                            isBottomSearch = isBottomSearch,
+                            isTransparentDrawerSurface = isTransparentDrawerSurface,
+                            showSections = showSections,
+                            showHiddenItems = showHiddenItems,
+                            showContactsPermissionBanner = showContactsPermissionBanner,
+                            isAnyDragActive = isAnyDragActive,
+                            azRailPosition = azRailPosition,
+                            currentVisibleRailLabelState = currentVisibleRailLabelState,
+                            swipeCloseTracker = swipeCloseTracker,
+                            swipeUpTracker = swipeUpTracker,
+                            swipeDownToCloseConnection = swipeDownToCloseConnection,
+                            widgetHorizScrollBlocker = widgetHorizScrollBlocker,
+                            draggedAppKey = draggedAppKey,
+                            draggedShortcutId = draggedShortcutId,
+                            draggedContactLookupKey = draggedContactLookupKey,
+                            hoverTarget = hoverTarget,
+                            clearSearchFocus = clearSearchFocus,
+                            onToggleShowHiddenItems = onToggleShowHiddenItems,
+                            onSelectAzLetter = onSelectAzLetter,
+                            onRegisterDrawerBounds = onRegisterDrawerBounds,
+                            onUnregisterDrawerBounds = onUnregisterDrawerBounds,
+                            onLaunchApp = onLaunchApp,
+                            onLaunchPinnedShortcut = onLaunchPinnedShortcut,
+                            onLaunchAvailableShortcut = onLaunchAvailableShortcut,
+                            onPinAvailableShortcut = onPinAvailableShortcut,
+                            onOpenContact = onOpenContact,
+                            onDialContact = onDialContact,
+                            onMessageContact = onMessageContact,
+                            onLongPressContact = onLongPressContact,
+                            onFolderClick = onFolderClick,
+                            onLongPressRecentSearchItem = onLongPressRecentSearchItem,
+                            onClearRecentSearches = onClearRecentSearches,
+                            onRequestContactsPermission = onRequestContactsPermission,
+                            onStartDrag = onStartDrag,
+                            onDragDelta = onDragDelta,
+                            onEndDrag = onEndDrag,
+                            onCancelDrag = onCancelDrag
+                        )
+                    }
+                }
+
+                DrawerBottomControlsSection(
+                    state = state,
+                    chrome = chrome,
+                    palette = palette,
+                    haptic = haptic,
+                    keyboardController = keyboardController,
+                    scope = scope,
+                    gridState = gridState,
+                    searchQuery = searchQuery,
+                    selectedAzLetter = selectedAzLetter,
+                    isSearching = catalog.isSearching,
+                    isEmbeddedWidget = isEmbeddedWidget,
+                    isBottomSearch = isBottomSearch,
+                    isBottomAzPadMode = isBottomAzPadMode,
+                    isDraggingDrawerAppInDrawer = isDraggingDrawerAppInDrawer,
+                    isAnyDragActive = isAnyDragActive,
+                    showHiddenItems = showHiddenItems,
+                    totalHiddenItemsCount = catalog.totalHiddenItemsCount,
+                    hasReorderablePinnedItems = catalog.hasReorderablePinnedItems,
+                    azFilterResult = azData.azFilterResult,
+                    azPadGridRows = azData.azPadGridRows,
+                    azPadGapSlopPx = azPadGapSlopPx,
+                    swipeUpActionAtBottom = swipeUpActionAtBottom,
+                    swipeUpAtBottomEnabled = swipeUpAtBottomEnabled,
+                    closeHandleDragThresholdPx = closeHandleDragThresholdPx,
+                    clearSearchFocus = clearSearchFocus,
+                    onSearchQueryChange = onSearchQueryChange,
+                    onSelectAzLetter = onSelectAzLetter,
+                    onSearchFocusChange = onSearchFocusChange,
+                    onSearchSubmit = onSearchSubmit,
+                    onToggleShowHiddenItems = onToggleShowHiddenItems,
+                    onCreateDrawerFolder = onCreateDrawerFolder,
+                    onReorderPinnedItems = onReorderPinnedItems,
+                    onAddDrawerShortcut = onAddDrawerShortcut,
+                    onAddDrawerContact = onAddDrawerContact,
+                    onCreateContact = onCreateContact,
+                    onOpenSettings = onOpenSettings,
+                    onBackupLayout = onBackupLayout,
+                    onRestoreLayout = onRestoreLayout
+                )
+            }
+
+            if (onExternalAzPadOverlayChange == null && isBottomAzPadMode && chrome.isAzPadOverlayVisible && azData.azPadGridRows.isNotEmpty()) {
+                DrawerAzPadOverlay(
+                    rows = azData.azPadGridRows,
+                    hoveredLabel = chrome.azPadHoveredLabel,
+                    activeAzLetter = azData.azFilterResult?.letter,
+                    anchorButtonRect = chrome.azPadAnchorRect,
+                    boundsHolder = chrome.azPadBoundsHolder,
+                    dimBackground = state.settings.drawerAzPadDimBackground,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberAppDrawerCatalogData(
+    state: LauncherState,
+    allApps: List<AppInfo>,
+    appsByKey: Map<String, AppInfo>,
+    appShortcutSearchResults: List<AvailableAppShortcutItem>,
+    contactSearchResults: List<ContactInfo>,
+    hasContactsPermission: Boolean,
+    notifications: List<ActiveNotificationItem>,
+    searchQuery: String,
+    showHiddenItems: Boolean,
+    refreshKey: Int,
+    drawerCols: Int
+): AppDrawerCatalogData {
     val manuallyHiddenAppKeys = remember(state.hiddenDrawerItemKeys) {
         state.hiddenDrawerItemKeys.mapNotNullTo(HashSet()) { DrawerHiddenItemKeys.appKeyFrom(it) }
     }
@@ -851,66 +1413,48 @@ fun AppDrawerOverlay(
     }
     val visibleContacts = if (isSearching && hasContactsPermission) contactSearchResults else emptyList()
 
-    val isAnyDragActive = isDraggingOverHome ||
-        isDraggingDrawerAppInDrawer ||
-        draggedAppKey != null ||
-        draggedShortcutId != null ||
-        draggedContactLookupKey != null
+    return AppDrawerCatalogData(
+        manuallyHiddenAppKeys = manuallyHiddenAppKeys,
+        manuallyHiddenShortcutIds = manuallyHiddenShortcutIds,
+        manuallyHiddenContactKeys = manuallyHiddenContactKeys,
+        totalHiddenItemsCount = totalHiddenItemsCount,
+        filteredHiddenFolders = filteredHiddenFolders,
+        filteredHiddenTiles = filteredHiddenTiles,
+        hasReorderablePinnedItems = hasReorderablePinnedItems,
+        showOtherAppsSection = showOtherAppsSection,
+        pinnedDrawerTiles = pinnedDrawerTiles,
+        notifiedDrawerApps = notifiedDrawerApps,
+        mostUsedTiles = mostUsedTiles,
+        drawerFolders = drawerFolders,
+        unifiedTiles = unifiedTiles,
+        isSearching = isSearching,
+        resolvedRecentSearches = resolvedRecentSearches,
+        restUnifiedTiles = restUnifiedTiles,
+        visibleAppShortcuts = visibleAppShortcuts,
+        visibleContacts = visibleContacts
+    )
+}
 
-    val gridState = rememberLazyGridState()
-    val scope = rememberCoroutineScope()
-    DisposableEffect(gridState, scope, onRegisterScrollController, onUnregisterScrollController) {
-        onRegisterScrollController?.invoke(
-            { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 },
-            { scope.launch { gridState.animateScrollToItem(0) } }
-        )
-        onDispose {
-            onUnregisterScrollController?.invoke()
-        }
-    }
-    LaunchedEffect(scrollToTopTrigger) {
-        if (scrollToTopTrigger > 0) {
-            gridState.animateScrollToItem(0)
-        }
-    }
-    var prevAzLetter by remember { mutableStateOf(selectedAzLetter) }
-    LaunchedEffect(selectedAzLetter) {
-        if (prevAzLetter != null && selectedAzLetter == null) {
-            gridState.scrollToItem(0)
-        }
-        prevAzLetter = selectedAzLetter
-    }
-    val density = LocalDensity.current
-    val closeGridDragThresholdPx = with(density) { 72.dp.toPx() }
-    val closeGridFlingThresholdPx = with(density) { 420.dp.toPx() }
-    val closeHandleDragThresholdPx = with(density) { 56.dp.toPx() }
-
-    val swipeDownToCloseEnabled = !isEmbeddedWidget && state.settings.drawerSwipeDownToClose
-    val swipeDownActionAtTop: (() -> Unit)? = if (isEmbeddedWidget) {
-        onEmbeddedSwipeDownAtTop
-    } else if (swipeDownToCloseEnabled) {
-        onClose
-    } else {
-        null
-    }
-    val swipeDownAtTopEnabled = swipeDownActionAtTop != null
-    val swipeUpActionAtBottom: (() -> Unit)? = if (isEmbeddedWidget) onEmbeddedSwipeUpAtBottom else null
-    val swipeUpAtBottomEnabled = swipeUpActionAtBottom != null
-    val widgetHorizScrollBlocker = remember {
-        object : NestedScrollConnection {
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
-                Offset(x = available.x, y = 0f)
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
-                Velocity(x = available.x, y = 0f)
-        }
-    }
-    val swipeCloseTracker = remember { DrawerSwipeCloseTracker() }
-    val swipeUpTracker = remember { EmbeddedSwipeUpTracker() }
-
-    // Boundary vertical swipe gestures on the app grid:
-    // - Swipe down at top: closes full drawer, or triggers Home swipe-down inside App Drawer widget
-    // - Swipe up at bottom (embedded widget): triggers Home swipe-up gesture
+@Composable
+private fun rememberDrawerBoundarySwipeConnection(
+    swipeDownActionAtTop: (() -> Unit)?,
+    swipeDownAtTopEnabled: Boolean,
+    swipeUpActionAtBottom: (() -> Unit)?,
+    swipeUpAtBottomEnabled: Boolean,
+    isAnyDragActive: Boolean,
+    isEmbeddedWidget: Boolean,
+    isBottomAzPadMode: Boolean,
+    isOverlaySearchBarOpen: Boolean,
+    searchQuery: String,
+    isSearchFocused: Boolean,
+    gridState: LazyGridState,
+    closeGridDragThresholdPx: Float,
+    closeGridFlingThresholdPx: Float,
+    swipeCloseTracker: DrawerSwipeCloseTracker,
+    swipeUpTracker: EmbeddedSwipeUpTracker,
+    clearSearchFocus: () -> Unit,
+    keyboardController: SoftwareKeyboardController?
+): NestedScrollConnection {
     val swipeDownToCloseConnection = remember(
         swipeDownActionAtTop,
         swipeDownAtTopEnabled,
@@ -1052,15 +1596,32 @@ fun AppDrawerOverlay(
             }
         }
     }
+    return swipeDownToCloseConnection
+}
 
-    val drawerHeightPercent = state.settings.drawerHeightPercent.coerceIn(
-        DrawerLayoutConfig.MIN_HEIGHT_PERCENT,
-        DrawerLayoutConfig.MAX_HEIGHT_PERCENT
-    )
-    val isCompactDrawer = drawerHeightPercent < 100
-    val isBottomSearch = state.settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM
-    val azRailPosition = state.settings.drawerAzRailPosition
-    val showSections = !isSearching && state.settings.showDrawerSections
+@Composable
+private fun rememberAppDrawerAzData(
+    state: LauncherState,
+    allApps: List<AppInfo>,
+    catalog: AppDrawerCatalogData,
+    selectedAzLetter: String?,
+    showHiddenItems: Boolean,
+    isAnyDragActive: Boolean,
+    azRailPosition: DrawerAzRailPosition,
+    isBottomAzPadMode: Boolean,
+    showSections: Boolean
+): AppDrawerAzData {
+    val isSearching = catalog.isSearching
+    val showOtherAppsSection = catalog.showOtherAppsSection
+    val pinnedDrawerTiles = catalog.pinnedDrawerTiles
+    val drawerFolders = catalog.drawerFolders
+    val notifiedDrawerApps = catalog.notifiedDrawerApps
+    val mostUsedTiles = catalog.mostUsedTiles
+    val resolvedRecentSearches = catalog.resolvedRecentSearches
+    val restUnifiedTiles = catalog.restUnifiedTiles
+    val manuallyHiddenAppKeys = catalog.manuallyHiddenAppKeys
+    val manuallyHiddenShortcutIds = catalog.manuallyHiddenShortcutIds
+    val manuallyHiddenContactKeys = catalog.manuallyHiddenContactKeys
 
     val effectiveSectionOrder = remember(state.settings.drawerSectionOrder, isSearching) {
         if (isSearching) DrawerSectionOption.DEFAULT_ORDER
@@ -1309,1923 +1870,2036 @@ fun AppDrawerOverlay(
         }
     }
 
-    LaunchedEffect(isAnyDragActive, isSearching, isBottomAzPadMode) {
-        if ((!isBottomAzPadMode || isAnyDragActive || isSearching) && isAzPadOverlayVisible) {
-            isAzPadOverlayVisible = false
-            azPadHoveredLabel = null
-            azPadAnchorRect = null
-            hasEnteredAzPadInGesture = false
+    return AppDrawerAzData(
+        activeOrderedSections = activeOrderedSections,
+        restStartIndex = restStartIndex,
+        azRailEntries = azRailEntries,
+        azFilterResult = azFilterResult,
+        showAzRail = showAzRail,
+        azPadGridRows = azPadGridRows
+    )
+}
+
+private fun submitTopDrawerSearchResult(
+    catalog: AppDrawerCatalogData,
+    keyboardController: SoftwareKeyboardController?,
+    onLaunchApp: (AppInfo) -> Unit,
+    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
+    onOpenContact: (CachedContact) -> Unit,
+    onFolderClick: (LauncherFolder) -> Unit,
+    onLaunchAvailableShortcut: (AvailableAppShortcutItem) -> Unit
+) {
+    val firstTile = catalog.unifiedTiles.firstOrNull()
+    val firstFolder = catalog.drawerFolders.firstOrNull()
+    val firstAppShortcut = catalog.visibleAppShortcuts.firstOrNull()
+    val firstContact = catalog.visibleContacts.firstOrNull()
+    when {
+        firstTile is DrawerUnifiedTile.AppTile -> {
+            keyboardController?.hide()
+            onLaunchApp(firstTile.app)
+        }
+        firstTile is DrawerUnifiedTile.ShortcutTile -> {
+            keyboardController?.hide()
+            onLaunchPinnedShortcut(firstTile.shortcut)
+        }
+        firstTile is DrawerUnifiedTile.ContactTile -> {
+            keyboardController?.hide()
+            onOpenContact(firstTile.contact)
+        }
+        firstFolder != null -> {
+            keyboardController?.hide()
+            onFolderClick(firstFolder)
+        }
+        firstAppShortcut != null -> {
+            keyboardController?.hide()
+            onLaunchAvailableShortcut(firstAppShortcut)
+        }
+        firstContact != null -> {
+            keyboardController?.hide()
+            onOpenContact(firstContact.toCachedContact())
         }
     }
+}
 
-    val azPadGapSlopPx = with(density) { 10.dp.toPx() }
-    LaunchedEffect(
-        onExternalAzPadOverlayChange,
-        isBottomAzPadMode,
-        isAzPadOverlayVisible,
-        azPadGridRows,
-        azPadHoveredLabel,
-        azFilterResult?.letter,
-        azPadAnchorRect
-    ) {
-        if (onExternalAzPadOverlayChange != null) {
-            if (isBottomAzPadMode && isAzPadOverlayVisible && azPadGridRows.isNotEmpty()) {
-                onExternalAzPadOverlayChange(
-                    ActiveAzPadOverlayState(
-                        rows = azPadGridRows,
-                        hoveredLabel = azPadHoveredLabel,
-                        activeAzLetter = azFilterResult?.letter,
-                        anchorButtonRect = azPadAnchorRect,
-                        boundsHolder = azPadBoundsHolder
-                    )
-                )
-            } else {
-                onExternalAzPadOverlayChange(null)
-            }
-        }
-    }
-
-    DisposableEffect(onExternalAzPadOverlayChange) {
-        onDispose {
-            onExternalAzPadOverlayChange?.invoke(null)
-        }
-    }
-
-    // Kept as a State<String?> (NOT delegated with `by` here) so reading firstVisibleItemIndex
-    // only recomposes DrawerAzFastScrollRail and NEVER recomposes AppDrawerOverlay or LazyVerticalGrid.
-    val hasVisibleOtherAppsSection = DrawerSectionOption.OTHER_APPS in activeOrderedSections
-    val currentVisibleRailLabelState = remember(azRailEntries, restUnifiedTiles, restStartIndex, hasVisibleOtherAppsSection) {
-        derivedStateOf {
-            if (azRailEntries.isEmpty()) return@derivedStateOf null
-            val firstVis = gridState.firstVisibleItemIndex
-            val restEndExclusive = restStartIndex + restUnifiedTiles.size
-            if (hasVisibleOtherAppsSection && restUnifiedTiles.isNotEmpty() && firstVis in restStartIndex until restEndExclusive) {
-                val rel = (firstVis - restStartIndex).coerceIn(0, restUnifiedTiles.lastIndex)
-                val ch = restUnifiedTiles[rel].sortLabel.trimStart().firstOrNull()?.uppercaseChar()
-                if (ch != null && ch in 'A'..'Z') ch.toString() else "#"
-            } else if (!hasVisibleOtherAppsSection || restStartIndex > 0 || firstVis >= restEndExclusive) {
-                "★"
-            } else {
-                azRailEntries.first().label
-            }
-        }
-    }
-
-    val topResultLabel = when {
-        unifiedTiles.isNotEmpty() -> unifiedTiles.first().sortLabel
-        drawerFolders.isNotEmpty() -> drawerFolders.first().name
-        visibleAppShortcuts.isNotEmpty() -> visibleAppShortcuts.first().label
-        visibleContacts.isNotEmpty() -> visibleContacts.first().displayName
-        else -> null
-    }
-    val hintText = when {
-        showHiddenItems -> "Showing hidden items • Long-press any item to unhide"
-        isSearching && topResultLabel != null -> "Tap Search on keyboard to open $topResultLabel"
-        azFilterResult != null -> if (isBottomAzPadMode) "Filter \"${azFilterResult.letter}\" • Swipe outside pad or tap Show all" else "Letter \"${azFilterResult.letter}\" • Tap ★ or Show all for full drawer"
-        else -> if (swipeDownToCloseEnabled) "Swipe down to close • Drag apps together for folders • Drag folders to Home to link" else "Drag apps together for folders • Drag folders to Home to link"
-    }
-
-    val onSearchSubmit: () -> Unit = {
-        val firstTile = unifiedTiles.firstOrNull()
-        val firstFolder = drawerFolders.firstOrNull()
-        val firstAppShortcut = visibleAppShortcuts.firstOrNull()
-        val firstContact = visibleContacts.firstOrNull()
-        when {
-            firstTile is DrawerUnifiedTile.AppTile -> {
-                keyboardController?.hide()
-                onLaunchApp(firstTile.app)
-            }
-            firstTile is DrawerUnifiedTile.ShortcutTile -> {
-                keyboardController?.hide()
-                onLaunchPinnedShortcut(firstTile.shortcut)
-            }
-            firstTile is DrawerUnifiedTile.ContactTile -> {
-                keyboardController?.hide()
-                onOpenContact(firstTile.contact)
-            }
-            firstFolder != null -> {
-                keyboardController?.hide()
-                onFolderClick(firstFolder)
-            }
-            firstAppShortcut != null -> {
-                keyboardController?.hide()
-                onLaunchAvailableShortcut(firstAppShortcut)
-            }
-            firstContact != null -> {
-                keyboardController?.hide()
-                onOpenContact(firstContact.toCachedContact())
-            }
-        }
-    }
-
-    BoxWithConstraints(
+@Composable
+private fun DrawerTopHeaderSection(
+    state: LauncherState,
+    chrome: AppDrawerChromeState,
+    palette: LauncherPalette,
+    keyboardController: SoftwareKeyboardController?,
+    searchQuery: String,
+    isSearching: Boolean,
+    isEmbeddedWidget: Boolean,
+    isBottomSearch: Boolean,
+    isBottomAzPadMode: Boolean,
+    isDraggingDrawerAppInDrawer: Boolean,
+    isAnyDragActive: Boolean,
+    hoverTarget: HoverTarget?,
+    swipeDownActionAtTop: (() -> Unit)?,
+    swipeDownAtTopEnabled: Boolean,
+    closeHandleDragThresholdPx: Float,
+    topResultLabel: String?,
+    hintText: String,
+    azFilterResult: AzLetterFilterResult?,
+    showHiddenItems: Boolean,
+    totalHiddenItemsCount: Int,
+    hasReorderablePinnedItems: Boolean,
+    clearSearchFocus: () -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onSearchFocusChange: ((Boolean) -> Unit)?,
+    onSearchSubmit: () -> Unit,
+    onToggleShowHiddenItems: () -> Unit,
+    onCreateDrawerFolder: () -> Unit,
+    onReorderPinnedItems: () -> Unit,
+    onAddDrawerShortcut: () -> Unit,
+    onAddDrawerContact: () -> Unit,
+    onCreateContact: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onBackupLayout: () -> Unit,
+    onRestoreLayout: () -> Unit
+) {
+    // Top handle & header (swiping down here also closes the drawer)
+    Column(
         modifier = Modifier
-            .fillMaxSize()
-            .alpha(if (!isEmbeddedWidget && isDraggingOverHome) 0f else 1f)
+            .fillMaxWidth()
+            .pointerInput(swipeDownActionAtTop, isAnyDragActive, swipeDownAtTopEnabled, closeHandleDragThresholdPx) {
+                if (!swipeDownAtTopEnabled) return@pointerInput
+                var pullDown = 0f
+                var reversedUp = false
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        pullDown = 0f
+                        reversedUp = false
+                    },
+                    onVerticalDrag = { _, dragAmount ->
+                        if (isAnyDragActive) return@detectVerticalDragGestures
+                        if (dragAmount < -2f) {
+                            reversedUp = true
+                            pullDown = 0f
+                        } else if (!reversedUp && dragAmount > 0f) {
+                            pullDown += dragAmount
+                            if (pullDown >= closeHandleDragThresholdPx) {
+                                pullDown = 0f
+                                reversedUp = true
+                                keyboardController?.hide()
+                                swipeDownActionAtTop?.invoke()
+                            }
+                        }
+                    }
+                )
+            }
     ) {
-        val fullViewportHeight = maxHeight
-        val targetSheetHeight = fullViewportHeight * (drawerHeightPercent / 100f)
-
-        // Dimmed tap-outside backdrop when drawer is compact (< 100%)
-        if (!isEmbeddedWidget && isCompactDrawer) {
+        if (!isEmbeddedWidget) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(palette.scrimOverlayLight)
-                    .clickable(
-                        enabled = !isAnyDragActive,
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        keyboardController?.hide()
-                        onClose()
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = if (isBottomSearch && !isDraggingDrawerAppInDrawer) 4.dp else 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(40.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.borderStrong)
+                )
+            }
+        }
+
+        if (isDraggingDrawerAppInDrawer) {
+            val isHoveringHomeStrip = hoverTarget == HoverTarget.TopHomeDropZone
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(25.dp))
+                    .background(if (isHoveringHomeStrip) palette.primary else palette.cardSurfaceElevated)
+                    .border(
+                        width = 1.5.dp,
+                        color = if (isHoveringHomeStrip) palette.onPrimary else palette.primary.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(25.dp)
+                    ),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_home),
+                    contentDescription = null,
+                    tint = if (isHoveringHomeStrip) palette.onPrimary else palette.textPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Drag here to place on Home Screen",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (isHoveringHomeStrip) palette.onPrimary else palette.textPrimary
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+        } else if (!isBottomSearch && !isBottomAzPadMode) {
+            DrawerSearchAndOverflowRow(
+                searchQuery = searchQuery,
+                isSearchFocused = chrome.isSearchFocused,
+                searchFocusRequester = chrome.searchFocusRequester,
+                overflowMenuExpanded = chrome.overflowMenuExpanded,
+                onSearchQueryChange = onSearchQueryChange,
+                onSearchFocusChanged = { focused ->
+                    chrome.isSearchFocused = focused
+                    onSearchFocusChange?.invoke(focused)
+                },
+                onClearSearchFocus = if (isEmbeddedWidget) clearSearchFocus else null,
+                onSearchSubmit = onSearchSubmit,
+                showHiddenItems = showHiddenItems,
+                hiddenItemsCount = totalHiddenItemsCount,
+                onToggleShowHiddenItems = onToggleShowHiddenItems,
+                onOverflowExpandedChange = { chrome.overflowMenuExpanded = it },
+                onCreateDrawerFolder = onCreateDrawerFolder,
+                isEditLocked = state.settings.lockLayoutEditing,
+                hasReorderablePinnedItems = hasReorderablePinnedItems,
+                onReorderPinnedItems = onReorderPinnedItems,
+                onAddDrawerShortcut = onAddDrawerShortcut,
+                onAddDrawerContact = onAddDrawerContact,
+                onCreateContact = onCreateContact,
+                onOpenSettings = onOpenSettings,
+                onBackupLayout = onBackupLayout,
+                onRestoreLayout = onRestoreLayout
+            )
+
+            if (!isEmbeddedWidget || (isSearching && topResultLabel != null) || azFilterResult != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = hintText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isSearching && topResultLabel != null) palette.primary else palette.textHint,
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(if (isEmbeddedWidget) 6.dp else 10.dp))
+        } else if (isSearching && topResultLabel != null) {
+            Text(
+                text = hintText,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.primary,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DrawerEmptyState(
+    palette: LauncherPalette,
+    keyboardController: SoftwareKeyboardController?,
+    swipeDownActionAtTop: (() -> Unit)?,
+    swipeDownAtTopEnabled: Boolean,
+    swipeUpActionAtBottom: (() -> Unit)?,
+    swipeUpAtBottomEnabled: Boolean,
+    closeHandleDragThresholdPx: Float
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(
+                swipeDownActionAtTop,
+                swipeDownAtTopEnabled,
+                swipeUpActionAtBottom,
+                swipeUpAtBottomEnabled,
+                closeHandleDragThresholdPx
+            ) {
+                if (!swipeDownAtTopEnabled && !swipeUpAtBottomEnabled) return@pointerInput
+                var pullDown = 0f
+                var pullUp = 0f
+                var triggered = false
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        pullDown = 0f
+                        pullUp = 0f
+                        triggered = false
+                    },
+                    onVerticalDrag = { _, dragAmount ->
+                        if (triggered) return@detectVerticalDragGestures
+                        if (dragAmount > 0f && swipeDownAtTopEnabled) {
+                            pullUp = 0f
+                            pullDown += dragAmount
+                            if (pullDown >= closeHandleDragThresholdPx) {
+                                triggered = true
+                                keyboardController?.hide()
+                                swipeDownActionAtTop?.invoke()
+                            }
+                        } else if (dragAmount < 0f && swipeUpAtBottomEnabled) {
+                            pullDown = 0f
+                            pullUp += -dragAmount
+                            if (pullUp >= closeHandleDragThresholdPx) {
+                                triggered = true
+                                keyboardController?.hide()
+                                swipeUpActionAtBottom?.invoke()
+                            }
+                        }
                     }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = stringResource(R.string.no_apps_found),
+            style = MaterialTheme.typography.bodyLarge,
+            color = palette.textMuted
+        )
+    }
+}
+
+@Composable
+private fun AppDrawerGridViewport(
+    state: LauncherState,
+    chrome: AppDrawerChromeState,
+    catalog: AppDrawerCatalogData,
+    azData: AppDrawerAzData,
+    palette: LauncherPalette,
+    haptic: HapticFeedback,
+    keyboardController: SoftwareKeyboardController?,
+    scope: CoroutineScope,
+    gridState: LazyGridState,
+    appsByKey: Map<String, AppInfo>,
+    appIconByPackage: Map<String, ImageBitmap?>,
+    shortcutIcons: Map<String, ImageBitmap?>,
+    cachedContactPhotos: Map<String, ImageBitmap?>,
+    drawerCols: Int,
+    isEmbeddedWidget: Boolean,
+    isBottomSearch: Boolean,
+    isTransparentDrawerSurface: Boolean,
+    showSections: Boolean,
+    showHiddenItems: Boolean,
+    showContactsPermissionBanner: Boolean,
+    isAnyDragActive: Boolean,
+    azRailPosition: DrawerAzRailPosition,
+    currentVisibleRailLabelState: State<String?>,
+    swipeCloseTracker: DrawerSwipeCloseTracker,
+    swipeUpTracker: EmbeddedSwipeUpTracker,
+    swipeDownToCloseConnection: NestedScrollConnection,
+    widgetHorizScrollBlocker: NestedScrollConnection,
+    draggedAppKey: String?,
+    draggedShortcutId: String?,
+    draggedContactLookupKey: String?,
+    hoverTarget: HoverTarget?,
+    clearSearchFocus: () -> Unit,
+    onToggleShowHiddenItems: () -> Unit,
+    onSelectAzLetter: (String?) -> Unit,
+    onRegisterDrawerBounds: (key: String, rect: Rect) -> Unit,
+    onUnregisterDrawerBounds: (key: String) -> Unit,
+    onLaunchApp: (AppInfo) -> Unit,
+    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
+    onLaunchAvailableShortcut: (AvailableAppShortcutItem) -> Unit,
+    onPinAvailableShortcut: (AvailableAppShortcutItem) -> Unit,
+    onOpenContact: (CachedContact) -> Unit,
+    onDialContact: (CachedContact) -> Unit,
+    onMessageContact: (CachedContact) -> Unit,
+    onLongPressContact: (CachedContact) -> Unit,
+    onFolderClick: (LauncherFolder) -> Unit,
+    onLongPressRecentSearchItem: (RecentSearchItem, Rect?) -> Unit,
+    onClearRecentSearches: () -> Unit,
+    onRequestContactsPermission: () -> Unit,
+    onStartDrag: (DragPayload, Offset) -> Unit,
+    onDragDelta: (Offset) -> Unit,
+    onEndDrag: (wasShortLongPress: Boolean) -> Unit,
+    onCancelDrag: () -> Unit
+) {
+    val drawerTilePadding = state.settings.iconTilePaddingDp.dp
+    val drawerLabelGap = (drawerTilePadding * 0.6f + 3.dp).coerceIn(2.dp, 8.dp)
+    val drawerHorizontalSpacing = (drawerTilePadding + 4.dp).coerceIn(2.dp, 18.dp)
+    val iconShape = state.settings.iconShape
+    val scrubState = remember { DrawerAzScrubState() }
+    val showAzRail = azData.showAzRail
+    val azRailEntries = azData.azRailEntries
+    val azFilterResult = azData.azFilterResult
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onSizeChanged { scrubState.containerHeightPx = it.height }
+    ) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (showAzRail && azRailPosition == DrawerAzRailPosition.LEFT) {
+                DrawerAzFastScrollRail(
+                    entries = azRailEntries,
+                    visibleRailLabelState = currentVisibleRailLabelState,
+                    selectedAzLetter = azFilterResult?.letter,
+                    scrubState = scrubState,
+                    onScrubChange = { entry, yRatio ->
+                        if (isEmbeddedWidget && chrome.isSearchFocused) clearSearchFocus()
+                        scrubState.activeLabel = entry.label
+                        scrubState.yRatio = yRatio
+                        onSelectAzLetter(if (entry.label == "★") null else entry.label)
+                        scope.launch { gridState.scrollToItem(0) }
+                    },
+                    onScrubEnd = { scrubState.activeLabel = null },
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(end = 4.dp, top = 4.dp, bottom = 8.dp)
+                )
+            }
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+                val drawerColWidth = ((maxWidth - drawerHorizontalSpacing * (drawerCols - 1)) / drawerCols)
+                    .coerceAtLeast(36.dp)
+                val maxSafeDrawerIconSize = (drawerColWidth - (drawerTilePadding * 2)).coerceAtLeast(28.dp)
+                val baseDrawerIconSize = if (drawerCols >= 6) 42.dp else if (drawerCols == 5) 48.dp else 54.dp
+                val drawerIconSize = (baseDrawerIconSize * (state.settings.iconSizePercent / 100f))
+                    .coerceIn(28.dp, minOf(92.dp, maxSafeDrawerIconSize))
+
+                val renderEnv = DrawerGridRenderEnv(
+                    palette = palette,
+                    haptic = haptic,
+                    keyboardController = keyboardController,
+                    scope = scope,
+                    gridState = gridState,
+                    state = state,
+                    appsByKey = appsByKey,
+                    appIconByPackage = appIconByPackage,
+                    shortcutIcons = shortcutIcons,
+                    cachedContactPhotos = cachedContactPhotos,
+                    drawerCols = drawerCols,
+                    drawerIconSize = drawerIconSize,
+                    drawerTilePadding = drawerTilePadding,
+                    drawerLabelGap = drawerLabelGap,
+                    iconShape = iconShape,
+                    isEmbeddedWidget = isEmbeddedWidget,
+                    isTransparentDrawerSurface = isTransparentDrawerSurface,
+                    isSearching = catalog.isSearching,
+                    showSections = showSections,
+                    widgetHorizScrollBlocker = widgetHorizScrollBlocker,
+                    draggedAppKey = draggedAppKey,
+                    draggedShortcutId = draggedShortcutId,
+                    draggedContactLookupKey = draggedContactLookupKey,
+                    hoverTarget = hoverTarget,
+                    onToggleShowHiddenItems = onToggleShowHiddenItems,
+                    onSelectAzLetter = onSelectAzLetter,
+                    onRegisterDrawerBounds = onRegisterDrawerBounds,
+                    onUnregisterDrawerBounds = onUnregisterDrawerBounds,
+                    onLaunchApp = onLaunchApp,
+                    onLaunchPinnedShortcut = onLaunchPinnedShortcut,
+                    onLaunchAvailableShortcut = onLaunchAvailableShortcut,
+                    onPinAvailableShortcut = onPinAvailableShortcut,
+                    onOpenContact = onOpenContact,
+                    onDialContact = onDialContact,
+                    onMessageContact = onMessageContact,
+                    onLongPressContact = onLongPressContact,
+                    onFolderClick = onFolderClick,
+                    onLongPressRecentSearchItem = onLongPressRecentSearchItem,
+                    onClearRecentSearches = onClearRecentSearches,
+                    onRequestContactsPermission = onRequestContactsPermission,
+                    onStartDrag = onStartDrag,
+                    onDragDelta = onDragDelta,
+                    onEndDrag = onEndDrag,
+                    onCancelDrag = onCancelDrag
+                )
+
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Fixed(drawerCols),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(gridState, swipeCloseTracker, swipeUpTracker) {
+                            awaitEachGesture {
+                                awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial
+                                )
+                                swipeCloseTracker.onTouchDown(
+                                    isRestingAtTop = gridState.firstVisibleItemIndex == 0 &&
+                                        gridState.firstVisibleItemScrollOffset == 0 &&
+                                        !gridState.isScrollInProgress
+                                )
+                                swipeUpTracker.onTouchDown(
+                                    isRestingAtBottom = !gridState.canScrollForward &&
+                                        !gridState.isScrollInProgress
+                                )
+                            }
+                        }
+                        .nestedScroll(swipeDownToCloseConnection),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = if (isEmbeddedWidget) 6.dp else if (isBottomSearch) 12.dp else 24.dp),
+                    verticalArrangement = Arrangement.spacedBy((drawerTilePadding * 1.5f + 6.dp).coerceIn(4.dp, 26.dp)),
+                    horizontalArrangement = Arrangement.spacedBy(drawerHorizontalSpacing)
+                ) {
+                    if (showHiddenItems) {
+                        drawerHiddenItemsSection(renderEnv, catalog)
+                    } else if (azFilterResult != null) {
+                        drawerAzFilterSection(renderEnv, azFilterResult)
+                    } else {
+                        azData.activeOrderedSections.forEachIndexed { sectionIndex, section ->
+                            val hasNextSection = sectionIndex < azData.activeOrderedSections.lastIndex
+                            when (section) {
+                                DrawerSectionOption.PINNED -> drawerPinnedSection(renderEnv, catalog, hasNextSection)
+                                DrawerSectionOption.FOLDERS -> drawerFoldersSection(renderEnv, catalog, hasNextSection)
+                                DrawerSectionOption.NOTIFICATIONS -> drawerNotificationsSection(renderEnv, catalog, hasNextSection)
+                                DrawerSectionOption.MOST_USED -> drawerMostUsedSection(renderEnv, catalog, hasNextSection)
+                                DrawerSectionOption.RECENT_SEARCHES -> drawerRecentSearchesSection(renderEnv, catalog, hasNextSection)
+                                DrawerSectionOption.OTHER_APPS -> drawerOtherAppsSection(renderEnv, catalog, hasNextSection)
+                            }
+                        }
+                        drawerSearchExtraSections(renderEnv, catalog, showContactsPermissionBanner)
+                    }
+                }
+            }
+
+            if (showAzRail && azRailPosition == DrawerAzRailPosition.RIGHT) {
+                DrawerAzFastScrollRail(
+                    entries = azRailEntries,
+                    visibleRailLabelState = currentVisibleRailLabelState,
+                    selectedAzLetter = azFilterResult?.letter,
+                    scrubState = scrubState,
+                    onScrubChange = { entry, yRatio ->
+                        if (isEmbeddedWidget && chrome.isSearchFocused) clearSearchFocus()
+                        scrubState.activeLabel = entry.label
+                        scrubState.yRatio = yRatio
+                        onSelectAzLetter(if (entry.label == "★") null else entry.label)
+                        scope.launch { gridState.scrollToItem(0) }
+                    },
+                    onScrubEnd = { scrubState.activeLabel = null },
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(start = 4.dp, top = 4.dp, bottom = 8.dp)
+                )
+            }
+        }
+
+        if (showAzRail) {
+            DrawerAzScrubBubble(
+                scrubState = scrubState,
+                isLeftRail = azRailPosition == DrawerAzRailPosition.LEFT,
+                modifier = Modifier.align(
+                    if (azRailPosition == DrawerAzRailPosition.LEFT) Alignment.TopStart else Alignment.TopEnd
+                )
             )
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (isEmbeddedWidget) Modifier
-                    else Modifier
-                        .statusBarsPadding()
-                        .imePadding()
-                )
-        ) {
-            val sheetShape = if (!isEmbeddedWidget && isCompactDrawer) {
-                RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-            } else {
-                RoundedCornerShape(0.dp)
+        val scrollTopPosition = state.settings.drawerScrollTopPosition
+        if (!isAnyDragActive && scrollTopPosition != DrawerScrollTopPosition.OFF) {
+            val scrollTopAlign = when (scrollTopPosition) {
+                DrawerScrollTopPosition.LEFT -> Alignment.BottomStart
+                DrawerScrollTopPosition.CENTER -> Alignment.BottomCenter
+                DrawerScrollTopPosition.RIGHT -> Alignment.BottomEnd
+                DrawerScrollTopPosition.OFF -> Alignment.BottomEnd
             }
-
-            Column(
+            val leftClearance = if (
+                scrollTopPosition == DrawerScrollTopPosition.LEFT &&
+                showAzRail &&
+                azRailPosition == DrawerAzRailPosition.LEFT
+            ) 28.dp else 8.dp
+            val rightClearance = if (
+                scrollTopPosition == DrawerScrollTopPosition.RIGHT &&
+                showAzRail &&
+                azRailPosition == DrawerAzRailPosition.RIGHT
+            ) 28.dp else 8.dp
+            DrawerScrollToTopButton(
+                gridState = gridState,
+                compact = isEmbeddedWidget,
+                onClick = {
+                    scope.launch { gridState.animateScrollToItem(0) }
+                },
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .then(
-                        when {
-                            isEmbeddedWidget -> Modifier.fillMaxSize()
-                            isCompactDrawer -> Modifier
-                                .height(targetSheetHeight)
-                                .clip(sheetShape)
-                                .background(palette.drawerBackground)
-                                .border(1.dp, palette.borderSubtle, sheetShape)
-                            else -> Modifier
-                                .fillMaxSize()
-                                .background(palette.drawerBackground)
-                        }
-                    )
-                    .onGloballyPositioned { coords ->
-                        onRegisterDrawerTopY(coords.positionInRoot().y)
-                    }
-                    .then(if (isEmbeddedWidget) Modifier else Modifier.navigationBarsPadding())
+                    .align(scrollTopAlign)
                     .padding(
-                        horizontal = when {
-                            isEmbeddedWidget && showAzRail -> 2.dp
-                            isEmbeddedWidget -> 4.dp
-                            showAzRail -> 10.dp
-                            else -> 16.dp
-                        }
+                        start = if (scrollTopPosition == DrawerScrollTopPosition.LEFT) leftClearance else 0.dp,
+                        end = if (scrollTopPosition == DrawerScrollTopPosition.RIGHT) rightClearance else 0.dp,
+                        bottom = 8.dp
                     )
-                    .then(
-                        if (isEmbeddedWidget) Modifier
-                        else Modifier.clickable(
-                            enabled = !isDraggingOverHome,
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {}
-                        )
-                    )
-            ) {
-            // Top handle & header (swiping down here also closes the drawer)
-            Column(
+            )
+        }
+    }
+}
+
+private fun LazyGridScope.drawerHiddenItemsSection(
+    env: DrawerGridRenderEnv,
+    catalog: AppDrawerCatalogData
+) {
+    val filteredHiddenFolders = catalog.filteredHiddenFolders
+    val filteredHiddenTiles = catalog.filteredHiddenTiles
+    with(env) {
+        item(span = { GridItemSpan(drawerCols) }, key = "hidden_filter_banner", contentType = "az_banner") {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(swipeDownActionAtTop, isAnyDragActive, swipeDownAtTopEnabled, closeHandleDragThresholdPx) {
-                        if (!swipeDownAtTopEnabled) return@pointerInput
-                        var pullDown = 0f
-                        var reversedUp = false
-                        detectVerticalDragGestures(
-                            onDragStart = {
-                                pullDown = 0f
-                                reversedUp = false
-                            },
-                            onVerticalDrag = { _, dragAmount ->
-                                if (isAnyDragActive) return@detectVerticalDragGestures
-                                if (dragAmount < -2f) {
-                                    reversedUp = true
-                                    pullDown = 0f
-                                } else if (!reversedUp && dragAmount > 0f) {
-                                    pullDown += dragAmount
-                                    if (pullDown >= closeHandleDragThresholdPx) {
-                                        pullDown = 0f
-                                        reversedUp = true
-                                        keyboardController?.hide()
-                                        swipeDownActionAtTop?.invoke()
-                                    }
-                                }
-                            }
-                        )
-                    }
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.primaryContainer.copy(alpha = 0.72f))
+                    .border(0.75.dp, palette.primary.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                if (!isEmbeddedWidget) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp, bottom = if (isBottomSearch && !isDraggingDrawerAppInDrawer) 4.dp else 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(40.dp)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(palette.borderStrong)
-                        )
-                    }
-                }
-
-                if (isDraggingDrawerAppInDrawer) {
-                    val isHoveringHomeStrip = hoverTarget == HoverTarget.TopHomeDropZone
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .clip(RoundedCornerShape(25.dp))
-                            .background(if (isHoveringHomeStrip) palette.primary else palette.cardSurfaceElevated)
-                            .border(
-                                width = 1.5.dp,
-                                color = if (isHoveringHomeStrip) palette.onPrimary else palette.primary.copy(alpha = 0.65f),
-                                shape = RoundedCornerShape(25.dp)
-                            ),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_home),
-                            contentDescription = null,
-                            tint = if (isHoveringHomeStrip) palette.onPrimary else palette.textPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Drag here to place on Home Screen",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (isHoveringHomeStrip) palette.onPrimary else palette.textPrimary
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                } else if (!isBottomSearch && !isBottomAzPadMode) {
-                    DrawerSearchAndOverflowRow(
-                        searchQuery = searchQuery,
-                        isSearchFocused = isSearchFocused,
-                        searchFocusRequester = searchFocusRequester,
-                        overflowMenuExpanded = overflowMenuExpanded,
-                        onSearchQueryChange = onSearchQueryChange,
-                        onSearchFocusChanged = { focused ->
-                            isSearchFocused = focused
-                            onSearchFocusChange?.invoke(focused)
-                        },
-                        onClearSearchFocus = if (isEmbeddedWidget) clearSearchFocus else null,
-                        onSearchSubmit = onSearchSubmit,
-                        showHiddenItems = showHiddenItems,
-                        hiddenItemsCount = totalHiddenItemsCount,
-                        onToggleShowHiddenItems = onToggleShowHiddenItems,
-                        onOverflowExpandedChange = { overflowMenuExpanded = it },
-                        onCreateDrawerFolder = onCreateDrawerFolder,
-                        isEditLocked = state.settings.lockLayoutEditing,
-                        hasReorderablePinnedItems = hasReorderablePinnedItems,
-                        onReorderPinnedItems = onReorderPinnedItems,
-                        onAddDrawerShortcut = onAddDrawerShortcut,
-                        onAddDrawerContact = onAddDrawerContact,
-                        onCreateContact = onCreateContact,
-                        onOpenSettings = onOpenSettings,
-                        onBackupLayout = onBackupLayout,
-                        onRestoreLayout = onRestoreLayout
-                    )
-
-                    if (!isEmbeddedWidget || (isSearching && topResultLabel != null) || azFilterResult != null) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = hintText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isSearching && topResultLabel != null) palette.primary else palette.textHint,
-                            modifier = Modifier.padding(horizontal = 6.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(if (isEmbeddedWidget) 6.dp else 10.dp))
-                } else if (isSearching && topResultLabel != null) {
-                    Text(
-                        text = hintText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.primary,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-
-            val showContactsPermissionBanner = isSearching && !hasContactsPermission
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-            if (
-                !showHiddenItems &&
-                azFilterResult == null &&
-                activeOrderedSections.isEmpty() &&
-                visibleAppShortcuts.isEmpty() &&
-                visibleContacts.isEmpty() &&
-                !showContactsPermissionBanner
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(
-                            swipeDownActionAtTop,
-                            swipeDownAtTopEnabled,
-                            swipeUpActionAtBottom,
-                            swipeUpAtBottomEnabled,
-                            closeHandleDragThresholdPx
-                        ) {
-                            if (!swipeDownAtTopEnabled && !swipeUpAtBottomEnabled) return@pointerInput
-                            var pullDown = 0f
-                            var pullUp = 0f
-                            var triggered = false
-                            detectVerticalDragGestures(
-                                onDragStart = {
-                                    pullDown = 0f
-                                    pullUp = 0f
-                                    triggered = false
-                                },
-                                onVerticalDrag = { _, dragAmount ->
-                                    if (triggered) return@detectVerticalDragGestures
-                                    if (dragAmount > 0f && swipeDownAtTopEnabled) {
-                                        pullUp = 0f
-                                        pullDown += dragAmount
-                                        if (pullDown >= closeHandleDragThresholdPx) {
-                                            triggered = true
-                                            keyboardController?.hide()
-                                            swipeDownActionAtTop?.invoke()
-                                        }
-                                    } else if (dragAmount < 0f && swipeUpAtBottomEnabled) {
-                                        pullDown = 0f
-                                        pullUp += -dragAmount
-                                        if (pullUp >= closeHandleDragThresholdPx) {
-                                            triggered = true
-                                            keyboardController?.hide()
-                                            swipeUpActionAtBottom?.invoke()
-                                        }
-                                    }
-                                }
-                            )
-                        },
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
                 ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_visibility_off),
+                        contentDescription = null,
+                        tint = palette.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    val countShown = filteredHiddenFolders.size + filteredHiddenTiles.size
                     Text(
-                        text = stringResource(R.string.no_apps_found),
-                        style = MaterialTheme.typography.bodyLarge,
+                        text = "Hidden items ($countShown)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.onPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Show normal",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.dialogSurface)
+                        .clickable(onClick = onToggleShowHiddenItems)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        if (filteredHiddenFolders.isEmpty() && filteredHiddenTiles.isEmpty()) {
+            item(span = { GridItemSpan(drawerCols) }, key = "hidden_empty_state", contentType = "section_header") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 36.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_visibility_off),
+                        contentDescription = null,
+                        tint = palette.textHint,
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = if (isSearching) "No matching hidden items" else "No hidden items",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = palette.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Long-press any app, folder, shortcut, or contact in App Drawer to hide it",
+                        style = MaterialTheme.typography.bodySmall,
                         color = palette.textMuted
                     )
                 }
-            } else {
-                val drawerTilePadding = state.settings.iconTilePaddingDp.dp
-                val drawerLabelGap = (drawerTilePadding * 0.6f + 3.dp).coerceIn(2.dp, 8.dp)
-                val drawerHorizontalSpacing = (drawerTilePadding + 4.dp).coerceIn(2.dp, 18.dp)
-                val iconShape = state.settings.iconShape
-                val scrubState = remember { DrawerAzScrubState() }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .onSizeChanged { scrubState.containerHeightPx = it.height }
-                ) {
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        if (showAzRail && azRailPosition == DrawerAzRailPosition.LEFT) {
-                            DrawerAzFastScrollRail(
-                                entries = azRailEntries,
-                                visibleRailLabelState = currentVisibleRailLabelState,
-                                selectedAzLetter = azFilterResult?.letter,
-                                scrubState = scrubState,
-                                onScrubChange = { entry, yRatio ->
-                                    if (isEmbeddedWidget && isSearchFocused) clearSearchFocus()
-                                    scrubState.activeLabel = entry.label
-                                    scrubState.yRatio = yRatio
-                                    onSelectAzLetter(if (entry.label == "★") null else entry.label)
-                                    scope.launch { gridState.scrollToItem(0) }
-                                },
-                                onScrubEnd = { scrubState.activeLabel = null },
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .padding(end = 4.dp, top = 4.dp, bottom = 8.dp)
-                            )
-                        }
-
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                ) {
-                    val drawerColWidth = ((maxWidth - drawerHorizontalSpacing * (drawerCols - 1)) / drawerCols)
-                        .coerceAtLeast(36.dp)
-                    val maxSafeDrawerIconSize = (drawerColWidth - (drawerTilePadding * 2)).coerceAtLeast(28.dp)
-                    val baseDrawerIconSize = if (drawerCols >= 6) 42.dp else if (drawerCols == 5) 48.dp else 54.dp
-                    val drawerIconSize = (baseDrawerIconSize * (state.settings.iconSizePercent / 100f))
-                        .coerceIn(28.dp, minOf(92.dp, maxSafeDrawerIconSize))
-
-                    LazyVerticalGrid(
-                        state = gridState,
-                        columns = GridCells.Fixed(drawerCols),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(gridState, swipeCloseTracker, swipeUpTracker) {
-                                awaitEachGesture {
-                                    awaitFirstDown(
-                                        requireUnconsumed = false,
-                                        pass = PointerEventPass.Initial
-                                    )
-                                    swipeCloseTracker.onTouchDown(
-                                        isRestingAtTop = gridState.firstVisibleItemIndex == 0 &&
-                                            gridState.firstVisibleItemScrollOffset == 0 &&
-                                            !gridState.isScrollInProgress
-                                    )
-                                    swipeUpTracker.onTouchDown(
-                                        isRestingAtBottom = !gridState.canScrollForward &&
-                                            !gridState.isScrollInProgress
-                                    )
-                                }
-                            }
-                            .nestedScroll(swipeDownToCloseConnection),
-                        contentPadding = PaddingValues(top = 4.dp, bottom = if (isEmbeddedWidget) 6.dp else if (isBottomSearch) 12.dp else 24.dp),
-                        verticalArrangement = Arrangement.spacedBy((drawerTilePadding * 1.5f + 6.dp).coerceIn(4.dp, 26.dp)),
-                        horizontalArrangement = Arrangement.spacedBy(drawerHorizontalSpacing)
+            }
+        } else {
+            if (filteredHiddenFolders.isNotEmpty()) {
+                items(
+                    items = filteredHiddenFolders,
+                    key = { "hidden_folder_${it.id}" },
+                    contentType = { "folder" }
+                ) { folder ->
+                    DraggableDrawerTile(
+                        payload = DragPayload.DrawerFolder(folder.id),
+                        isBeingDragged = false,
+                        isMergeHighlighted = false,
+                        tilePadding = drawerTilePadding,
+                        boundsKey = "hidden_folder:${folder.id}",
+                        onBoundsChanged = { rect ->
+                            onRegisterDrawerBounds("hidden_folder:${folder.id}", rect)
+                        },
+                        onDisposeBounds = {
+                            onUnregisterDrawerBounds("hidden_folder:${folder.id}")
+                        },
+                        onClick = {
+                            keyboardController?.hide()
+                            onFolderClick(folder)
+                        },
+                        onStartDrag = onStartDrag,
+                        onDragDelta = onDragDelta,
+                        onEndDrag = onEndDrag,
+                        onCancelDrag = onCancelDrag
                     ) {
-                        if (showHiddenItems) {
-                            item(span = { GridItemSpan(drawerCols) }, key = "hidden_filter_banner", contentType = "az_banner") {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(palette.primaryContainer.copy(alpha = 0.72f))
-                                        .border(0.75.dp, palette.primary.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
-                                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_visibility_off),
-                                            contentDescription = null,
-                                            tint = palette.onPrimaryContainer,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        val countShown = filteredHiddenFolders.size + filteredHiddenTiles.size
-                                        Text(
-                                            text = "Hidden items ($countShown)",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = palette.onPrimaryContainer,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Show normal",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.primary,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(palette.dialogSurface)
-                                            .clickable(onClick = onToggleShowHiddenItems)
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
+                        FolderPreviewIcon(
+                            folder = folder,
+                            appsByKey = appsByKey,
+                            isLinked = state.isFolderLinked(folder.id),
+                            size = drawerIconSize,
+                            iconShape = iconShape,
+                            pinnedShortcuts = state.pinnedShortcuts,
+                            shortcutIcons = shortcutIcons,
+                            cachedContacts = state.cachedContacts,
+                            cachedContactPhotos = cachedContactPhotos,
+                            showNotificationBadge = true
+                        )
+                        Spacer(modifier = Modifier.height(drawerLabelGap))
+                        GridTileLabel(folder.name, onWallpaper = isTransparentDrawerSurface)
+                    }
+                }
+            }
 
-                            if (filteredHiddenFolders.isEmpty() && filteredHiddenTiles.isEmpty()) {
-                                item(span = { GridItemSpan(drawerCols) }, key = "hidden_empty_state", contentType = "section_header") {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 36.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_visibility_off),
-                                            contentDescription = null,
-                                            tint = palette.textHint,
-                                            modifier = Modifier.size(32.dp)
-                                        )
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        Text(
-                                            text = if (isSearching) "No matching hidden items" else "No hidden items",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = palette.textPrimary
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = "Long-press any app, folder, shortcut, or contact in App Drawer to hide it",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = palette.textMuted
-                                        )
-                                    }
-                                }
-                            } else {
-                                if (filteredHiddenFolders.isNotEmpty()) {
-                                    items(
-                                        items = filteredHiddenFolders,
-                                        key = { "hidden_folder_${it.id}" },
-                                        contentType = { "folder" }
-                                    ) { folder ->
-                                        DraggableDrawerTile(
-                                            payload = DragPayload.DrawerFolder(folder.id),
-                                            isBeingDragged = false,
-                                            isMergeHighlighted = false,
-                                            tilePadding = drawerTilePadding,
-                                            boundsKey = "hidden_folder:${folder.id}",
-                                            onBoundsChanged = { rect ->
-                                                onRegisterDrawerBounds("hidden_folder:${folder.id}", rect)
-                                            },
-                                            onDisposeBounds = {
-                                                onUnregisterDrawerBounds("hidden_folder:${folder.id}")
-                                            },
-                                            onClick = {
-                                                keyboardController?.hide()
-                                                onFolderClick(folder)
-                                            },
-                                            onStartDrag = onStartDrag,
-                                            onDragDelta = onDragDelta,
-                                            onEndDrag = onEndDrag,
-                                            onCancelDrag = onCancelDrag
-                                        ) {
-                                            FolderPreviewIcon(
-                                                folder = folder,
-                                                appsByKey = appsByKey,
-                                                isLinked = state.isFolderLinked(folder.id),
-                                                size = drawerIconSize,
-                                                iconShape = iconShape,
-                                                pinnedShortcuts = state.pinnedShortcuts,
-                                                shortcutIcons = shortcutIcons,
-                                                cachedContacts = state.cachedContacts,
-                                                cachedContactPhotos = cachedContactPhotos,
-                                                showNotificationBadge = true
-                                            )
-                                            Spacer(modifier = Modifier.height(drawerLabelGap))
-                                            GridTileLabel(folder.name, onWallpaper = isTransparentDrawerSurface)
-                                        }
-                                    }
-                                }
+            items(
+                items = filteredHiddenTiles,
+                key = { "hidden_${it.stableKey}" },
+                contentType = { drawerUnifiedContentType(it) }
+            ) { tile ->
+                DrawerUnifiedTileCell(
+                    tile = tile,
+                    onWallpaper = isTransparentDrawerSurface,
+                    appIconByPackage = appIconByPackage,
+                    shortcutIcons = shortcutIcons,
+                    cachedContactPhotos = cachedContactPhotos,
+                    draggedAppKey = draggedAppKey,
+                    draggedShortcutId = draggedShortcutId,
+                    draggedContactLookupKey = draggedContactLookupKey,
+                    hoverTarget = hoverTarget,
+                    drawerIconSize = drawerIconSize,
+                    drawerTilePadding = drawerTilePadding,
+                    drawerLabelGap = drawerLabelGap,
+                    iconShape = iconShape,
+                    onRegisterDrawerBounds = onRegisterDrawerBounds,
+                    onUnregisterDrawerBounds = onUnregisterDrawerBounds,
+                    onLaunchApp = { app ->
+                        keyboardController?.hide()
+                        onLaunchApp(app)
+                    },
+                    onLaunchPinnedShortcut = { sc ->
+                        keyboardController?.hide()
+                        onLaunchPinnedShortcut(sc)
+                    },
+                    onOpenContact = { contact ->
+                        keyboardController?.hide()
+                        onOpenContact(contact)
+                    },
+                    onStartDrag = onStartDrag,
+                    onDragDelta = onDragDelta,
+                    onEndDrag = onEndDrag,
+                    onCancelDrag = onCancelDrag
+                )
+            }
+        }
+    }
+}
 
-                                items(
-                                    items = filteredHiddenTiles,
-                                    key = { "hidden_${it.stableKey}" },
-                                    contentType = { drawerUnifiedContentType(it) }
-                                ) { tile ->
-                                    DrawerUnifiedTileCell(
-                                        tile = tile,
-                                        onWallpaper = isTransparentDrawerSurface,
-                                        appIconByPackage = appIconByPackage,
-                                        shortcutIcons = shortcutIcons,
-                                        cachedContactPhotos = cachedContactPhotos,
-                                        draggedAppKey = draggedAppKey,
-                                        draggedShortcutId = draggedShortcutId,
-                                        draggedContactLookupKey = draggedContactLookupKey,
-                                        hoverTarget = hoverTarget,
-                                        drawerIconSize = drawerIconSize,
-                                        drawerTilePadding = drawerTilePadding,
-                                        drawerLabelGap = drawerLabelGap,
-                                        iconShape = iconShape,
-                                        onRegisterDrawerBounds = onRegisterDrawerBounds,
-                                        onUnregisterDrawerBounds = onUnregisterDrawerBounds,
-                                        onLaunchApp = { app ->
-                                            keyboardController?.hide()
-                                            onLaunchApp(app)
-                                        },
-                                        onLaunchPinnedShortcut = { sc ->
-                                            keyboardController?.hide()
-                                            onLaunchPinnedShortcut(sc)
-                                        },
-                                        onOpenContact = { contact ->
-                                            keyboardController?.hide()
-                                            onOpenContact(contact)
-                                        },
-                                        onStartDrag = onStartDrag,
-                                        onDragDelta = onDragDelta,
-                                        onEndDrag = onEndDrag,
-                                        onCancelDrag = onCancelDrag
-                                    )
-                                }
-                            }
-                        } else if (azFilterResult != null) {
-                            item(span = { GridItemSpan(drawerCols) }, key = "az_filter_banner", contentType = "az_banner") {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(palette.cardSurfaceSubtle)
-                                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
-                                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(28.dp)
-                                                .clip(CircleShape)
-                                                .background(palette.primaryContainer),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = azFilterResult.letter,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = palette.onPrimaryContainer
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        val summaryParts = buildList {
-                                            if (azFilterResult.startsWith.isNotEmpty()) {
-                                                add("${azFilterResult.startsWith.size} starting")
-                                            }
-                                            if (azFilterResult.contains.isNotEmpty()) {
-                                                add("${azFilterResult.contains.size} containing")
-                                            }
-                                        }
-                                        Text(
-                                            text = summaryParts.joinToString(" • ").ifEmpty { "No matches" },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = palette.textSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Show all",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = palette.primary,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(palette.pillBackground)
-                                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(999.dp))
-                                            .clickable {
-                                                onSelectAzLetter(null)
-                                                scope.launch { gridState.scrollToItem(0) }
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-
-                            if (azFilterResult.startsWith.isNotEmpty()) {
-                                item(span = { GridItemSpan(drawerCols) }, key = "az_header_starts", contentType = "section_header") {
-                                    DrawerSectionHeader(
-                                        title = "Starts with ${azFilterResult.letter}",
-                                        titleColor = palette.primary
-                                    )
-                                }
-
-                                items(
-                                    items = azFilterResult.startsWith,
-                                    key = { "az_starts_${it.stableKey}" },
-                                    contentType = { drawerUnifiedContentType(it) }
-                                ) { tile ->
-                                    DrawerUnifiedTileCell(
-                                        tile = tile,
-                                        onWallpaper = isTransparentDrawerSurface,
-                                        appIconByPackage = appIconByPackage,
-                                        shortcutIcons = shortcutIcons,
-                                        cachedContactPhotos = cachedContactPhotos,
-                                        draggedAppKey = draggedAppKey,
-                                        draggedShortcutId = draggedShortcutId,
-                                        draggedContactLookupKey = draggedContactLookupKey,
-                                        hoverTarget = hoverTarget,
-                                        drawerIconSize = drawerIconSize,
-                                        drawerTilePadding = drawerTilePadding,
-                                        drawerLabelGap = drawerLabelGap,
-                                        iconShape = iconShape,
-                                        onRegisterDrawerBounds = onRegisterDrawerBounds,
-                                        onUnregisterDrawerBounds = onUnregisterDrawerBounds,
-                                        onLaunchApp = { app ->
-                                            keyboardController?.hide()
-                                            onLaunchApp(app)
-                                        },
-                                        onLaunchPinnedShortcut = { sc ->
-                                            keyboardController?.hide()
-                                            onLaunchPinnedShortcut(sc)
-                                        },
-                                        onOpenContact = { contact ->
-                                            keyboardController?.hide()
-                                            onOpenContact(contact)
-                                        },
-                                        onStartDrag = onStartDrag,
-                                        onDragDelta = onDragDelta,
-                                        onEndDrag = onEndDrag,
-                                        onCancelDrag = onCancelDrag
-                                    )
-                                }
-                            }
-
-                            if (azFilterResult.startsWith.isNotEmpty() && azFilterResult.contains.isNotEmpty()) {
-                                item(span = { GridItemSpan(drawerCols) }, key = "az_divider", contentType = "divider") {
-                                    HorizontalDivider(
-                                        color = palette.divider,
-                                        modifier = Modifier.padding(vertical = 2.dp)
-                                    )
-                                }
-                            }
-
-                            if (azFilterResult.contains.isNotEmpty()) {
-                                item(span = { GridItemSpan(drawerCols) }, key = "az_header_contains", contentType = "section_header") {
-                                    DrawerSectionHeader(
-                                        title = "Contains ${azFilterResult.letter}",
-                                        titleColor = palette.textSecondary
-                                    )
-                                }
-
-                                items(
-                                    items = azFilterResult.contains,
-                                    key = { "az_contains_${it.stableKey}" },
-                                    contentType = { drawerUnifiedContentType(it) }
-                                ) { tile ->
-                                    DrawerUnifiedTileCell(
-                                        tile = tile,
-                                        onWallpaper = isTransparentDrawerSurface,
-                                        appIconByPackage = appIconByPackage,
-                                        shortcutIcons = shortcutIcons,
-                                        cachedContactPhotos = cachedContactPhotos,
-                                        draggedAppKey = draggedAppKey,
-                                        draggedShortcutId = draggedShortcutId,
-                                        draggedContactLookupKey = draggedContactLookupKey,
-                                        hoverTarget = hoverTarget,
-                                        drawerIconSize = drawerIconSize,
-                                        drawerTilePadding = drawerTilePadding,
-                                        drawerLabelGap = drawerLabelGap,
-                                        iconShape = iconShape,
-                                        onRegisterDrawerBounds = onRegisterDrawerBounds,
-                                        onUnregisterDrawerBounds = onUnregisterDrawerBounds,
-                                        onLaunchApp = { app ->
-                                            keyboardController?.hide()
-                                            onLaunchApp(app)
-                                        },
-                                        onLaunchPinnedShortcut = { sc ->
-                                            keyboardController?.hide()
-                                            onLaunchPinnedShortcut(sc)
-                                        },
-                                        onOpenContact = { contact ->
-                                            keyboardController?.hide()
-                                            onOpenContact(contact)
-                                        },
-                                        onStartDrag = onStartDrag,
-                                        onDragDelta = onDragDelta,
-                                        onEndDrag = onEndDrag,
-                                        onCancelDrag = onCancelDrag
-                                    )
-                                }
-                            }
-                        } else {
-                        activeOrderedSections.forEachIndexed { sectionIndex, section ->
-                            val hasNextSection = sectionIndex < activeOrderedSections.lastIndex
-                            when (section) {
-                                DrawerSectionOption.PINNED -> {
-                                    if (showSections) {
-                                        item(span = { GridItemSpan(drawerCols) }, key = "header_pinned_apps", contentType = "section_header") {
-                                            DrawerSectionHeader(
-                                                title = "Pinned",
-                                                titleColor = palette.primary
-                                            )
-                                        }
-                                    }
-
-                                    items(
-                                        items = pinnedDrawerTiles,
-                                        key = { it.stableKey },
-                                        contentType = { tile ->
-                                            when (tile) {
-                                                is ResolvedPinnedDrawerTile.AppTile -> "app"
-                                                is ResolvedPinnedDrawerTile.ShortcutTile -> "shortcut"
-                                            }
-                                        }
-                                    ) { tile ->
-                                        when (tile) {
-                                            is ResolvedPinnedDrawerTile.AppTile -> {
-                                                val app = tile.app
-                                                val isHighlighted =
-                                                    hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key
-                                                DraggableDrawerTile(
-                                                    payload = DragPayload.DrawerApp(app.key),
-                                                    isBeingDragged = draggedAppKey == app.key,
-                                                    isMergeHighlighted = isHighlighted,
-                                                    tilePadding = drawerTilePadding,
-                                                    boundsKey = "pinned_app:${app.key}",
-                                                    onBoundsChanged = { rect ->
-                                                        onRegisterDrawerBounds("pinned_app:${app.key}", rect)
-                                                    },
-                                                    onDisposeBounds = {
-                                                        onUnregisterDrawerBounds("pinned_app:${app.key}")
-                                                    },
-                                                    onClick = {
-                                                        keyboardController?.hide()
-                                                        onLaunchApp(app)
-                                                    },
-                                                    onStartDrag = onStartDrag,
-                                                    onDragDelta = onDragDelta,
-                                                    onEndDrag = onEndDrag,
-                                                    onCancelDrag = onCancelDrag
-                                                ) {
-                                                    AppIconImage(
-                                                        app = app,
-                                                        size = drawerIconSize,
-                                                        iconShape = iconShape,
-                                                        showNotificationBadge = true,
-                                                        isPinnedBadge = true
-                                                    )
-                                                    Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                    GridTileLabel(app.label, onWallpaper = isTransparentDrawerSurface)
-                                                }
-                                            }
-
-                                            is ResolvedPinnedDrawerTile.ShortcutTile -> {
-                                                val sc = tile.shortcut
-                                                val parentIcon = appIconByPackage[sc.packageName]
-                                                DraggableDrawerTile(
-                                                    payload = DragPayload.DrawerShortcut(sc.id),
-                                                    isBeingDragged = draggedShortcutId == sc.id,
-                                                    isMergeHighlighted = false,
-                                                    tilePadding = drawerTilePadding,
-                                                    boundsKey = "pinned_sc:${sc.id}",
-                                                    onBoundsChanged = { rect ->
-                                                        onRegisterDrawerBounds("pinned_sc:${sc.id}", rect)
-                                                    },
-                                                    onDisposeBounds = {
-                                                        onUnregisterDrawerBounds("pinned_sc:${sc.id}")
-                                                    },
-                                                    onClick = {
-                                                        keyboardController?.hide()
-                                                        onLaunchPinnedShortcut(sc)
-                                                    },
-                                                    onStartDrag = onStartDrag,
-                                                    onDragDelta = onDragDelta,
-                                                    onEndDrag = onEndDrag,
-                                                    onCancelDrag = onCancelDrag
-                                                ) {
-                                                    PinnedShortcutIcon(
-                                                        shortcut = sc,
-                                                        icon = shortcutIcons[sc.id],
-                                                        parentAppIcon = parentIcon,
-                                                        size = drawerIconSize,
-                                                        iconShape = iconShape,
-                                                        isPinnedBadge = true
-                                                    )
-                                                    Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                    GridTileLabel(sc.label, onWallpaper = isTransparentDrawerSurface)
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    if (showSections && hasNextSection) {
-                                        item(span = { GridItemSpan(drawerCols) }, key = "divider_pinned_apps", contentType = "divider") {
-                                            HorizontalDivider(
-                                                color = palette.divider,
-                                                modifier = Modifier.padding(vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                DrawerSectionOption.FOLDERS -> {
-                                    if (showSections) {
-                                        item(span = { GridItemSpan(drawerCols) }, key = "header_folders", contentType = "section_header") {
-                                            DrawerSectionHeader(
-                                                title = "Folders",
-                                                titleColor = palette.primary
-                                            )
-                                        }
-                                    }
-
-                                    items(
-                                        items = drawerFolders,
-                                        key = { "folder_${it.id}" },
-                                        contentType = { "folder" }
-                                    ) { folder ->
-                                        val isHighlighted =
-                                            hoverTarget is HoverTarget.DrawerFolder && hoverTarget.folderId == folder.id
-                                        DraggableDrawerTile(
-                                            payload = DragPayload.DrawerFolder(folder.id),
-                                            isBeingDragged = false,
-                                            isMergeHighlighted = isHighlighted,
-                                            tilePadding = drawerTilePadding,
-                                            boundsKey = "folder:${folder.id}",
-                                            onBoundsChanged = { rect ->
-                                                onRegisterDrawerBounds("folder:${folder.id}", rect)
-                                            },
-                                            onDisposeBounds = {
-                                                onUnregisterDrawerBounds("folder:${folder.id}")
-                                            },
-                                            onClick = {
-                                                keyboardController?.hide()
-                                                onFolderClick(folder)
-                                            },
-                                            onStartDrag = onStartDrag,
-                                            onDragDelta = onDragDelta,
-                                            onEndDrag = onEndDrag,
-                                            onCancelDrag = onCancelDrag
-                                        ) {
-                                            FolderPreviewIcon(
-                                                folder = folder,
-                                                appsByKey = appsByKey,
-                                                isLinked = state.isFolderLinked(folder.id),
-                                                size = drawerIconSize,
-                                                iconShape = iconShape,
-                                                pinnedShortcuts = state.pinnedShortcuts,
-                                                shortcutIcons = shortcutIcons,
-                                                cachedContacts = state.cachedContacts,
-                                                cachedContactPhotos = cachedContactPhotos,
-                                                showNotificationBadge = true
-                                            )
-                                            Spacer(modifier = Modifier.height(drawerLabelGap))
-                                            GridTileLabel(folder.name, onWallpaper = isTransparentDrawerSurface)
-                                        }
-                                    }
-
-                                    if (showSections && hasNextSection) {
-                                        item(span = { GridItemSpan(drawerCols) }, key = "divider_folders", contentType = "divider") {
-                                            HorizontalDivider(
-                                                color = palette.divider,
-                                                modifier = Modifier.padding(vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                DrawerSectionOption.NOTIFICATIONS -> {
-                                    if (showSections) {
-                                        item(span = { GridItemSpan(drawerCols) }, key = "header_notified_apps", contentType = "section_header") {
-                                            DrawerSectionHeader(
-                                                title = "Notifications",
-                                                titleColor = palette.danger
-                                            )
-                                        }
-                                    }
-
-                                    items(
-                                        items = notifiedDrawerApps,
-                                        key = { "notified_app_${it.key}" },
-                                        contentType = { "app" }
-                                    ) { app ->
-                                        val isHighlighted =
-                                            hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key
-                                        DraggableDrawerTile(
-                                            payload = DragPayload.DrawerApp(app.key),
-                                            isBeingDragged = draggedAppKey == app.key,
-                                            isMergeHighlighted = isHighlighted,
-                                            tilePadding = drawerTilePadding,
-                                            boundsKey = "notified_app:${app.key}",
-                                            onBoundsChanged = { rect ->
-                                                onRegisterDrawerBounds("notified_app:${app.key}", rect)
-                                            },
-                                            onDisposeBounds = {
-                                                onUnregisterDrawerBounds("notified_app:${app.key}")
-                                            },
-                                            onClick = {
-                                                keyboardController?.hide()
-                                                onLaunchApp(app)
-                                            },
-                                            onStartDrag = onStartDrag,
-                                            onDragDelta = onDragDelta,
-                                            onEndDrag = onEndDrag,
-                                            onCancelDrag = onCancelDrag
-                                        ) {
-                                            AppIconImage(
-                                                app = app,
-                                                size = drawerIconSize,
-                                                iconShape = iconShape,
-                                                showNotificationBadge = true
-                                            )
-                                            Spacer(modifier = Modifier.height(drawerLabelGap))
-                                            GridTileLabel(app.label, onWallpaper = isTransparentDrawerSurface)
-                                        }
-                                    }
-
-                                    if (showSections && hasNextSection) {
-                                        item(span = { GridItemSpan(drawerCols) }, key = "divider_notified_apps", contentType = "divider") {
-                                            HorizontalDivider(
-                                                color = palette.divider,
-                                                modifier = Modifier.padding(vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                DrawerSectionOption.MOST_USED -> {
-                                    if (showSections) {
-                                        item(span = { GridItemSpan(drawerCols) }, key = "header_most_used", contentType = "section_header") {
-                                            DrawerSectionHeader(
-                                                title = "Most Used",
-                                                titleColor = palette.tertiary
-                                            )
-                                        }
-                                    }
-
-                                    items(
-                                        items = mostUsedTiles,
-                                        key = { it.stableKey },
-                                        contentType = { tile ->
-                                            when (tile) {
-                                                is ResolvedMostUsedTile.AppTile -> "app"
-                                                is ResolvedMostUsedTile.ShortcutTile -> "shortcut"
-                                                is ResolvedMostUsedTile.ContactTile -> "contact"
-                                            }
-                                        }
-                                    ) { tile ->
-                                        when (tile) {
-                                            is ResolvedMostUsedTile.AppTile -> {
-                                                val app = tile.app
-                                                val isHighlighted =
-                                                    hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key
-                                                DraggableDrawerTile(
-                                                    payload = DragPayload.DrawerApp(app.key),
-                                                    isBeingDragged = draggedAppKey == app.key,
-                                                    isMergeHighlighted = isHighlighted,
-                                                    tilePadding = drawerTilePadding,
-                                                    boundsKey = "app:${app.key}",
-                                                    onBoundsChanged = { rect ->
-                                                        onRegisterDrawerBounds("app:${app.key}", rect)
-                                                    },
-                                                    onDisposeBounds = {
-                                                        onUnregisterDrawerBounds("app:${app.key}")
-                                                    },
-                                                    onClick = {
-                                                        keyboardController?.hide()
-                                                        onLaunchApp(app)
-                                                    },
-                                                    onStartDrag = onStartDrag,
-                                                    onDragDelta = onDragDelta,
-                                                    onEndDrag = onEndDrag,
-                                                    onCancelDrag = onCancelDrag
-                                                ) {
-                                                    AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape, showNotificationBadge = true)
-                                                    Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                    GridTileLabel(app.label, onWallpaper = isTransparentDrawerSurface)
-                                                }
-                                            }
-
-                                            is ResolvedMostUsedTile.ShortcutTile -> {
-                                                val sc = tile.shortcut
-                                                val parentIcon = appIconByPackage[sc.packageName]
-                                                DraggableDrawerTile(
-                                                    payload = DragPayload.DrawerShortcut(sc.id),
-                                                    isBeingDragged = draggedShortcutId == sc.id,
-                                                    isMergeHighlighted = false,
-                                                    tilePadding = drawerTilePadding,
-                                                    boundsKey = "most_used_sc:${sc.id}",
-                                                    onBoundsChanged = { rect ->
-                                                        onRegisterDrawerBounds("most_used_sc:${sc.id}", rect)
-                                                    },
-                                                    onDisposeBounds = {
-                                                        onUnregisterDrawerBounds("most_used_sc:${sc.id}")
-                                                    },
-                                                    onClick = {
-                                                        keyboardController?.hide()
-                                                        onLaunchPinnedShortcut(sc)
-                                                    },
-                                                    onStartDrag = onStartDrag,
-                                                    onDragDelta = onDragDelta,
-                                                    onEndDrag = onEndDrag,
-                                                    onCancelDrag = onCancelDrag
-                                                ) {
-                                                    PinnedShortcutIcon(
-                                                        shortcut = sc,
-                                                        icon = shortcutIcons[sc.id],
-                                                        parentAppIcon = parentIcon,
-                                                        size = drawerIconSize,
-                                                        iconShape = iconShape
-                                                    )
-                                                    Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                    GridTileLabel(sc.label, onWallpaper = isTransparentDrawerSurface)
-                                                }
-                                            }
-
-                                            is ResolvedMostUsedTile.ContactTile -> {
-                                                val contact = tile.contact
-                                                DraggableDrawerTile(
-                                                    payload = DragPayload.DrawerContact(contact.lookupKey),
-                                                    isBeingDragged = draggedContactLookupKey == contact.lookupKey,
-                                                    isMergeHighlighted = false,
-                                                    tilePadding = drawerTilePadding,
-                                                    boundsKey = "most_used_contact:${contact.lookupKey}",
-                                                    onBoundsChanged = { rect ->
-                                                        onRegisterDrawerBounds("most_used_contact:${contact.lookupKey}", rect)
-                                                    },
-                                                    onDisposeBounds = {
-                                                        onUnregisterDrawerBounds("most_used_contact:${contact.lookupKey}")
-                                                    },
-                                                    onClick = {
-                                                        keyboardController?.hide()
-                                                        onOpenContact(contact)
-                                                    },
-                                                    onStartDrag = onStartDrag,
-                                                    onDragDelta = onDragDelta,
-                                                    onEndDrag = onEndDrag,
-                                                    onCancelDrag = onCancelDrag
-                                                ) {
-                                                    ContactAvatarIcon(
-                                                        displayName = contact.displayName,
-                                                        photo = cachedContactPhotos[contact.lookupKey],
-                                                        size = drawerIconSize,
-                                                        iconShape = iconShape
-                                                    )
-                                                    Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                    GridTileLabel(contact.displayName, onWallpaper = isTransparentDrawerSurface)
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    if (showSections && hasNextSection) {
-                                        item(span = { GridItemSpan(drawerCols) }, key = "divider_most_used", contentType = "divider") {
-                                            HorizontalDivider(
-                                                color = palette.divider,
-                                                modifier = Modifier.padding(vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                DrawerSectionOption.RECENT_SEARCHES -> {
-                                    val recentRadiusDp = state.settings.recentSearchCornerRadiusDp.coerceIn(
-                                        RecentSearchConfig.MIN_CORNER_RADIUS_DP,
-                                        RecentSearchConfig.MAX_CORNER_RADIUS_DP
-                                    ).dp
-                                    val recentChipShape = RoundedCornerShape(recentRadiusDp)
-
-                                    if (showSections) {
-                                        item(span = { GridItemSpan(drawerCols) }, key = "header_recent_searches", contentType = "recent_header") {
-                                            DrawerSectionHeader(
-                                                title = "Recently Searched",
-                                                titleColor = palette.primary,
-                                                trailing = {
-                                                    Text(
-                                                        text = "Clear",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = palette.textMuted,
-                                                        modifier = Modifier
-                                                            .clip(recentChipShape)
-                                                            .clickable(onClick = onClearRecentSearches)
-                                                            .padding(horizontal = 8.dp, vertical = 1.dp)
-                                                    )
-                                                }
-                                            )
-                                        }
-                                    }
-
-                                    if (state.settings.recentSearchStyle == RecentSearchStyleOption.ICON_GRID) {
-                                        items(
-                                            items = resolvedRecentSearches,
-                                            key = { "recent_grid_${it.itemId}" },
-                                            contentType = { recent ->
-                                                when (recent) {
-                                                    is ResolvedRecentSearch.AppItem -> "app"
-                                                    is ResolvedRecentSearch.ShortcutItem -> "shortcut"
-                                                    is ResolvedRecentSearch.FolderItem -> "folder"
-                                                    is ResolvedRecentSearch.ContactItem -> "contact"
-                                                }
-                                            }
-                                        ) { recent ->
-                                            when (recent) {
-                                                is ResolvedRecentSearch.AppItem -> {
-                                                    val app = recent.app
-                                                    val isHighlighted =
-                                                        hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key
-                                                    DraggableDrawerTile(
-                                                        payload = DragPayload.DrawerApp(app.key),
-                                                        isBeingDragged = draggedAppKey == app.key,
-                                                        isMergeHighlighted = isHighlighted,
-                                                        tilePadding = drawerTilePadding,
-                                                        boundsKey = "recent_app:${app.key}",
-                                                        onBoundsChanged = { rect ->
-                                                            onRegisterDrawerBounds("recent_app:${app.key}", rect)
-                                                        },
-                                                        onDisposeBounds = {
-                                                            onUnregisterDrawerBounds("recent_app:${app.key}")
-                                                        },
-                                                        onClick = {
-                                                            keyboardController?.hide()
-                                                            onLaunchApp(app)
-                                                        },
-                                                        onStartDrag = onStartDrag,
-                                                        onDragDelta = onDragDelta,
-                                                        onEndDrag = onEndDrag,
-                                                        onCancelDrag = onCancelDrag
-                                                    ) {
-                                                        AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape, showNotificationBadge = true)
-                                                        Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                        GridTileLabel(app.label, onWallpaper = isTransparentDrawerSurface)
-                                                    }
-                                                }
-
-                                                is ResolvedRecentSearch.ShortcutItem -> {
-                                                    val sc = recent.shortcut
-                                                    val parentIcon = appIconByPackage[sc.packageName]
-                                                    DraggableDrawerTile(
-                                                        payload = DragPayload.DrawerShortcut(sc.id),
-                                                        isBeingDragged = draggedShortcutId == sc.id,
-                                                        isMergeHighlighted = false,
-                                                        tilePadding = drawerTilePadding,
-                                                        boundsKey = "recent_sc:${sc.id}",
-                                                        onBoundsChanged = { rect ->
-                                                            onRegisterDrawerBounds("recent_sc:${sc.id}", rect)
-                                                        },
-                                                        onDisposeBounds = {
-                                                            onUnregisterDrawerBounds("recent_sc:${sc.id}")
-                                                        },
-                                                        onClick = {
-                                                            keyboardController?.hide()
-                                                            onLaunchPinnedShortcut(sc)
-                                                        },
-                                                        onStartDrag = onStartDrag,
-                                                        onDragDelta = onDragDelta,
-                                                        onEndDrag = onEndDrag,
-                                                        onCancelDrag = onCancelDrag
-                                                    ) {
-                                                        PinnedShortcutIcon(
-                                                            shortcut = sc,
-                                                            icon = shortcutIcons[sc.id],
-                                                            parentAppIcon = parentIcon,
-                                                            size = drawerIconSize,
-                                                            iconShape = iconShape
-                                                        )
-                                                        Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                        GridTileLabel(sc.label, onWallpaper = isTransparentDrawerSurface)
-                                                    }
-                                                }
-
-                                                is ResolvedRecentSearch.FolderItem -> {
-                                                    val folder = recent.folder
-                                                    val isHighlighted =
-                                                        hoverTarget is HoverTarget.DrawerFolder && hoverTarget.folderId == folder.id
-                                                    DraggableDrawerTile(
-                                                        payload = DragPayload.DrawerFolder(folder.id),
-                                                        isBeingDragged = false,
-                                                        isMergeHighlighted = isHighlighted,
-                                                        tilePadding = drawerTilePadding,
-                                                        boundsKey = "recent_folder:${folder.id}",
-                                                        onBoundsChanged = { rect ->
-                                                            onRegisterDrawerBounds("recent_folder:${folder.id}", rect)
-                                                        },
-                                                        onDisposeBounds = {
-                                                            onUnregisterDrawerBounds("recent_folder:${folder.id}")
-                                                        },
-                                                        onClick = {
-                                                            keyboardController?.hide()
-                                                            onFolderClick(folder)
-                                                        },
-                                                        onStartDrag = onStartDrag,
-                                                        onDragDelta = onDragDelta,
-                                                        onEndDrag = onEndDrag,
-                                                        onCancelDrag = onCancelDrag
-                                                    ) {
-                                                        FolderPreviewIcon(
-                                                            folder = folder,
-                                                            appsByKey = appsByKey,
-                                                            isLinked = state.isFolderLinked(folder.id),
-                                                            size = drawerIconSize,
-                                                            iconShape = iconShape,
-                                                            pinnedShortcuts = state.pinnedShortcuts,
-                                                            shortcutIcons = shortcutIcons,
-                                                            cachedContacts = state.cachedContacts,
-                                                            cachedContactPhotos = cachedContactPhotos,
-                                                            showNotificationBadge = true
-                                                        )
-                                                        Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                        GridTileLabel(folder.name, onWallpaper = isTransparentDrawerSurface)
-                                                    }
-                                                }
-
-                                                is ResolvedRecentSearch.ContactItem -> {
-                                                    val contact = recent.contact
-                                                    DraggableDrawerTile(
-                                                        payload = DragPayload.DrawerContact(contact.lookupKey),
-                                                        isBeingDragged = draggedContactLookupKey == contact.lookupKey,
-                                                        isMergeHighlighted = false,
-                                                        tilePadding = drawerTilePadding,
-                                                        boundsKey = "recent_contact:${contact.lookupKey}",
-                                                        onBoundsChanged = { rect ->
-                                                            onRegisterDrawerBounds("recent_contact:${contact.lookupKey}", rect)
-                                                        },
-                                                        onDisposeBounds = {
-                                                            onUnregisterDrawerBounds("recent_contact:${contact.lookupKey}")
-                                                        },
-                                                        onClick = {
-                                                            keyboardController?.hide()
-                                                            onOpenContact(contact)
-                                                        },
-                                                        onStartDrag = onStartDrag,
-                                                        onDragDelta = onDragDelta,
-                                                        onEndDrag = onEndDrag,
-                                                        onCancelDrag = onCancelDrag
-                                                    ) {
-                                                        ContactAvatarIcon(
-                                                            displayName = contact.displayName,
-                                                            photo = cachedContactPhotos[contact.lookupKey],
-                                                            size = drawerIconSize,
-                                                            iconShape = iconShape
-                                                        )
-                                                        Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                        GridTileLabel(contact.displayName, onWallpaper = isTransparentDrawerSurface)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    } else {
-                                        item(span = { GridItemSpan(drawerCols) }, key = "recent_searches_chips", contentType = "recent_chips") {
-                                            LazyRow(
-                                                modifier = if (isEmbeddedWidget) Modifier.nestedScroll(widgetHorizScrollBlocker) else Modifier,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                contentPadding = PaddingValues(horizontal = 2.dp)
-                                            ) {
-                                                lazyRowItems(
-                                                    items = resolvedRecentSearches,
-                                                    key = { "recent_${it.itemId}" }
-                                                ) { recent ->
-                                                    val rectHolder = remember(recent.itemId) { DrawerRectHolder() }
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .onGloballyPositioned { rectHolder.rect = it.boundsInRoot() }
-                                                            .clip(recentChipShape)
-                                                            .background(palette.cardSurfaceSubtle)
-                                                            .border(0.75.dp, palette.borderSubtle, recentChipShape)
-                                                            .combinedClickable(
-                                                                onClick = {
-                                                                    keyboardController?.hide()
-                                                                    when (recent) {
-                                                                        is ResolvedRecentSearch.AppItem -> onLaunchApp(recent.app)
-                                                                        is ResolvedRecentSearch.ShortcutItem -> onLaunchPinnedShortcut(recent.shortcut)
-                                                                        is ResolvedRecentSearch.FolderItem -> onFolderClick(recent.folder)
-                                                                        is ResolvedRecentSearch.ContactItem -> onOpenContact(recent.contact)
-                                                                    }
-                                                                },
-                                                                onLongClick = {
-                                                                    keyboardController?.hide()
-                                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                    onLongPressRecentSearchItem(recent.rawItem, rectHolder.rect)
-                                                                }
-                                                            )
-                                                            .padding(start = 7.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        when (recent) {
-                                                            is ResolvedRecentSearch.AppItem -> {
-                                                                AppIconImage(
-                                                                    app = recent.app,
-                                                                    size = 24.dp,
-                                                                    iconShape = iconShape
-                                                                )
-                                                            }
-                                                            is ResolvedRecentSearch.ShortcutItem -> {
-                                                                val parentIcon = appIconByPackage[recent.shortcut.packageName]
-                                                                PinnedShortcutIcon(
-                                                                    shortcut = recent.shortcut,
-                                                                    icon = shortcutIcons[recent.shortcut.id],
-                                                                    parentAppIcon = parentIcon,
-                                                                    size = 24.dp,
-                                                                    iconShape = iconShape
-                                                                )
-                                                            }
-                                                            is ResolvedRecentSearch.FolderItem -> {
-                                                                FolderPreviewIcon(
-                                                                    folder = recent.folder,
-                                                                    appsByKey = appsByKey,
-                                                                    isLinked = state.isFolderLinked(recent.folder.id),
-                                                                    size = 24.dp,
-                                                                    iconShape = iconShape,
-                                                                    pinnedShortcuts = state.pinnedShortcuts,
-                                                                    shortcutIcons = shortcutIcons,
-                                                                    cachedContacts = state.cachedContacts,
-                                                                    cachedContactPhotos = cachedContactPhotos
-                                                                )
-                                                            }
-                                                            is ResolvedRecentSearch.ContactItem -> {
-                                                                ContactAvatarIcon(
-                                                                    displayName = recent.contact.displayName,
-                                                                    photo = cachedContactPhotos[recent.contact.lookupKey],
-                                                                    size = 24.dp,
-                                                                    iconShape = iconShape,
-                                                                    showBadge = false
-                                                                )
-                                                            }
-                                                        }
-                                                        Spacer(modifier = Modifier.width(7.dp))
-                                                        Text(
-                                                            text = recent.label,
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            color = palette.textPrimary,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    if (showSections && hasNextSection) {
-                                        item(span = { GridItemSpan(drawerCols) }, key = "divider_recent_searches", contentType = "divider") {
-                                            HorizontalDivider(
-                                                color = palette.divider,
-                                                modifier = Modifier.padding(vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                DrawerSectionOption.OTHER_APPS -> {
-                                    if (showSections) {
-                                        item(span = { GridItemSpan(drawerCols) }, key = "header_all_apps", contentType = "section_header") {
-                                            DrawerSectionHeader(
-                                                title = if (pinnedDrawerTiles.isNotEmpty() || notifiedDrawerApps.isNotEmpty() || mostUsedTiles.isNotEmpty() || resolvedRecentSearches.isNotEmpty()) "Other Apps" else "All Apps",
-                                                titleColor = palette.textSecondary
-                                            )
-                                        }
-                                    }
-
-                                    items(
-                                        items = restUnifiedTiles,
-                                        key = { it.stableKey },
-                                        contentType = { drawerUnifiedContentType(it) }
-                                    ) { tile ->
-                                        DrawerUnifiedTileCell(
-                                            tile = tile,
-                                            onWallpaper = isTransparentDrawerSurface,
-                                            appIconByPackage = appIconByPackage,
-                                            shortcutIcons = shortcutIcons,
-                                            cachedContactPhotos = cachedContactPhotos,
-                                            draggedAppKey = draggedAppKey,
-                                            draggedShortcutId = draggedShortcutId,
-                                            draggedContactLookupKey = draggedContactLookupKey,
-                                            hoverTarget = hoverTarget,
-                                            drawerIconSize = drawerIconSize,
-                                            drawerTilePadding = drawerTilePadding,
-                                            drawerLabelGap = drawerLabelGap,
-                                            iconShape = iconShape,
-                                            onRegisterDrawerBounds = onRegisterDrawerBounds,
-                                            onUnregisterDrawerBounds = onUnregisterDrawerBounds,
-                                            onLaunchApp = { app ->
-                                                keyboardController?.hide()
-                                                onLaunchApp(app)
-                                            },
-                                            onLaunchPinnedShortcut = { sc ->
-                                                keyboardController?.hide()
-                                                onLaunchPinnedShortcut(sc)
-                                            },
-                                            onOpenContact = { contact ->
-                                                keyboardController?.hide()
-                                                onOpenContact(contact)
-                                            },
-                                            onStartDrag = onStartDrag,
-                                            onDragDelta = onDragDelta,
-                                            onEndDrag = onEndDrag,
-                                            onCancelDrag = onCancelDrag
-                                        )
-                                    }
-
-                                    if (showSections && hasNextSection) {
-                                        item(span = { GridItemSpan(drawerCols) }, key = "divider_all_apps", contentType = "divider") {
-                                            HorizontalDivider(
-                                                color = palette.divider,
-                                                modifier = Modifier.padding(vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+private fun LazyGridScope.drawerAzFilterSection(
+    env: DrawerGridRenderEnv,
+    azFilterResult: AzLetterFilterResult
+) {
+    with(env) {
+        item(span = { GridItemSpan(drawerCols) }, key = "az_filter_banner", contentType = "az_banner") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.cardSurfaceSubtle)
+                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(palette.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = azFilterResult.letter,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.onPrimaryContainer
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    val summaryParts = buildList {
+                        if (azFilterResult.startsWith.isNotEmpty()) {
+                            add("${azFilterResult.startsWith.size} starting")
                         }
-
-                        // 3. Matching App Shortcuts when searching
-                        if (visibleAppShortcuts.isNotEmpty()) {
-                            if (drawerFolders.isNotEmpty() || unifiedTiles.isNotEmpty()) {
-                                item(span = { GridItemSpan(drawerCols) }, key = "divider_shortcuts_search") {
-                                    HorizontalDivider(
-                                        color = palette.divider,
-                                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
-                                    )
-                                }
-                            }
-
-                            item(span = { GridItemSpan(drawerCols) }, key = "header_shortcuts_search") {
-                                DrawerSectionHeader(
-                                    title = "Shortcuts",
-                                    titleColor = palette.primary
-                                )
-                            }
-
-                            items(
-                                items = visibleAppShortcuts,
-                                key = { "app_shortcut_result_${it.packageName}_${it.shortcutInfo.id}" },
-                                span = { GridItemSpan(drawerCols) }
-                            ) { shortcutItem ->
-                                val parentAppIcon = appIconByPackage[shortcutItem.packageName]
-                                AppShortcutSearchResultRow(
-                                    shortcut = shortcutItem,
-                                    parentAppIcon = parentAppIcon,
-                                    iconShape = iconShape,
-                                    onLaunch = {
-                                        keyboardController?.hide()
-                                        onLaunchAvailableShortcut(shortcutItem)
-                                    },
-                                    onPin = {
-                                        keyboardController?.hide()
-                                        onPinAvailableShortcut(shortcutItem)
-                                    }
-                                )
-                            }
+                        if (azFilterResult.contains.isNotEmpty()) {
+                            add("${azFilterResult.contains.size} containing")
                         }
+                    }
+                    Text(
+                        text = summaryParts.joinToString(" • ").ifEmpty { "No matches" },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Show all",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.pillBackground)
+                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(999.dp))
+                        .clickable {
+                            onSelectAzLetter(null)
+                            scope.launch { gridState.scrollToItem(0) }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
 
-                        // 4. Matching Contacts when searching
-                        if (visibleContacts.isNotEmpty()) {
-                            if (drawerFolders.isNotEmpty() || unifiedTiles.isNotEmpty() || visibleAppShortcuts.isNotEmpty()) {
-                                item(span = { GridItemSpan(drawerCols) }, key = "divider_contacts_search") {
-                                    HorizontalDivider(
-                                        color = palette.divider,
-                                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
-                                    )
-                                }
-                            }
+        if (azFilterResult.startsWith.isNotEmpty()) {
+            item(span = { GridItemSpan(drawerCols) }, key = "az_header_starts", contentType = "section_header") {
+                DrawerSectionHeader(
+                    title = "Starts with ${azFilterResult.letter}",
+                    titleColor = palette.primary
+                )
+            }
 
-                            item(span = { GridItemSpan(drawerCols) }, key = "header_contacts_search") {
-                                DrawerSectionHeader(
-                                    title = "Contacts",
-                                    titleColor = palette.secondary
-                                )
-                            }
+            items(
+                items = azFilterResult.startsWith,
+                key = { "az_starts_${it.stableKey}" },
+                contentType = { drawerUnifiedContentType(it) }
+            ) { tile ->
+                DrawerUnifiedTileCell(
+                    tile = tile,
+                    onWallpaper = isTransparentDrawerSurface,
+                    appIconByPackage = appIconByPackage,
+                    shortcutIcons = shortcutIcons,
+                    cachedContactPhotos = cachedContactPhotos,
+                    draggedAppKey = draggedAppKey,
+                    draggedShortcutId = draggedShortcutId,
+                    draggedContactLookupKey = draggedContactLookupKey,
+                    hoverTarget = hoverTarget,
+                    drawerIconSize = drawerIconSize,
+                    drawerTilePadding = drawerTilePadding,
+                    drawerLabelGap = drawerLabelGap,
+                    iconShape = iconShape,
+                    onRegisterDrawerBounds = onRegisterDrawerBounds,
+                    onUnregisterDrawerBounds = onUnregisterDrawerBounds,
+                    onLaunchApp = { app ->
+                        keyboardController?.hide()
+                        onLaunchApp(app)
+                    },
+                    onLaunchPinnedShortcut = { sc ->
+                        keyboardController?.hide()
+                        onLaunchPinnedShortcut(sc)
+                    },
+                    onOpenContact = { contact ->
+                        keyboardController?.hide()
+                        onOpenContact(contact)
+                    },
+                    onStartDrag = onStartDrag,
+                    onDragDelta = onDragDelta,
+                    onEndDrag = onEndDrag,
+                    onCancelDrag = onCancelDrag
+                )
+            }
+        }
 
-                            items(
-                                items = visibleContacts,
-                                key = { "contact_result_${it.lookupKey}" },
-                                span = { GridItemSpan(drawerCols) }
-                            ) { contact ->
-                                ContactSearchResultRow(
-                                    contact = contact,
-                                    iconShape = iconShape,
-                                    onOpen = {
+        if (azFilterResult.startsWith.isNotEmpty() && azFilterResult.contains.isNotEmpty()) {
+            item(span = { GridItemSpan(drawerCols) }, key = "az_divider", contentType = "divider") {
+                HorizontalDivider(
+                    color = palette.divider,
+                    modifier = Modifier.padding(vertical = 2.dp)
+                )
+            }
+        }
+
+        if (azFilterResult.contains.isNotEmpty()) {
+            item(span = { GridItemSpan(drawerCols) }, key = "az_header_contains", contentType = "section_header") {
+                DrawerSectionHeader(
+                    title = "Contains ${azFilterResult.letter}",
+                    titleColor = palette.textSecondary
+                )
+            }
+
+            items(
+                items = azFilterResult.contains,
+                key = { "az_contains_${it.stableKey}" },
+                contentType = { drawerUnifiedContentType(it) }
+            ) { tile ->
+                DrawerUnifiedTileCell(
+                    tile = tile,
+                    onWallpaper = isTransparentDrawerSurface,
+                    appIconByPackage = appIconByPackage,
+                    shortcutIcons = shortcutIcons,
+                    cachedContactPhotos = cachedContactPhotos,
+                    draggedAppKey = draggedAppKey,
+                    draggedShortcutId = draggedShortcutId,
+                    draggedContactLookupKey = draggedContactLookupKey,
+                    hoverTarget = hoverTarget,
+                    drawerIconSize = drawerIconSize,
+                    drawerTilePadding = drawerTilePadding,
+                    drawerLabelGap = drawerLabelGap,
+                    iconShape = iconShape,
+                    onRegisterDrawerBounds = onRegisterDrawerBounds,
+                    onUnregisterDrawerBounds = onUnregisterDrawerBounds,
+                    onLaunchApp = { app ->
+                        keyboardController?.hide()
+                        onLaunchApp(app)
+                    },
+                    onLaunchPinnedShortcut = { sc ->
+                        keyboardController?.hide()
+                        onLaunchPinnedShortcut(sc)
+                    },
+                    onOpenContact = { contact ->
+                        keyboardController?.hide()
+                        onOpenContact(contact)
+                    },
+                    onStartDrag = onStartDrag,
+                    onDragDelta = onDragDelta,
+                    onEndDrag = onEndDrag,
+                    onCancelDrag = onCancelDrag
+                )
+            }
+        }
+    }
+}
+
+private fun LazyGridScope.drawerPinnedSection(
+    env: DrawerGridRenderEnv,
+    catalog: AppDrawerCatalogData,
+    hasNextSection: Boolean
+) {
+    val pinnedDrawerTiles = catalog.pinnedDrawerTiles
+    with(env) {
+        if (showSections) {
+            item(span = { GridItemSpan(drawerCols) }, key = "header_pinned_apps", contentType = "section_header") {
+                DrawerSectionHeader(
+                    title = "Pinned",
+                    titleColor = palette.primary
+                )
+            }
+        }
+
+        items(
+            items = pinnedDrawerTiles,
+            key = { it.stableKey },
+            contentType = { tile ->
+                when (tile) {
+                    is ResolvedPinnedDrawerTile.AppTile -> "app"
+                    is ResolvedPinnedDrawerTile.ShortcutTile -> "shortcut"
+                }
+            }
+        ) { tile ->
+            when (tile) {
+                is ResolvedPinnedDrawerTile.AppTile -> {
+                    val app = tile.app
+                    val isHighlighted =
+                        hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key
+                    DraggableDrawerTile(
+                        payload = DragPayload.DrawerApp(app.key),
+                        isBeingDragged = draggedAppKey == app.key,
+                        isMergeHighlighted = isHighlighted,
+                        tilePadding = drawerTilePadding,
+                        boundsKey = "pinned_app:${app.key}",
+                        onBoundsChanged = { rect ->
+                            onRegisterDrawerBounds("pinned_app:${app.key}", rect)
+                        },
+                        onDisposeBounds = {
+                            onUnregisterDrawerBounds("pinned_app:${app.key}")
+                        },
+                        onClick = {
+                            keyboardController?.hide()
+                            onLaunchApp(app)
+                        },
+                        onStartDrag = onStartDrag,
+                        onDragDelta = onDragDelta,
+                        onEndDrag = onEndDrag,
+                        onCancelDrag = onCancelDrag
+                    ) {
+                        AppIconImage(
+                            app = app,
+                            size = drawerIconSize,
+                            iconShape = iconShape,
+                            showNotificationBadge = true,
+                            isPinnedBadge = true
+                        )
+                        Spacer(modifier = Modifier.height(drawerLabelGap))
+                        GridTileLabel(app.label, onWallpaper = isTransparentDrawerSurface)
+                    }
+                }
+
+                is ResolvedPinnedDrawerTile.ShortcutTile -> {
+                    val sc = tile.shortcut
+                    val parentIcon = appIconByPackage[sc.packageName]
+                    DraggableDrawerTile(
+                        payload = DragPayload.DrawerShortcut(sc.id),
+                        isBeingDragged = draggedShortcutId == sc.id,
+                        isMergeHighlighted = false,
+                        tilePadding = drawerTilePadding,
+                        boundsKey = "pinned_sc:${sc.id}",
+                        onBoundsChanged = { rect ->
+                            onRegisterDrawerBounds("pinned_sc:${sc.id}", rect)
+                        },
+                        onDisposeBounds = {
+                            onUnregisterDrawerBounds("pinned_sc:${sc.id}")
+                        },
+                        onClick = {
+                            keyboardController?.hide()
+                            onLaunchPinnedShortcut(sc)
+                        },
+                        onStartDrag = onStartDrag,
+                        onDragDelta = onDragDelta,
+                        onEndDrag = onEndDrag,
+                        onCancelDrag = onCancelDrag
+                    ) {
+                        PinnedShortcutIcon(
+                            shortcut = sc,
+                            icon = shortcutIcons[sc.id],
+                            parentAppIcon = parentIcon,
+                            size = drawerIconSize,
+                            iconShape = iconShape,
+                            isPinnedBadge = true
+                        )
+                        Spacer(modifier = Modifier.height(drawerLabelGap))
+                        GridTileLabel(sc.label, onWallpaper = isTransparentDrawerSurface)
+                    }
+                }
+            }
+        }
+
+        if (showSections && hasNextSection) {
+            item(span = { GridItemSpan(drawerCols) }, key = "divider_pinned_apps", contentType = "divider") {
+                HorizontalDivider(
+                    color = palette.divider,
+                    modifier = Modifier.padding(vertical = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+private fun LazyGridScope.drawerFoldersSection(
+    env: DrawerGridRenderEnv,
+    catalog: AppDrawerCatalogData,
+    hasNextSection: Boolean
+) {
+    val drawerFolders = catalog.drawerFolders
+    with(env) {
+        if (showSections) {
+            item(span = { GridItemSpan(drawerCols) }, key = "header_folders", contentType = "section_header") {
+                DrawerSectionHeader(
+                    title = "Folders",
+                    titleColor = palette.primary
+                )
+            }
+        }
+
+        items(
+            items = drawerFolders,
+            key = { "folder_${it.id}" },
+            contentType = { "folder" }
+        ) { folder ->
+            val isHighlighted =
+                hoverTarget is HoverTarget.DrawerFolder && hoverTarget.folderId == folder.id
+            DraggableDrawerTile(
+                payload = DragPayload.DrawerFolder(folder.id),
+                isBeingDragged = false,
+                isMergeHighlighted = isHighlighted,
+                tilePadding = drawerTilePadding,
+                boundsKey = "folder:${folder.id}",
+                onBoundsChanged = { rect ->
+                    onRegisterDrawerBounds("folder:${folder.id}", rect)
+                },
+                onDisposeBounds = {
+                    onUnregisterDrawerBounds("folder:${folder.id}")
+                },
+                onClick = {
+                    keyboardController?.hide()
+                    onFolderClick(folder)
+                },
+                onStartDrag = onStartDrag,
+                onDragDelta = onDragDelta,
+                onEndDrag = onEndDrag,
+                onCancelDrag = onCancelDrag
+            ) {
+                FolderPreviewIcon(
+                    folder = folder,
+                    appsByKey = appsByKey,
+                    isLinked = state.isFolderLinked(folder.id),
+                    size = drawerIconSize,
+                    iconShape = iconShape,
+                    pinnedShortcuts = state.pinnedShortcuts,
+                    shortcutIcons = shortcutIcons,
+                    cachedContacts = state.cachedContacts,
+                    cachedContactPhotos = cachedContactPhotos,
+                    showNotificationBadge = true
+                )
+                Spacer(modifier = Modifier.height(drawerLabelGap))
+                GridTileLabel(folder.name, onWallpaper = isTransparentDrawerSurface)
+            }
+        }
+
+        if (showSections && hasNextSection) {
+            item(span = { GridItemSpan(drawerCols) }, key = "divider_folders", contentType = "divider") {
+                HorizontalDivider(
+                    color = palette.divider,
+                    modifier = Modifier.padding(vertical = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+private fun LazyGridScope.drawerNotificationsSection(
+    env: DrawerGridRenderEnv,
+    catalog: AppDrawerCatalogData,
+    hasNextSection: Boolean
+) {
+    val notifiedDrawerApps = catalog.notifiedDrawerApps
+    with(env) {
+        if (showSections) {
+            item(span = { GridItemSpan(drawerCols) }, key = "header_notified_apps", contentType = "section_header") {
+                DrawerSectionHeader(
+                    title = "Notifications",
+                    titleColor = palette.danger
+                )
+            }
+        }
+
+        items(
+            items = notifiedDrawerApps,
+            key = { "notified_app_${it.key}" },
+            contentType = { "app" }
+        ) { app ->
+            val isHighlighted =
+                hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key
+            DraggableDrawerTile(
+                payload = DragPayload.DrawerApp(app.key),
+                isBeingDragged = draggedAppKey == app.key,
+                isMergeHighlighted = isHighlighted,
+                tilePadding = drawerTilePadding,
+                boundsKey = "notified_app:${app.key}",
+                onBoundsChanged = { rect ->
+                    onRegisterDrawerBounds("notified_app:${app.key}", rect)
+                },
+                onDisposeBounds = {
+                    onUnregisterDrawerBounds("notified_app:${app.key}")
+                },
+                onClick = {
+                    keyboardController?.hide()
+                    onLaunchApp(app)
+                },
+                onStartDrag = onStartDrag,
+                onDragDelta = onDragDelta,
+                onEndDrag = onEndDrag,
+                onCancelDrag = onCancelDrag
+            ) {
+                AppIconImage(
+                    app = app,
+                    size = drawerIconSize,
+                    iconShape = iconShape,
+                    showNotificationBadge = true
+                )
+                Spacer(modifier = Modifier.height(drawerLabelGap))
+                GridTileLabel(app.label, onWallpaper = isTransparentDrawerSurface)
+            }
+        }
+
+        if (showSections && hasNextSection) {
+            item(span = { GridItemSpan(drawerCols) }, key = "divider_notified_apps", contentType = "divider") {
+                HorizontalDivider(
+                    color = palette.divider,
+                    modifier = Modifier.padding(vertical = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+private fun LazyGridScope.drawerMostUsedSection(
+    env: DrawerGridRenderEnv,
+    catalog: AppDrawerCatalogData,
+    hasNextSection: Boolean
+) {
+    val mostUsedTiles = catalog.mostUsedTiles
+    with(env) {
+        if (showSections) {
+            item(span = { GridItemSpan(drawerCols) }, key = "header_most_used", contentType = "section_header") {
+                DrawerSectionHeader(
+                    title = "Most Used",
+                    titleColor = palette.tertiary
+                )
+            }
+        }
+
+        items(
+            items = mostUsedTiles,
+            key = { it.stableKey },
+            contentType = { tile ->
+                when (tile) {
+                    is ResolvedMostUsedTile.AppTile -> "app"
+                    is ResolvedMostUsedTile.ShortcutTile -> "shortcut"
+                    is ResolvedMostUsedTile.ContactTile -> "contact"
+                }
+            }
+        ) { tile ->
+            when (tile) {
+                is ResolvedMostUsedTile.AppTile -> {
+                    val app = tile.app
+                    val isHighlighted =
+                        hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key
+                    DraggableDrawerTile(
+                        payload = DragPayload.DrawerApp(app.key),
+                        isBeingDragged = draggedAppKey == app.key,
+                        isMergeHighlighted = isHighlighted,
+                        tilePadding = drawerTilePadding,
+                        boundsKey = "app:${app.key}",
+                        onBoundsChanged = { rect ->
+                            onRegisterDrawerBounds("app:${app.key}", rect)
+                        },
+                        onDisposeBounds = {
+                            onUnregisterDrawerBounds("app:${app.key}")
+                        },
+                        onClick = {
+                            keyboardController?.hide()
+                            onLaunchApp(app)
+                        },
+                        onStartDrag = onStartDrag,
+                        onDragDelta = onDragDelta,
+                        onEndDrag = onEndDrag,
+                        onCancelDrag = onCancelDrag
+                    ) {
+                        AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape, showNotificationBadge = true)
+                        Spacer(modifier = Modifier.height(drawerLabelGap))
+                        GridTileLabel(app.label, onWallpaper = isTransparentDrawerSurface)
+                    }
+                }
+
+                is ResolvedMostUsedTile.ShortcutTile -> {
+                    val sc = tile.shortcut
+                    val parentIcon = appIconByPackage[sc.packageName]
+                    DraggableDrawerTile(
+                        payload = DragPayload.DrawerShortcut(sc.id),
+                        isBeingDragged = draggedShortcutId == sc.id,
+                        isMergeHighlighted = false,
+                        tilePadding = drawerTilePadding,
+                        boundsKey = "most_used_sc:${sc.id}",
+                        onBoundsChanged = { rect ->
+                            onRegisterDrawerBounds("most_used_sc:${sc.id}", rect)
+                        },
+                        onDisposeBounds = {
+                            onUnregisterDrawerBounds("most_used_sc:${sc.id}")
+                        },
+                        onClick = {
+                            keyboardController?.hide()
+                            onLaunchPinnedShortcut(sc)
+                        },
+                        onStartDrag = onStartDrag,
+                        onDragDelta = onDragDelta,
+                        onEndDrag = onEndDrag,
+                        onCancelDrag = onCancelDrag
+                    ) {
+                        PinnedShortcutIcon(
+                            shortcut = sc,
+                            icon = shortcutIcons[sc.id],
+                            parentAppIcon = parentIcon,
+                            size = drawerIconSize,
+                            iconShape = iconShape
+                        )
+                        Spacer(modifier = Modifier.height(drawerLabelGap))
+                        GridTileLabel(sc.label, onWallpaper = isTransparentDrawerSurface)
+                    }
+                }
+
+                is ResolvedMostUsedTile.ContactTile -> {
+                    val contact = tile.contact
+                    DraggableDrawerTile(
+                        payload = DragPayload.DrawerContact(contact.lookupKey),
+                        isBeingDragged = draggedContactLookupKey == contact.lookupKey,
+                        isMergeHighlighted = false,
+                        tilePadding = drawerTilePadding,
+                        boundsKey = "most_used_contact:${contact.lookupKey}",
+                        onBoundsChanged = { rect ->
+                            onRegisterDrawerBounds("most_used_contact:${contact.lookupKey}", rect)
+                        },
+                        onDisposeBounds = {
+                            onUnregisterDrawerBounds("most_used_contact:${contact.lookupKey}")
+                        },
+                        onClick = {
+                            keyboardController?.hide()
+                            onOpenContact(contact)
+                        },
+                        onStartDrag = onStartDrag,
+                        onDragDelta = onDragDelta,
+                        onEndDrag = onEndDrag,
+                        onCancelDrag = onCancelDrag
+                    ) {
+                        ContactAvatarIcon(
+                            displayName = contact.displayName,
+                            photo = cachedContactPhotos[contact.lookupKey],
+                            size = drawerIconSize,
+                            iconShape = iconShape
+                        )
+                        Spacer(modifier = Modifier.height(drawerLabelGap))
+                        GridTileLabel(contact.displayName, onWallpaper = isTransparentDrawerSurface)
+                    }
+                }
+            }
+        }
+
+        if (showSections && hasNextSection) {
+            item(span = { GridItemSpan(drawerCols) }, key = "divider_most_used", contentType = "divider") {
+                HorizontalDivider(
+                    color = palette.divider,
+                    modifier = Modifier.padding(vertical = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun LazyGridScope.drawerRecentSearchesSection(
+    env: DrawerGridRenderEnv,
+    catalog: AppDrawerCatalogData,
+    hasNextSection: Boolean
+) {
+    val resolvedRecentSearches = catalog.resolvedRecentSearches
+    with(env) {
+        val recentRadiusDp = state.settings.recentSearchCornerRadiusDp.coerceIn(
+            RecentSearchConfig.MIN_CORNER_RADIUS_DP,
+            RecentSearchConfig.MAX_CORNER_RADIUS_DP
+        ).dp
+        val recentChipShape = RoundedCornerShape(recentRadiusDp)
+
+        if (showSections) {
+            item(span = { GridItemSpan(drawerCols) }, key = "header_recent_searches", contentType = "recent_header") {
+                DrawerSectionHeader(
+                    title = "Recently Searched",
+                    titleColor = palette.primary,
+                    trailing = {
+                        Text(
+                            text = "Clear",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted,
+                            modifier = Modifier
+                                .clip(recentChipShape)
+                                .clickable(onClick = onClearRecentSearches)
+                                .padding(horizontal = 8.dp, vertical = 1.dp)
+                        )
+                    }
+                )
+            }
+        }
+
+        if (state.settings.recentSearchStyle == RecentSearchStyleOption.ICON_GRID) {
+            items(
+                items = resolvedRecentSearches,
+                key = { "recent_grid_${it.itemId}" },
+                contentType = { recent ->
+                    when (recent) {
+                        is ResolvedRecentSearch.AppItem -> "app"
+                        is ResolvedRecentSearch.ShortcutItem -> "shortcut"
+                        is ResolvedRecentSearch.FolderItem -> "folder"
+                        is ResolvedRecentSearch.ContactItem -> "contact"
+                    }
+                }
+            ) { recent ->
+                when (recent) {
+                    is ResolvedRecentSearch.AppItem -> {
+                        val app = recent.app
+                        val isHighlighted =
+                            hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key
+                        DraggableDrawerTile(
+                            payload = DragPayload.DrawerApp(app.key),
+                            isBeingDragged = draggedAppKey == app.key,
+                            isMergeHighlighted = isHighlighted,
+                            tilePadding = drawerTilePadding,
+                            boundsKey = "recent_app:${app.key}",
+                            onBoundsChanged = { rect ->
+                                onRegisterDrawerBounds("recent_app:${app.key}", rect)
+                            },
+                            onDisposeBounds = {
+                                onUnregisterDrawerBounds("recent_app:${app.key}")
+                            },
+                            onClick = {
+                                keyboardController?.hide()
+                                onLaunchApp(app)
+                            },
+                            onStartDrag = onStartDrag,
+                            onDragDelta = onDragDelta,
+                            onEndDrag = onEndDrag,
+                            onCancelDrag = onCancelDrag
+                        ) {
+                            AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape, showNotificationBadge = true)
+                            Spacer(modifier = Modifier.height(drawerLabelGap))
+                            GridTileLabel(app.label, onWallpaper = isTransparentDrawerSurface)
+                        }
+                    }
+
+                    is ResolvedRecentSearch.ShortcutItem -> {
+                        val sc = recent.shortcut
+                        val parentIcon = appIconByPackage[sc.packageName]
+                        DraggableDrawerTile(
+                            payload = DragPayload.DrawerShortcut(sc.id),
+                            isBeingDragged = draggedShortcutId == sc.id,
+                            isMergeHighlighted = false,
+                            tilePadding = drawerTilePadding,
+                            boundsKey = "recent_sc:${sc.id}",
+                            onBoundsChanged = { rect ->
+                                onRegisterDrawerBounds("recent_sc:${sc.id}", rect)
+                            },
+                            onDisposeBounds = {
+                                onUnregisterDrawerBounds("recent_sc:${sc.id}")
+                            },
+                            onClick = {
+                                keyboardController?.hide()
+                                onLaunchPinnedShortcut(sc)
+                            },
+                            onStartDrag = onStartDrag,
+                            onDragDelta = onDragDelta,
+                            onEndDrag = onEndDrag,
+                            onCancelDrag = onCancelDrag
+                        ) {
+                            PinnedShortcutIcon(
+                                shortcut = sc,
+                                icon = shortcutIcons[sc.id],
+                                parentAppIcon = parentIcon,
+                                size = drawerIconSize,
+                                iconShape = iconShape
+                            )
+                            Spacer(modifier = Modifier.height(drawerLabelGap))
+                            GridTileLabel(sc.label, onWallpaper = isTransparentDrawerSurface)
+                        }
+                    }
+
+                    is ResolvedRecentSearch.FolderItem -> {
+                        val folder = recent.folder
+                        val isHighlighted =
+                            hoverTarget is HoverTarget.DrawerFolder && hoverTarget.folderId == folder.id
+                        DraggableDrawerTile(
+                            payload = DragPayload.DrawerFolder(folder.id),
+                            isBeingDragged = false,
+                            isMergeHighlighted = isHighlighted,
+                            tilePadding = drawerTilePadding,
+                            boundsKey = "recent_folder:${folder.id}",
+                            onBoundsChanged = { rect ->
+                                onRegisterDrawerBounds("recent_folder:${folder.id}", rect)
+                            },
+                            onDisposeBounds = {
+                                onUnregisterDrawerBounds("recent_folder:${folder.id}")
+                            },
+                            onClick = {
+                                keyboardController?.hide()
+                                onFolderClick(folder)
+                            },
+                            onStartDrag = onStartDrag,
+                            onDragDelta = onDragDelta,
+                            onEndDrag = onEndDrag,
+                            onCancelDrag = onCancelDrag
+                        ) {
+                            FolderPreviewIcon(
+                                folder = folder,
+                                appsByKey = appsByKey,
+                                isLinked = state.isFolderLinked(folder.id),
+                                size = drawerIconSize,
+                                iconShape = iconShape,
+                                pinnedShortcuts = state.pinnedShortcuts,
+                                shortcutIcons = shortcutIcons,
+                                cachedContacts = state.cachedContacts,
+                                cachedContactPhotos = cachedContactPhotos,
+                                showNotificationBadge = true
+                            )
+                            Spacer(modifier = Modifier.height(drawerLabelGap))
+                            GridTileLabel(folder.name, onWallpaper = isTransparentDrawerSurface)
+                        }
+                    }
+
+                    is ResolvedRecentSearch.ContactItem -> {
+                        val contact = recent.contact
+                        DraggableDrawerTile(
+                            payload = DragPayload.DrawerContact(contact.lookupKey),
+                            isBeingDragged = draggedContactLookupKey == contact.lookupKey,
+                            isMergeHighlighted = false,
+                            tilePadding = drawerTilePadding,
+                            boundsKey = "recent_contact:${contact.lookupKey}",
+                            onBoundsChanged = { rect ->
+                                onRegisterDrawerBounds("recent_contact:${contact.lookupKey}", rect)
+                            },
+                            onDisposeBounds = {
+                                onUnregisterDrawerBounds("recent_contact:${contact.lookupKey}")
+                            },
+                            onClick = {
+                                keyboardController?.hide()
+                                onOpenContact(contact)
+                            },
+                            onStartDrag = onStartDrag,
+                            onDragDelta = onDragDelta,
+                            onEndDrag = onEndDrag,
+                            onCancelDrag = onCancelDrag
+                        ) {
+                            ContactAvatarIcon(
+                                displayName = contact.displayName,
+                                photo = cachedContactPhotos[contact.lookupKey],
+                                size = drawerIconSize,
+                                iconShape = iconShape
+                            )
+                            Spacer(modifier = Modifier.height(drawerLabelGap))
+                            GridTileLabel(contact.displayName, onWallpaper = isTransparentDrawerSurface)
+                        }
+                    }
+                }
+            }
+        } else {
+            item(span = { GridItemSpan(drawerCols) }, key = "recent_searches_chips", contentType = "recent_chips") {
+                LazyRow(
+                    modifier = if (isEmbeddedWidget) Modifier.nestedScroll(widgetHorizScrollBlocker) else Modifier,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp)
+                ) {
+                    lazyRowItems(
+                        items = resolvedRecentSearches,
+                        key = { "recent_${it.itemId}" }
+                    ) { recent ->
+                        val rectHolder = remember(recent.itemId) { DrawerRectHolder() }
+                        Row(
+                            modifier = Modifier
+                                .onGloballyPositioned { rectHolder.rect = it.boundsInRoot() }
+                                .clip(recentChipShape)
+                                .background(palette.cardSurfaceSubtle)
+                                .border(0.75.dp, palette.borderSubtle, recentChipShape)
+                                .combinedClickable(
+                                    onClick = {
                                         keyboardController?.hide()
-                                        onOpenContact(contact.toCachedContact())
-                                    },
-                                    onDial = {
-                                        keyboardController?.hide()
-                                        onDialContact(contact.toCachedContact())
-                                    },
-                                    onMessage = {
-                                        keyboardController?.hide()
-                                        onMessageContact(contact.toCachedContact())
+                                        when (recent) {
+                                            is ResolvedRecentSearch.AppItem -> onLaunchApp(recent.app)
+                                            is ResolvedRecentSearch.ShortcutItem -> onLaunchPinnedShortcut(recent.shortcut)
+                                            is ResolvedRecentSearch.FolderItem -> onFolderClick(recent.folder)
+                                            is ResolvedRecentSearch.ContactItem -> onOpenContact(recent.contact)
+                                        }
                                     },
                                     onLongClick = {
+                                        keyboardController?.hide()
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onLongPressContact(contact.toCachedContact())
+                                        onLongPressRecentSearchItem(recent.rawItem, rectHolder.rect)
                                     }
                                 )
-                            }
-                        } else if (showContactsPermissionBanner) {
-                            item(span = { GridItemSpan(drawerCols) }, key = "contacts_permission_banner") {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = if (drawerFolders.isNotEmpty() || unifiedTiles.isNotEmpty() || visibleAppShortcuts.isNotEmpty()) 8.dp else 0.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(palette.cardSurfaceSubtle)
-                                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
-                                        .clickable(onClick = onRequestContactsPermission)
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_person),
-                                            contentDescription = null,
-                                            tint = palette.secondary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Text(
-                                            text = "Allow Contacts access to search people",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = palette.textSecondary,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    TextButton(
-                                        onClick = onRequestContactsPermission,
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                        modifier = Modifier.height(30.dp)
-                                    ) {
-                                        Text(
-                                            text = "Allow",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = palette.primary
-                                        )
-                                    }
+                                .padding(start = 7.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            when (recent) {
+                                is ResolvedRecentSearch.AppItem -> {
+                                    AppIconImage(
+                                        app = recent.app,
+                                        size = 24.dp,
+                                        iconShape = iconShape
+                                    )
+                                }
+                                is ResolvedRecentSearch.ShortcutItem -> {
+                                    val parentIcon = appIconByPackage[recent.shortcut.packageName]
+                                    PinnedShortcutIcon(
+                                        shortcut = recent.shortcut,
+                                        icon = shortcutIcons[recent.shortcut.id],
+                                        parentAppIcon = parentIcon,
+                                        size = 24.dp,
+                                        iconShape = iconShape
+                                    )
+                                }
+                                is ResolvedRecentSearch.FolderItem -> {
+                                    FolderPreviewIcon(
+                                        folder = recent.folder,
+                                        appsByKey = appsByKey,
+                                        isLinked = state.isFolderLinked(recent.folder.id),
+                                        size = 24.dp,
+                                        iconShape = iconShape,
+                                        pinnedShortcuts = state.pinnedShortcuts,
+                                        shortcutIcons = shortcutIcons,
+                                        cachedContacts = state.cachedContacts,
+                                        cachedContactPhotos = cachedContactPhotos
+                                    )
+                                }
+                                is ResolvedRecentSearch.ContactItem -> {
+                                    ContactAvatarIcon(
+                                        displayName = recent.contact.displayName,
+                                        photo = cachedContactPhotos[recent.contact.lookupKey],
+                                        size = 24.dp,
+                                        iconShape = iconShape,
+                                        showBadge = false
+                                    )
                                 }
                             }
-                        }
-                        }
-                    }
-                }
-
-                        if (showAzRail && azRailPosition == DrawerAzRailPosition.RIGHT) {
-                            DrawerAzFastScrollRail(
-                                entries = azRailEntries,
-                                visibleRailLabelState = currentVisibleRailLabelState,
-                                selectedAzLetter = azFilterResult?.letter,
-                                scrubState = scrubState,
-                                onScrubChange = { entry, yRatio ->
-                                    if (isEmbeddedWidget && isSearchFocused) clearSearchFocus()
-                                    scrubState.activeLabel = entry.label
-                                    scrubState.yRatio = yRatio
-                                    onSelectAzLetter(if (entry.label == "★") null else entry.label)
-                                    scope.launch { gridState.scrollToItem(0) }
-                                },
-                                onScrubEnd = { scrubState.activeLabel = null },
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .padding(start = 4.dp, top = 4.dp, bottom = 8.dp)
+                            Spacer(modifier = Modifier.width(7.dp))
+                            Text(
+                                text = recent.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-
-                    if (showAzRail) {
-                        DrawerAzScrubBubble(
-                            scrubState = scrubState,
-                            isLeftRail = azRailPosition == DrawerAzRailPosition.LEFT,
-                            modifier = Modifier.align(
-                                if (azRailPosition == DrawerAzRailPosition.LEFT) Alignment.TopStart else Alignment.TopEnd
-                            )
-                        )
-                    }
-
-                    val scrollTopPosition = state.settings.drawerScrollTopPosition
-                    if (!isAnyDragActive && scrollTopPosition != DrawerScrollTopPosition.OFF) {
-                        val scrollTopAlign = when (scrollTopPosition) {
-                            DrawerScrollTopPosition.LEFT -> Alignment.BottomStart
-                            DrawerScrollTopPosition.CENTER -> Alignment.BottomCenter
-                            DrawerScrollTopPosition.RIGHT -> Alignment.BottomEnd
-                            DrawerScrollTopPosition.OFF -> Alignment.BottomEnd
-                        }
-                        val leftClearance = if (
-                            scrollTopPosition == DrawerScrollTopPosition.LEFT &&
-                            showAzRail &&
-                            azRailPosition == DrawerAzRailPosition.LEFT
-                        ) 28.dp else 8.dp
-                        val rightClearance = if (
-                            scrollTopPosition == DrawerScrollTopPosition.RIGHT &&
-                            showAzRail &&
-                            azRailPosition == DrawerAzRailPosition.RIGHT
-                        ) 28.dp else 8.dp
-                        DrawerScrollToTopButton(
-                            gridState = gridState,
-                            compact = isEmbeddedWidget,
-                            onClick = {
-                                scope.launch { gridState.animateScrollToItem(0) }
-                            },
-                            modifier = Modifier
-                                .align(scrollTopAlign)
-                                .padding(
-                                    start = if (scrollTopPosition == DrawerScrollTopPosition.LEFT) leftClearance else 0.dp,
-                                    end = if (scrollTopPosition == DrawerScrollTopPosition.RIGHT) rightClearance else 0.dp,
-                                    bottom = 8.dp
-                                )
-                        )
-                    }
                 }
             }
-            }
+        }
 
-            // Bottom-docked Search Bar or Bottom-Center Dual-Gesture Search/A–Z Button
-            if (!isDraggingDrawerAppInDrawer) {
-                if (isBottomAzPadMode) {
+        if (showSections && hasNextSection) {
+            item(span = { GridItemSpan(drawerCols) }, key = "divider_recent_searches", contentType = "divider") {
+                HorizontalDivider(
+                    color = palette.divider,
+                    modifier = Modifier.padding(vertical = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+private fun LazyGridScope.drawerOtherAppsSection(
+    env: DrawerGridRenderEnv,
+    catalog: AppDrawerCatalogData,
+    hasNextSection: Boolean
+) {
+    val pinnedDrawerTiles = catalog.pinnedDrawerTiles
+    val notifiedDrawerApps = catalog.notifiedDrawerApps
+    val mostUsedTiles = catalog.mostUsedTiles
+    val resolvedRecentSearches = catalog.resolvedRecentSearches
+    val restUnifiedTiles = catalog.restUnifiedTiles
+    with(env) {
+        if (showSections) {
+            item(span = { GridItemSpan(drawerCols) }, key = "header_all_apps", contentType = "section_header") {
+                DrawerSectionHeader(
+                    title = if (pinnedDrawerTiles.isNotEmpty() || notifiedDrawerApps.isNotEmpty() || mostUsedTiles.isNotEmpty() || resolvedRecentSearches.isNotEmpty()) "Other Apps" else "All Apps",
+                    titleColor = palette.textSecondary
+                )
+            }
+        }
+
+        items(
+            items = restUnifiedTiles,
+            key = { it.stableKey },
+            contentType = { drawerUnifiedContentType(it) }
+        ) { tile ->
+            DrawerUnifiedTileCell(
+                tile = tile,
+                onWallpaper = isTransparentDrawerSurface,
+                appIconByPackage = appIconByPackage,
+                shortcutIcons = shortcutIcons,
+                cachedContactPhotos = cachedContactPhotos,
+                draggedAppKey = draggedAppKey,
+                draggedShortcutId = draggedShortcutId,
+                draggedContactLookupKey = draggedContactLookupKey,
+                hoverTarget = hoverTarget,
+                drawerIconSize = drawerIconSize,
+                drawerTilePadding = drawerTilePadding,
+                drawerLabelGap = drawerLabelGap,
+                iconShape = iconShape,
+                onRegisterDrawerBounds = onRegisterDrawerBounds,
+                onUnregisterDrawerBounds = onUnregisterDrawerBounds,
+                onLaunchApp = { app ->
+                    keyboardController?.hide()
+                    onLaunchApp(app)
+                },
+                onLaunchPinnedShortcut = { sc ->
+                    keyboardController?.hide()
+                    onLaunchPinnedShortcut(sc)
+                },
+                onOpenContact = { contact ->
+                    keyboardController?.hide()
+                    onOpenContact(contact)
+                },
+                onStartDrag = onStartDrag,
+                onDragDelta = onDragDelta,
+                onEndDrag = onEndDrag,
+                onCancelDrag = onCancelDrag
+            )
+        }
+
+        if (showSections && hasNextSection) {
+            item(span = { GridItemSpan(drawerCols) }, key = "divider_all_apps", contentType = "divider") {
+                HorizontalDivider(
+                    color = palette.divider,
+                    modifier = Modifier.padding(vertical = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+private fun LazyGridScope.drawerSearchExtraSections(
+    env: DrawerGridRenderEnv,
+    catalog: AppDrawerCatalogData,
+    showContactsPermissionBanner: Boolean
+) {
+    val drawerFolders = catalog.drawerFolders
+    val unifiedTiles = catalog.unifiedTiles
+    val visibleAppShortcuts = catalog.visibleAppShortcuts
+    val visibleContacts = catalog.visibleContacts
+    with(env) {
+        // 3. Matching App Shortcuts when searching
+        if (visibleAppShortcuts.isNotEmpty()) {
+            if (drawerFolders.isNotEmpty() || unifiedTiles.isNotEmpty()) {
+                item(span = { GridItemSpan(drawerCols) }, key = "divider_shortcuts_search") {
                     HorizontalDivider(
                         color = palette.divider,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                     )
-                    if (isOverlaySearchBarOpen || isSearching) {
-                        DrawerSearchAndOverflowRow(
-                            searchQuery = searchQuery,
-                            isSearchFocused = isSearchFocused,
-                            searchFocusRequester = searchFocusRequester,
-                            overflowMenuExpanded = overflowMenuExpanded,
-                            onSearchQueryChange = onSearchQueryChange,
-                            onSearchFocusChanged = { focused ->
-                                val wasFocused = isSearchFocused
-                                isSearchFocused = focused
-                                onSearchFocusChange?.invoke(focused)
-                                if (!focused && wasFocused && searchQuery.isEmpty()) {
-                                    isOverlaySearchBarOpen = false
-                                }
-                            },
-                            onClearSearchFocus = clearSearchFocus,
-                            alwaysShowClearWhenEmpty = true,
-                            onSearchSubmit = onSearchSubmit,
-                            showHiddenItems = showHiddenItems,
-                            hiddenItemsCount = totalHiddenItemsCount,
-                            onToggleShowHiddenItems = onToggleShowHiddenItems,
-                            onOverflowExpandedChange = { overflowMenuExpanded = it },
-                            onCreateDrawerFolder = onCreateDrawerFolder,
-                            isEditLocked = state.settings.lockLayoutEditing,
-                            hasReorderablePinnedItems = hasReorderablePinnedItems,
-                            onReorderPinnedItems = onReorderPinnedItems,
-                            onAddDrawerShortcut = onAddDrawerShortcut,
-                            onAddDrawerContact = onAddDrawerContact,
-                            onCreateContact = onCreateContact,
-                            onOpenSettings = onOpenSettings,
-                            onBackupLayout = onBackupLayout,
-                            onRestoreLayout = onRestoreLayout,
-                            modifier = Modifier.padding(bottom = if (isEmbeddedWidget) 2.dp else 10.dp)
+                }
+            }
+
+            item(span = { GridItemSpan(drawerCols) }, key = "header_shortcuts_search") {
+                DrawerSectionHeader(
+                    title = "Shortcuts",
+                    titleColor = palette.primary
+                )
+            }
+
+            items(
+                items = visibleAppShortcuts,
+                key = { "app_shortcut_result_${it.packageName}_${it.shortcutInfo.id}" },
+                span = { GridItemSpan(drawerCols) }
+            ) { shortcutItem ->
+                val parentAppIcon = appIconByPackage[shortcutItem.packageName]
+                AppShortcutSearchResultRow(
+                    shortcut = shortcutItem,
+                    parentAppIcon = parentAppIcon,
+                    iconShape = iconShape,
+                    onLaunch = {
+                        keyboardController?.hide()
+                        onLaunchAvailableShortcut(shortcutItem)
+                    },
+                    onPin = {
+                        keyboardController?.hide()
+                        onPinAvailableShortcut(shortcutItem)
+                    }
+                )
+            }
+        }
+
+        // 4. Matching Contacts when searching
+        if (visibleContacts.isNotEmpty()) {
+            if (drawerFolders.isNotEmpty() || unifiedTiles.isNotEmpty() || visibleAppShortcuts.isNotEmpty()) {
+                item(span = { GridItemSpan(drawerCols) }, key = "divider_contacts_search") {
+                    HorizontalDivider(
+                        color = palette.divider,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                    )
+                }
+            }
+
+            item(span = { GridItemSpan(drawerCols) }, key = "header_contacts_search") {
+                DrawerSectionHeader(
+                    title = "Contacts",
+                    titleColor = palette.secondary
+                )
+            }
+
+            items(
+                items = visibleContacts,
+                key = { "contact_result_${it.lookupKey}" },
+                span = { GridItemSpan(drawerCols) }
+            ) { contact ->
+                ContactSearchResultRow(
+                    contact = contact,
+                    iconShape = iconShape,
+                    onOpen = {
+                        keyboardController?.hide()
+                        onOpenContact(contact.toCachedContact())
+                    },
+                    onDial = {
+                        keyboardController?.hide()
+                        onDialContact(contact.toCachedContact())
+                    },
+                    onMessage = {
+                        keyboardController?.hide()
+                        onMessageContact(contact.toCachedContact())
+                    },
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLongPressContact(contact.toCachedContact())
+                    }
+                )
+            }
+        } else if (showContactsPermissionBanner) {
+            item(span = { GridItemSpan(drawerCols) }, key = "contacts_permission_banner") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = if (drawerFolders.isNotEmpty() || unifiedTiles.isNotEmpty() || visibleAppShortcuts.isNotEmpty()) 8.dp else 0.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.cardSurfaceSubtle)
+                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                        .clickable(onClick = onRequestContactsPermission)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_person),
+                            contentDescription = null,
+                            tint = palette.secondary,
+                            modifier = Modifier.size(18.dp)
                         )
-                    } else {
-                        DrawerBottomSearchPadBar(
-                            activeAzLetter = azFilterResult?.letter,
-                            isPadOpen = isAzPadOverlayVisible,
-                            overflowMenuExpanded = overflowMenuExpanded,
-                            showHiddenItems = showHiddenItems,
-                            hiddenItemsCount = totalHiddenItemsCount,
-                            onToggleShowHiddenItems = onToggleShowHiddenItems,
-                            padPosition = state.settings.drawerAzPadPosition,
-                            compact = isEmbeddedWidget,
-                            onTapSearch = {
-                                isAzPadOverlayVisible = false
-                                azPadHoveredLabel = null
-                                azPadAnchorRect = null
-                                hasEnteredAzPadInGesture = false
-                                isOverlaySearchBarOpen = true
-                                scope.launch {
-                                    delay(60)
-                                    runCatching { searchFocusRequester.requestFocus() }
-                                    keyboardController?.show()
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Allow Contacts access to search people",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    TextButton(
+                        onClick = onRequestContactsPermission,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier.height(30.dp)
+                    ) {
+                        Text(
+                            text = "Allow",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.primary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerBottomControlsSection(
+    state: LauncherState,
+    chrome: AppDrawerChromeState,
+    palette: LauncherPalette,
+    haptic: HapticFeedback,
+    keyboardController: SoftwareKeyboardController?,
+    scope: CoroutineScope,
+    gridState: LazyGridState,
+    searchQuery: String,
+    selectedAzLetter: String?,
+    isSearching: Boolean,
+    isEmbeddedWidget: Boolean,
+    isBottomSearch: Boolean,
+    isBottomAzPadMode: Boolean,
+    isDraggingDrawerAppInDrawer: Boolean,
+    isAnyDragActive: Boolean,
+    showHiddenItems: Boolean,
+    totalHiddenItemsCount: Int,
+    hasReorderablePinnedItems: Boolean,
+    azFilterResult: AzLetterFilterResult?,
+    azPadGridRows: List<List<DrawerAzPadCell>>,
+    azPadGapSlopPx: Float,
+    swipeUpActionAtBottom: (() -> Unit)?,
+    swipeUpAtBottomEnabled: Boolean,
+    closeHandleDragThresholdPx: Float,
+    clearSearchFocus: () -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onSelectAzLetter: (String?) -> Unit,
+    onSearchFocusChange: ((Boolean) -> Unit)?,
+    onSearchSubmit: () -> Unit,
+    onToggleShowHiddenItems: () -> Unit,
+    onCreateDrawerFolder: () -> Unit,
+    onReorderPinnedItems: () -> Unit,
+    onAddDrawerShortcut: () -> Unit,
+    onAddDrawerContact: () -> Unit,
+    onCreateContact: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onBackupLayout: () -> Unit,
+    onRestoreLayout: () -> Unit
+) {
+    if (!isDraggingDrawerAppInDrawer) {
+        if (isBottomAzPadMode) {
+            HorizontalDivider(
+                color = palette.divider,
+                modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
+            )
+            if (chrome.isOverlaySearchBarOpen || isSearching) {
+                DrawerSearchAndOverflowRow(
+                    searchQuery = searchQuery,
+                    isSearchFocused = chrome.isSearchFocused,
+                    searchFocusRequester = chrome.searchFocusRequester,
+                    overflowMenuExpanded = chrome.overflowMenuExpanded,
+                    onSearchQueryChange = onSearchQueryChange,
+                    onSearchFocusChanged = { focused ->
+                        val wasFocused = chrome.isSearchFocused
+                        chrome.isSearchFocused = focused
+                        onSearchFocusChange?.invoke(focused)
+                        if (!focused && wasFocused && searchQuery.isEmpty()) {
+                            chrome.isOverlaySearchBarOpen = false
+                        }
+                    },
+                    onClearSearchFocus = clearSearchFocus,
+                    alwaysShowClearWhenEmpty = true,
+                    onSearchSubmit = onSearchSubmit,
+                    showHiddenItems = showHiddenItems,
+                    hiddenItemsCount = totalHiddenItemsCount,
+                    onToggleShowHiddenItems = onToggleShowHiddenItems,
+                    onOverflowExpandedChange = { chrome.overflowMenuExpanded = it },
+                    onCreateDrawerFolder = onCreateDrawerFolder,
+                    isEditLocked = state.settings.lockLayoutEditing,
+                    hasReorderablePinnedItems = hasReorderablePinnedItems,
+                    onReorderPinnedItems = onReorderPinnedItems,
+                    onAddDrawerShortcut = onAddDrawerShortcut,
+                    onAddDrawerContact = onAddDrawerContact,
+                    onCreateContact = onCreateContact,
+                    onOpenSettings = onOpenSettings,
+                    onBackupLayout = onBackupLayout,
+                    onRestoreLayout = onRestoreLayout,
+                    modifier = Modifier.padding(bottom = if (isEmbeddedWidget) 2.dp else 10.dp)
+                )
+            } else {
+                DrawerBottomSearchPadBar(
+                    activeAzLetter = azFilterResult?.letter,
+                    isPadOpen = chrome.isAzPadOverlayVisible,
+                    overflowMenuExpanded = chrome.overflowMenuExpanded,
+                    showHiddenItems = showHiddenItems,
+                    hiddenItemsCount = totalHiddenItemsCount,
+                    onToggleShowHiddenItems = onToggleShowHiddenItems,
+                    padPosition = state.settings.drawerAzPadPosition,
+                    compact = isEmbeddedWidget,
+                    onTapSearch = {
+                        chrome.isAzPadOverlayVisible = false
+                        chrome.azPadHoveredLabel = null
+                        chrome.azPadAnchorRect = null
+                        chrome.hasEnteredAzPadInGesture = false
+                        chrome.isOverlaySearchBarOpen = true
+                        scope.launch {
+                            delay(60)
+                            runCatching { chrome.searchFocusRequester.requestFocus() }
+                            keyboardController?.show()
+                        }
+                    },
+                    onClearAzFilter = {
+                        onSelectAzLetter(null)
+                        scope.launch { gridState.scrollToItem(0) }
+                    },
+                    onPadOpen = { btnRect ->
+                        if (azPadGridRows.isNotEmpty()) {
+                            keyboardController?.hide()
+                            chrome.azPadAnchorRect = btnRect
+                            chrome.hasEnteredAzPadInGesture = false
+                            chrome.azPadHoveredLabel = null
+                            chrome.isAzPadOverlayVisible = true
+                        }
+                    },
+                    onPadMove = { rootPos, btnRect ->
+                        if (btnRect != null) chrome.azPadAnchorRect = btnRect
+                        when (val hit = chrome.azPadBoundsHolder.hitTest(rootPos, azPadGridRows, azPadGapSlopPx)) {
+                            AzPadHitResult.NotLaidOut -> Unit
+                            is AzPadHitResult.Cell -> {
+                                chrome.hasEnteredAzPadInGesture = true
+                                if (hit.cell.hasMatches && chrome.azPadHoveredLabel != hit.cell.label) {
+                                    chrome.azPadHoveredLabel = hit.cell.label
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectAzLetter(hit.cell.label)
+                                    scope.launch { gridState.scrollToItem(0) }
                                 }
-                            },
-                            onClearAzFilter = {
-                                onSelectAzLetter(null)
-                                scope.launch { gridState.scrollToItem(0) }
-                            },
-                            onPadOpen = { btnRect ->
-                                if (azPadGridRows.isNotEmpty()) {
-                                    keyboardController?.hide()
-                                    azPadAnchorRect = btnRect
-                                    hasEnteredAzPadInGesture = false
-                                    azPadHoveredLabel = null
-                                    isAzPadOverlayVisible = true
-                                }
-                            },
-                            onPadMove = { rootPos, btnRect ->
-                                if (btnRect != null) azPadAnchorRect = btnRect
-                                when (val hit = azPadBoundsHolder.hitTest(rootPos, azPadGridRows, azPadGapSlopPx)) {
-                                    AzPadHitResult.NotLaidOut -> Unit
-                                    is AzPadHitResult.Cell -> {
-                                        hasEnteredAzPadInGesture = true
-                                        if (hit.cell.hasMatches && azPadHoveredLabel != hit.cell.label) {
-                                            azPadHoveredLabel = hit.cell.label
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onSelectAzLetter(hit.cell.label)
+                            }
+                            AzPadHitResult.InsideEmpty -> {
+                                chrome.hasEnteredAzPadInGesture = true
+                            }
+                            AzPadHitResult.OutsidePad -> {
+                                val padRect = chrome.azPadBoundsHolder.padRect
+                                val swipedAwayFromButton = padRect != null && (
+                                    rootPos.x < padRect.left ||
+                                        rootPos.x > padRect.right ||
+                                        rootPos.y < padRect.top ||
+                                        (btnRect != null && rootPos.y > btnRect.bottom)
+                                    )
+                                if (chrome.hasEnteredAzPadInGesture || swipedAwayFromButton) {
+                                    if (chrome.azPadHoveredLabel != AZ_PAD_ALL_SENTINEL) {
+                                        chrome.azPadHoveredLabel = AZ_PAD_ALL_SENTINEL
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        if (selectedAzLetter != null) {
+                                            onSelectAzLetter(null)
                                             scope.launch { gridState.scrollToItem(0) }
                                         }
                                     }
-                                    AzPadHitResult.InsideEmpty -> {
-                                        hasEnteredAzPadInGesture = true
-                                    }
-                                    AzPadHitResult.OutsidePad -> {
-                                        val padRect = azPadBoundsHolder.padRect
-                                        val swipedAwayFromButton = padRect != null && (
-                                            rootPos.x < padRect.left ||
-                                                rootPos.x > padRect.right ||
-                                                rootPos.y < padRect.top ||
-                                                (btnRect != null && rootPos.y > btnRect.bottom)
-                                            )
-                                        if (hasEnteredAzPadInGesture || swipedAwayFromButton) {
-                                            if (azPadHoveredLabel != AZ_PAD_ALL_SENTINEL) {
-                                                azPadHoveredLabel = AZ_PAD_ALL_SENTINEL
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                if (selectedAzLetter != null) {
-                                                    onSelectAzLetter(null)
-                                                    scope.launch { gridState.scrollToItem(0) }
-                                                }
-                                            }
-                                        }
-                                    }
                                 }
-                            },
-                            onPadClose = {
-                                isAzPadOverlayVisible = false
-                                azPadHoveredLabel = null
-                                azPadAnchorRect = null
-                                hasEnteredAzPadInGesture = false
-                            },
-                            onOverflowExpandedChange = { overflowMenuExpanded = it },
-                            onCreateDrawerFolder = onCreateDrawerFolder,
-                            isEditLocked = state.settings.lockLayoutEditing,
-                            hasReorderablePinnedItems = hasReorderablePinnedItems,
-                            onReorderPinnedItems = onReorderPinnedItems,
-                            onAddDrawerShortcut = onAddDrawerShortcut,
-                            onAddDrawerContact = onAddDrawerContact,
-                            onCreateContact = onCreateContact,
-                            onOpenSettings = onOpenSettings,
-                            onBackupLayout = onBackupLayout,
-                            onRestoreLayout = onRestoreLayout
-                        )
-                    }
-                } else if (isBottomSearch) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pointerInput(swipeUpActionAtBottom, swipeUpAtBottomEnabled, isAnyDragActive, closeHandleDragThresholdPx) {
-                                if (!swipeUpAtBottomEnabled) return@pointerInput
-                                var pullUp = 0f
-                                var triggered = false
-                                detectVerticalDragGestures(
-                                    onDragStart = {
-                                        pullUp = 0f
-                                        triggered = false
-                                    },
-                                    onVerticalDrag = { _, dragAmount ->
-                                        if (triggered || isAnyDragActive) return@detectVerticalDragGestures
-                                        if (dragAmount < 0f) {
-                                            pullUp += -dragAmount
-                                            if (pullUp >= closeHandleDragThresholdPx) {
-                                                triggered = true
-                                                keyboardController?.hide()
-                                                swipeUpActionAtBottom?.invoke()
-                                            }
-                                        } else {
-                                            pullUp = 0f
-                                        }
-                                    }
-                                )
                             }
-                    ) {
-                        HorizontalDivider(
-                            color = palette.divider,
-                            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
-                        )
-                        DrawerSearchAndOverflowRow(
-                            searchQuery = searchQuery,
-                            isSearchFocused = isSearchFocused,
-                            searchFocusRequester = searchFocusRequester,
-                            overflowMenuExpanded = overflowMenuExpanded,
-                            onSearchQueryChange = onSearchQueryChange,
-                            onSearchFocusChanged = { focused ->
-                                isSearchFocused = focused
-                                onSearchFocusChange?.invoke(focused)
+                        }
+                    },
+                    onPadClose = {
+                        chrome.isAzPadOverlayVisible = false
+                        chrome.azPadHoveredLabel = null
+                        chrome.azPadAnchorRect = null
+                        chrome.hasEnteredAzPadInGesture = false
+                    },
+                    onOverflowExpandedChange = { chrome.overflowMenuExpanded = it },
+                    onCreateDrawerFolder = onCreateDrawerFolder,
+                    isEditLocked = state.settings.lockLayoutEditing,
+                    hasReorderablePinnedItems = hasReorderablePinnedItems,
+                    onReorderPinnedItems = onReorderPinnedItems,
+                    onAddDrawerShortcut = onAddDrawerShortcut,
+                    onAddDrawerContact = onAddDrawerContact,
+                    onCreateContact = onCreateContact,
+                    onOpenSettings = onOpenSettings,
+                    onBackupLayout = onBackupLayout,
+                    onRestoreLayout = onRestoreLayout
+                )
+            }
+        } else if (isBottomSearch) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(swipeUpActionAtBottom, swipeUpAtBottomEnabled, isAnyDragActive, closeHandleDragThresholdPx) {
+                        if (!swipeUpAtBottomEnabled) return@pointerInput
+                        var pullUp = 0f
+                        var triggered = false
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                pullUp = 0f
+                                triggered = false
                             },
-                            onClearSearchFocus = if (isEmbeddedWidget) clearSearchFocus else null,
-                            onSearchSubmit = onSearchSubmit,
-                            showHiddenItems = showHiddenItems,
-                            hiddenItemsCount = totalHiddenItemsCount,
-                            onToggleShowHiddenItems = onToggleShowHiddenItems,
-                            onOverflowExpandedChange = { overflowMenuExpanded = it },
-                            onCreateDrawerFolder = onCreateDrawerFolder,
-                            isEditLocked = state.settings.lockLayoutEditing,
-                            hasReorderablePinnedItems = hasReorderablePinnedItems,
-                            onReorderPinnedItems = onReorderPinnedItems,
-                            onAddDrawerShortcut = onAddDrawerShortcut,
-                            onAddDrawerContact = onAddDrawerContact,
-                            onCreateContact = onCreateContact,
-                            onOpenSettings = onOpenSettings,
-                            onBackupLayout = onBackupLayout,
-                            onRestoreLayout = onRestoreLayout,
-                            modifier = Modifier.padding(bottom = if (isEmbeddedWidget) 2.dp else 10.dp)
+                            onVerticalDrag = { _, dragAmount ->
+                                if (triggered || isAnyDragActive) return@detectVerticalDragGestures
+                                if (dragAmount < 0f) {
+                                    pullUp += -dragAmount
+                                    if (pullUp >= closeHandleDragThresholdPx) {
+                                        triggered = true
+                                        keyboardController?.hide()
+                                        swipeUpActionAtBottom?.invoke()
+                                    }
+                                } else {
+                                    pullUp = 0f
+                                }
+                            }
                         )
                     }
-                }
-            }
-            }
-
-            if (onExternalAzPadOverlayChange == null && isBottomAzPadMode && isAzPadOverlayVisible && azPadGridRows.isNotEmpty()) {
-                DrawerAzPadOverlay(
-                    rows = azPadGridRows,
-                    hoveredLabel = azPadHoveredLabel,
-                    activeAzLetter = azFilterResult?.letter,
-                    anchorButtonRect = azPadAnchorRect,
-                    boundsHolder = azPadBoundsHolder,
-                    dimBackground = state.settings.drawerAzPadDimBackground,
-                    modifier = Modifier.fillMaxSize()
+            ) {
+                HorizontalDivider(
+                    color = palette.divider,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+                )
+                DrawerSearchAndOverflowRow(
+                    searchQuery = searchQuery,
+                    isSearchFocused = chrome.isSearchFocused,
+                    searchFocusRequester = chrome.searchFocusRequester,
+                    overflowMenuExpanded = chrome.overflowMenuExpanded,
+                    onSearchQueryChange = onSearchQueryChange,
+                    onSearchFocusChanged = { focused ->
+                        chrome.isSearchFocused = focused
+                        onSearchFocusChange?.invoke(focused)
+                    },
+                    onClearSearchFocus = if (isEmbeddedWidget) clearSearchFocus else null,
+                    onSearchSubmit = onSearchSubmit,
+                    showHiddenItems = showHiddenItems,
+                    hiddenItemsCount = totalHiddenItemsCount,
+                    onToggleShowHiddenItems = onToggleShowHiddenItems,
+                    onOverflowExpandedChange = { chrome.overflowMenuExpanded = it },
+                    onCreateDrawerFolder = onCreateDrawerFolder,
+                    isEditLocked = state.settings.lockLayoutEditing,
+                    hasReorderablePinnedItems = hasReorderablePinnedItems,
+                    onReorderPinnedItems = onReorderPinnedItems,
+                    onAddDrawerShortcut = onAddDrawerShortcut,
+                    onAddDrawerContact = onAddDrawerContact,
+                    onCreateContact = onCreateContact,
+                    onOpenSettings = onOpenSettings,
+                    onBackupLayout = onBackupLayout,
+                    onRestoreLayout = onRestoreLayout,
+                    modifier = Modifier.padding(bottom = if (isEmbeddedWidget) 2.dp else 10.dp)
                 )
             }
         }

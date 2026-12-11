@@ -1087,8 +1087,6 @@ internal fun LauncherDialogsHost(
     visibleNotifications: List<ActiveNotificationItem>,
     callbacks: LauncherActivityCallbacks
 ) {
-    val context = LocalContext.current
-    val launcherState = stateHolder.state
     val createFolderForPicker: (String, FolderLocation) -> LauncherFolder = { name, location ->
         if (location == FolderLocation.DRAWER) {
             stateHolder.createDrawerFolder(name, emptyList())
@@ -1096,6 +1094,69 @@ internal fun LauncherDialogsHost(
             stateHolder.createHomeFolder(name, emptyList(), currentPageIndex)
         }
     }
+
+    LauncherPinConfirmDialogsHost(
+        ui = ui,
+        stateHolder = stateHolder,
+        currentPageIndex = currentPageIndex,
+        pendingSystemPinRequest = pendingSystemPinRequest,
+        pendingLegacyPinRequest = pendingLegacyPinRequest,
+        createFolderForPicker = createFolderForPicker,
+        callbacks = callbacks
+    )
+
+    LauncherHomeAndSettingsDialogsHost(
+        ui = ui,
+        stateHolder = stateHolder,
+        pagerState = pagerState,
+        scope = scope,
+        appsByKey = appsByKey,
+        appIconByPackage = appIconByPackage,
+        currentPageIndex = currentPageIndex,
+        hasNotificationAccess = hasNotificationAccess,
+        hasLockAccessibility = hasLockAccessibility,
+        hasLocationPermission = hasLocationPermission,
+        hasContactsPermission = hasContactsPermission,
+        callbacks = callbacks
+    )
+
+    LauncherNotificationDialogsHost(
+        ui = ui,
+        stateHolder = stateHolder,
+        hasNotificationAccess = hasNotificationAccess,
+        visibleNotifications = visibleNotifications,
+        callbacks = callbacks
+    )
+
+    LauncherFolderManagementDialogsHost(
+        ui = ui,
+        stateHolder = stateHolder,
+        currentPageIndex = currentPageIndex,
+        createFolderForPicker = createFolderForPicker,
+        callbacks = callbacks
+    )
+
+    LauncherItemPickerDialogsHost(
+        ui = ui,
+        stateHolder = stateHolder,
+        appIconByPackage = appIconByPackage,
+        hasContactsPermission = hasContactsPermission,
+        callbacks = callbacks
+    )
+}
+
+@Composable
+private fun LauncherPinConfirmDialogsHost(
+    ui: LauncherUiState,
+    stateHolder: LauncherStateHolder,
+    currentPageIndex: Int,
+    pendingSystemPinRequest: LauncherApps.PinItemRequest?,
+    pendingLegacyPinRequest: LegacyShortcutRequest?,
+    createFolderForPicker: (String, FolderLocation) -> LauncherFolder,
+    callbacks: LauncherActivityCallbacks
+) {
+    val context = LocalContext.current
+    val launcherState = stateHolder.state
 
     // Pin an app shortcut directly from App Drawer search results
     ui.pendingPinSearchShortcut?.let { item ->
@@ -1241,6 +1302,24 @@ internal fun LauncherDialogsHost(
             }
         )
     }
+}
+
+@Composable
+private fun LauncherHomeAndSettingsDialogsHost(
+    ui: LauncherUiState,
+    stateHolder: LauncherStateHolder,
+    pagerState: PagerState,
+    scope: CoroutineScope,
+    appsByKey: Map<String, AppInfo>,
+    appIconByPackage: Map<String, ImageBitmap?>,
+    currentPageIndex: Int,
+    hasNotificationAccess: Boolean,
+    hasLockAccessibility: Boolean,
+    hasLocationPermission: Boolean,
+    hasContactsPermission: Boolean,
+    callbacks: LauncherActivityCallbacks
+) {
+    val launcherState = stateHolder.state
 
     if (ui.isHomeMenuOpen) {
         HomeBackgroundMenuDialog(
@@ -1429,6 +1508,73 @@ internal fun LauncherDialogsHost(
         )
     }
 
+    if (ui.isReorderPinnedDrawerOpen) {
+        ReorderPinnedDrawerItemsDialog(
+            orderedTokens = launcherState.orderedPinnedDrawerItemTokens(),
+            appsByKey = appsByKey,
+            appIconByPackage = appIconByPackage,
+            pinnedShortcuts = launcherState.pinnedShortcuts,
+            shortcutIcons = ui.shortcutIcons,
+            iconShape = launcherState.settings.iconShape,
+            onMoveItem = { token, delta -> stateHolder.movePinnedDrawerItem(token, delta) },
+            onUnpinToken = { token ->
+                val appKey = DrawerPinnedItemKeys.appKeyFrom(token)
+                val scId = DrawerPinnedItemKeys.shortcutIdFrom(token)
+                when {
+                    appKey != null -> stateHolder.togglePinAppInDrawer(appKey)
+                    scId != null -> stateHolder.togglePinShortcutInDrawer(scId)
+                }
+            },
+            onDismiss = { ui.isReorderPinnedDrawerOpen = false }
+        )
+    }
+
+    if (ui.isWeatherConfigOpen) {
+        WeatherConfigDialog(
+            currentApiKey = launcherState.settings.weatherApiKey,
+            currentManualLocation = launcherState.settings.weatherManualLocation,
+            currentUseFahrenheit = launcherState.settings.weatherUseFahrenheit,
+            currentUpdateIntervalMinutes = launcherState.settings.weatherUpdateIntervalMinutes,
+            currentShowFeelsLike = launcherState.settings.weatherShowFeelsLike,
+            currentShowHighLow = launcherState.settings.weatherShowHighLow,
+            currentShowHumidity = launcherState.settings.weatherShowHumidity,
+            currentShowPrecipitation = launcherState.settings.weatherShowPrecipitation,
+            currentShowWind = launcherState.settings.weatherShowWind,
+            currentShowSunrise = launcherState.settings.weatherShowSunrise,
+            currentShowSunset = launcherState.settings.weatherShowSunset,
+            hasLocationPermission = hasLocationPermission,
+            onDismiss = { ui.isWeatherConfigOpen = false },
+            onRequestLocationPermission = callbacks.onRequestLocationPermission,
+            onSave = { key, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset ->
+                stateHolder.setWeatherConfig(
+                    apiKey = key,
+                    manualLocation = location,
+                    useFahrenheit = fahrenheit,
+                    updateIntervalMinutes = intervalMinutes,
+                    showFeelsLike = showFeelsLike,
+                    showHighLow = showHighLow,
+                    showHumidity = showHumidity,
+                    showPrecipitation = showPrecipitation,
+                    showWind = showWind,
+                    showSunrise = showSunrise,
+                    showSunset = showSunset
+                )
+                ui.weatherRefreshTick++
+            }
+        )
+    }
+}
+
+@Composable
+private fun LauncherNotificationDialogsHost(
+    ui: LauncherUiState,
+    stateHolder: LauncherStateHolder,
+    hasNotificationAccess: Boolean,
+    visibleNotifications: List<ActiveNotificationItem>,
+    callbacks: LauncherActivityCallbacks
+) {
+    val launcherState = stateHolder.state
+
     ui.appNotificationDialogTarget?.let { targetApp ->
         val appNotifications = remember(visibleNotifications, targetApp.packageName) {
             visibleNotifications.filter { it.packageName == targetApp.packageName }
@@ -1483,27 +1629,6 @@ internal fun LauncherDialogsHost(
                 ui.appNotificationDialogTarget = null
                 ui.notificationRuleEditorSeed = NotificationRuleEditorSeed(fromNotification = notif)
             }
-        )
-    }
-
-    if (ui.isReorderPinnedDrawerOpen) {
-        ReorderPinnedDrawerItemsDialog(
-            orderedTokens = launcherState.orderedPinnedDrawerItemTokens(),
-            appsByKey = appsByKey,
-            appIconByPackage = appIconByPackage,
-            pinnedShortcuts = launcherState.pinnedShortcuts,
-            shortcutIcons = ui.shortcutIcons,
-            iconShape = launcherState.settings.iconShape,
-            onMoveItem = { token, delta -> stateHolder.movePinnedDrawerItem(token, delta) },
-            onUnpinToken = { token ->
-                val appKey = DrawerPinnedItemKeys.appKeyFrom(token)
-                val scId = DrawerPinnedItemKeys.shortcutIdFrom(token)
-                when {
-                    appKey != null -> stateHolder.togglePinAppInDrawer(appKey)
-                    scId != null -> stateHolder.togglePinShortcutInDrawer(scId)
-                }
-            },
-            onDismiss = { ui.isReorderPinnedDrawerOpen = false }
         )
     }
 
@@ -1587,41 +1712,17 @@ internal fun LauncherDialogsHost(
             }
         )
     }
+}
 
-    if (ui.isWeatherConfigOpen) {
-        WeatherConfigDialog(
-            currentApiKey = launcherState.settings.weatherApiKey,
-            currentManualLocation = launcherState.settings.weatherManualLocation,
-            currentUseFahrenheit = launcherState.settings.weatherUseFahrenheit,
-            currentUpdateIntervalMinutes = launcherState.settings.weatherUpdateIntervalMinutes,
-            currentShowFeelsLike = launcherState.settings.weatherShowFeelsLike,
-            currentShowHighLow = launcherState.settings.weatherShowHighLow,
-            currentShowHumidity = launcherState.settings.weatherShowHumidity,
-            currentShowPrecipitation = launcherState.settings.weatherShowPrecipitation,
-            currentShowWind = launcherState.settings.weatherShowWind,
-            currentShowSunrise = launcherState.settings.weatherShowSunrise,
-            currentShowSunset = launcherState.settings.weatherShowSunset,
-            hasLocationPermission = hasLocationPermission,
-            onDismiss = { ui.isWeatherConfigOpen = false },
-            onRequestLocationPermission = callbacks.onRequestLocationPermission,
-            onSave = { key, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset ->
-                stateHolder.setWeatherConfig(
-                    apiKey = key,
-                    manualLocation = location,
-                    useFahrenheit = fahrenheit,
-                    updateIntervalMinutes = intervalMinutes,
-                    showFeelsLike = showFeelsLike,
-                    showHighLow = showHighLow,
-                    showHumidity = showHumidity,
-                    showPrecipitation = showPrecipitation,
-                    showWind = showWind,
-                    showSunrise = showSunrise,
-                    showSunset = showSunset
-                )
-                ui.weatherRefreshTick++
-            }
-        )
-    }
+@Composable
+private fun LauncherFolderManagementDialogsHost(
+    ui: LauncherUiState,
+    stateHolder: LauncherStateHolder,
+    currentPageIndex: Int,
+    createFolderForPicker: (String, FolderLocation) -> LauncherFolder,
+    callbacks: LauncherActivityCallbacks
+) {
+    val launcherState = stateHolder.state
 
     ui.movingWidgetToFolderId?.let { widgetItemId ->
         PickFolderForWidgetDialog(
@@ -1844,6 +1945,18 @@ internal fun LauncherDialogsHost(
             )
         }
     }
+}
+
+@Composable
+private fun LauncherItemPickerDialogsHost(
+    ui: LauncherUiState,
+    stateHolder: LauncherStateHolder,
+    appIconByPackage: Map<String, ImageBitmap?>,
+    hasContactsPermission: Boolean,
+    callbacks: LauncherActivityCallbacks
+) {
+    val context = LocalContext.current
+    val launcherState = stateHolder.state
 
     ui.widgetPickerDestination?.let { dest ->
         val pickerTitle = when (dest) {
