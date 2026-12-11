@@ -126,6 +126,11 @@ object DrawerLayoutConfig {
     const val MIN_HEIGHT_PERCENT = 55
     const val MAX_HEIGHT_PERCENT = 100
     const val HEIGHT_STEP_PERCENT = 5
+
+    const val DEFAULT_AZ_PAD_WIDTH_PERCENT = 75
+    const val MIN_AZ_PAD_WIDTH_PERCENT = 60
+    const val MAX_AZ_PAD_WIDTH_PERCENT = 100
+    const val AZ_PAD_WIDTH_STEP_PERCENT = 5
 }
 
 enum class DrawerSearchBarPosition(
@@ -1100,6 +1105,7 @@ data class LauncherSettings(
     val drawerSearchBarPosition: DrawerSearchBarPosition = DrawerSearchBarPosition.TOP,
     val drawerAzRailPosition: DrawerAzRailPosition = DrawerAzRailPosition.OFF,
     val drawerAzPadPosition: DrawerAzPadPosition = DrawerAzPadPosition.BOTTOM_CENTER,
+    val drawerAzPadWidthPercent: Int = DrawerLayoutConfig.DEFAULT_AZ_PAD_WIDTH_PERCENT,
     val drawerAzPadDimBackground: Boolean = false,
     val drawerScrollTopPosition: DrawerScrollTopPosition = DrawerScrollTopPosition.RIGHT,
     val subGridPositioning: Boolean = true,
@@ -1135,6 +1141,10 @@ data class LauncherSettings(
     val mostUsedIncludeContacts: Boolean = true,
     val mostUsedFolderLimit: Int = SmartFolders.SMART_FOLDER_APP_LIMIT,
     val showRecentSearchesInDrawer: Boolean = true,
+    val recentSearchIncludeApps: Boolean = true,
+    val recentSearchIncludeShortcuts: Boolean = true,
+    val recentSearchIncludeContacts: Boolean = true,
+    val recentSearchIncludeFolders: Boolean = true,
     val recentSearchLimit: Int = RecentSearchConfig.DEFAULT_LIMIT,
     val recentSearchStyle: RecentSearchStyleOption = RecentSearchStyleOption.ICON_GRID,
     val recentSearchCornerRadiusDp: Int = RecentSearchConfig.DEFAULT_CORNER_RADIUS_DP,

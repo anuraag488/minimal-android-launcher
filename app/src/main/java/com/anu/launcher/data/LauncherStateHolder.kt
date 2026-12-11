@@ -973,6 +973,22 @@ class LauncherStateHolder(
         }
     }
 
+    fun setRecentSearchIncludeApps(include: Boolean) {
+        update { it.copy(settings = it.settings.copy(recentSearchIncludeApps = include)) }
+    }
+
+    fun setRecentSearchIncludeShortcuts(include: Boolean) {
+        update { it.copy(settings = it.settings.copy(recentSearchIncludeShortcuts = include)) }
+    }
+
+    fun setRecentSearchIncludeContacts(include: Boolean) {
+        update { it.copy(settings = it.settings.copy(recentSearchIncludeContacts = include)) }
+    }
+
+    fun setRecentSearchIncludeFolders(include: Boolean) {
+        update { it.copy(settings = it.settings.copy(recentSearchIncludeFolders = include)) }
+    }
+
     fun setRecentSearchLimit(limit: Int) {
         val clamped = limit.coerceIn(
             RecentSearchConfig.MIN_LIMIT,
@@ -1316,6 +1332,14 @@ class LauncherStateHolder(
 
     fun setDrawerAzPadPosition(position: DrawerAzPadPosition) {
         update { it.copy(settings = it.settings.copy(drawerAzPadPosition = position)) }
+    }
+
+    fun setDrawerAzPadWidthPercent(percent: Int) {
+        val clamped = percent.coerceIn(
+            DrawerLayoutConfig.MIN_AZ_PAD_WIDTH_PERCENT,
+            DrawerLayoutConfig.MAX_AZ_PAD_WIDTH_PERCENT
+        )
+        update { it.copy(settings = it.settings.copy(drawerAzPadWidthPercent = clamped)) }
     }
 
     fun setDrawerAzPadDimBackground(dim: Boolean) {

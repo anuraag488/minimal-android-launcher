@@ -1898,6 +1898,7 @@ internal fun LauncherRoot(
                     anchorButtonRect = padState.anchorButtonRect,
                     boundsHolder = padState.boundsHolder,
                     dimBackground = launcherState.settings.drawerAzPadDimBackground,
+                    widthPercent = launcherState.settings.drawerAzPadWidthPercent,
                     modifier = Modifier.fillMaxSize()
                 )
             }

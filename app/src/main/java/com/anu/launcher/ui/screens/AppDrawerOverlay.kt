@@ -733,8 +733,12 @@ fun AppDrawerOverlay(
                     state = state,
                     chrome = chrome,
                     palette = palette,
+                    haptic = haptic,
                     keyboardController = keyboardController,
+                    scope = scope,
+                    gridState = gridState,
                     searchQuery = searchQuery,
+                    selectedAzLetter = selectedAzLetter,
                     isSearching = catalog.isSearching,
                     isEmbeddedWidget = isEmbeddedWidget,
                     isBottomSearch = isBottomSearch,
@@ -748,11 +752,14 @@ fun AppDrawerOverlay(
                     topResultLabel = topResultLabel,
                     hintText = hintText,
                     azFilterResult = azData.azFilterResult,
+                    azPadGridRows = azData.azPadGridRows,
+                    azPadGapSlopPx = azPadGapSlopPx,
                     showHiddenItems = showHiddenItems,
                     totalHiddenItemsCount = catalog.totalHiddenItemsCount,
                     hasReorderablePinnedItems = catalog.hasReorderablePinnedItems,
                     clearSearchFocus = clearSearchFocus,
                     onSearchQueryChange = onSearchQueryChange,
+                    onSelectAzLetter = onSelectAzLetter,
                     onSearchFocusChange = onSearchFocusChange,
                     onSearchSubmit = onSearchSubmit,
                     onToggleShowHiddenItems = onToggleShowHiddenItems,
@@ -897,6 +904,7 @@ fun AppDrawerOverlay(
                     anchorButtonRect = chrome.azPadAnchorRect,
                     boundsHolder = chrome.azPadBoundsHolder,
                     dimBackground = state.settings.drawerAzPadDimBackground,
+                    widthPercent = state.settings.drawerAzPadWidthPercent,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -1388,6 +1396,10 @@ private fun rememberAppDrawerCatalogData(
     val resolvedRecentSearches = remember(
         state.recentSearchItems,
         showRecentSearchesSection,
+        state.settings.recentSearchIncludeApps,
+        state.settings.recentSearchIncludeShortcuts,
+        state.settings.recentSearchIncludeContacts,
+        state.settings.recentSearchIncludeFolders,
         state.settings.recentSearchLimit,
         state.folders,
         state.pinnedShortcuts,
@@ -1419,15 +1431,15 @@ private fun rememberAppDrawerCatalogData(
             state.recentSearchItems.mapNotNull { item ->
                 when (item) {
                     is RecentSearchItem.App -> {
-                        if (item.appKey in pinnedDrawerAppKeySet || item.appKey in muApps || item.appKey in notifiedDrawerAppKeys || item.appKey in hiddenAppsInHighlights) null
+                        if (!state.settings.recentSearchIncludeApps || item.appKey in pinnedDrawerAppKeySet || item.appKey in muApps || item.appKey in notifiedDrawerAppKeys || item.appKey in hiddenAppsInHighlights) null
                         else appsByKey[item.appKey]?.let { ResolvedRecentSearch.AppItem(item, it) }
                     }
                     is RecentSearchItem.Shortcut -> {
-                        if (item.shortcutId in pinnedDrawerShortcutIdSet || item.shortcutId in muShortcuts || item.shortcutId in hiddenShortcutsInHighlights) null
+                        if (!state.settings.recentSearchIncludeShortcuts || item.shortcutId in pinnedDrawerShortcutIdSet || item.shortcutId in muShortcuts || item.shortcutId in hiddenShortcutsInHighlights) null
                         else state.pinnedShortcuts[item.shortcutId]?.let { ResolvedRecentSearch.ShortcutItem(item, it) }
                     }
                     is RecentSearchItem.Folder -> {
-                        if (item.folderId in shownFolderIds || item.folderId in hiddenFoldersInHighlights) null
+                        if (!state.settings.recentSearchIncludeFolders || item.folderId in shownFolderIds || item.folderId in hiddenFoldersInHighlights) null
                         else state.resolveFolder(
                             folderId = item.folderId,
                             availableAppKeys = appsByKey.keys,
@@ -1438,7 +1450,7 @@ private fun rememberAppDrawerCatalogData(
                         }
                     }
                     is RecentSearchItem.Contact -> {
-                        if (item.lookupKey in muContacts || item.lookupKey in hiddenContactsInHighlights) null
+                        if (!state.settings.recentSearchIncludeContacts || item.lookupKey in muContacts || item.lookupKey in hiddenContactsInHighlights) null
                         else state.cachedContacts[item.lookupKey]?.let { ResolvedRecentSearch.ContactItem(item, it) }
                     }
                 }
@@ -2007,8 +2019,12 @@ private fun DrawerTopHeaderSection(
     state: LauncherState,
     chrome: AppDrawerChromeState,
     palette: LauncherPalette,
+    haptic: HapticFeedback,
     keyboardController: SoftwareKeyboardController?,
+    scope: CoroutineScope,
+    gridState: LazyGridState,
     searchQuery: String,
+    selectedAzLetter: String?,
     isSearching: Boolean,
     isEmbeddedWidget: Boolean,
     isBottomSearch: Boolean,
@@ -2022,11 +2038,14 @@ private fun DrawerTopHeaderSection(
     topResultLabel: String?,
     hintText: String,
     azFilterResult: AzLetterFilterResult?,
+    azPadGridRows: List<List<DrawerAzPadCell>>,
+    azPadGapSlopPx: Float,
     showHiddenItems: Boolean,
     totalHiddenItemsCount: Int,
     hasReorderablePinnedItems: Boolean,
     clearSearchFocus: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
+    onSelectAzLetter: (String?) -> Unit,
     onSearchFocusChange: ((Boolean) -> Unit)?,
     onSearchSubmit: () -> Unit,
     onToggleShowHiddenItems: () -> Unit,
@@ -2117,7 +2136,54 @@ private fun DrawerTopHeaderSection(
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
-        } else if (!isBottomSearch && !isBottomAzPadMode) {
+        } else if (!isBottomSearch && isBottomAzPadMode) {
+            DrawerAzPadControlCluster(
+                state = state,
+                chrome = chrome,
+                palette = palette,
+                haptic = haptic,
+                keyboardController = keyboardController,
+                scope = scope,
+                gridState = gridState,
+                searchQuery = searchQuery,
+                selectedAzLetter = selectedAzLetter,
+                isSearching = isSearching,
+                isEmbeddedWidget = isEmbeddedWidget,
+                isAtTop = true,
+                showHiddenItems = showHiddenItems,
+                totalHiddenItemsCount = totalHiddenItemsCount,
+                hasReorderablePinnedItems = hasReorderablePinnedItems,
+                azFilterResult = azFilterResult,
+                azPadGridRows = azPadGridRows,
+                azPadGapSlopPx = azPadGapSlopPx,
+                clearSearchFocus = clearSearchFocus,
+                onSearchQueryChange = onSearchQueryChange,
+                onSelectAzLetter = onSelectAzLetter,
+                onSearchFocusChange = onSearchFocusChange,
+                onSearchSubmit = onSearchSubmit,
+                onToggleShowHiddenItems = onToggleShowHiddenItems,
+                onCreateDrawerFolder = onCreateDrawerFolder,
+                onReorderPinnedItems = onReorderPinnedItems,
+                onAddDrawerShortcut = onAddDrawerShortcut,
+                onAddDrawerContact = onAddDrawerContact,
+                onCreateContact = onCreateContact,
+                onOpenSettings = onOpenSettings,
+                onBackupLayout = onBackupLayout,
+                onRestoreLayout = onRestoreLayout
+            )
+            if (isSearching && topResultLabel != null) {
+                Text(
+                    text = hintText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.primary,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+            HorizontalDivider(
+                color = palette.divider,
+                modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
+            )
+        } else if (!isBottomSearch) {
             DrawerSearchAndOverflowRow(
                 searchQuery = searchQuery,
                 isSearchFocused = chrome.isSearchFocused,
@@ -3750,6 +3816,174 @@ private fun LazyGridScope.drawerSearchExtraSections(
 }
 
 @Composable
+private fun DrawerAzPadControlCluster(
+    state: LauncherState,
+    chrome: AppDrawerChromeState,
+    palette: LauncherPalette,
+    haptic: HapticFeedback,
+    keyboardController: SoftwareKeyboardController?,
+    scope: CoroutineScope,
+    gridState: LazyGridState,
+    searchQuery: String,
+    selectedAzLetter: String?,
+    isSearching: Boolean,
+    isEmbeddedWidget: Boolean,
+    isAtTop: Boolean,
+    showHiddenItems: Boolean,
+    totalHiddenItemsCount: Int,
+    hasReorderablePinnedItems: Boolean,
+    azFilterResult: AzLetterFilterResult?,
+    azPadGridRows: List<List<DrawerAzPadCell>>,
+    azPadGapSlopPx: Float,
+    clearSearchFocus: () -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onSelectAzLetter: (String?) -> Unit,
+    onSearchFocusChange: ((Boolean) -> Unit)?,
+    onSearchSubmit: () -> Unit,
+    onToggleShowHiddenItems: () -> Unit,
+    onCreateDrawerFolder: () -> Unit,
+    onReorderPinnedItems: () -> Unit,
+    onAddDrawerShortcut: () -> Unit,
+    onAddDrawerContact: () -> Unit,
+    onCreateContact: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onBackupLayout: () -> Unit,
+    onRestoreLayout: () -> Unit
+) {
+    if (chrome.isOverlaySearchBarOpen || isSearching) {
+        DrawerSearchAndOverflowRow(
+            searchQuery = searchQuery,
+            isSearchFocused = chrome.isSearchFocused,
+            searchFocusRequester = chrome.searchFocusRequester,
+            overflowMenuExpanded = chrome.overflowMenuExpanded,
+            onSearchQueryChange = onSearchQueryChange,
+            onSearchFocusChanged = { focused ->
+                val wasFocused = chrome.isSearchFocused
+                chrome.isSearchFocused = focused
+                onSearchFocusChange?.invoke(focused)
+                if (!focused && wasFocused && searchQuery.isEmpty()) {
+                    chrome.isOverlaySearchBarOpen = false
+                }
+            },
+            onClearSearchFocus = clearSearchFocus,
+            alwaysShowClearWhenEmpty = true,
+            onSearchSubmit = onSearchSubmit,
+            showHiddenItems = showHiddenItems,
+            hiddenItemsCount = totalHiddenItemsCount,
+            onToggleShowHiddenItems = onToggleShowHiddenItems,
+            onOverflowExpandedChange = { chrome.overflowMenuExpanded = it },
+            onCreateDrawerFolder = onCreateDrawerFolder,
+            isEditLocked = state.settings.lockLayoutEditing,
+            hasReorderablePinnedItems = hasReorderablePinnedItems,
+            onReorderPinnedItems = onReorderPinnedItems,
+            onAddDrawerShortcut = onAddDrawerShortcut,
+            onAddDrawerContact = onAddDrawerContact,
+            onCreateContact = onCreateContact,
+            onOpenSettings = onOpenSettings,
+            onBackupLayout = onBackupLayout,
+            onRestoreLayout = onRestoreLayout,
+            modifier = Modifier.padding(
+                bottom = if (isEmbeddedWidget) 2.dp else if (isAtTop) 4.dp else 10.dp
+            )
+        )
+    } else {
+        DrawerBottomSearchPadBar(
+            activeAzLetter = azFilterResult?.letter,
+            isPadOpen = chrome.isAzPadOverlayVisible,
+            overflowMenuExpanded = chrome.overflowMenuExpanded,
+            showHiddenItems = showHiddenItems,
+            hiddenItemsCount = totalHiddenItemsCount,
+            onToggleShowHiddenItems = onToggleShowHiddenItems,
+            padPosition = state.settings.drawerAzPadPosition,
+            isAtTop = isAtTop,
+            compact = isEmbeddedWidget,
+            onTapSearch = {
+                chrome.isAzPadOverlayVisible = false
+                chrome.azPadHoveredLabel = null
+                chrome.azPadAnchorRect = null
+                chrome.hasEnteredAzPadInGesture = false
+                chrome.isOverlaySearchBarOpen = true
+                scope.launch {
+                    delay(60)
+                    runCatching { chrome.searchFocusRequester.requestFocus() }
+                    keyboardController?.show()
+                }
+            },
+            onClearAzFilter = {
+                onSelectAzLetter(null)
+                scope.launch { gridState.scrollToItem(0) }
+            },
+            onPadOpen = { btnRect ->
+                if (azPadGridRows.isNotEmpty()) {
+                    keyboardController?.hide()
+                    chrome.azPadAnchorRect = btnRect
+                    chrome.hasEnteredAzPadInGesture = false
+                    chrome.azPadHoveredLabel = null
+                    chrome.isAzPadOverlayVisible = true
+                }
+            },
+            onPadMove = { rootPos, btnRect ->
+                if (btnRect != null) chrome.azPadAnchorRect = btnRect
+                when (val hit = chrome.azPadBoundsHolder.hitTest(rootPos, azPadGridRows, azPadGapSlopPx)) {
+                    AzPadHitResult.NotLaidOut -> Unit
+                    is AzPadHitResult.Cell -> {
+                        chrome.hasEnteredAzPadInGesture = true
+                        if (hit.cell.hasMatches && chrome.azPadHoveredLabel != hit.cell.label) {
+                            chrome.azPadHoveredLabel = hit.cell.label
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectAzLetter(hit.cell.label)
+                            scope.launch { gridState.scrollToItem(0) }
+                        }
+                    }
+                    AzPadHitResult.InsideEmpty -> {
+                        chrome.hasEnteredAzPadInGesture = true
+                    }
+                    AzPadHitResult.OutsidePad -> {
+                        val padRect = chrome.azPadBoundsHolder.padRect
+                        val swipedAwayFromButton = padRect != null && (
+                            rootPos.x < padRect.left ||
+                                rootPos.x > padRect.right ||
+                                if (isAtTop) {
+                                    rootPos.y > padRect.bottom || (btnRect != null && rootPos.y < btnRect.top)
+                                } else {
+                                    rootPos.y < padRect.top || (btnRect != null && rootPos.y > btnRect.bottom)
+                                }
+                            )
+                        if (chrome.hasEnteredAzPadInGesture || swipedAwayFromButton) {
+                            if (chrome.azPadHoveredLabel != AZ_PAD_ALL_SENTINEL) {
+                                chrome.azPadHoveredLabel = AZ_PAD_ALL_SENTINEL
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (selectedAzLetter != null) {
+                                    onSelectAzLetter(null)
+                                    scope.launch { gridState.scrollToItem(0) }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            onPadClose = {
+                chrome.isAzPadOverlayVisible = false
+                chrome.azPadHoveredLabel = null
+                chrome.azPadAnchorRect = null
+                chrome.hasEnteredAzPadInGesture = false
+            },
+            onOverflowExpandedChange = { chrome.overflowMenuExpanded = it },
+            onCreateDrawerFolder = onCreateDrawerFolder,
+            isEditLocked = state.settings.lockLayoutEditing,
+            hasReorderablePinnedItems = hasReorderablePinnedItems,
+            onReorderPinnedItems = onReorderPinnedItems,
+            onAddDrawerShortcut = onAddDrawerShortcut,
+            onAddDrawerContact = onAddDrawerContact,
+            onCreateContact = onCreateContact,
+            onOpenSettings = onOpenSettings,
+            onBackupLayout = onBackupLayout,
+            onRestoreLayout = onRestoreLayout
+        )
+    }
+}
+
+@Composable
 private fun DrawerBottomControlsSection(
     state: LauncherState,
     chrome: AppDrawerChromeState,
@@ -3790,138 +4024,47 @@ private fun DrawerBottomControlsSection(
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit
 ) {
-    if (!isDraggingDrawerAppInDrawer) {
+    if (!isDraggingDrawerAppInDrawer && isBottomSearch) {
         if (isBottomAzPadMode) {
             HorizontalDivider(
                 color = palette.divider,
                 modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
             )
-            if (chrome.isOverlaySearchBarOpen || isSearching) {
-                DrawerSearchAndOverflowRow(
-                    searchQuery = searchQuery,
-                    isSearchFocused = chrome.isSearchFocused,
-                    searchFocusRequester = chrome.searchFocusRequester,
-                    overflowMenuExpanded = chrome.overflowMenuExpanded,
-                    onSearchQueryChange = onSearchQueryChange,
-                    onSearchFocusChanged = { focused ->
-                        val wasFocused = chrome.isSearchFocused
-                        chrome.isSearchFocused = focused
-                        onSearchFocusChange?.invoke(focused)
-                        if (!focused && wasFocused && searchQuery.isEmpty()) {
-                            chrome.isOverlaySearchBarOpen = false
-                        }
-                    },
-                    onClearSearchFocus = clearSearchFocus,
-                    alwaysShowClearWhenEmpty = true,
-                    onSearchSubmit = onSearchSubmit,
-                    showHiddenItems = showHiddenItems,
-                    hiddenItemsCount = totalHiddenItemsCount,
-                    onToggleShowHiddenItems = onToggleShowHiddenItems,
-                    onOverflowExpandedChange = { chrome.overflowMenuExpanded = it },
-                    onCreateDrawerFolder = onCreateDrawerFolder,
-                    isEditLocked = state.settings.lockLayoutEditing,
-                    hasReorderablePinnedItems = hasReorderablePinnedItems,
-                    onReorderPinnedItems = onReorderPinnedItems,
-                    onAddDrawerShortcut = onAddDrawerShortcut,
-                    onAddDrawerContact = onAddDrawerContact,
-                    onCreateContact = onCreateContact,
-                    onOpenSettings = onOpenSettings,
-                    onBackupLayout = onBackupLayout,
-                    onRestoreLayout = onRestoreLayout,
-                    modifier = Modifier.padding(bottom = if (isEmbeddedWidget) 2.dp else 10.dp)
-                )
-            } else {
-                DrawerBottomSearchPadBar(
-                    activeAzLetter = azFilterResult?.letter,
-                    isPadOpen = chrome.isAzPadOverlayVisible,
-                    overflowMenuExpanded = chrome.overflowMenuExpanded,
-                    showHiddenItems = showHiddenItems,
-                    hiddenItemsCount = totalHiddenItemsCount,
-                    onToggleShowHiddenItems = onToggleShowHiddenItems,
-                    padPosition = state.settings.drawerAzPadPosition,
-                    compact = isEmbeddedWidget,
-                    onTapSearch = {
-                        chrome.isAzPadOverlayVisible = false
-                        chrome.azPadHoveredLabel = null
-                        chrome.azPadAnchorRect = null
-                        chrome.hasEnteredAzPadInGesture = false
-                        chrome.isOverlaySearchBarOpen = true
-                        scope.launch {
-                            delay(60)
-                            runCatching { chrome.searchFocusRequester.requestFocus() }
-                            keyboardController?.show()
-                        }
-                    },
-                    onClearAzFilter = {
-                        onSelectAzLetter(null)
-                        scope.launch { gridState.scrollToItem(0) }
-                    },
-                    onPadOpen = { btnRect ->
-                        if (azPadGridRows.isNotEmpty()) {
-                            keyboardController?.hide()
-                            chrome.azPadAnchorRect = btnRect
-                            chrome.hasEnteredAzPadInGesture = false
-                            chrome.azPadHoveredLabel = null
-                            chrome.isAzPadOverlayVisible = true
-                        }
-                    },
-                    onPadMove = { rootPos, btnRect ->
-                        if (btnRect != null) chrome.azPadAnchorRect = btnRect
-                        when (val hit = chrome.azPadBoundsHolder.hitTest(rootPos, azPadGridRows, azPadGapSlopPx)) {
-                            AzPadHitResult.NotLaidOut -> Unit
-                            is AzPadHitResult.Cell -> {
-                                chrome.hasEnteredAzPadInGesture = true
-                                if (hit.cell.hasMatches && chrome.azPadHoveredLabel != hit.cell.label) {
-                                    chrome.azPadHoveredLabel = hit.cell.label
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelectAzLetter(hit.cell.label)
-                                    scope.launch { gridState.scrollToItem(0) }
-                                }
-                            }
-                            AzPadHitResult.InsideEmpty -> {
-                                chrome.hasEnteredAzPadInGesture = true
-                            }
-                            AzPadHitResult.OutsidePad -> {
-                                val padRect = chrome.azPadBoundsHolder.padRect
-                                val swipedAwayFromButton = padRect != null && (
-                                    rootPos.x < padRect.left ||
-                                        rootPos.x > padRect.right ||
-                                        rootPos.y < padRect.top ||
-                                        (btnRect != null && rootPos.y > btnRect.bottom)
-                                    )
-                                if (chrome.hasEnteredAzPadInGesture || swipedAwayFromButton) {
-                                    if (chrome.azPadHoveredLabel != AZ_PAD_ALL_SENTINEL) {
-                                        chrome.azPadHoveredLabel = AZ_PAD_ALL_SENTINEL
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        if (selectedAzLetter != null) {
-                                            onSelectAzLetter(null)
-                                            scope.launch { gridState.scrollToItem(0) }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    onPadClose = {
-                        chrome.isAzPadOverlayVisible = false
-                        chrome.azPadHoveredLabel = null
-                        chrome.azPadAnchorRect = null
-                        chrome.hasEnteredAzPadInGesture = false
-                    },
-                    onOverflowExpandedChange = { chrome.overflowMenuExpanded = it },
-                    onCreateDrawerFolder = onCreateDrawerFolder,
-                    isEditLocked = state.settings.lockLayoutEditing,
-                    hasReorderablePinnedItems = hasReorderablePinnedItems,
-                    onReorderPinnedItems = onReorderPinnedItems,
-                    onAddDrawerShortcut = onAddDrawerShortcut,
-                    onAddDrawerContact = onAddDrawerContact,
-                    onCreateContact = onCreateContact,
-                    onOpenSettings = onOpenSettings,
-                    onBackupLayout = onBackupLayout,
-                    onRestoreLayout = onRestoreLayout
-                )
-            }
-        } else if (isBottomSearch) {
+            DrawerAzPadControlCluster(
+                state = state,
+                chrome = chrome,
+                palette = palette,
+                haptic = haptic,
+                keyboardController = keyboardController,
+                scope = scope,
+                gridState = gridState,
+                searchQuery = searchQuery,
+                selectedAzLetter = selectedAzLetter,
+                isSearching = isSearching,
+                isEmbeddedWidget = isEmbeddedWidget,
+                isAtTop = false,
+                showHiddenItems = showHiddenItems,
+                totalHiddenItemsCount = totalHiddenItemsCount,
+                hasReorderablePinnedItems = hasReorderablePinnedItems,
+                azFilterResult = azFilterResult,
+                azPadGridRows = azPadGridRows,
+                azPadGapSlopPx = azPadGapSlopPx,
+                clearSearchFocus = clearSearchFocus,
+                onSearchQueryChange = onSearchQueryChange,
+                onSelectAzLetter = onSelectAzLetter,
+                onSearchFocusChange = onSearchFocusChange,
+                onSearchSubmit = onSearchSubmit,
+                onToggleShowHiddenItems = onToggleShowHiddenItems,
+                onCreateDrawerFolder = onCreateDrawerFolder,
+                onReorderPinnedItems = onReorderPinnedItems,
+                onAddDrawerShortcut = onAddDrawerShortcut,
+                onAddDrawerContact = onAddDrawerContact,
+                onCreateContact = onCreateContact,
+                onOpenSettings = onOpenSettings,
+                onBackupLayout = onBackupLayout,
+                onRestoreLayout = onRestoreLayout
+            )
+        } else {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

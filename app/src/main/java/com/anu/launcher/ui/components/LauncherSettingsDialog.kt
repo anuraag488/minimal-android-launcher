@@ -135,6 +135,10 @@ fun LauncherSettingsDialog(
     onToggleMostUsedIncludeShortcuts: (Boolean) -> Unit,
     onToggleMostUsedIncludeContacts: (Boolean) -> Unit,
     onMostUsedFolderLimitChange: (Int) -> Unit,
+    onToggleRecentSearchIncludeApps: (Boolean) -> Unit = {},
+    onToggleRecentSearchIncludeShortcuts: (Boolean) -> Unit = {},
+    onToggleRecentSearchIncludeContacts: (Boolean) -> Unit = {},
+    onToggleRecentSearchIncludeFolders: (Boolean) -> Unit = {},
     onRecentSearchLimitChange: (Int) -> Unit,
     onRecentSearchStyleChange: (RecentSearchStyleOption) -> Unit,
     onRecentSearchCornerRadiusChange: (Int) -> Unit,
@@ -179,6 +183,7 @@ fun LauncherSettingsDialog(
     onDrawerSearchBarPositionChange: (DrawerSearchBarPosition) -> Unit,
     onDrawerAzRailPositionChange: (DrawerAzRailPosition) -> Unit,
     onDrawerAzPadPositionChange: (DrawerAzPadPosition) -> Unit = {},
+    onDrawerAzPadWidthPercentChange: (Int) -> Unit = {},
     onToggleDrawerAzPadDimBackground: (Boolean) -> Unit = {},
     onDrawerScrollTopPositionChange: (DrawerScrollTopPosition) -> Unit = {},
     pinnedDrawerItemCount: Int = 0,
@@ -800,6 +805,18 @@ fun LauncherSettingsDialog(
                             }
 
                             Spacer(modifier = Modifier.height(8.dp))
+                            SettingSliderRow(
+                                title = "A–Z pad width",
+                                subtitle = "Adjust width of the floating A–Z letter pad for easier one-handed reach",
+                                value = settings.drawerAzPadWidthPercent,
+                                min = DrawerLayoutConfig.MIN_AZ_PAD_WIDTH_PERCENT,
+                                max = DrawerLayoutConfig.MAX_AZ_PAD_WIDTH_PERCENT,
+                                step = DrawerLayoutConfig.AZ_PAD_WIDTH_STEP_PERCENT,
+                                valueSuffix = "%",
+                                onValueChange = onDrawerAzPadWidthPercentChange
+                            )
+
+                            Spacer(modifier = Modifier.height(6.dp))
                             SettingToggleRow(
                                 title = "Dim background when pad opens",
                                 subtitle = "Darken the backdrop behind the floating A–Z pad while sliding over letters",
@@ -1023,7 +1040,59 @@ fun LauncherSettingsDialog(
                         )
 
                         if (settings.isDrawerSectionVisible(DrawerSectionOption.RECENT_SEARCHES)) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Include in Recently Searched",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "Choose which item types appear in the Recently Searched section",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                SettingsFilterChip(
+                                    label = "Apps",
+                                    iconRes = R.drawable.ic_apps,
+                                    selected = settings.recentSearchIncludeApps,
+                                    onClick = { onToggleRecentSearchIncludeApps(!settings.recentSearchIncludeApps) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                SettingsFilterChip(
+                                    label = "Shortcuts",
+                                    iconRes = R.drawable.ic_shortcut,
+                                    selected = settings.recentSearchIncludeShortcuts,
+                                    onClick = { onToggleRecentSearchIncludeShortcuts(!settings.recentSearchIncludeShortcuts) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                             Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                SettingsFilterChip(
+                                    label = "Contacts",
+                                    iconRes = R.drawable.ic_person,
+                                    selected = settings.recentSearchIncludeContacts,
+                                    onClick = { onToggleRecentSearchIncludeContacts(!settings.recentSearchIncludeContacts) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                SettingsFilterChip(
+                                    label = "Folders",
+                                    iconRes = R.drawable.ic_folder,
+                                    selected = settings.recentSearchIncludeFolders,
+                                    onClick = { onToggleRecentSearchIncludeFolders(!settings.recentSearchIncludeFolders) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
                             SettingSliderRow(
                                 title = "Recently searched items",
                                 subtitle = "Maximum number of recently searched items shown in the App Drawer",

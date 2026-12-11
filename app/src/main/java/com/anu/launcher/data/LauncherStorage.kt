@@ -229,6 +229,13 @@ class LauncherStorage(context: Context) {
             drawerAzPadPosition = DrawerAzPadPosition.fromStorageKey(
                 settingsObj?.optString("drawerAzPadPosition")
             ),
+            drawerAzPadWidthPercent = (
+                settingsObj?.optInt("drawerAzPadWidthPercent", DrawerLayoutConfig.DEFAULT_AZ_PAD_WIDTH_PERCENT)
+                    ?: DrawerLayoutConfig.DEFAULT_AZ_PAD_WIDTH_PERCENT
+                ).coerceIn(
+                    DrawerLayoutConfig.MIN_AZ_PAD_WIDTH_PERCENT,
+                    DrawerLayoutConfig.MAX_AZ_PAD_WIDTH_PERCENT
+                ),
             drawerAzPadDimBackground = settingsObj?.optBoolean("drawerAzPadDimBackground", false) ?: false,
             drawerScrollTopPosition = DrawerScrollTopPosition.fromStorageKey(
                 settingsObj?.optString("drawerScrollTopPosition")
@@ -334,6 +341,10 @@ class LauncherStorage(context: Context) {
                     ?: SmartFolders.SMART_FOLDER_APP_LIMIT
                 ).coerceIn(SmartFolders.MIN_FOLDER_LIMIT, SmartFolders.MAX_FOLDER_LIMIT),
             showRecentSearchesInDrawer = DrawerSectionOption.RECENT_SEARCHES !in parsedHiddenDrawerSections,
+            recentSearchIncludeApps = settingsObj?.optBoolean("recentSearchIncludeApps", true) ?: true,
+            recentSearchIncludeShortcuts = settingsObj?.optBoolean("recentSearchIncludeShortcuts", true) ?: true,
+            recentSearchIncludeContacts = settingsObj?.optBoolean("recentSearchIncludeContacts", true) ?: true,
+            recentSearchIncludeFolders = settingsObj?.optBoolean("recentSearchIncludeFolders", true) ?: true,
             recentSearchLimit = (
                 settingsObj?.optInt("recentSearchLimit", RecentSearchConfig.DEFAULT_LIMIT)
                     ?: RecentSearchConfig.DEFAULT_LIMIT
@@ -1034,6 +1045,7 @@ class LauncherStorage(context: Context) {
             put("drawerSearchBarPosition", state.settings.drawerSearchBarPosition.storageKey)
             put("drawerAzRailPosition", state.settings.drawerAzRailPosition.storageKey)
             put("drawerAzPadPosition", state.settings.drawerAzPadPosition.storageKey)
+            put("drawerAzPadWidthPercent", state.settings.drawerAzPadWidthPercent)
             put("drawerAzPadDimBackground", state.settings.drawerAzPadDimBackground)
             put("drawerScrollTopPosition", state.settings.drawerScrollTopPosition.storageKey)
             put("subGridPositioning", state.settings.subGridPositioning)
@@ -1087,6 +1099,10 @@ class LauncherStorage(context: Context) {
             put("mostUsedIncludeContacts", state.settings.mostUsedIncludeContacts)
             put("mostUsedFolderLimit", state.settings.mostUsedFolderLimit)
             put("showRecentSearchesInDrawer", state.settings.showRecentSearchesInDrawer)
+            put("recentSearchIncludeApps", state.settings.recentSearchIncludeApps)
+            put("recentSearchIncludeShortcuts", state.settings.recentSearchIncludeShortcuts)
+            put("recentSearchIncludeContacts", state.settings.recentSearchIncludeContacts)
+            put("recentSearchIncludeFolders", state.settings.recentSearchIncludeFolders)
             put("recentSearchLimit", state.settings.recentSearchLimit)
             put("recentSearchStyle", state.settings.recentSearchStyle.storageKey)
             put("recentSearchCornerRadiusDp", state.settings.recentSearchCornerRadiusDp)
