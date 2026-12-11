@@ -54,6 +54,7 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.AppShortcutItem
 import com.anu.launcher.model.CreateShortcutActivityItem
+import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherBuiltinShortcuts
@@ -93,6 +94,7 @@ fun AppLongPressMenuOverlay(
     onUninstall: () -> Unit,
     isPinnedInDrawer: Boolean = false,
     onTogglePinInDrawer: (() -> Unit)? = null,
+    onReorderPinnedItems: (() -> Unit)? = null,
     isHiddenInDrawer: Boolean = false,
     onToggleHideInDrawer: (() -> Unit)? = null,
     onRemoveFromRecentSearches: (() -> Unit)? = null
@@ -408,6 +410,16 @@ fun AppLongPressMenuOverlay(
                             ) {
                                 onDismiss()
                                 onTogglePinInDrawer()
+                            }
+                        }
+                        if (isPinnedInDrawer && onReorderPinnedItems != null) {
+                            ActionMenuRow(
+                                iconRes = R.drawable.ic_drag_handle,
+                                label = "Reorder pinned items",
+                                tint = palette.primary
+                            ) {
+                                onDismiss()
+                                onReorderPinnedItems()
                             }
                         }
                         if (onToggleHideInDrawer != null) {
@@ -838,6 +850,7 @@ fun PinnedShortcutOptionsOverlay(
     onRemove: () -> Unit,
     isPinnedInDrawer: Boolean = false,
     onTogglePinInDrawer: (() -> Unit)? = null,
+    onReorderPinnedItems: (() -> Unit)? = null,
     isHiddenInDrawer: Boolean = false,
     onToggleHideInDrawer: (() -> Unit)? = null,
     onRemoveFromRecentSearches: (() -> Unit)? = null,
@@ -1001,6 +1014,16 @@ fun PinnedShortcutOptionsOverlay(
                         ) {
                             onDismiss()
                             onTogglePinInDrawer()
+                        }
+                    }
+                    if (isPinnedInDrawer && onReorderPinnedItems != null) {
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_drag_handle,
+                            label = "Reorder pinned items",
+                            tint = palette.primary
+                        ) {
+                            onDismiss()
+                            onReorderPinnedItems()
                         }
                     }
                     if (onToggleHideInDrawer != null) {
@@ -1430,6 +1453,210 @@ internal fun FolderPickerWithCreateSection(
                         label = if (alreadyIn) "${folder.name} (already inside)" else folder.name,
                         onClick = { onSelectFolder(folder) }
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ReorderPinnedDrawerItemsDialog(
+    orderedTokens: List<String>,
+    appsByKey: Map<String, AppInfo>,
+    appIconByPackage: Map<String, ImageBitmap?>,
+    pinnedShortcuts: Map<String, PinnedShortcut>,
+    shortcutIcons: Map<String, ImageBitmap?>,
+    iconShape: IconShapeOption,
+    onMoveItem: (token: String, delta: Int) -> Unit,
+    onUnpinToken: (token: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val resolvedRows = remember(orderedTokens, appsByKey, pinnedShortcuts) {
+        orderedTokens.mapNotNull { token ->
+            val appKey = DrawerPinnedItemKeys.appKeyFrom(token)
+            val scId = DrawerPinnedItemKeys.shortcutIdFrom(token)
+            when {
+                appKey != null -> appsByKey[appKey]?.let { Triple(token, it as Any, it.label) }
+                scId != null -> pinnedShortcuts[scId]?.let { Triple(token, it as Any, it.label) }
+                else -> null
+            }
+        }
+    }
+
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.78f
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_pin),
+                            contentDescription = null,
+                            tint = palette.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "Reorder Pinned Items",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Use arrows to arrange pinned apps & shortcuts",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted
+                        )
+                    }
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.done),
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = palette.divider)
+            Spacer(modifier = Modifier.height(10.dp))
+
+            if (resolvedRows.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No pinned items in App Drawer",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textMuted
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .heightIn(max = 380.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(resolvedRows.size, key = { resolvedRows[it].first }) { idx ->
+                        val (token, entity, label) = resolvedRows[idx]
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.cardSurfaceSubtle)
+                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${idx + 1}.",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.primary,
+                                modifier = Modifier.width(22.dp)
+                            )
+                            when (entity) {
+                                is AppInfo -> AppIconImage(
+                                    app = entity,
+                                    size = 32.dp,
+                                    iconShape = iconShape
+                                )
+                                is PinnedShortcut -> PinnedShortcutIcon(
+                                    shortcut = entity,
+                                    icon = shortcutIcons[entity.id],
+                                    parentAppIcon = appIconByPackage[entity.packageName],
+                                    size = 32.dp,
+                                    iconShape = iconShape
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (entity is AppInfo) "App" else "Shortcut",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textMuted
+                                )
+                            }
+                            IconButton(
+                                onClick = { onMoveItem(token, -1) },
+                                enabled = idx > 0,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_arrow_up),
+                                    contentDescription = "Move $label up",
+                                    tint = if (idx > 0) palette.textPrimary else palette.borderSubtle,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { onMoveItem(token, +1) },
+                                enabled = idx < resolvedRows.lastIndex,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_arrow_down),
+                                    contentDescription = "Move $label down",
+                                    tint = if (idx < resolvedRows.lastIndex) palette.textPrimary else palette.borderSubtle,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { onUnpinToken(token) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_close),
+                                    contentDescription = "Unpin $label",
+                                    tint = palette.danger,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.done))
                 }
             }
         }

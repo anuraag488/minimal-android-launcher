@@ -57,7 +57,10 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.DebugLogExporter
 import com.anu.launcher.model.CalendarWidgetConfig
+import com.anu.launcher.model.AppDrawerWidgetThemeConfig
+import com.anu.launcher.model.AppDrawerWidgetThemeOption
 import com.anu.launcher.model.DrawerAzPadPosition
+import com.anu.launcher.model.DrawerAzPadThemeOption
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerSearchBarPosition
@@ -170,6 +173,13 @@ fun LauncherSettingsDialog(
     onDrawerSearchBarPositionChange: (DrawerSearchBarPosition) -> Unit,
     onDrawerAzRailPositionChange: (DrawerAzRailPosition) -> Unit,
     onDrawerAzPadPositionChange: (DrawerAzPadPosition) -> Unit = {},
+    onDrawerAzPadThemeChange: (DrawerAzPadThemeOption) -> Unit = {},
+    onToggleDrawerAzPadDimBackground: (Boolean) -> Unit = {},
+    onAppDrawerWidgetThemeChange: (AppDrawerWidgetThemeOption) -> Unit = {},
+    onAppDrawerWidgetOpacityChange: (Int) -> Unit = {},
+    onToggleAppDrawerWidgetShowBorder: (Boolean) -> Unit = {},
+    pinnedDrawerItemCount: Int = 0,
+    onOpenReorderPinnedItems: (() -> Unit)? = null,
     onDoubleTapHomeActionChange: (HomeGestureAction) -> Unit,
     onSwipeUpHomeActionChange: (HomeGestureAction) -> Unit,
     onSwipeDownHomeActionChange: (HomeGestureAction) -> Unit,
@@ -672,6 +682,126 @@ fun LauncherSettingsDialog(
                                     }
                                 }
                             }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Pad background theme",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "Choose the background surface style for the floating A–Z pad",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                DrawerAzPadThemeOption.entries.forEach { padTheme ->
+                                    val isSelected = padTheme == settings.drawerAzPadTheme
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                            .border(
+                                                width = if (isSelected) 1.5.dp else 1.dp,
+                                                color = if (isSelected) palette.primary else palette.borderSubtle,
+                                                shape = RoundedCornerShape(12.dp)
+                                            )
+                                            .clickable { onDrawerAzPadThemeChange(padTheme) }
+                                            .padding(vertical = 8.dp, horizontal = 12.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = padTheme.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SettingToggleRow(
+                                title = "Dim background when pad opens",
+                                subtitle = "Darken the backdrop behind the floating A–Z pad while sliding over letters",
+                                checked = settings.drawerAzPadDimBackground,
+                                onCheckedChange = onToggleDrawerAzPadDimBackground
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = palette.divider)
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = "App Drawer widget theme",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Customize the Home Screen App Drawer widget background independently of the global theme",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AppDrawerWidgetThemeOption.entries.forEach { wTheme ->
+                                val isSelected = wTheme == settings.appDrawerWidgetTheme
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                        .border(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { onAppDrawerWidgetThemeChange(wTheme) }
+                                        .padding(vertical = 8.dp, horizontal = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = wTheme.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        if (settings.appDrawerWidgetTheme != AppDrawerWidgetThemeOption.TRANSPARENT) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SettingSliderRow(
+                                title = "Widget background opacity",
+                                subtitle = "Adjust translucency of the Home App Drawer widget (0% = clear)",
+                                value = settings.appDrawerWidgetOpacityPercent,
+                                min = AppDrawerWidgetThemeConfig.MIN_OPACITY_PERCENT,
+                                max = AppDrawerWidgetThemeConfig.MAX_OPACITY_PERCENT,
+                                step = AppDrawerWidgetThemeConfig.OPACITY_STEP_PERCENT,
+                                valueSuffix = "%",
+                                onValueChange = onAppDrawerWidgetOpacityChange
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            SettingToggleRow(
+                                title = "Show App Drawer widget border",
+                                subtitle = "Display a subtle outline around the App Drawer widget card",
+                                checked = settings.appDrawerWidgetShowBorder,
+                                onCheckedChange = onToggleAppDrawerWidgetShowBorder
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
@@ -793,6 +923,18 @@ fun LauncherSettingsDialog(
                                         )
                                     }
                                 }
+                            }
+                        }
+
+                        if (pinnedDrawerItemCount >= 2 && onOpenReorderPinnedItems != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            ActionMenuRow(
+                                iconRes = R.drawable.ic_drag_handle,
+                                label = "Reorder pinned items ($pinnedDrawerItemCount)",
+                                tint = palette.primary
+                            ) {
+                                onDismiss()
+                                onOpenReorderPinnedItems()
                             }
                         }
 

@@ -5,7 +5,12 @@ import android.content.Context
 import com.anu.launcher.model.AppUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.CalendarWidgetConfig
+import com.anu.launcher.model.AppDrawerWidgetThemeConfig
+import com.anu.launcher.model.AppDrawerWidgetThemeOption
 import com.anu.launcher.model.DrawerAzPadPosition
+import com.anu.launcher.model.DrawerAzPadThemeOption
+import com.anu.launcher.model.DrawerHiddenItemKeys
+import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerSearchBarPosition
@@ -195,6 +200,21 @@ class LauncherStorage(context: Context) {
             drawerAzPadPosition = DrawerAzPadPosition.fromStorageKey(
                 settingsObj?.optString("drawerAzPadPosition")
             ),
+            drawerAzPadTheme = DrawerAzPadThemeOption.fromStorageKey(
+                settingsObj?.optString("drawerAzPadTheme")
+            ),
+            drawerAzPadDimBackground = settingsObj?.optBoolean("drawerAzPadDimBackground", false) ?: false,
+            appDrawerWidgetTheme = AppDrawerWidgetThemeOption.fromStorageKey(
+                settingsObj?.optString("appDrawerWidgetTheme")
+            ),
+            appDrawerWidgetOpacityPercent = (
+                settingsObj?.optInt("appDrawerWidgetOpacityPercent", AppDrawerWidgetThemeConfig.DEFAULT_OPACITY_PERCENT)
+                    ?: AppDrawerWidgetThemeConfig.DEFAULT_OPACITY_PERCENT
+                ).coerceIn(
+                    AppDrawerWidgetThemeConfig.MIN_OPACITY_PERCENT,
+                    AppDrawerWidgetThemeConfig.MAX_OPACITY_PERCENT
+                ),
+            appDrawerWidgetShowBorder = settingsObj?.optBoolean("appDrawerWidgetShowBorder", true) ?: true,
             subGridPositioning = settingsObj?.optBoolean("subGridPositioning", true) ?: true,
             showNotificationsInNotificationCard = settingsObj?.optBoolean("showNotificationsInNotificationCard", true) ?: true,
             pinWeatherCalendarInNotificationCard = settingsObj?.optBoolean("pinWeatherCalendarInNotificationCard", false) ?: false,
@@ -575,11 +595,38 @@ class LauncherStorage(context: Context) {
             }
         }.distinct()
 
+        val pinnedAppSet = pinnedDrawerAppKeys.toSet()
+        val pinnedScSet = pinnedDrawerShortcutIds.toSet()
+        val pinnedDrawerItemOrder = buildList {
+            val arr = root.optJSONArray("pinnedDrawerItemOrder") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val token = arr.optString(i)
+                val ak = DrawerPinnedItemKeys.appKeyFrom(token)
+                val sid = DrawerPinnedItemKeys.shortcutIdFrom(token)
+                if ((ak != null && ak in pinnedAppSet) || (sid != null && sid in pinnedScSet)) {
+                    add(token)
+                }
+            }
+        }.distinct()
+
+        val drawerFolderSet = drawerFolderIds.toSet()
+        val drawerShortcutSet = drawerShortcutIds.toSet()
+        val drawerContactSet = drawerContactLookupKeys.toSet()
         val hiddenDrawerItemKeys = buildSet {
             val arr = root.optJSONArray("hiddenDrawerItemKeys") ?: JSONArray()
             for (i in 0 until arr.length()) {
                 val token = arr.optString(i)
-                if (token.isNotBlank()) add(token)
+                if (token.isBlank()) continue
+                val fid = DrawerHiddenItemKeys.folderIdFrom(token)
+                val sid = DrawerHiddenItemKeys.shortcutIdFrom(token)
+                val lk = DrawerHiddenItemKeys.contactLookupKeyFrom(token)
+                val keep = when {
+                    fid != null -> fid in drawerFolderSet
+                    sid != null -> sid in drawerShortcutSet
+                    lk != null -> lk in drawerContactSet
+                    else -> true
+                }
+                if (keep) add(token)
             }
         }
 
@@ -729,6 +776,7 @@ class LauncherStorage(context: Context) {
             drawerContactLookupKeys = drawerContactLookupKeys,
             pinnedDrawerAppKeys = pinnedDrawerAppKeys,
             pinnedDrawerShortcutIds = pinnedDrawerShortcutIds,
+            pinnedDrawerItemOrder = pinnedDrawerItemOrder,
             hiddenDrawerItemKeys = hiddenDrawerItemKeys,
             pages = pages,
             primaryPageIndex = root.optInt("primaryPageIndex", 0).coerceIn(0, (pages.size - 1).coerceAtLeast(0)),
@@ -943,6 +991,11 @@ class LauncherStorage(context: Context) {
             put("drawerSearchBarPosition", state.settings.drawerSearchBarPosition.storageKey)
             put("drawerAzRailPosition", state.settings.drawerAzRailPosition.storageKey)
             put("drawerAzPadPosition", state.settings.drawerAzPadPosition.storageKey)
+            put("drawerAzPadTheme", state.settings.drawerAzPadTheme.storageKey)
+            put("drawerAzPadDimBackground", state.settings.drawerAzPadDimBackground)
+            put("appDrawerWidgetTheme", state.settings.appDrawerWidgetTheme.storageKey)
+            put("appDrawerWidgetOpacityPercent", state.settings.appDrawerWidgetOpacityPercent)
+            put("appDrawerWidgetShowBorder", state.settings.appDrawerWidgetShowBorder)
             put("subGridPositioning", state.settings.subGridPositioning)
             put("showNotificationsInNotificationCard", state.settings.showNotificationsInNotificationCard)
             put("pinWeatherCalendarInNotificationCard", state.settings.pinWeatherCalendarInNotificationCard)
@@ -1077,6 +1130,10 @@ class LauncherStorage(context: Context) {
         }
         if (state.pinnedDrawerShortcutIds.isNotEmpty()) {
             root.put("pinnedDrawerShortcutIds", JSONArray(state.pinnedDrawerShortcutIds))
+        }
+        val orderedPinnedTokens = state.orderedPinnedDrawerItemTokens()
+        if (orderedPinnedTokens.isNotEmpty()) {
+            root.put("pinnedDrawerItemOrder", JSONArray(orderedPinnedTokens))
         }
         if (state.hiddenDrawerItemKeys.isNotEmpty()) {
             root.put("hiddenDrawerItemKeys", JSONArray(state.hiddenDrawerItemKeys.toList()))

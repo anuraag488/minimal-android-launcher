@@ -30,6 +30,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.anu.launcher.model.AppDrawerWidgetThemeConfig
+import com.anu.launcher.model.AppDrawerWidgetThemeOption
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeModeOption
@@ -632,4 +634,105 @@ fun MinimalLauncherTheme(
             content = content
         )
     }
+}
+
+fun resolveAppDrawerWidgetPalette(
+    basePalette: LauncherPalette,
+    themeOption: AppDrawerWidgetThemeOption,
+    opacityPercent: Int
+): LauncherPalette {
+    val clampedOpacity = opacityPercent.coerceIn(
+        AppDrawerWidgetThemeConfig.MIN_OPACITY_PERCENT,
+        AppDrawerWidgetThemeConfig.MAX_OPACITY_PERCENT
+    )
+    val bgAlpha = clampedOpacity / 100f
+
+    if (themeOption == AppDrawerWidgetThemeOption.MATCH_LAUNCHER) {
+        return if (clampedOpacity == AppDrawerWidgetThemeConfig.DEFAULT_OPACITY_PERCENT) {
+            basePalette
+        } else if (clampedOpacity == 0) {
+            basePalette.copy(drawerBackground = Color.Transparent)
+        } else {
+            basePalette.copy(
+                drawerBackground = basePalette.drawerBackground.copy(alpha = bgAlpha)
+            )
+        }
+    }
+
+    if (themeOption == AppDrawerWidgetThemeOption.TRANSPARENT) {
+        val useDarkText = basePalette.homeUsesDarkText
+        return if (useDarkText) {
+            basePalette.copy(
+                isDark = false,
+                drawerBackground = Color.Transparent,
+                cardSurface = Color(0x88FFFFFF),
+                cardSurfaceElevated = Color(0xCCFFFFFF),
+                cardSurfaceSubtle = Color(0x66FFFFFF),
+                textPrimary = Color(0xFF0F172A),
+                textSecondary = Color(0xFF1E293B),
+                textMuted = Color(0xFF334155),
+                textHint = Color(0xFF475569),
+                borderSubtle = Color(0x330F172A),
+                borderStrong = Color(0x550F172A),
+                divider = Color(0x280F172A),
+                pillBackground = Color(0x88FFFFFF)
+            )
+        } else {
+            basePalette.copy(
+                isDark = true,
+                drawerBackground = Color.Transparent,
+                cardSurface = Color(0x660A0E17),
+                cardSurfaceElevated = Color(0xAA0F1623),
+                cardSurfaceSubtle = Color(0x550A0E17),
+                textPrimary = Color(0xFFF8FAFC),
+                textSecondary = Color(0xFFE2E8F0),
+                textMuted = Color(0xFFCBD5E1),
+                textHint = Color(0xFF94A3B8),
+                borderSubtle = Color(0x33FFFFFF),
+                borderStrong = Color(0x55FFFFFF),
+                divider = Color(0x28FFFFFF),
+                pillBackground = Color(0x660A0E17)
+            )
+        }
+    }
+
+    val targetIsDark = themeOption != AppDrawerWidgetThemeOption.LIGHT
+    val targetIsAmoled = themeOption == AppDrawerWidgetThemeOption.AMOLED
+    val baseScheme = when (themeOption) {
+        AppDrawerWidgetThemeOption.AMOLED -> AmoledDarkColorScheme
+        AppDrawerWidgetThemeOption.LIGHT -> ClassicLightColorScheme
+        else -> ClassicDarkColorScheme
+    }
+    val themedScheme = baseScheme.copy(
+        primary = basePalette.primary,
+        onPrimary = basePalette.onPrimary,
+        primaryContainer = if (targetIsDark) {
+            lerp(baseScheme.surface, basePalette.primary, 0.30f)
+        } else {
+            lerp(Color.White, basePalette.primary, 0.18f)
+        },
+        onPrimaryContainer = if (targetIsDark) {
+            lerp(basePalette.primary, Color.White, 0.68f)
+        } else {
+            lerp(basePalette.primary, Color(0xFF0F172A), 0.40f)
+        },
+        secondary = basePalette.secondary,
+        tertiary = basePalette.tertiary
+    )
+    val safeSurfacePct = clampedOpacity.coerceIn(
+        ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+    )
+    val rebuilt = buildPaletteFromColorScheme(
+        scheme = themedScheme,
+        isDark = targetIsDark,
+        isAmoled = targetIsAmoled,
+        homeUsesDarkText = basePalette.homeUsesDarkText,
+        surfaceOpacityPercent = safeSurfacePct,
+        extractedWallpaperColors = basePalette.extractedWallpaperColors
+    )
+    val drawerBaseColor = if (targetIsAmoled) Color.Black else themedScheme.surface
+    return rebuilt.copy(
+        drawerBackground = if (clampedOpacity == 0) Color.Transparent else drawerBaseColor.copy(alpha = bgAlpha)
+    )
 }

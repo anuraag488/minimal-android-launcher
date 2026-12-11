@@ -243,6 +243,20 @@ object FolderItemOrderKeys {
     fun forContact(lookupKey: String): String = "contact:$lookupKey"
 }
 
+object DrawerPinnedItemKeys {
+    const val APP_PREFIX = "app:"
+    const val SHORTCUT_PREFIX = "shortcut:"
+
+    fun forApp(appKey: String): String = "$APP_PREFIX$appKey"
+    fun forShortcut(shortcutId: String): String = "$SHORTCUT_PREFIX$shortcutId"
+
+    fun appKeyFrom(token: String): String? =
+        if (token.startsWith(APP_PREFIX)) token.removePrefix(APP_PREFIX).takeIf { it.isNotBlank() } else null
+
+    fun shortcutIdFrom(token: String): String? =
+        if (token.startsWith(SHORTCUT_PREFIX)) token.removePrefix(SHORTCUT_PREFIX).takeIf { it.isNotBlank() } else null
+}
+
 object DrawerHiddenItemKeys {
     const val APP_PREFIX = "app:"
     const val FOLDER_PREFIX = "folder:"
@@ -296,6 +310,48 @@ enum class DrawerAzPadPosition(
             return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: BOTTOM_CENTER
         }
     }
+}
+
+enum class DrawerAzPadThemeOption(
+    val storageKey: String,
+    val label: String
+) {
+    MATCH_THEME("match_theme", "Match theme"),
+    DARK("dark", "Dark"),
+    AMOLED("amoled", "AMOLED"),
+    LIGHT("light", "Light"),
+    ACCENT("accent", "Tinted"),
+    GLASS("glass", "Glass");
+
+    companion object {
+        fun fromStorageKey(key: String?): DrawerAzPadThemeOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: MATCH_THEME
+        }
+    }
+}
+
+enum class AppDrawerWidgetThemeOption(
+    val storageKey: String,
+    val label: String
+) {
+    MATCH_LAUNCHER("match_launcher", "Match launcher"),
+    DARK("dark", "Dark"),
+    AMOLED("amoled", "AMOLED"),
+    LIGHT("light", "Light"),
+    TRANSPARENT("transparent", "Transparent");
+
+    companion object {
+        fun fromStorageKey(key: String?): AppDrawerWidgetThemeOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: MATCH_LAUNCHER
+        }
+    }
+}
+
+object AppDrawerWidgetThemeConfig {
+    const val DEFAULT_OPACITY_PERCENT = 85
+    const val MIN_OPACITY_PERCENT = 0
+    const val MAX_OPACITY_PERCENT = 100
+    const val OPACITY_STEP_PERCENT = 5
 }
 
 enum class DrawerSectionOption(
@@ -1052,6 +1108,11 @@ data class LauncherSettings(
     val drawerSearchBarPosition: DrawerSearchBarPosition = DrawerSearchBarPosition.TOP,
     val drawerAzRailPosition: DrawerAzRailPosition = DrawerAzRailPosition.OFF,
     val drawerAzPadPosition: DrawerAzPadPosition = DrawerAzPadPosition.BOTTOM_CENTER,
+    val drawerAzPadTheme: DrawerAzPadThemeOption = DrawerAzPadThemeOption.MATCH_THEME,
+    val drawerAzPadDimBackground: Boolean = false,
+    val appDrawerWidgetTheme: AppDrawerWidgetThemeOption = AppDrawerWidgetThemeOption.MATCH_LAUNCHER,
+    val appDrawerWidgetOpacityPercent: Int = AppDrawerWidgetThemeConfig.DEFAULT_OPACITY_PERCENT,
+    val appDrawerWidgetShowBorder: Boolean = true,
     val subGridPositioning: Boolean = true,
     val showNotificationsInNotificationCard: Boolean = true,
     val pinWeatherCalendarInNotificationCard: Boolean = false,
@@ -1127,6 +1188,7 @@ data class LauncherState(
     val drawerContactLookupKeys: List<String> = emptyList(),
     val pinnedDrawerAppKeys: List<String> = emptyList(),
     val pinnedDrawerShortcutIds: List<String> = emptyList(),
+    val pinnedDrawerItemOrder: List<String> = emptyList(),
     val hiddenDrawerItemKeys: Set<String> = emptySet(),
     val pages: List<HomePage> = listOf(HomePage(id = "page_default")),
     val primaryPageIndex: Int = 0,
@@ -1250,6 +1312,23 @@ data class LauncherState(
     fun isAppPinnedInDrawer(appKey: String): Boolean = appKey in pinnedDrawerAppKeys
 
     fun isShortcutPinnedInDrawer(shortcutId: String): Boolean = shortcutId in pinnedDrawerShortcutIds
+
+    fun orderedPinnedDrawerItemTokens(): List<String> {
+        val validAppSet = pinnedDrawerAppKeys.toSet()
+        val validScSet = pinnedDrawerShortcutIds.toSet()
+        val result = LinkedHashSet<String>()
+        pinnedDrawerItemOrder.forEach { token ->
+            val appKey = DrawerPinnedItemKeys.appKeyFrom(token)
+            val scId = DrawerPinnedItemKeys.shortcutIdFrom(token)
+            when {
+                appKey != null && appKey in validAppSet -> result.add(token)
+                scId != null && scId in validScSet -> result.add(token)
+            }
+        }
+        pinnedDrawerAppKeys.forEach { result.add(DrawerPinnedItemKeys.forApp(it)) }
+        pinnedDrawerShortcutIds.forEach { result.add(DrawerPinnedItemKeys.forShortcut(it)) }
+        return result.toList()
+    }
 
     fun isAppHiddenInDrawer(appKey: String): Boolean =
         DrawerHiddenItemKeys.forApp(appKey) in hiddenDrawerItemKeys

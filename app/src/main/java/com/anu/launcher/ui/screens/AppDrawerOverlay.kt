@@ -1,5 +1,10 @@
 package com.anu.launcher.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items as lazyRowItems
@@ -38,6 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -87,6 +94,7 @@ import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerHiddenItemKeys
+import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerSearchBarPosition
@@ -263,6 +271,7 @@ fun AppDrawerOverlay(
     onSelectAzLetter: (String?) -> Unit = {},
     onClose: () -> Unit,
     onCreateDrawerFolder: () -> Unit,
+    onReorderPinnedItems: () -> Unit = {},
     onAddDrawerShortcut: () -> Unit,
     onAddDrawerContact: () -> Unit,
     onCreateContact: () -> Unit,
@@ -406,27 +415,37 @@ fun AppDrawerOverlay(
         }
     }
 
-    val pinnedDrawerTiles = remember(
+    val orderedPinnedTokens = remember(
         state.pinnedDrawerAppKeys,
         state.pinnedDrawerShortcutIds,
+        state.pinnedDrawerItemOrder
+    ) {
+        state.orderedPinnedDrawerItemTokens()
+    }
+    val hasReorderablePinnedItems = orderedPinnedTokens.size >= 2
+
+    val pinnedDrawerTiles = remember(
+        orderedPinnedTokens,
         appsByKey,
         state.pinnedShortcuts,
         manuallyHiddenAppKeys,
         manuallyHiddenShortcutIds,
         searchQuery
     ) {
-        if (searchQuery.isNotBlank() || (state.pinnedDrawerAppKeys.isEmpty() && state.pinnedDrawerShortcutIds.isEmpty())) {
+        if (searchQuery.isNotBlank() || orderedPinnedTokens.isEmpty()) {
             emptyList()
         } else {
             buildList<ResolvedPinnedDrawerTile> {
-                state.pinnedDrawerAppKeys
-                    .filterNot { it in manuallyHiddenAppKeys }
-                    .mapNotNull { appsByKey[it] }
-                    .forEach { add(ResolvedPinnedDrawerTile.AppTile(it)) }
-                state.pinnedDrawerShortcutIds
-                    .filterNot { it in manuallyHiddenShortcutIds }
-                    .mapNotNull { state.pinnedShortcuts[it] }
-                    .forEach { add(ResolvedPinnedDrawerTile.ShortcutTile(it)) }
+                orderedPinnedTokens.forEach { token ->
+                    val appKey = DrawerPinnedItemKeys.appKeyFrom(token)
+                    val scId = DrawerPinnedItemKeys.shortcutIdFrom(token)
+                    when {
+                        appKey != null && appKey !in manuallyHiddenAppKeys ->
+                            appsByKey[appKey]?.let { add(ResolvedPinnedDrawerTile.AppTile(it)) }
+                        scId != null && scId !in manuallyHiddenShortcutIds ->
+                            state.pinnedShortcuts[scId]?.let { add(ResolvedPinnedDrawerTile.ShortcutTile(it)) }
+                    }
+                }
             }
         }
     }
@@ -1541,6 +1560,8 @@ fun AppDrawerOverlay(
                         onToggleShowHiddenItems = onToggleShowHiddenItems,
                         onOverflowExpandedChange = { overflowMenuExpanded = it },
                         onCreateDrawerFolder = onCreateDrawerFolder,
+                        hasReorderablePinnedItems = hasReorderablePinnedItems,
+                        onReorderPinnedItems = onReorderPinnedItems,
                         onAddDrawerShortcut = onAddDrawerShortcut,
                         onAddDrawerContact = onAddDrawerContact,
                         onCreateContact = onCreateContact,
@@ -2946,6 +2967,28 @@ fun AppDrawerOverlay(
                             )
                         )
                     }
+
+                    if (!isAnyDragActive) {
+                        val scrollTopAlign = if (showAzRail && azRailPosition == DrawerAzRailPosition.RIGHT) {
+                            Alignment.BottomStart
+                        } else {
+                            Alignment.BottomEnd
+                        }
+                        DrawerScrollToTopButton(
+                            gridState = gridState,
+                            compact = isEmbeddedWidget,
+                            onClick = {
+                                scope.launch { gridState.animateScrollToItem(0) }
+                            },
+                            modifier = Modifier
+                                .align(scrollTopAlign)
+                                .padding(
+                                    start = if (scrollTopAlign == Alignment.BottomStart) 8.dp else 0.dp,
+                                    end = if (scrollTopAlign == Alignment.BottomEnd) 8.dp else 0.dp,
+                                    bottom = 8.dp
+                                )
+                        )
+                    }
                 }
             }
             }
@@ -2980,6 +3023,8 @@ fun AppDrawerOverlay(
                             onToggleShowHiddenItems = onToggleShowHiddenItems,
                             onOverflowExpandedChange = { overflowMenuExpanded = it },
                             onCreateDrawerFolder = onCreateDrawerFolder,
+                            hasReorderablePinnedItems = hasReorderablePinnedItems,
+                            onReorderPinnedItems = onReorderPinnedItems,
                             onAddDrawerShortcut = onAddDrawerShortcut,
                             onAddDrawerContact = onAddDrawerContact,
                             onCreateContact = onCreateContact,
@@ -3068,6 +3113,8 @@ fun AppDrawerOverlay(
                             },
                             onOverflowExpandedChange = { overflowMenuExpanded = it },
                             onCreateDrawerFolder = onCreateDrawerFolder,
+                            hasReorderablePinnedItems = hasReorderablePinnedItems,
+                            onReorderPinnedItems = onReorderPinnedItems,
                             onAddDrawerShortcut = onAddDrawerShortcut,
                             onAddDrawerContact = onAddDrawerContact,
                             onCreateContact = onCreateContact,
@@ -3126,6 +3173,8 @@ fun AppDrawerOverlay(
                             onToggleShowHiddenItems = onToggleShowHiddenItems,
                             onOverflowExpandedChange = { overflowMenuExpanded = it },
                             onCreateDrawerFolder = onCreateDrawerFolder,
+                            hasReorderablePinnedItems = hasReorderablePinnedItems,
+                            onReorderPinnedItems = onReorderPinnedItems,
                             onAddDrawerShortcut = onAddDrawerShortcut,
                             onAddDrawerContact = onAddDrawerContact,
                             onCreateContact = onCreateContact,
@@ -3146,6 +3195,8 @@ fun AppDrawerOverlay(
                     activeAzLetter = azFilterResult?.letter,
                     anchorButtonRect = azPadAnchorRect,
                     boundsHolder = azPadBoundsHolder,
+                    padTheme = state.settings.drawerAzPadTheme,
+                    dimBackground = state.settings.drawerAzPadDimBackground,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -3254,6 +3305,50 @@ private fun DrawerUnifiedTileCell(
                 AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape, showNotificationBadge = true)
                 Spacer(modifier = Modifier.height(drawerLabelGap))
                 GridTileLabel(app.label)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerScrollToTopButton(
+    gridState: LazyGridState,
+    compact: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val isScrolled by remember(gridState) {
+        derivedStateOf {
+            gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 80
+        }
+    }
+    val btnSize = if (compact) 34.dp else 40.dp
+    AnimatedVisibility(
+        visible = isScrolled,
+        enter = fadeIn() + scaleIn(initialScale = 0.85f),
+        exit = fadeOut() + scaleOut(targetScale = 0.85f),
+        modifier = modifier
+    ) {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = palette.cardSurfaceElevated,
+            shadowElevation = 6.dp,
+            modifier = Modifier.size(btnSize)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(1.dp, palette.primary.copy(alpha = 0.65f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_arrow_up),
+                    contentDescription = "Scroll to top",
+                    tint = palette.primary,
+                    modifier = Modifier.size(if (compact) 18.dp else 20.dp)
+                )
             }
         }
     }

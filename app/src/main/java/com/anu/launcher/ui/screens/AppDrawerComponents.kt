@@ -61,6 +61,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -88,6 +89,7 @@ import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerAzPadPosition
+import com.anu.launcher.model.DrawerAzPadThemeOption
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.ui.components.ContactAvatarIcon
 import com.anu.launcher.ui.components.iconComposeShape
@@ -291,6 +293,8 @@ internal fun DrawerSearchAndOverflowRow(
     onToggleShowHiddenItems: () -> Unit = {},
     onOverflowExpandedChange: (Boolean) -> Unit,
     onCreateDrawerFolder: () -> Unit,
+    hasReorderablePinnedItems: Boolean = false,
+    onReorderPinnedItems: () -> Unit = {},
     onAddDrawerShortcut: () -> Unit,
     onAddDrawerContact: () -> Unit,
     onCreateContact: () -> Unit,
@@ -396,6 +400,8 @@ internal fun DrawerSearchAndOverflowRow(
             overflowMenuExpanded = overflowMenuExpanded,
             onOverflowExpandedChange = onOverflowExpandedChange,
             onCreateDrawerFolder = onCreateDrawerFolder,
+            hasReorderablePinnedItems = hasReorderablePinnedItems,
+            onReorderPinnedItems = onReorderPinnedItems,
             onAddDrawerShortcut = onAddDrawerShortcut,
             onAddDrawerContact = onAddDrawerContact,
             onCreateContact = onCreateContact,
@@ -454,6 +460,8 @@ internal fun DrawerOverflowMenuButton(
     overflowMenuExpanded: Boolean,
     onOverflowExpandedChange: (Boolean) -> Unit,
     onCreateDrawerFolder: () -> Unit,
+    hasReorderablePinnedItems: Boolean = false,
+    onReorderPinnedItems: () -> Unit = {},
     onAddDrawerShortcut: () -> Unit,
     onAddDrawerContact: () -> Unit,
     onCreateContact: () -> Unit,
@@ -483,6 +491,22 @@ internal fun DrawerOverflowMenuButton(
             expanded = overflowMenuExpanded,
             onDismissRequest = { onOverflowExpandedChange(false) }
         ) {
+            if (hasReorderablePinnedItems) {
+                DropdownMenuItem(
+                    text = { Text("Reorder pinned items") },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_drag_handle),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    onClick = {
+                        onOverflowExpandedChange(false)
+                        onReorderPinnedItems()
+                    }
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.new_folder)) },
                 leadingIcon = {
@@ -680,6 +704,8 @@ internal fun DrawerBottomSearchPadBar(
     onPadClose: () -> Unit,
     onOverflowExpandedChange: (Boolean) -> Unit,
     onCreateDrawerFolder: () -> Unit,
+    hasReorderablePinnedItems: Boolean = false,
+    onReorderPinnedItems: () -> Unit = {},
     onAddDrawerShortcut: () -> Unit,
     onAddDrawerContact: () -> Unit,
     onCreateContact: () -> Unit,
@@ -870,6 +896,8 @@ internal fun DrawerBottomSearchPadBar(
                         overflowMenuExpanded = overflowMenuExpanded,
                         onOverflowExpandedChange = onOverflowExpandedChange,
                         onCreateDrawerFolder = onCreateDrawerFolder,
+                        hasReorderablePinnedItems = hasReorderablePinnedItems,
+                        onReorderPinnedItems = onReorderPinnedItems,
                         onAddDrawerShortcut = onAddDrawerShortcut,
                         onAddDrawerContact = onAddDrawerContact,
                         onCreateContact = onCreateContact,
@@ -902,6 +930,8 @@ internal fun DrawerBottomSearchPadBar(
                         overflowMenuExpanded = overflowMenuExpanded,
                         onOverflowExpandedChange = onOverflowExpandedChange,
                         onCreateDrawerFolder = onCreateDrawerFolder,
+                        hasReorderablePinnedItems = hasReorderablePinnedItems,
+                        onReorderPinnedItems = onReorderPinnedItems,
                         onAddDrawerShortcut = onAddDrawerShortcut,
                         onAddDrawerContact = onAddDrawerContact,
                         onCreateContact = onCreateContact,
@@ -928,6 +958,8 @@ internal fun DrawerBottomSearchPadBar(
                         overflowMenuExpanded = overflowMenuExpanded,
                         onOverflowExpandedChange = onOverflowExpandedChange,
                         onCreateDrawerFolder = onCreateDrawerFolder,
+                        hasReorderablePinnedItems = hasReorderablePinnedItems,
+                        onReorderPinnedItems = onReorderPinnedItems,
                         onAddDrawerShortcut = onAddDrawerShortcut,
                         onAddDrawerContact = onAddDrawerContact,
                         onCreateContact = onCreateContact,
@@ -963,6 +995,8 @@ internal fun DrawerAzPadOverlay(
     activeAzLetter: String?,
     anchorButtonRect: Rect?,
     boundsHolder: DrawerAzPadBoundsHolder,
+    padTheme: DrawerAzPadThemeOption = DrawerAzPadThemeOption.MATCH_THEME,
+    dimBackground: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
@@ -977,6 +1011,47 @@ internal fun DrawerAzPadOverlay(
     val maxPadWidthPx = with(density) { 416.dp.roundToPx() }
     val padShape = RoundedCornerShape(24.dp)
 
+    val padSurfaceColor = when (padTheme) {
+        DrawerAzPadThemeOption.MATCH_THEME -> palette.dialogSurface
+        DrawerAzPadThemeOption.DARK -> Color(0xF2111622)
+        DrawerAzPadThemeOption.AMOLED -> Color(0xFA000000)
+        DrawerAzPadThemeOption.LIGHT -> Color(0xF6F8FAFC)
+        DrawerAzPadThemeOption.ACCENT -> lerp(palette.dialogSurface, palette.primaryContainer, 0.58f)
+        DrawerAzPadThemeOption.GLASS -> palette.dialogSurface.copy(alpha = 0.68f)
+    }
+    val padBorderColor = when (padTheme) {
+        DrawerAzPadThemeOption.LIGHT -> Color(0x330F172A)
+        DrawerAzPadThemeOption.AMOLED -> Color(0x44FFFFFF)
+        DrawerAzPadThemeOption.ACCENT -> palette.primary.copy(alpha = 0.78f)
+        else -> palette.primary.copy(alpha = 0.45f)
+    }
+    val padCellActiveBg = when (padTheme) {
+        DrawerAzPadThemeOption.MATCH_THEME -> palette.cardSurfaceSubtle
+        DrawerAzPadThemeOption.DARK -> Color(0xFF1F2737)
+        DrawerAzPadThemeOption.AMOLED -> Color(0xFF141820)
+        DrawerAzPadThemeOption.LIGHT -> Color(0xFFE2E8F0)
+        DrawerAzPadThemeOption.ACCENT -> palette.primaryContainer.copy(alpha = 0.72f)
+        DrawerAzPadThemeOption.GLASS -> palette.cardSurfaceSubtle.copy(alpha = 0.55f)
+    }
+    val padCellTextColor = when (padTheme) {
+        DrawerAzPadThemeOption.MATCH_THEME -> palette.textPrimary
+        DrawerAzPadThemeOption.DARK, DrawerAzPadThemeOption.AMOLED -> Color(0xFFF8FAFC)
+        DrawerAzPadThemeOption.LIGHT -> Color(0xFF0F172A)
+        DrawerAzPadThemeOption.ACCENT -> palette.onPrimaryContainer
+        DrawerAzPadThemeOption.GLASS -> palette.textPrimary
+    }
+    val padCellInactiveTextColor = when (padTheme) {
+        DrawerAzPadThemeOption.LIGHT -> Color(0x4D0F172A)
+        DrawerAzPadThemeOption.DARK, DrawerAzPadThemeOption.AMOLED -> Color(0x4DF8FAFC)
+        else -> palette.textHint.copy(alpha = 0.30f)
+    }
+    val padIdlePillTextColor = when (padTheme) {
+        DrawerAzPadThemeOption.LIGHT -> Color(0xFF334155)
+        DrawerAzPadThemeOption.DARK, DrawerAzPadThemeOption.AMOLED -> Color(0xFFCBD5E1)
+        DrawerAzPadThemeOption.ACCENT -> palette.onPrimaryContainer
+        else -> palette.textSecondary
+    }
+
     DisposableEffect(rows, boundsHolder) {
         boundsHolder.cellRects.clear()
         onDispose {
@@ -985,7 +1060,11 @@ internal fun DrawerAzPadOverlay(
     }
 
     Layout(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .then(
+                if (dimBackground) Modifier.background(Color(0x88000000)) else Modifier
+            ),
         content = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -995,14 +1074,14 @@ internal fun DrawerAzPadOverlay(
                 val isLetterHovered = hoveredLabel != null && !isAllHovered
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = if (isLetterHovered || isAllHovered) palette.primaryContainer else palette.dialogSurface,
+                    color = if (isLetterHovered || isAllHovered) palette.primaryContainer else padSurfaceColor,
                     shadowElevation = 8.dp
                 ) {
                     Box(
                         modifier = Modifier
                             .border(
                                 width = if (isLetterHovered || isAllHovered) 1.5.dp else 1.dp,
-                                color = if (isLetterHovered || isAllHovered) palette.primary else palette.borderSubtle,
+                                color = if (isLetterHovered || isAllHovered) palette.primary else padBorderColor,
                                 shape = RoundedCornerShape(999.dp)
                             )
                             .padding(horizontal = 16.dp, vertical = 6.dp),
@@ -1016,7 +1095,7 @@ internal fun DrawerAzPadOverlay(
                             },
                             style = if (isLetterHovered) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
                             fontWeight = if (isLetterHovered || isAllHovered) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isLetterHovered || isAllHovered) palette.onPrimaryContainer else palette.textSecondary,
+                            color = if (isLetterHovered || isAllHovered) palette.onPrimaryContainer else padIdlePillTextColor,
                             maxLines = 1
                         )
                     }
@@ -1027,13 +1106,13 @@ internal fun DrawerAzPadOverlay(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = padShape,
-                    color = palette.dialogSurface,
+                    color = padSurfaceColor,
                     shadowElevation = 16.dp
                 ) {
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, palette.primary.copy(alpha = 0.45f), padShape)
+                            .border(1.dp, padBorderColor, padShape)
                             .onGloballyPositioned { coords ->
                                 boundsHolder.padRect = coords.boundsInRoot()
                             }
@@ -1067,14 +1146,14 @@ internal fun DrawerAzPadOverlay(
                                         val bgColor = when {
                                             isHovered -> palette.primary
                                             isSelected -> palette.primaryContainer
-                                            cell.hasMatches -> palette.cardSurfaceSubtle
+                                            cell.hasMatches -> padCellActiveBg
                                             else -> Color.Transparent
                                         }
                                         val textColor = when {
                                             isHovered -> palette.onPrimary
                                             isSelected -> palette.onPrimaryContainer
-                                            cell.hasMatches -> palette.textPrimary
-                                            else -> palette.textHint.copy(alpha = 0.30f)
+                                            cell.hasMatches -> padCellTextColor
+                                            else -> padCellInactiveTextColor
                                         }
                                         Box(
                                             modifier = Modifier

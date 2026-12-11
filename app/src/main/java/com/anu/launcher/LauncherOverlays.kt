@@ -42,6 +42,7 @@ import com.anu.launcher.model.ActiveDrag
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerHiddenItemKeys
+import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherBuiltinShortcuts
@@ -79,6 +80,7 @@ import com.anu.launcher.ui.components.NotificationRulesDialog
 import com.anu.launcher.ui.components.PinnedShortcutOptionsOverlay
 import com.anu.launcher.ui.components.PickFolderForWidgetDialog
 import com.anu.launcher.ui.components.RenameFolderDialog
+import com.anu.launcher.ui.components.ReorderPinnedDrawerItemsDialog
 import com.anu.launcher.ui.components.ShortcutPickerDialog
 import com.anu.launcher.ui.components.WeatherConfigDialog
 import com.anu.launcher.ui.components.WidgetPickerDialog
@@ -581,6 +583,11 @@ internal fun LauncherInWindowOverlays(
             } else {
                 null
             },
+            onReorderPinnedItems = if (launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
+                { ui.isReorderPinnedDrawerOpen = true }
+            } else {
+                null
+            },
             isHiddenInDrawer = launcherState.isAppHiddenInDrawer(target.app.key),
             onToggleHideInDrawer = if (target.homeItemId == null && currentFolder == null) {
                 {
@@ -706,7 +713,12 @@ internal fun LauncherInWindowOverlays(
                     null
                 },
                 isHiddenInDrawer = launcherState.isFolderHiddenInDrawer(folder.id),
-                onToggleHideInDrawer = if (target.location == FolderLocation.DRAWER && parentFolder == null && !isSmart) {
+                onToggleHideInDrawer = if (
+                    target.location == FolderLocation.DRAWER &&
+                    parentFolder == null &&
+                    !isSmart &&
+                    folder.id in launcherState.drawerFolderIds
+                ) {
                     {
                         val hidden = stateHolder.toggleHideDrawerItem(DrawerHiddenItemKeys.forFolder(folder.id))
                         callbacks.onShowToast(
@@ -851,8 +863,17 @@ internal fun LauncherInWindowOverlays(
                 } else {
                     null
                 },
+                onReorderPinnedItems = if (launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
+                    { ui.isReorderPinnedDrawerOpen = true }
+                } else {
+                    null
+                },
                 isHiddenInDrawer = launcherState.isShortcutHiddenInDrawer(sc.id),
-                onToggleHideInDrawer = if (target.homeItemId == null && target.folderId == null) {
+                onToggleHideInDrawer = if (
+                    target.homeItemId == null &&
+                    target.folderId == null &&
+                    launcherState.isShortcutInDrawer(sc.id)
+                ) {
                     {
                         val hidden = stateHolder.toggleHideDrawerItem(DrawerHiddenItemKeys.forShortcut(sc.id))
                         callbacks.onShowToast(
@@ -1015,7 +1036,11 @@ internal fun LauncherInWindowOverlays(
                 null
             },
             isHiddenInDrawer = launcherState.isContactHiddenInDrawer(contact.lookupKey),
-            onToggleHideInDrawer = if (target.homeItemId == null && target.folderId == null) {
+            onToggleHideInDrawer = if (
+                target.homeItemId == null &&
+                target.folderId == null &&
+                launcherState.isContactInDrawer(contact.lookupKey)
+            ) {
                 {
                     val hidden = stateHolder.toggleHideDrawerItem(DrawerHiddenItemKeys.forContact(contact.lookupKey))
                     callbacks.onShowToast(
@@ -1042,6 +1067,7 @@ internal fun LauncherDialogsHost(
     stateHolder: LauncherStateHolder,
     pagerState: PagerState,
     scope: CoroutineScope,
+    appsByKey: Map<String, AppInfo>,
     appIconByPackage: Map<String, ImageBitmap?>,
     currentPageIndex: Int,
     pendingSystemPinRequest: LauncherApps.PinItemRequest?,
@@ -1340,6 +1366,13 @@ internal fun LauncherDialogsHost(
             onDrawerSearchBarPositionChange = { pos -> stateHolder.setDrawerSearchBarPosition(pos) },
             onDrawerAzRailPositionChange = { pos -> stateHolder.setDrawerAzRailPosition(pos) },
             onDrawerAzPadPositionChange = { pos -> stateHolder.setDrawerAzPadPosition(pos) },
+            onDrawerAzPadThemeChange = { theme -> stateHolder.setDrawerAzPadTheme(theme) },
+            onToggleDrawerAzPadDimBackground = { dim -> stateHolder.setDrawerAzPadDimBackground(dim) },
+            onAppDrawerWidgetThemeChange = { theme -> stateHolder.setAppDrawerWidgetTheme(theme) },
+            onAppDrawerWidgetOpacityChange = { pct -> stateHolder.setAppDrawerWidgetOpacityPercent(pct) },
+            onToggleAppDrawerWidgetShowBorder = { show -> stateHolder.setAppDrawerWidgetShowBorder(show) },
+            pinnedDrawerItemCount = launcherState.orderedPinnedDrawerItemTokens().size,
+            onOpenReorderPinnedItems = { ui.isReorderPinnedDrawerOpen = true },
             onDoubleTapHomeActionChange = { action -> stateHolder.setDoubleTapHomeAction(action) },
             onSwipeUpHomeActionChange = { action -> stateHolder.setSwipeUpHomeAction(action) },
             onSwipeDownHomeActionChange = { action -> stateHolder.setSwipeDownHomeAction(action) },
@@ -1415,6 +1448,27 @@ internal fun LauncherDialogsHost(
                 ui.appNotificationDialogTarget = null
                 ui.notificationRuleEditorSeed = NotificationRuleEditorSeed(fromNotification = notif)
             }
+        )
+    }
+
+    if (ui.isReorderPinnedDrawerOpen) {
+        ReorderPinnedDrawerItemsDialog(
+            orderedTokens = launcherState.orderedPinnedDrawerItemTokens(),
+            appsByKey = appsByKey,
+            appIconByPackage = appIconByPackage,
+            pinnedShortcuts = launcherState.pinnedShortcuts,
+            shortcutIcons = ui.shortcutIcons,
+            iconShape = launcherState.settings.iconShape,
+            onMoveItem = { token, delta -> stateHolder.movePinnedDrawerItem(token, delta) },
+            onUnpinToken = { token ->
+                val appKey = DrawerPinnedItemKeys.appKeyFrom(token)
+                val scId = DrawerPinnedItemKeys.shortcutIdFrom(token)
+                when {
+                    appKey != null -> stateHolder.togglePinAppInDrawer(appKey)
+                    scId != null -> stateHolder.togglePinShortcutInDrawer(scId)
+                }
+            },
+            onDismiss = { ui.isReorderPinnedDrawerOpen = false }
         )
     }
 

@@ -224,6 +224,7 @@ internal class LauncherUiState {
     var notificationRuleEditorSeed by mutableStateOf<NotificationRuleEditorSeed?>(null)
     var appNotificationDialogTarget by mutableStateOf<AppInfo?>(null)
     var isAllNotificationsDialogOpen by mutableStateOf(false)
+    var isReorderPinnedDrawerOpen by mutableStateOf(false)
     var openFolderStack by mutableStateOf<List<FolderContextTarget>>(emptyList())
     var openFolderTarget: FolderContextTarget?
         get() = openFolderStack.lastOrNull()
@@ -1005,6 +1006,7 @@ internal fun LauncherRoot(
         onUnregisterDrawerBounds = { key -> ui.drawerTileBounds.remove(key) },
         onRegisterDrawerTopY = { topY -> ui.drawerTopY = topY },
         onCreateDrawerFolder = { ui.creatingFolderLocation = FolderLocation.DRAWER },
+        onReorderPinnedItems = { ui.isReorderPinnedDrawerOpen = true },
         onAddDrawerShortcut = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
         onAddDrawerContact = { ui.contactPickerDestination = PinDestination.DrawerTarget },
         onCreateContact = { callbacks.onRequestCreateContact(null) },
@@ -1452,6 +1454,7 @@ internal fun LauncherRoot(
                     ui.isDrawerOpen = false
                 },
                 onCreateDrawerFolder = { ui.creatingFolderLocation = FolderLocation.DRAWER },
+                onReorderPinnedItems = { ui.isReorderPinnedDrawerOpen = true },
                 onAddDrawerShortcut = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
                 onAddDrawerContact = { ui.contactPickerDestination = PinDestination.DrawerTarget },
                 onCreateContact = { callbacks.onRequestCreateContact(null) },
@@ -1660,6 +1663,8 @@ internal fun LauncherRoot(
                     activeAzLetter = padState.activeAzLetter,
                     anchorButtonRect = padState.anchorButtonRect,
                     boundsHolder = padState.boundsHolder,
+                    padTheme = launcherState.settings.drawerAzPadTheme,
+                    dimBackground = launcherState.settings.drawerAzPadDimBackground,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -1700,6 +1705,7 @@ internal fun LauncherRoot(
         stateHolder = stateHolder,
         pagerState = pagerState,
         scope = scope,
+        appsByKey = appsByKey,
         appIconByPackage = appIconByPackage,
         currentPageIndex = currentPageIndex,
         pendingSystemPinRequest = pendingSystemPinRequest,
