@@ -112,6 +112,7 @@ fun LauncherSettingsDialog(
     onHomeHorizontalMarginChange: (Int) -> Unit,
     onHomeVerticalMarginChange: (Int) -> Unit,
     onIconTilePaddingChange: (Int) -> Unit,
+    onWidgetPaddingChange: (Int) -> Unit = {},
     onResetLayoutSpacing: () -> Unit,
     onHideFolderAppsModeChange: (HideFolderAppsMode) -> Unit,
     onToggleHideHomeAppsInDrawer: (Boolean) -> Unit,
@@ -142,7 +143,6 @@ fun LauncherSettingsDialog(
     onIconShapeChange: (IconShapeOption) -> Unit,
     onToggleNormalizeIconSizes: (Boolean) -> Unit = {},
     onToggleReshapeLegacyIcons: (Boolean) -> Unit,
-    onToggleRemoveWidgetPadding: (Boolean) -> Unit,
     onToggleTransparentStatusBar: (Boolean) -> Unit,
     onToggleTransparentNavigationBar: (Boolean) -> Unit,
     onThemeModeChange: (ThemeModeOption) -> Unit,
@@ -260,7 +260,7 @@ fun LauncherSettingsDialog(
 
     val gesturesSummary = "Double-tap: ${settings.doubleTapHomeAction.label} • Up: ${settings.swipeUpHomeAction.label} • Down: ${settings.swipeDownHomeAction.label}"
 
-    val spacingSummary = "Side ${settings.homeHorizontalMarginDp}dp • Vert ${settings.homeVerticalMarginDp}dp • Pad ${settings.iconTilePaddingDp}dp"
+    val spacingSummary = "Side ${settings.homeHorizontalMarginDp}dp • Vert ${settings.homeVerticalMarginDp}dp • Icon ${settings.iconTilePaddingDp}dp • Widget ${settings.widgetPaddingDp}dp"
 
     val iconsSummary = buildString {
         append("${settings.iconSizePercent}% • ${settings.iconShape.label}")
@@ -565,14 +565,7 @@ fun LauncherSettingsDialog(
                             onCheckedChange = onTogglePageIndicator
                         )
 
-                        Spacer(modifier = Modifier.height(6.dp))
 
-                        SettingToggleRow(
-                            title = "Remove widget padding",
-                            subtitle = "Remove outer frame, margin, and Android system padding around widgets",
-                            checked = settings.removeWidgetPadding,
-                            onCheckedChange = onToggleRemoveWidgetPadding
-                        )
 
                         if (homePages.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(10.dp))
@@ -1369,7 +1362,8 @@ fun LauncherSettingsDialog(
                     // 3. Page Margins & Icon Padding
                     val isCustomSpacing = settings.homeHorizontalMarginDp != LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP ||
                         settings.homeVerticalMarginDp != LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP ||
-                        settings.iconTilePaddingDp != LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP
+                        settings.iconTilePaddingDp != LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP ||
+                        settings.widgetPaddingDp != LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
 
                     CollapsibleSettingsSection(
                         iconRes = R.drawable.ic_resize,
@@ -1409,6 +1403,17 @@ fun LauncherSettingsDialog(
                             step = 1,
                             valueSuffix = "dp",
                             onValueChange = onIconTilePaddingChange
+                        )
+
+                        SettingSliderRow(
+                            title = "Widget padding",
+                            subtitle = "Transparent outer spacing around Home, Folder, and built-in widgets (0dp = edge-to-edge)",
+                            value = settings.widgetPaddingDp,
+                            min = LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
+                            max = LayoutSpacingConfig.MAX_WIDGET_PADDING_DP,
+                            step = 1,
+                            valueSuffix = "dp",
+                            onValueChange = onWidgetPaddingChange
                         )
 
                         if (isCustomSpacing) {

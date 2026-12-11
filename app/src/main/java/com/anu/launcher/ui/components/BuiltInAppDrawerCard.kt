@@ -66,6 +66,7 @@ import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherFolder
+import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.PinnedShortcut
@@ -152,7 +153,7 @@ fun BuiltInAppDrawerCard(
     notifications: List<ActiveNotificationItem>,
     isResizing: Boolean,
     cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
-    removeOuterPadding: Boolean = false,
+    outerPaddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
     maxSubColumns: Int,
     maxSubRows: Int,
     subCellWidthPx: Float,
@@ -273,7 +274,7 @@ fun BuiltInAppDrawerCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(if (isResizing) 9.dp else if (removeOuterPadding) 0.dp else 4.dp)
+                .padding(if (isResizing) 9.dp else outerPaddingDp.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP).dp)
                 .clip(outerShape)
                 .background(
                     when {

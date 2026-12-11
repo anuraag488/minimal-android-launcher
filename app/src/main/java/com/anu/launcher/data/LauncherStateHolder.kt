@@ -496,13 +496,30 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(iconTilePaddingDp = clamped)) }
     }
 
+    fun setWidgetPaddingDp(paddingDp: Int) {
+        val clamped = paddingDp.coerceIn(
+            LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
+            LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
+        )
+        update {
+            it.copy(
+                settings = it.settings.copy(
+                    widgetPaddingDp = clamped,
+                    removeWidgetPadding = clamped == 0
+                )
+            )
+        }
+    }
+
     fun resetLayoutSpacing() {
         update {
             it.copy(
                 settings = it.settings.copy(
                     homeHorizontalMarginDp = LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP,
                     homeVerticalMarginDp = LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP,
-                    iconTilePaddingDp = LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP
+                    iconTilePaddingDp = LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP,
+                    widgetPaddingDp = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
+                    removeWidgetPadding = false
                 )
             )
         }
@@ -834,7 +851,20 @@ class LauncherStateHolder(
     }
 
     fun setRemoveWidgetPadding(remove: Boolean) {
-        update { it.copy(settings = it.settings.copy(removeWidgetPadding = remove)) }
+        update { current ->
+            val nextPad = if (remove) {
+                0
+            } else {
+                current.settings.widgetPaddingDp.takeIf { it > 0 }
+                    ?: LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
+            }
+            current.copy(
+                settings = current.settings.copy(
+                    removeWidgetPadding = remove,
+                    widgetPaddingDp = nextPad
+                )
+            )
+        }
     }
 
     fun setTransparentStatusBar(transparent: Boolean) {
@@ -930,12 +960,12 @@ class LauncherStateHolder(
 
     fun toggleHomeWidgetPadding(itemId: String) {
         update { current ->
-            val defaultNoPad = current.settings.removeWidgetPadding
+            val defaultZero = current.settings.widgetPaddingDp == 0
             val nextPages = current.pages.map { page ->
                 page.copy(
                     items = page.items.map { item ->
                         if (item is HomeItem.Widget && item.id == itemId) {
-                            val currentlyRemoved = item.removePadding ?: defaultNoPad
+                            val currentlyRemoved = item.removePadding ?: defaultZero
                             item.copy(removePadding = !currentlyRemoved)
                         } else {
                             item
@@ -950,10 +980,10 @@ class LauncherStateHolder(
     fun toggleFolderWidgetPadding(folderId: String, folderWidgetId: String) {
         update { current ->
             val folder = current.folders[folderId] ?: return@update current
-            val defaultNoPad = current.settings.removeWidgetPadding
+            val defaultZero = current.settings.widgetPaddingDp == 0
             val nextWidgets = folder.widgets.map { fw ->
                 if (fw.id == folderWidgetId) {
-                    val currentlyRemoved = fw.removePadding ?: defaultNoPad
+                    val currentlyRemoved = fw.removePadding ?: defaultZero
                     fw.copy(removePadding = !currentlyRemoved)
                 } else {
                     fw

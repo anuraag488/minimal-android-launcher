@@ -71,6 +71,7 @@ import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
+import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
@@ -215,7 +216,7 @@ fun BuiltInNotificationCard(
     showCloseButton: Boolean = true,
     closeButtonOnLeft: Boolean,
     cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
-    removeOuterPadding: Boolean = false,
+    outerPaddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
     showWeather: Boolean = true,
     weatherState: WeatherUiState = WeatherUiState.MissingApiKey,
     showCalendar: Boolean = true,
@@ -288,7 +289,7 @@ fun BuiltInNotificationCard(
     Box(modifier = outerSizeModifier) {
         Column(
             modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
-                .padding(if (isResizing) 9.dp else if (removeOuterPadding) 0.dp else 4.dp)
+                .padding(if (isResizing) 9.dp else outerPaddingDp.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP).dp)
                 .clip(outerShape)
                 .background(if (isResizing) palette.dialogSurface else palette.cardSurface)
                 .then(

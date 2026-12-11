@@ -503,6 +503,10 @@ object LayoutSpacingConfig {
     const val DEFAULT_ICON_TILE_PADDING_DP = 4
     const val MIN_ICON_TILE_PADDING_DP = 0
     const val MAX_ICON_TILE_PADDING_DP = 16
+
+    const val DEFAULT_WIDGET_PADDING_DP = 4
+    const val MIN_WIDGET_PADDING_DP = 0
+    const val MAX_WIDGET_PADDING_DP = 16
 }
 
 enum class NotificationSwipeAction(
@@ -1075,6 +1079,7 @@ data class LauncherSettings(
     val homeHorizontalMarginDp: Int = LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP,
     val homeVerticalMarginDp: Int = LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP,
     val iconTilePaddingDp: Int = LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP,
+    val widgetPaddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
     val hideFolderAppsMode: HideFolderAppsMode = HideFolderAppsMode.DRAWER_FOLDERS,
     val hideHomeAppsInDrawer: Boolean = false,
     val hideFolderAppsInDrawerHighlights: Boolean = true,

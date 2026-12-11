@@ -79,6 +79,7 @@ import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.FolderWidget
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
+import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedEntry
 import com.anu.launcher.model.MostUsedKeys
@@ -788,7 +789,7 @@ fun FolderOpenOverlay(
     onAddWidgetClick: () -> Unit,
     onAddShortcutClick: (() -> Unit)? = null,
     onAddContactClick: (() -> Unit)? = null,
-    defaultRemoveWidgetPadding: Boolean = false,
+    defaultWidgetPaddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
     onResizeFolderWidget: (folderWidgetId: String, deltaDp: Int) -> Unit,
     onOpenFolderWidgetSettings: (appWidgetId: Int) -> Unit,
     onToggleFolderWidgetPadding: (folderWidgetId: String) -> Unit,
@@ -1714,7 +1715,11 @@ fun FolderOpenOverlay(
                                             appWidgetHost = appWidgetHost,
                                             appWidgetManager = appWidgetManager,
                                             isEditing = editingWidgetId == fw.id,
-                                            removePadding = fw.removePadding ?: defaultRemoveWidgetPadding,
+                                            paddingDp = when (fw.removePadding) {
+                                                true -> 0
+                                                false -> defaultWidgetPaddingDp.coerceAtLeast(LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP)
+                                                null -> defaultWidgetPaddingDp
+                                            },
                                             onLongPress = { editingWidgetId = fw.id },
                                             onFinishEdit = { editingWidgetId = null },
                                             onResizeDeltaDp = { delta ->

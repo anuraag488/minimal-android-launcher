@@ -78,6 +78,7 @@ import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherFolder
+import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.service.ActiveNotificationItem
@@ -545,7 +546,11 @@ fun HomeScreen(
                                                 appWidgetHost = appWidgetHost,
                                                 appWidgetManager = appWidgetManager,
                                                 isResizing = isWidgetResizing,
-                                                removePadding = item.removePadding ?: state.settings.removeWidgetPadding,
+                                                paddingDp = when (item.removePadding) {
+                                                    true -> 0
+                                                    false -> state.settings.widgetPaddingDp.coerceAtLeast(LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP)
+                                                    null -> state.settings.widgetPaddingDp
+                                                },
                                                 hasFolders = hasFolders,
                                                 maxSubColumns = state.subColumns,
                                                 maxSubRows = canvasSubRows,
@@ -730,7 +735,7 @@ fun HomeScreen(
                                                 showCloseButton = state.settings.showNotificationCloseButton,
                                                 closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
                                                 cornerRadiusDp = state.settings.notificationCornerRadiusDp,
-                                                removeOuterPadding = state.settings.removeWidgetPadding,
+                                                outerPaddingDp = state.settings.widgetPaddingDp,
                                                 showWeather = state.settings.showWeatherInNotificationCard,
                                                 weatherState = weatherState,
                                                 showCalendar = state.settings.showCalendarInNotificationCard,
@@ -791,7 +796,7 @@ fun HomeScreen(
                                                 notifications = notifications,
                                                 isResizing = isDrawerCardResizing,
                                                 cornerRadiusDp = state.settings.notificationCornerRadiusDp,
-                                                removeOuterPadding = state.settings.removeWidgetPadding,
+                                                outerPaddingDp = state.settings.widgetPaddingDp,
                                                 maxSubColumns = state.subColumns,
                                                 maxSubRows = canvasSubRows,
                                                 subCellWidthPx = subCellWidthPx,

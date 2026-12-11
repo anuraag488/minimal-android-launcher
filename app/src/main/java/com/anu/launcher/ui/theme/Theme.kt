@@ -392,8 +392,8 @@ private fun buildPaletteFromColorScheme(
             divider = if (isDark) Color(0x2CFFFFFF) else Color(0x280F172A),
             folderIconSurface = if (isDark) Color(0x540A0E17) else Color(0x8CFFFFFF),
             folderIconBorder = if (isDark) Color(0x42FFFFFF) else Color(0x380F172A),
-            widgetIdleSurface = if (isDark) Color(0x20000000) else Color(0x2EFFFFFF),
-            widgetIdleBorder = if (isDark) Color(0x28FFFFFF) else Color(0x240F172A),
+            widgetIdleSurface = Color.Transparent,
+            widgetIdleBorder = Color.Transparent,
             pillBackground = if (isDark) Color(0x880A0E17) else Color(0xDCFFFFFF)
         )
     }
@@ -473,8 +473,8 @@ private fun buildPaletteFromColorScheme(
         divider = onSurf.copy(alpha = if (isAmoled) 0.15f else if (isDark) 0.12f else 0.10f),
         folderIconSurface = surfaceBase.copy(alpha = folderAlpha),
         folderIconBorder = onSurf.copy(alpha = if (isAmoled) 0.28f else if (isDark) 0.24f else 0.20f),
-        widgetIdleSurface = if (isDark) Color(0x20000000) else Color(0x30FFFFFF),
-        widgetIdleBorder = onSurf.copy(alpha = if (isDark) 0.14f else 0.15f),
+        widgetIdleSurface = Color.Transparent,
+        widgetIdleBorder = Color.Transparent,
         pillBackground = scheme.primary.copy(alpha = if (isDark) 0.22f else 0.14f)
     )
 }

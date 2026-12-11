@@ -177,6 +177,19 @@ class LauncherStorage(context: Context) {
                     LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP,
                     LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP
                 ),
+            widgetPaddingDp = run {
+                val legacyRemove = settingsObj?.optBoolean("removeWidgetPadding", false) ?: false
+                val fallback = if (legacyRemove) 0 else LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
+                val raw = if (settingsObj != null && settingsObj.has("widgetPaddingDp")) {
+                    settingsObj.optInt("widgetPaddingDp", fallback)
+                } else {
+                    fallback
+                }
+                raw.coerceIn(
+                    LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
+                    LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
+                )
+            },
             hideFolderAppsMode = HideFolderAppsMode.fromStorageKey(
                 settingsObj?.optString("hideFolderAppsMode")
             ),
@@ -997,6 +1010,7 @@ class LauncherStorage(context: Context) {
             put("homeHorizontalMarginDp", state.settings.homeHorizontalMarginDp)
             put("homeVerticalMarginDp", state.settings.homeVerticalMarginDp)
             put("iconTilePaddingDp", state.settings.iconTilePaddingDp)
+            put("widgetPaddingDp", state.settings.widgetPaddingDp)
             put("hideFolderAppsMode", state.settings.hideFolderAppsMode.storageKey)
             put("hideHomeAppsInDrawer", state.settings.hideHomeAppsInDrawer)
             put("hideFolderAppsInDrawerHighlights", state.settings.hideFolderAppsInDrawerHighlights)

@@ -396,7 +396,7 @@ internal fun LauncherInWindowOverlays(
                 } else {
                     null
                 },
-                defaultRemoveWidgetPadding = launcherState.settings.removeWidgetPadding,
+                defaultWidgetPaddingDp = launcherState.settings.widgetPaddingDp,
                 onResizeFolderWidget = { fwId, deltaDp -> stateHolder.resizeFolderWidget(folder.id, fwId, deltaDp) },
                 onOpenFolderWidgetSettings = { appWidgetId -> callbacks.onOpenWidgetSettings(appWidgetId) },
                 onToggleFolderWidgetPadding = { fwId -> stateHolder.toggleFolderWidgetPadding(folder.id, fwId) },
@@ -1318,6 +1318,7 @@ internal fun LauncherDialogsHost(
             onHomeHorizontalMarginChange = { stateHolder.setHomeHorizontalMarginDp(it) },
             onHomeVerticalMarginChange = { stateHolder.setHomeVerticalMarginDp(it) },
             onIconTilePaddingChange = { stateHolder.setIconTilePaddingDp(it) },
+            onWidgetPaddingChange = { stateHolder.setWidgetPaddingDp(it) },
             onResetLayoutSpacing = {
                 stateHolder.resetLayoutSpacing()
                 callbacks.onShowToast("Margins & padding reset to defaults")
@@ -1366,7 +1367,6 @@ internal fun LauncherDialogsHost(
             onIconShapeChange = { stateHolder.setIconShape(it) },
             onToggleNormalizeIconSizes = { stateHolder.setNormalizeIconSizes(it) },
             onToggleReshapeLegacyIcons = { stateHolder.setReshapeLegacyIcons(it) },
-            onToggleRemoveWidgetPadding = { stateHolder.setRemoveWidgetPadding(it) },
             onToggleTransparentStatusBar = { stateHolder.setTransparentStatusBar(it) },
             onToggleTransparentNavigationBar = { stateHolder.setTransparentNavigationBar(it) },
             onThemeModeChange = { stateHolder.setThemeMode(it) },

@@ -152,7 +152,7 @@ object DebugLogExporter {
             appendLine("Drawer: searchPos=${settings.drawerSearchBarPosition.storageKey}, azRail=${settings.drawerAzRailPosition.storageKey}, sections=${settings.showDrawerSections}, hideHomeApps=${settings.hideHomeAppsInDrawer}")
             appendLine("Folders: sections=${settings.showFolderSections}, mostUsedSections=${settings.showMostUsedFolderSections}, hideMode=${settings.hideFolderAppsMode.storageKey}, hideHighlights=${settings.hideFolderAppsInDrawerHighlights}")
             appendLine("Gestures: doubleTap=${settings.doubleTapHomeAction.storageKey}, swipeUp=${settings.swipeUpHomeAction.storageKey}, swipeDown=${settings.swipeDownHomeAction.storageKey}, drawerSwipeClose=${settings.drawerSwipeDownToClose}")
-            appendLine("Icons: size=${settings.iconSizePercent}%, shape=${settings.iconShape.storageKey}, normalizeSizes=${settings.normalizeIconSizes}, reshapeLegacy=${settings.reshapeLegacyIcons}, removeWidgetPadding=${settings.removeWidgetPadding}")
+            appendLine("Icons: size=${settings.iconSizePercent}%, shape=${settings.iconShape.storageKey}, normalizeSizes=${settings.normalizeIconSizes}, reshapeLegacy=${settings.reshapeLegacyIcons}, widgetPaddingDp=${settings.widgetPaddingDp}dp")
             appendLine("Weather: enabled=${settings.showWeatherInNotificationCard}, apiKey=${if (settings.weatherApiKey.isBlank()) "<empty>" else "<set>"}, manualLocation=${if (settings.weatherManualLocation.isBlank()) "<empty>" else "<set>"}, intervalMin=${settings.weatherUpdateIntervalMinutes}")
             appendLine()
 

@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.view.View
 import android.view.ViewGroup
@@ -64,6 +63,7 @@ import com.anu.launcher.model.FolderWidget
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
+import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.widget.LauncherAppWidgetHostView
@@ -78,7 +78,6 @@ private fun AppWidgetHostContent(
     widthDp: Float,
     heightDp: Float,
     isDark: Boolean,
-    removePadding: Boolean,
     onLongPress: () -> Unit
 ) {
     val latestOnLongPress by rememberUpdatedState(onLongPress)
@@ -95,6 +94,8 @@ private fun AppWidgetHostContent(
                     appWidgetId,
                     providerInfo
                 ).apply {
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    setPadding(0, 0, 0, 0)
                     enableWidgetNestedScroll(this)
                     if (this is LauncherAppWidgetHostView) {
                         onWidgetLongPress = { latestOnLongPress() }
@@ -103,6 +104,8 @@ private fun AppWidgetHostContent(
             },
             update = { hostView ->
                 if (appliedState.lastView !== hostView) {
+                    hostView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    hostView.setPadding(0, 0, 0, 0)
                     enableWidgetNestedScroll(hostView)
                     if (hostView is LauncherAppWidgetHostView) {
                         hostView.onWidgetLongPress = { latestOnLongPress() }
@@ -125,24 +128,6 @@ private fun AppWidgetHostContent(
                     }
                     appliedState.lastWidthInt = wInt
                     appliedState.lastHeightInt = hInt
-                }
-                if (appliedState.lastRemovePadding != removePadding) {
-                    if (removePadding) {
-                        hostView.setPadding(0, 0, 0, 0)
-                    } else {
-                        val defaultPad = AppWidgetHostView.getDefaultPaddingForWidget(
-                            hostView.context,
-                            providerInfo.provider,
-                            null
-                        )
-                        hostView.setPadding(
-                            defaultPad.left,
-                            defaultPad.top,
-                            defaultPad.right,
-                            defaultPad.bottom
-                        )
-                    }
-                    appliedState.lastRemovePadding = removePadding
                 }
             },
             onRelease = { hostView ->
@@ -169,7 +154,7 @@ fun GridWidgetCard(
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     isResizing: Boolean,
-    removePadding: Boolean,
+    paddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
     hasFolders: Boolean,
     maxSubColumns: Int,
     maxSubRows: Int,
@@ -208,23 +193,13 @@ fun GridWidgetCard(
     val latestEndDrag by rememberUpdatedState(onEndWidgetDrag)
     val latestCancelDrag by rememberUpdatedState(onCancelWidgetDrag)
 
+    val safePadDp = paddingDp.coerceIn(
+        LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
+        LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
+    )
+    val isZeroPadding = safePadDp == 0
     val cardShape = RoundedCornerShape(18.dp)
-    val outerPad = when {
-        isResizing -> 9.dp
-        removePadding -> 0.dp
-        else -> 4.dp
-    }
-    val cardBg = when {
-        isResizing -> palette.cardSurface
-        removePadding -> Color.Transparent
-        else -> palette.widgetIdleSurface
-    }
-    val cardBorderWidth = when {
-        isResizing -> 2.dp
-        removePadding -> 0.dp
-        else -> 0.5.dp
-    }
-    val cardBorderColor = if (isResizing) palette.primary else palette.widgetIdleBorder
+    val outerPad = if (isResizing) 9.dp else safePadDp.dp
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -232,26 +207,15 @@ fun GridWidgetCard(
                 .fillMaxSize()
                 .padding(outerPad)
                 .then(
-                    if (isResizing || !removePadding) {
+                    if (isResizing) {
                         Modifier
                             .clip(cardShape)
-                            .background(cardBg)
-                            .then(
-                                if (cardBorderWidth > 0.dp) {
-                                    Modifier.border(cardBorderWidth, cardBorderColor, cardShape)
-                                } else {
-                                    Modifier
-                                }
-                            )
+                            .background(palette.cardSurface)
+                            .border(2.dp, palette.primary, cardShape)
+                            .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 8.dp)
                     } else {
                         Modifier
                     }
-                )
-                .padding(
-                    start = if (isResizing) 8.dp else if (removePadding) 0.dp else 4.dp,
-                    end = if (isResizing) 8.dp else if (removePadding) 0.dp else 4.dp,
-                    top = if (isResizing) 10.dp else if (removePadding) 0.dp else 4.dp,
-                    bottom = if (isResizing) 8.dp else if (removePadding) 0.dp else 4.dp
                 )
         ) {
             if (isResizing) {
@@ -332,8 +296,8 @@ fun GridWidgetCard(
                         SubGridNudgePill("H−") { onResizeSpan(widgetItem.colSpan, widgetItem.rowSpan - 1) }
                         SubGridNudgePill("H+") { onResizeSpan(widgetItem.colSpan, widgetItem.rowSpan + 1) }
                         SubGridNudgePill(
-                            label = if (removePadding) "0dp" else "Pad",
-                            highlighted = removePadding,
+                            label = if (isZeroPadding) "0dp" else "${safePadDp}dp",
+                            highlighted = isZeroPadding,
                             onClick = onToggleRemovePadding
                         )
                         if (hasWidgetSettings) {
@@ -439,7 +403,6 @@ fun GridWidgetCard(
                         widthDp = maxWidth.value.coerceAtLeast(64f),
                         heightDp = maxHeight.value.coerceAtLeast(64f),
                         isDark = palette.isDark,
-                        removePadding = removePadding,
                         onLongPress = onLongPressWidget
                     )
                 }
@@ -473,7 +436,7 @@ fun FolderWidgetCard(
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     isEditing: Boolean,
-    removePadding: Boolean,
+    paddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
     onLongPress: () -> Unit,
     onFinishEdit: () -> Unit,
     onResizeDeltaDp: (Int) -> Unit,
@@ -494,23 +457,24 @@ fun FolderWidgetCard(
     }
     val hasWidgetSettings = providerInfo?.configure != null
 
+    val safePadDp = paddingDp.coerceIn(
+        LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
+        LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
+    )
+    val isZeroPadding = safePadDp == 0
     val folderWidgetShape = RoundedCornerShape(16.dp)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (isEditing || !removePadding) {
+                if (isEditing) {
                     Modifier
                         .clip(folderWidgetShape)
-                        .background(if (isEditing) palette.cardSurfaceElevated else palette.cardSurfaceSubtle)
-                        .border(
-                            width = if (isEditing) 1.5.dp else 0.5.dp,
-                            color = if (isEditing) palette.primary else palette.borderSubtle,
-                            shape = folderWidgetShape
-                        )
+                        .background(palette.cardSurfaceElevated)
+                        .border(1.5.dp, palette.primary, folderWidgetShape)
                         .padding(6.dp)
                 } else {
-                    Modifier
+                    Modifier.padding(safePadDp.dp)
                 }
             )
     ) {
@@ -532,8 +496,8 @@ fun FolderWidgetCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SubGridNudgePill(
-                        label = if (removePadding) "0dp" else "Pad",
-                        highlighted = removePadding,
+                        label = if (isZeroPadding) "0dp" else "${safePadDp}dp",
+                        highlighted = isZeroPadding,
                         onClick = onToggleRemovePadding
                     )
                     IconButton(onClick = { onResizeDeltaDp(-32) }, modifier = Modifier.size(28.dp)) {
@@ -632,7 +596,6 @@ fun FolderWidgetCard(
                     widthDp = maxWidth.value.coerceAtLeast(100f),
                     heightDp = folderWidget.heightDp.toFloat().coerceAtLeast(64f),
                     isDark = palette.isDark,
-                    removePadding = removePadding,
                     onLongPress = onLongPress
                 )
             }
@@ -1047,13 +1010,11 @@ private class WidgetViewAppliedState {
     var lastWidthInt: Int = -1
     var lastHeightInt: Int = -1
     var lastIsDark: Boolean? = null
-    var lastRemovePadding: Boolean? = null
 
     fun resetFor(view: View?) {
         lastView = view
         lastWidthInt = -1
         lastHeightInt = -1
         lastIsDark = null
-        lastRemovePadding = null
     }
 }
