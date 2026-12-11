@@ -25,7 +25,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -39,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -73,9 +73,7 @@ import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.ui.screens.AppDrawerOverlay
-import com.anu.launcher.model.AppDrawerWidgetThemeOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import com.anu.launcher.ui.theme.resolveAppDrawerWidgetPalette
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -173,18 +171,9 @@ fun BuiltInAppDrawerCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val basePalette = LocalLauncherPalette.current
-    val widgetTheme = state.settings.appDrawerWidgetTheme
-    val widgetOpacity = state.settings.appDrawerWidgetOpacityPercent
-    val showWidgetBorder = state.settings.appDrawerWidgetShowBorder &&
-        widgetTheme != AppDrawerWidgetThemeOption.TRANSPARENT
-    val palette = remember(basePalette, widgetTheme, widgetOpacity) {
-        resolveAppDrawerWidgetPalette(
-            basePalette = basePalette,
-            themeOption = widgetTheme,
-            opacityPercent = widgetOpacity
-        )
-    }
+    val palette = LocalLauncherPalette.current
+    val isClearWidgetBg = palette.isTransparentTheme || state.settings.surfaceOpacityPercent == 0
+    val showWidgetBorder = state.settings.showWidgetBorders && !isClearWidgetBg
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -280,14 +269,19 @@ fun BuiltInAppDrawerCard(
     val outerShape = RoundedCornerShape(safeRadiusDp.dp)
     val headerBarRadius = (safeRadiusDp * 0.6f).roundToInt().coerceIn(0, safeRadiusDp).dp
 
-    CompositionLocalProvider(LocalLauncherPalette provides palette) {
     Box(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(if (isResizing) 9.dp else if (removeOuterPadding) 0.dp else 4.dp)
                 .clip(outerShape)
-                .background(if (isResizing) palette.dialogSurface else palette.drawerBackground)
+                .background(
+                    when {
+                        isResizing -> palette.dialogSurface
+                        isClearWidgetBg -> Color.Transparent
+                        else -> palette.cardSurface
+                    }
+                )
                 .then(
                     if (isResizing || showWidgetBorder) {
                         Modifier.border(
@@ -674,6 +668,5 @@ fun BuiltInAppDrawerCard(
                 onResizeRect = onResizeRect
             )
         }
-    }
     }
 }

@@ -61,7 +61,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -89,7 +88,6 @@ import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerAzPadPosition
-import com.anu.launcher.model.DrawerAzPadThemeOption
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.ui.components.ContactAvatarIcon
 import com.anu.launcher.ui.components.iconComposeShape
@@ -1004,7 +1002,6 @@ internal fun DrawerAzPadOverlay(
     activeAzLetter: String?,
     anchorButtonRect: Rect?,
     boundsHolder: DrawerAzPadBoundsHolder,
-    padTheme: DrawerAzPadThemeOption = DrawerAzPadThemeOption.MATCH_THEME,
     dimBackground: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -1020,46 +1017,16 @@ internal fun DrawerAzPadOverlay(
     val maxPadWidthPx = with(density) { 416.dp.roundToPx() }
     val padShape = RoundedCornerShape(24.dp)
 
-    val padSurfaceColor = when (padTheme) {
-        DrawerAzPadThemeOption.MATCH_THEME -> palette.dialogSurface
-        DrawerAzPadThemeOption.DARK -> Color(0xF2111622)
-        DrawerAzPadThemeOption.AMOLED -> Color(0xFA000000)
-        DrawerAzPadThemeOption.LIGHT -> Color(0xF6F8FAFC)
-        DrawerAzPadThemeOption.ACCENT -> lerp(palette.dialogSurface, palette.primaryContainer, 0.58f)
-        DrawerAzPadThemeOption.GLASS -> palette.dialogSurface.copy(alpha = 0.68f)
+    val padSurfaceColor = if (palette.isTransparentTheme) {
+        palette.dialogSurface.copy(alpha = 0.78f)
+    } else {
+        palette.dialogSurface
     }
-    val padBorderColor = when (padTheme) {
-        DrawerAzPadThemeOption.LIGHT -> Color(0x330F172A)
-        DrawerAzPadThemeOption.AMOLED -> Color(0x44FFFFFF)
-        DrawerAzPadThemeOption.ACCENT -> palette.primary.copy(alpha = 0.78f)
-        else -> palette.primary.copy(alpha = 0.45f)
-    }
-    val padCellActiveBg = when (padTheme) {
-        DrawerAzPadThemeOption.MATCH_THEME -> palette.cardSurfaceSubtle
-        DrawerAzPadThemeOption.DARK -> Color(0xFF1F2737)
-        DrawerAzPadThemeOption.AMOLED -> Color(0xFF141820)
-        DrawerAzPadThemeOption.LIGHT -> Color(0xFFE2E8F0)
-        DrawerAzPadThemeOption.ACCENT -> palette.primaryContainer.copy(alpha = 0.72f)
-        DrawerAzPadThemeOption.GLASS -> palette.cardSurfaceSubtle.copy(alpha = 0.55f)
-    }
-    val padCellTextColor = when (padTheme) {
-        DrawerAzPadThemeOption.MATCH_THEME -> palette.textPrimary
-        DrawerAzPadThemeOption.DARK, DrawerAzPadThemeOption.AMOLED -> Color(0xFFF8FAFC)
-        DrawerAzPadThemeOption.LIGHT -> Color(0xFF0F172A)
-        DrawerAzPadThemeOption.ACCENT -> palette.onPrimaryContainer
-        DrawerAzPadThemeOption.GLASS -> palette.textPrimary
-    }
-    val padCellInactiveTextColor = when (padTheme) {
-        DrawerAzPadThemeOption.LIGHT -> Color(0x4D0F172A)
-        DrawerAzPadThemeOption.DARK, DrawerAzPadThemeOption.AMOLED -> Color(0x4DF8FAFC)
-        else -> palette.textHint.copy(alpha = 0.30f)
-    }
-    val padIdlePillTextColor = when (padTheme) {
-        DrawerAzPadThemeOption.LIGHT -> Color(0xFF334155)
-        DrawerAzPadThemeOption.DARK, DrawerAzPadThemeOption.AMOLED -> Color(0xFFCBD5E1)
-        DrawerAzPadThemeOption.ACCENT -> palette.onPrimaryContainer
-        else -> palette.textSecondary
-    }
+    val padBorderColor = palette.primary.copy(alpha = 0.45f)
+    val padCellActiveBg = palette.cardSurfaceSubtle
+    val padCellTextColor = palette.textPrimary
+    val padCellInactiveTextColor = palette.textHint.copy(alpha = 0.32f)
+    val padIdlePillTextColor = palette.textSecondary
 
     DisposableEffect(rows, boundsHolder) {
         boundsHolder.cellRects.clear()

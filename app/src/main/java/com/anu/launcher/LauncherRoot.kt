@@ -11,6 +11,7 @@ import android.os.PowerManager
 import android.util.DisplayMetrics
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -21,9 +22,13 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -39,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -52,7 +58,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.CalendarRepository
@@ -747,16 +755,27 @@ internal fun LauncherRoot(
         }
     }
 
-    // Edge-hover auto page switching while dragging over the Home Screen
-    val edgeMarginPx = with(density) { 56.dp.toPx() }
-    val dragEdgeDirection = remember(ui.activeDrag, ui.rootSize, edgeMarginPx) {
+    val topZoneHeightPx = with(density) { 112.dp.toPx() }
+    // Edge-hover auto page switching while dragging over the Home Screen.
+    // Narrow 22dp screen-bezel strip + start-in-edge guard prevents accidental swipes on 1st/last column.
+    val edgeMarginPx = with(density) { 22.dp.toPx() }
+    val deepBezelPx = with(density) { 12.dp.toPx() }
+    val edgePushDeltaPx = with(density) { 8.dp.toPx() }
+    val dragEdgeDirection = remember(ui.activeDrag, ui.rootSize, edgeMarginPx, deepBezelPx, edgePushDeltaPx, topZoneHeightPx) {
         val drag = ui.activeDrag
-        if (drag == null || !drag.isOverHomeCanvas || ui.rootSize.width <= 0) {
+        val width = ui.rootSize.width.toFloat()
+        if (drag == null || !drag.isOverHomeCanvas || width <= 0f || drag.currentPosition.y < topZoneHeightPx) {
             0
         } else if (drag.currentPosition.x < edgeMarginPx) {
-            -1
-        } else if (drag.currentPosition.x > ui.rootSize.width - edgeMarginPx) {
-            +1
+            val startedInLeftEdge = drag.startPosition.x < edgeMarginPx
+            val pushedIntentionally = drag.currentPosition.x <= deepBezelPx ||
+                (drag.startPosition.x - drag.currentPosition.x) >= edgePushDeltaPx
+            if (!startedInLeftEdge || pushedIntentionally) -1 else 0
+        } else if (drag.currentPosition.x > width - edgeMarginPx) {
+            val startedInRightEdge = drag.startPosition.x > width - edgeMarginPx
+            val pushedIntentionally = drag.currentPosition.x >= width - deepBezelPx ||
+                (drag.currentPosition.x - drag.startPosition.x) >= edgePushDeltaPx
+            if (!startedInRightEdge || pushedIntentionally) +1 else 0
         } else {
             0
         }
@@ -769,7 +788,7 @@ internal fun LauncherRoot(
             val current = pagerState.settledPage.coerceIn(0, (latestPageCount - 1).coerceAtLeast(0))
             val isCreatingNewPage = (dragEdgeDirection < 0 && current == 0) ||
                 (dragEdgeDirection > 0 && current >= latestPageCount - 1)
-            delay(if (isCreatingNewPage) 850L else 480L)
+            delay(if (isCreatingNewPage) 1050L else 600L)
             val liveCurrent = pagerState.settledPage.coerceIn(0, (latestPageCount - 1).coerceAtLeast(0))
             if (dragEdgeDirection < 0) {
                 if (liveCurrent > 0) {
@@ -806,8 +825,6 @@ internal fun LauncherRoot(
             }
         }
     }
-
-    val topZoneHeightPx = with(density) { 112.dp.toPx() }
     val drawerDropExtraPx = with(density) { 88.dp.toPx() }
     val getDrawerHomeDropY: () -> Float = { maxOf(topZoneHeightPx, ui.drawerTopY + drawerDropExtraPx) }
     val currentPageIndex = pagerState.currentPage.coerceIn(0, (launcherState.pages.size - 1).coerceAtLeast(0))
@@ -922,10 +939,7 @@ internal fun LauncherRoot(
         launcherState.settings.notificationSnoozeMinutes,
         launcherState.settings.swipeUpHomeAction,
         launcherState.settings.swipeDownHomeAction,
-        launcherState.settings.notificationWidgetTheme,
-        launcherState.settings.notificationWidgetOpacityPercent,
-        launcherState.settings.notificationWidgetShowBorder,
-        launcherState.settings.weatherCalendarCardStyle
+        launcherState.settings.showWidgetBorders
     ) {
         NotificationCardBehaviorConfig(
             showNotifications = launcherState.settings.showNotificationsInNotificationCard,
@@ -943,10 +957,7 @@ internal fun LauncherRoot(
             },
             onSwipeUpHome = homeSwipeUpCallback,
             onSwipeDownHome = homeSwipeDownCallback,
-            widgetTheme = launcherState.settings.notificationWidgetTheme,
-            widgetOpacityPercent = launcherState.settings.notificationWidgetOpacityPercent,
-            widgetShowBorder = launcherState.settings.notificationWidgetShowBorder,
-            weatherCalendarCardStyle = launcherState.settings.weatherCalendarCardStyle
+            showWidgetBorders = launcherState.settings.showWidgetBorders
         )
     }
 
@@ -1712,10 +1723,44 @@ internal fun LauncherRoot(
                     activeAzLetter = padState.activeAzLetter,
                     anchorButtonRect = padState.anchorButtonRect,
                     boundsHolder = padState.boundsHolder,
-                    padTheme = launcherState.settings.drawerAzPadTheme,
                     dimBackground = launcherState.settings.drawerAzPadDimBackground,
                     modifier = Modifier.fillMaxSize()
                 )
+            }
+        }
+
+        if (dragEdgeDirection != 0) {
+            val canHopExisting = (dragEdgeDirection < 0 && currentPageIndex > 0) ||
+                (dragEdgeDirection > 0 && currentPageIndex < launcherState.pages.lastIndex)
+            val canCreateNew = !canHopExisting && launcherState.pages.size < 8
+            if (canHopExisting || canCreateNew) {
+                val edgeShape = if (dragEdgeDirection < 0) {
+                    RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp)
+                } else {
+                    RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp)
+                }
+                Box(
+                    modifier = Modifier
+                        .align(if (dragEdgeDirection < 0) Alignment.CenterStart else Alignment.CenterEnd)
+                        .width(24.dp)
+                        .height(104.dp)
+                        .clip(edgeShape)
+                        .background(palette.primary.copy(alpha = 0.85f))
+                        .border(1.dp, palette.onPrimary.copy(alpha = 0.7f), edgeShape)
+                        .padding(horizontal = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = when {
+                            canCreateNew -> "+"
+                            dragEdgeDirection < 0 -> "‹"
+                            else -> "›"
+                        },
+                        color = palette.onPrimary,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
 

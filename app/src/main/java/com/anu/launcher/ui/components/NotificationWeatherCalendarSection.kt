@@ -27,7 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
@@ -53,10 +52,7 @@ import com.anu.launcher.data.CalendarRepository
 import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.WeatherSnapshot
 import com.anu.launcher.data.WeatherUiState
-import com.anu.launcher.model.NotificationWidgetThemeOption
-import com.anu.launcher.model.WeatherCalendarCardStyleOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import com.anu.launcher.ui.theme.resolveTransparentWallpaperTextPalette
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.LocalDate
@@ -94,20 +90,10 @@ internal fun WeatherCalendarCombinedCard(
     cardCornerRadius: Dp = 14.dp,
     onLongPress: () -> Unit
 ) {
-    val basePalette = LocalLauncherPalette.current
-    val behavior = LocalNotificationCardBehavior.current
-    val isTransparentCard = when (behavior.weatherCalendarCardStyle) {
-        WeatherCalendarCardStyleOption.TRANSPARENT -> true
-        WeatherCalendarCardStyleOption.CARD -> false
-        WeatherCalendarCardStyleOption.MATCH_WIDGET ->
-            behavior.widgetTheme == NotificationWidgetThemeOption.TRANSPARENT
-    }
-    val palette = remember(basePalette, isTransparentCard) {
-        if (isTransparentCard) resolveTransparentWallpaperTextPalette(basePalette) else basePalette
-    }
+    val palette = LocalLauncherPalette.current
+    val isTransparentCard = palette.isTransparentTheme || palette.cardSurface.alpha < 0.05f
     val combinedShape = RoundedCornerShape(cardCornerRadius)
 
-    CompositionLocalProvider(LocalLauncherPalette provides palette) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
@@ -235,7 +221,6 @@ internal fun WeatherCalendarCombinedCard(
                 )
             }
         }
-    }
     }
 }
 

@@ -338,7 +338,7 @@ fun AppDrawerOverlay(
     }
 
     val drawerCols = state.settings.drawerColumns
-    val isTransparentDrawerSurface = isEmbeddedWidget && palette.drawerBackground.alpha < 0.05f
+    val isTransparentDrawerSurface = isEmbeddedWidget && (palette.isTransparentTheme || state.settings.surfaceOpacityPercent == 0)
     val appIconByPackage = remember(allApps) {
         allApps.associate { it.packageName to it.icon }
     }
@@ -3213,7 +3213,6 @@ fun AppDrawerOverlay(
                     activeAzLetter = azFilterResult?.letter,
                     anchorButtonRect = azPadAnchorRect,
                     boundsHolder = azPadBoundsHolder,
-                    padTheme = state.settings.drawerAzPadTheme,
                     dimBackground = state.settings.drawerAzPadDimBackground,
                     modifier = Modifier.fillMaxSize()
                 )

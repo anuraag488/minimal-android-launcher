@@ -331,86 +331,7 @@ enum class DrawerScrollTopPosition(
     }
 }
 
-enum class DrawerAzPadThemeOption(
-    val storageKey: String,
-    val label: String
-) {
-    MATCH_THEME("match_theme", "Match theme"),
-    DARK("dark", "Dark"),
-    AMOLED("amoled", "AMOLED"),
-    LIGHT("light", "Light"),
-    ACCENT("accent", "Tinted"),
-    GLASS("glass", "Glass");
 
-    companion object {
-        fun fromStorageKey(key: String?): DrawerAzPadThemeOption {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: MATCH_THEME
-        }
-    }
-}
-
-enum class AppDrawerWidgetThemeOption(
-    val storageKey: String,
-    val label: String
-) {
-    MATCH_LAUNCHER("match_launcher", "Match launcher"),
-    DARK("dark", "Dark"),
-    AMOLED("amoled", "AMOLED"),
-    LIGHT("light", "Light"),
-    TRANSPARENT("transparent", "Transparent");
-
-    companion object {
-        fun fromStorageKey(key: String?): AppDrawerWidgetThemeOption {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: MATCH_LAUNCHER
-        }
-    }
-}
-
-object AppDrawerWidgetThemeConfig {
-    const val DEFAULT_OPACITY_PERCENT = 85
-    const val MIN_OPACITY_PERCENT = 0
-    const val MAX_OPACITY_PERCENT = 100
-    const val OPACITY_STEP_PERCENT = 5
-}
-
-enum class NotificationWidgetThemeOption(
-    val storageKey: String,
-    val label: String
-) {
-    MATCH_LAUNCHER("match_launcher", "Match launcher"),
-    DARK("dark", "Dark"),
-    AMOLED("amoled", "AMOLED"),
-    LIGHT("light", "Light"),
-    TRANSPARENT("transparent", "Transparent");
-
-    companion object {
-        fun fromStorageKey(key: String?): NotificationWidgetThemeOption {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: MATCH_LAUNCHER
-        }
-    }
-}
-
-object NotificationWidgetThemeConfig {
-    const val DEFAULT_OPACITY_PERCENT = 85
-    const val MIN_OPACITY_PERCENT = 0
-    const val MAX_OPACITY_PERCENT = 100
-    const val OPACITY_STEP_PERCENT = 5
-}
-
-enum class WeatherCalendarCardStyleOption(
-    val storageKey: String,
-    val label: String
-) {
-    MATCH_WIDGET("match_widget", "Match widget"),
-    CARD("card", "Card"),
-    TRANSPARENT("transparent", "Transparent");
-
-    companion object {
-        fun fromStorageKey(key: String?): WeatherCalendarCardStyleOption {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: MATCH_WIDGET
-        }
-    }
-}
 
 enum class DrawerSectionOption(
     val storageKey: String,
@@ -475,7 +396,8 @@ enum class ThemeModeOption(
     AMOLED("amoled", "AMOLED"),
     LIGHT("light", "Light"),
     SYSTEM("system", "System"),
-    WALLPAPER("wallpaper", "Wallpaper");
+    WALLPAPER("wallpaper", "Wallpaper"),
+    TRANSPARENT("transparent", "Transparent");
 
     companion object {
         fun fromStorageKey(key: String?): ThemeModeOption {
@@ -509,7 +431,7 @@ enum class ThemeAccentOption(
 
 object ThemeAppearanceConfig {
     const val DEFAULT_SURFACE_OPACITY_PERCENT = 85
-    const val MIN_SURFACE_OPACITY_PERCENT = 40
+    const val MIN_SURFACE_OPACITY_PERCENT = 0
     const val MAX_SURFACE_OPACITY_PERCENT = 100
     const val SURFACE_OPACITY_STEP_PERCENT = 5
 }
@@ -1167,12 +1089,8 @@ data class LauncherSettings(
     val drawerSearchBarPosition: DrawerSearchBarPosition = DrawerSearchBarPosition.TOP,
     val drawerAzRailPosition: DrawerAzRailPosition = DrawerAzRailPosition.OFF,
     val drawerAzPadPosition: DrawerAzPadPosition = DrawerAzPadPosition.BOTTOM_CENTER,
-    val drawerAzPadTheme: DrawerAzPadThemeOption = DrawerAzPadThemeOption.MATCH_THEME,
     val drawerAzPadDimBackground: Boolean = false,
     val drawerScrollTopPosition: DrawerScrollTopPosition = DrawerScrollTopPosition.RIGHT,
-    val appDrawerWidgetTheme: AppDrawerWidgetThemeOption = AppDrawerWidgetThemeOption.MATCH_LAUNCHER,
-    val appDrawerWidgetOpacityPercent: Int = AppDrawerWidgetThemeConfig.DEFAULT_OPACITY_PERCENT,
-    val appDrawerWidgetShowBorder: Boolean = true,
     val subGridPositioning: Boolean = true,
     val lockLayoutEditing: Boolean = false,
     val showNotificationsInNotificationCard: Boolean = true,
@@ -1188,10 +1106,6 @@ data class LauncherSettings(
     val showNotificationCloseButton: Boolean = true,
     val notificationCloseButtonOnLeft: Boolean = false,
     val notificationCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
-    val notificationWidgetTheme: NotificationWidgetThemeOption = NotificationWidgetThemeOption.MATCH_LAUNCHER,
-    val notificationWidgetOpacityPercent: Int = NotificationWidgetThemeConfig.DEFAULT_OPACITY_PERCENT,
-    val notificationWidgetShowBorder: Boolean = true,
-    val weatherCalendarCardStyle: WeatherCalendarCardStyleOption = WeatherCalendarCardStyleOption.MATCH_WIDGET,
     val showMostUsedAppsInDrawer: Boolean = true,
     val showMostUsedFolderInDrawer: Boolean = true,
     val showNotificationsFolderInDrawer: Boolean = true,
@@ -1225,6 +1139,7 @@ data class LauncherSettings(
     val wallpaperColorSource: WallpaperColorSource = WallpaperColorSource.DIRECT,
     val themeAccent: ThemeAccentOption = ThemeAccentOption.AUTO,
     val surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
+    val showWidgetBorders: Boolean = true,
     val showWeatherInNotificationCard: Boolean = true,
     val weatherApiKey: String = "",
     val weatherUseFahrenheit: Boolean = false,
@@ -1632,6 +1547,7 @@ sealed interface HoverTarget {
 data class ActiveDrag(
     val payload: DragPayload,
     val currentPosition: Offset,
+    val startPosition: Offset = currentPosition,
     val totalDistancePx: Float = 0f,
     val promotedToHome: Boolean = false,
     val dragThresholdPx: Float = when (payload) {

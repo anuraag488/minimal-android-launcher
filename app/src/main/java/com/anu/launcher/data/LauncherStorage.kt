@@ -5,10 +5,7 @@ import android.content.Context
 import com.anu.launcher.model.AppUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.CalendarWidgetConfig
-import com.anu.launcher.model.AppDrawerWidgetThemeConfig
-import com.anu.launcher.model.AppDrawerWidgetThemeOption
 import com.anu.launcher.model.DrawerAzPadPosition
-import com.anu.launcher.model.DrawerAzPadThemeOption
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerAzRailPosition
@@ -39,9 +36,6 @@ import com.anu.launcher.model.NotificationRuleDefaults
 import com.anu.launcher.model.NotificationTextMatchMode
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
-import com.anu.launcher.model.NotificationWidgetThemeConfig
-import com.anu.launcher.model.NotificationWidgetThemeOption
-import com.anu.launcher.model.WeatherCalendarCardStyleOption
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchConfig
 import com.anu.launcher.model.RecentSearchStyleOption
@@ -221,24 +215,10 @@ class LauncherStorage(context: Context) {
             drawerAzPadPosition = DrawerAzPadPosition.fromStorageKey(
                 settingsObj?.optString("drawerAzPadPosition")
             ),
-            drawerAzPadTheme = DrawerAzPadThemeOption.fromStorageKey(
-                settingsObj?.optString("drawerAzPadTheme")
-            ),
             drawerAzPadDimBackground = settingsObj?.optBoolean("drawerAzPadDimBackground", false) ?: false,
             drawerScrollTopPosition = DrawerScrollTopPosition.fromStorageKey(
                 settingsObj?.optString("drawerScrollTopPosition")
             ),
-            appDrawerWidgetTheme = AppDrawerWidgetThemeOption.fromStorageKey(
-                settingsObj?.optString("appDrawerWidgetTheme")
-            ),
-            appDrawerWidgetOpacityPercent = (
-                settingsObj?.optInt("appDrawerWidgetOpacityPercent", AppDrawerWidgetThemeConfig.DEFAULT_OPACITY_PERCENT)
-                    ?: AppDrawerWidgetThemeConfig.DEFAULT_OPACITY_PERCENT
-                ).coerceIn(
-                    AppDrawerWidgetThemeConfig.MIN_OPACITY_PERCENT,
-                    AppDrawerWidgetThemeConfig.MAX_OPACITY_PERCENT
-                ),
-            appDrawerWidgetShowBorder = settingsObj?.optBoolean("appDrawerWidgetShowBorder", true) ?: true,
             subGridPositioning = settingsObj?.optBoolean("subGridPositioning", true) ?: true,
             lockLayoutEditing = settingsObj?.optBoolean("lockLayoutEditing", false) ?: false,
             showNotificationsInNotificationCard = settingsObj?.optBoolean("showNotificationsInNotificationCard", true) ?: true,
@@ -277,20 +257,6 @@ class LauncherStorage(context: Context) {
                 settingsObj?.optInt("notificationCornerRadiusDp", NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP)
                     ?: NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP
                 ).coerceIn(NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CORNER_RADIUS_DP),
-            notificationWidgetTheme = NotificationWidgetThemeOption.fromStorageKey(
-                settingsObj?.optString("notificationWidgetTheme")
-            ),
-            notificationWidgetOpacityPercent = (
-                settingsObj?.optInt("notificationWidgetOpacityPercent", NotificationWidgetThemeConfig.DEFAULT_OPACITY_PERCENT)
-                    ?: NotificationWidgetThemeConfig.DEFAULT_OPACITY_PERCENT
-                ).coerceIn(
-                    NotificationWidgetThemeConfig.MIN_OPACITY_PERCENT,
-                    NotificationWidgetThemeConfig.MAX_OPACITY_PERCENT
-                ),
-            notificationWidgetShowBorder = settingsObj?.optBoolean("notificationWidgetShowBorder", true) ?: true,
-            weatherCalendarCardStyle = WeatherCalendarCardStyleOption.fromStorageKey(
-                settingsObj?.optString("weatherCalendarCardStyle")
-            ),
             showMostUsedAppsInDrawer = DrawerSectionOption.MOST_USED !in parsedHiddenDrawerSections,
             showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
             showNotificationsFolderInDrawer = settingsObj?.optBoolean("showNotificationsFolderInDrawer", true) ?: true,
@@ -384,6 +350,7 @@ class LauncherStorage(context: Context) {
                     ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
                     ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
                 ),
+            showWidgetBorders = settingsObj?.optBoolean("showWidgetBorders", true) ?: true,
             showWeatherInNotificationCard = settingsObj?.optBoolean("showWeatherInNotificationCard", true) ?: true,
             weatherApiKey = settingsObj?.optString("weatherApiKey", "") ?: "",
             weatherUseFahrenheit = settingsObj?.optBoolean("weatherUseFahrenheit", false) ?: false,
@@ -1044,12 +1011,8 @@ class LauncherStorage(context: Context) {
             put("drawerSearchBarPosition", state.settings.drawerSearchBarPosition.storageKey)
             put("drawerAzRailPosition", state.settings.drawerAzRailPosition.storageKey)
             put("drawerAzPadPosition", state.settings.drawerAzPadPosition.storageKey)
-            put("drawerAzPadTheme", state.settings.drawerAzPadTheme.storageKey)
             put("drawerAzPadDimBackground", state.settings.drawerAzPadDimBackground)
             put("drawerScrollTopPosition", state.settings.drawerScrollTopPosition.storageKey)
-            put("appDrawerWidgetTheme", state.settings.appDrawerWidgetTheme.storageKey)
-            put("appDrawerWidgetOpacityPercent", state.settings.appDrawerWidgetOpacityPercent)
-            put("appDrawerWidgetShowBorder", state.settings.appDrawerWidgetShowBorder)
             put("subGridPositioning", state.settings.subGridPositioning)
             put("lockLayoutEditing", state.settings.lockLayoutEditing)
             put("showNotificationsInNotificationCard", state.settings.showNotificationsInNotificationCard)
@@ -1065,10 +1028,6 @@ class LauncherStorage(context: Context) {
             put("showNotificationCloseButton", state.settings.showNotificationCloseButton)
             put("notificationCloseButtonOnLeft", state.settings.notificationCloseButtonOnLeft)
             put("notificationCornerRadiusDp", state.settings.notificationCornerRadiusDp)
-            put("notificationWidgetTheme", state.settings.notificationWidgetTheme.storageKey)
-            put("notificationWidgetOpacityPercent", state.settings.notificationWidgetOpacityPercent)
-            put("notificationWidgetShowBorder", state.settings.notificationWidgetShowBorder)
-            put("weatherCalendarCardStyle", state.settings.weatherCalendarCardStyle.storageKey)
             put("showMostUsedAppsInDrawer", state.settings.showMostUsedAppsInDrawer)
             put("showMostUsedFolderInDrawer", state.settings.showMostUsedFolderInDrawer)
             put("showNotificationsFolderInDrawer", state.settings.showNotificationsFolderInDrawer)
@@ -1120,6 +1079,7 @@ class LauncherStorage(context: Context) {
             put("wallpaperColorSource", state.settings.wallpaperColorSource.storageKey)
             put("themeAccent", state.settings.themeAccent.storageKey)
             put("surfaceOpacityPercent", state.settings.surfaceOpacityPercent)
+            put("showWidgetBorders", state.settings.showWidgetBorders)
             put("showWeatherInNotificationCard", state.settings.showWeatherInNotificationCard)
             put("weatherApiKey", state.settings.weatherApiKey)
             put("weatherUseFahrenheit", state.settings.weatherUseFahrenheit)

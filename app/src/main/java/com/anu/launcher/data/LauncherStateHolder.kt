@@ -8,10 +8,7 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.CalendarWidgetConfig
-import com.anu.launcher.model.AppDrawerWidgetThemeConfig
-import com.anu.launcher.model.AppDrawerWidgetThemeOption
 import com.anu.launcher.model.DrawerAzPadPosition
-import com.anu.launcher.model.DrawerAzPadThemeOption
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerAzRailPosition
@@ -39,9 +36,6 @@ import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
-import com.anu.launcher.model.NotificationWidgetThemeConfig
-import com.anu.launcher.model.NotificationWidgetThemeOption
-import com.anu.launcher.model.WeatherCalendarCardStyleOption
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchConfig
 import com.anu.launcher.model.RecentSearchStyleOption
@@ -623,25 +617,7 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(notificationCornerRadiusDp = clamped)) }
     }
 
-    fun setNotificationWidgetTheme(theme: NotificationWidgetThemeOption) {
-        update { it.copy(settings = it.settings.copy(notificationWidgetTheme = theme)) }
-    }
 
-    fun setNotificationWidgetOpacityPercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            NotificationWidgetThemeConfig.MIN_OPACITY_PERCENT,
-            NotificationWidgetThemeConfig.MAX_OPACITY_PERCENT
-        )
-        update { it.copy(settings = it.settings.copy(notificationWidgetOpacityPercent = clamped)) }
-    }
-
-    fun setNotificationWidgetShowBorder(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(notificationWidgetShowBorder = show)) }
-    }
-
-    fun setWeatherCalendarCardStyle(style: WeatherCalendarCardStyleOption) {
-        update { it.copy(settings = it.settings.copy(weatherCalendarCardStyle = style)) }
-    }
 
     fun addOrUpdateNotificationRule(rule: NotificationRule) {
         update { current ->
@@ -893,6 +869,10 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(surfaceOpacityPercent = clamped)) }
     }
 
+    fun setShowWidgetBorders(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showWidgetBorders = show)) }
+    }
+
 
 
     fun setShowWeatherInNotificationCard(show: Boolean) {
@@ -1101,32 +1081,12 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(drawerAzPadPosition = position)) }
     }
 
-    fun setDrawerAzPadTheme(theme: DrawerAzPadThemeOption) {
-        update { it.copy(settings = it.settings.copy(drawerAzPadTheme = theme)) }
-    }
-
     fun setDrawerAzPadDimBackground(dim: Boolean) {
         update { it.copy(settings = it.settings.copy(drawerAzPadDimBackground = dim)) }
     }
 
     fun setDrawerScrollTopPosition(position: DrawerScrollTopPosition) {
         update { it.copy(settings = it.settings.copy(drawerScrollTopPosition = position)) }
-    }
-
-    fun setAppDrawerWidgetTheme(theme: AppDrawerWidgetThemeOption) {
-        update { it.copy(settings = it.settings.copy(appDrawerWidgetTheme = theme)) }
-    }
-
-    fun setAppDrawerWidgetOpacityPercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            AppDrawerWidgetThemeConfig.MIN_OPACITY_PERCENT,
-            AppDrawerWidgetThemeConfig.MAX_OPACITY_PERCENT
-        )
-        update { it.copy(settings = it.settings.copy(appDrawerWidgetOpacityPercent = clamped)) }
-    }
-
-    fun setAppDrawerWidgetShowBorder(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(appDrawerWidgetShowBorder = show)) }
     }
 
     fun togglePinAppInDrawer(appKey: String): Boolean {

@@ -30,10 +30,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.anu.launcher.model.AppDrawerWidgetThemeConfig
-import com.anu.launcher.model.AppDrawerWidgetThemeOption
-import com.anu.launcher.model.NotificationWidgetThemeConfig
-import com.anu.launcher.model.NotificationWidgetThemeOption
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeModeOption
@@ -43,6 +39,7 @@ import com.anu.launcher.model.WallpaperThemeVariant
 @Immutable
 data class LauncherPalette(
     val isDark: Boolean,
+    val isTransparentTheme: Boolean,
     val homeUsesDarkText: Boolean,
     val extractedWallpaperColors: List<Color>,
     // Brand & semantic accents
@@ -318,10 +315,12 @@ private fun applyAccentOverride(
 }
 
 private fun scaleSurfaceAlpha(baseAlpha: Float, opacityPercent: Int, minAlpha: Float = 0.28f): Float {
-    val factor = opacityPercent.coerceIn(
+    val clamped = opacityPercent.coerceIn(
         ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
         ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
-    ) / ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT.toFloat()
+    )
+    if (clamped == 0 && minAlpha == 0f) return 0f
+    val factor = clamped / ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT.toFloat()
     return (baseAlpha * factor).coerceIn(minAlpha, 1f)
 }
 
@@ -329,10 +328,76 @@ private fun buildPaletteFromColorScheme(
     scheme: ColorScheme,
     isDark: Boolean,
     isAmoled: Boolean,
+    isTransparentTheme: Boolean = false,
     homeUsesDarkText: Boolean,
     surfaceOpacityPercent: Int,
     extractedWallpaperColors: List<Color>
 ): LauncherPalette {
+    if (isTransparentTheme) {
+        val primary = ensureAccentContrastForSurface(scheme.primary, onDarkSurface = isDark)
+        val secondary = ensureAccentContrastForSurface(scheme.secondary, onDarkSurface = isDark)
+        val tertiary = ensureAccentContrastForSurface(scheme.tertiary, onDarkSurface = isDark)
+        val primaryCont = if (isDark) {
+            lerp(Color(0xFF0F1623), primary, 0.34f)
+        } else {
+            lerp(Color.White, primary, 0.20f)
+        }
+        val onPrimaryCont = if (isDark) {
+            lerp(primary, Color.White, 0.72f)
+        } else {
+            lerp(primary, Color(0xFF0F172A), 0.40f)
+        }
+        return LauncherPalette(
+            isDark = isDark,
+            isTransparentTheme = true,
+            homeUsesDarkText = homeUsesDarkText,
+            extractedWallpaperColors = extractedWallpaperColors,
+            primary = primary,
+            onPrimary = contrastingOnColor(primary),
+            primaryContainer = primaryCont,
+            onPrimaryContainer = onPrimaryCont,
+            secondary = secondary,
+            tertiary = tertiary,
+            danger = if (isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626),
+            dangerContainer = Color(0xDDDC2626),
+            warning = if (isDark) Color(0xFFFDE68A) else Color(0xFFB45309),
+            warningContainer = if (isDark) Color(0x33D97706) else Color(0x33F59E0B),
+            scrimOverlayLight = if (isDark) Color(0x52000000) else Color(0x380F172A),
+            homeScrimTop = if (homeUsesDarkText) Color(0x20FFFFFF) else Color(0x46000000),
+            homeScrimCenter = if (homeUsesDarkText) Color(0x06FFFFFF) else Color(0x12000000),
+            homeScrimBottom = if (homeUsesDarkText) Color(0x1AFFFFFF) else Color(0x3C000000),
+            drawerBackground = if (isDark) Color(0xBC090D16) else Color(0xCCF3F6FB),
+            dialogSurface = if (isDark) Color(0xEB0E131D) else Color(0xF2F7F9FC),
+            cardSurface = Color.Transparent,
+            cardSurfaceElevated = if (isDark) Color(0x780A0E17) else Color(0xCCFFFFFF),
+            cardSurfaceSubtle = if (isDark) Color(0x660A0E17) else Color(0xBAFFFFFF),
+            mediaRowSurface = if (isDark) {
+                lerp(Color(0x800A0E17), primaryCont, 0.35f)
+            } else {
+                lerp(Color(0xD4FFFFFF), primaryCont, 0.35f)
+            },
+            outgoingBubbleSurface = primaryCont.copy(alpha = if (isDark) 0.84f else 0.94f),
+            outgoingBubbleBorder = primary.copy(alpha = 0.45f),
+            textPrimary = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A),
+            textSecondary = if (isDark) Color(0xFFE2E8F0) else Color(0xFF1E293B),
+            textMuted = if (isDark) Color(0xFFCBD5E1) else Color(0xFF334155),
+            textHint = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569),
+            homeTextPrimary = if (homeUsesDarkText) Color(0xFF0F172A) else Color.White,
+            homeTextMuted = if (homeUsesDarkText) Color(0x990F172A) else Color(0xB3FFFFFF),
+            homeTextShadow = if (homeUsesDarkText) Color(0x55FFFFFF) else Color(0xAA000000),
+            homeDotActive = if (homeUsesDarkText) Color(0xFF0F172A) else Color.White,
+            homeDotInactive = if (homeUsesDarkText) Color(0x4D0F172A) else Color(0x66FFFFFF),
+            borderSubtle = if (isDark) Color(0x38FFFFFF) else Color(0x330F172A),
+            borderStrong = if (isDark) Color(0x60FFFFFF) else Color(0x5A0F172A),
+            divider = if (isDark) Color(0x2CFFFFFF) else Color(0x280F172A),
+            folderIconSurface = if (isDark) Color(0x540A0E17) else Color(0x8CFFFFFF),
+            folderIconBorder = if (isDark) Color(0x42FFFFFF) else Color(0x380F172A),
+            widgetIdleSurface = if (isDark) Color(0x20000000) else Color(0x2EFFFFFF),
+            widgetIdleBorder = if (isDark) Color(0x28FFFFFF) else Color(0x240F172A),
+            pillBackground = if (isDark) Color(0x880A0E17) else Color(0xDCFFFFFF)
+        )
+    }
+
     val surfaceBase = if (isAmoled) Color.Black else scheme.surface
     val surfaceElev = when {
         isAmoled -> Color(0xFF0C0E13)
@@ -346,17 +411,18 @@ private fun buildPaletteFromColorScheme(
     }
     val onSurf = scheme.onSurface
 
-    val cardAlpha = scaleSurfaceAlpha(if (isAmoled) 0.84f else if (isDark) 0.74f else 0.88f, surfaceOpacityPercent, minAlpha = 0.30f)
-    val elevAlpha = scaleSurfaceAlpha(if (isAmoled) 0.90f else if (isDark) 0.84f else 0.95f, surfaceOpacityPercent, minAlpha = 0.36f)
-    val subtleAlpha = scaleSurfaceAlpha(if (isAmoled) 0.78f else if (isDark) 0.58f else 0.82f, surfaceOpacityPercent, minAlpha = 0.28f)
-    val drawerAlpha = scaleSurfaceAlpha(if (isAmoled) 0.96f else if (isDark) 0.91f else 0.93f, surfaceOpacityPercent, minAlpha = 0.68f)
-    val dialogAlpha = scaleSurfaceAlpha(if (isAmoled) 0.98f else if (isDark) 0.96f else 0.98f, surfaceOpacityPercent, minAlpha = 0.84f)
-    val folderAlpha = scaleSurfaceAlpha(if (isAmoled) 0.72f else if (isDark) 0.56f else 0.82f, surfaceOpacityPercent, minAlpha = 0.30f)
+    val cardAlpha = scaleSurfaceAlpha(if (isAmoled) 0.84f else if (isDark) 0.74f else 0.88f, surfaceOpacityPercent, minAlpha = 0f)
+    val elevAlpha = scaleSurfaceAlpha(if (isAmoled) 0.90f else if (isDark) 0.84f else 0.95f, surfaceOpacityPercent, minAlpha = 0.28f)
+    val subtleAlpha = scaleSurfaceAlpha(if (isAmoled) 0.78f else if (isDark) 0.58f else 0.82f, surfaceOpacityPercent, minAlpha = 0.22f)
+    val drawerAlpha = scaleSurfaceAlpha(if (isAmoled) 0.96f else if (isDark) 0.91f else 0.93f, surfaceOpacityPercent, minAlpha = 0.62f)
+    val dialogAlpha = scaleSurfaceAlpha(if (isAmoled) 0.98f else if (isDark) 0.96f else 0.98f, surfaceOpacityPercent, minAlpha = 0.86f)
+    val folderAlpha = scaleSurfaceAlpha(if (isAmoled) 0.72f else if (isDark) 0.56f else 0.82f, surfaceOpacityPercent, minAlpha = 0.20f)
 
     val mediaBase = lerp(surfaceElev, scheme.primaryContainer, if (isDark) 0.42f else 0.58f)
 
     return LauncherPalette(
         isDark = isDark,
+        isTransparentTheme = false,
         homeUsesDarkText = homeUsesDarkText,
         extractedWallpaperColors = extractedWallpaperColors,
         primary = scheme.primary,
@@ -559,6 +625,17 @@ fun MinimalLauncherTheme(
     }
 
     val isAmoled = themeMode == ThemeModeOption.AMOLED
+    val isTransparentTheme = themeMode == ThemeModeOption.TRANSPARENT
+    val isWallpaperMode = themeMode == ThemeModeOption.WALLPAPER
+    val wallpaperColors = remember(context, wallpaperTick) {
+        readWallpaperColors(context)
+    }
+    val extractedSwatches = remember(wallpaperColors) {
+        extractWallpaperSwatchList(wallpaperColors)
+    }
+    val wallpaperIsBright = remember(wallpaperColors) {
+        doesWallpaperSupportDarkText(wallpaperColors)
+    }
     val isDark = when (themeMode) {
         ThemeModeOption.DARK, ThemeModeOption.AMOLED -> true
         ThemeModeOption.LIGHT -> false
@@ -568,17 +645,22 @@ fun MinimalLauncherTheme(
             WallpaperThemeVariant.LIGHT -> false
             WallpaperThemeVariant.DARK -> true
         }
+        ThemeModeOption.TRANSPARENT -> when (wallpaperVariant) {
+            WallpaperThemeVariant.SYSTEM -> !wallpaperIsBright
+            WallpaperThemeVariant.LIGHT -> false
+            WallpaperThemeVariant.DARK -> true
+        }
     }
-
-    val isWallpaperMode = themeMode == ThemeModeOption.WALLPAPER
-    val wallpaperColors = remember(context, wallpaperTick) {
-        readWallpaperColors(context)
-    }
-    val extractedSwatches = remember(wallpaperColors) {
-        extractWallpaperSwatchList(wallpaperColors)
-    }
-    val homeUsesDarkText = remember(isDark, wallpaperColors) {
-        !isDark && doesWallpaperSupportDarkText(wallpaperColors)
+    val homeUsesDarkText = remember(isDark, isTransparentTheme, wallpaperVariant, wallpaperIsBright) {
+        if (isTransparentTheme) {
+            when (wallpaperVariant) {
+                WallpaperThemeVariant.LIGHT -> true
+                WallpaperThemeVariant.DARK -> false
+                WallpaperThemeVariant.SYSTEM -> wallpaperIsBright
+            }
+        } else {
+            !isDark && wallpaperIsBright
+        }
     }
 
     val colorScheme = remember(
@@ -614,6 +696,7 @@ fun MinimalLauncherTheme(
         colorScheme,
         isDark,
         isAmoled,
+        isTransparentTheme,
         isWallpaperMode,
         homeUsesDarkText,
         surfaceOpacityPercent,
@@ -623,6 +706,7 @@ fun MinimalLauncherTheme(
             scheme = colorScheme,
             isDark = isDark,
             isAmoled = isAmoled,
+            isTransparentTheme = isTransparentTheme,
             homeUsesDarkText = homeUsesDarkText,
             surfaceOpacityPercent = surfaceOpacityPercent,
             extractedWallpaperColors = extractedSwatches
@@ -638,254 +722,6 @@ fun MinimalLauncherTheme(
     }
 }
 
-fun resolveAppDrawerWidgetPalette(
-    basePalette: LauncherPalette,
-    themeOption: AppDrawerWidgetThemeOption,
-    opacityPercent: Int
-): LauncherPalette {
-    val clampedOpacity = opacityPercent.coerceIn(
-        AppDrawerWidgetThemeConfig.MIN_OPACITY_PERCENT,
-        AppDrawerWidgetThemeConfig.MAX_OPACITY_PERCENT
-    )
-    val bgAlpha = clampedOpacity / 100f
-
-    if (themeOption == AppDrawerWidgetThemeOption.MATCH_LAUNCHER) {
-        return if (clampedOpacity == AppDrawerWidgetThemeConfig.DEFAULT_OPACITY_PERCENT) {
-            basePalette
-        } else if (clampedOpacity == 0) {
-            basePalette.copy(drawerBackground = Color.Transparent)
-        } else {
-            basePalette.copy(
-                drawerBackground = basePalette.drawerBackground.copy(alpha = bgAlpha)
-            )
-        }
-    }
-
-    if (themeOption == AppDrawerWidgetThemeOption.TRANSPARENT) {
-        val useLightSurfaces = !basePalette.isDark
-        return if (useLightSurfaces) {
-            val primary = ensureAccentContrastForSurface(basePalette.primary, onDarkSurface = false)
-            val secondary = ensureAccentContrastForSurface(basePalette.secondary, onDarkSurface = false)
-            val tertiary = ensureAccentContrastForSurface(basePalette.tertiary, onDarkSurface = false)
-            basePalette.copy(
-                isDark = false,
-                primary = primary,
-                onPrimary = contrastingOnColor(primary),
-                primaryContainer = lerp(Color.White, primary, 0.20f),
-                onPrimaryContainer = lerp(primary, Color(0xFF0F172A), 0.40f),
-                secondary = secondary,
-                tertiary = tertiary,
-                danger = Color(0xFFDC2626),
-                warning = Color(0xFFB45309),
-                drawerBackground = Color.Transparent,
-                cardSurface = Color(0xC8FFFFFF),
-                cardSurfaceElevated = Color(0xEBFFFFFF),
-                cardSurfaceSubtle = Color(0xC2FFFFFF),
-                textPrimary = Color(0xFF0F172A),
-                textSecondary = Color(0xFF1E293B),
-                textMuted = Color(0xFF334155),
-                textHint = Color(0xFF475569),
-                borderSubtle = Color(0x330F172A),
-                borderStrong = Color(0x5A0F172A),
-                divider = Color(0x280F172A),
-                pillBackground = Color(0xE0FFFFFF)
-            )
-        } else {
-            val primary = ensureAccentContrastForSurface(basePalette.primary, onDarkSurface = true)
-            val secondary = ensureAccentContrastForSurface(basePalette.secondary, onDarkSurface = true)
-            val tertiary = ensureAccentContrastForSurface(basePalette.tertiary, onDarkSurface = true)
-            basePalette.copy(
-                isDark = true,
-                primary = primary,
-                onPrimary = contrastingOnColor(primary),
-                primaryContainer = lerp(Color(0xFF0F1623), primary, 0.34f),
-                onPrimaryContainer = lerp(primary, Color.White, 0.72f),
-                secondary = secondary,
-                tertiary = tertiary,
-                danger = Color(0xFFFCA5A5),
-                warning = Color(0xFFFDE68A),
-                drawerBackground = Color.Transparent,
-                cardSurface = Color(0x780A0E17),
-                cardSurfaceElevated = Color(0xC40F1623),
-                cardSurfaceSubtle = Color(0x780A0E17),
-                textPrimary = Color(0xFFF8FAFC),
-                textSecondary = Color(0xFFE2E8F0),
-                textMuted = Color(0xFFCBD5E1),
-                textHint = Color(0xFF94A3B8),
-                borderSubtle = Color(0x38FFFFFF),
-                borderStrong = Color(0x60FFFFFF),
-                divider = Color(0x2CFFFFFF),
-                pillBackground = Color(0x940A0E17)
-            )
-        }
-    }
-
-    val targetIsDark = themeOption != AppDrawerWidgetThemeOption.LIGHT
-    val targetIsAmoled = themeOption == AppDrawerWidgetThemeOption.AMOLED
-    val baseScheme = when (themeOption) {
-        AppDrawerWidgetThemeOption.AMOLED -> AmoledDarkColorScheme
-        AppDrawerWidgetThemeOption.LIGHT -> ClassicLightColorScheme
-        else -> ClassicDarkColorScheme
-    }
-    val themedScheme = baseScheme.copy(
-        primary = basePalette.primary,
-        onPrimary = basePalette.onPrimary,
-        primaryContainer = if (targetIsDark) {
-            lerp(baseScheme.surface, basePalette.primary, 0.30f)
-        } else {
-            lerp(Color.White, basePalette.primary, 0.18f)
-        },
-        onPrimaryContainer = if (targetIsDark) {
-            lerp(basePalette.primary, Color.White, 0.68f)
-        } else {
-            lerp(basePalette.primary, Color(0xFF0F172A), 0.40f)
-        },
-        secondary = basePalette.secondary,
-        tertiary = basePalette.tertiary
-    )
-    val safeSurfacePct = clampedOpacity.coerceIn(
-        ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
-        ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
-    )
-    val rebuilt = buildPaletteFromColorScheme(
-        scheme = themedScheme,
-        isDark = targetIsDark,
-        isAmoled = targetIsAmoled,
-        homeUsesDarkText = basePalette.homeUsesDarkText,
-        surfaceOpacityPercent = safeSurfacePct,
-        extractedWallpaperColors = basePalette.extractedWallpaperColors
-    )
-    val drawerBaseColor = if (targetIsAmoled) Color.Black else themedScheme.surface
-    return rebuilt.copy(
-        drawerBackground = if (clampedOpacity == 0) Color.Transparent else drawerBaseColor.copy(alpha = bgAlpha)
-    )
-}
-
-fun resolveNotificationWidgetPalette(
-    basePalette: LauncherPalette,
-    themeOption: NotificationWidgetThemeOption,
-    opacityPercent: Int
-): LauncherPalette {
-    val clampedOpacity = opacityPercent.coerceIn(
-        NotificationWidgetThemeConfig.MIN_OPACITY_PERCENT,
-        NotificationWidgetThemeConfig.MAX_OPACITY_PERCENT
-    )
-    val bgAlpha = clampedOpacity / 100f
-
-    if (themeOption == NotificationWidgetThemeOption.MATCH_LAUNCHER) {
-        return if (clampedOpacity == NotificationWidgetThemeConfig.DEFAULT_OPACITY_PERCENT) {
-            basePalette
-        } else if (clampedOpacity == 0) {
-            basePalette.copy(cardSurface = Color.Transparent)
-        } else {
-            basePalette.copy(
-                cardSurface = basePalette.cardSurface.copy(alpha = bgAlpha)
-            )
-        }
-    }
-
-    if (themeOption == NotificationWidgetThemeOption.TRANSPARENT) {
-        val useLightSurfaces = !basePalette.isDark
-        return if (useLightSurfaces) {
-            val primary = ensureAccentContrastForSurface(basePalette.primary, onDarkSurface = false)
-            val secondary = ensureAccentContrastForSurface(basePalette.secondary, onDarkSurface = false)
-            val tertiary = ensureAccentContrastForSurface(basePalette.tertiary, onDarkSurface = false)
-            val primaryCont = lerp(Color.White, primary, 0.20f)
-            basePalette.copy(
-                isDark = false,
-                primary = primary,
-                onPrimary = contrastingOnColor(primary),
-                primaryContainer = primaryCont,
-                onPrimaryContainer = lerp(primary, Color(0xFF0F172A), 0.40f),
-                secondary = secondary,
-                tertiary = tertiary,
-                danger = Color(0xFFDC2626),
-                warning = Color(0xFFB45309),
-                cardSurface = Color.Transparent,
-                cardSurfaceElevated = Color(0xBAFFFFFF),
-                cardSurfaceSubtle = Color(0x9CFFFFFF),
-                mediaRowSurface = lerp(Color(0xC2FFFFFF), primaryCont, 0.35f),
-                textPrimary = Color(0xFF0F172A),
-                textSecondary = Color(0xFF1E293B),
-                textMuted = Color(0xFF334155),
-                textHint = Color(0xFF475569),
-                borderSubtle = Color(0x330F172A),
-                borderStrong = Color(0x5A0F172A),
-                divider = Color(0x280F172A),
-                pillBackground = Color(0xCCFFFFFF)
-            )
-        } else {
-            val primary = ensureAccentContrastForSurface(basePalette.primary, onDarkSurface = true)
-            val secondary = ensureAccentContrastForSurface(basePalette.secondary, onDarkSurface = true)
-            val tertiary = ensureAccentContrastForSurface(basePalette.tertiary, onDarkSurface = true)
-            val primaryCont = lerp(Color(0xFF0F1623), primary, 0.34f)
-            basePalette.copy(
-                isDark = true,
-                primary = primary,
-                onPrimary = contrastingOnColor(primary),
-                primaryContainer = primaryCont,
-                onPrimaryContainer = lerp(primary, Color.White, 0.72f),
-                secondary = secondary,
-                tertiary = tertiary,
-                danger = Color(0xFFFCA5A5),
-                warning = Color(0xFFFDE68A),
-                cardSurface = Color.Transparent,
-                cardSurfaceElevated = Color(0x6E0A0E17),
-                cardSurfaceSubtle = Color(0x590A0E17),
-                mediaRowSurface = lerp(Color(0x7A0A0E17), primaryCont, 0.35f),
-                textPrimary = Color(0xFFF8FAFC),
-                textSecondary = Color(0xFFE2E8F0),
-                textMuted = Color(0xFFCBD5E1),
-                textHint = Color(0xFF94A3B8),
-                borderSubtle = Color(0x38FFFFFF),
-                borderStrong = Color(0x60FFFFFF),
-                divider = Color(0x2CFFFFFF),
-                pillBackground = Color(0x780A0E17)
-            )
-        }
-    }
-
-    val targetIsDark = themeOption != NotificationWidgetThemeOption.LIGHT
-    val targetIsAmoled = themeOption == NotificationWidgetThemeOption.AMOLED
-    val baseScheme = when (themeOption) {
-        NotificationWidgetThemeOption.AMOLED -> AmoledDarkColorScheme
-        NotificationWidgetThemeOption.LIGHT -> ClassicLightColorScheme
-        else -> ClassicDarkColorScheme
-    }
-    val themedScheme = baseScheme.copy(
-        primary = basePalette.primary,
-        onPrimary = basePalette.onPrimary,
-        primaryContainer = if (targetIsDark) {
-            lerp(baseScheme.surface, basePalette.primary, 0.30f)
-        } else {
-            lerp(Color.White, basePalette.primary, 0.18f)
-        },
-        onPrimaryContainer = if (targetIsDark) {
-            lerp(basePalette.primary, Color.White, 0.68f)
-        } else {
-            lerp(basePalette.primary, Color(0xFF0F172A), 0.40f)
-        },
-        secondary = basePalette.secondary,
-        tertiary = basePalette.tertiary
-    )
-    val safeSurfacePct = clampedOpacity.coerceIn(
-        ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
-        ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
-    )
-    val rebuilt = buildPaletteFromColorScheme(
-        scheme = themedScheme,
-        isDark = targetIsDark,
-        isAmoled = targetIsAmoled,
-        homeUsesDarkText = basePalette.homeUsesDarkText,
-        surfaceOpacityPercent = safeSurfacePct,
-        extractedWallpaperColors = basePalette.extractedWallpaperColors
-    )
-    val cardBaseColor = if (targetIsAmoled) Color.Black else themedScheme.surface
-    return rebuilt.copy(
-        cardSurface = if (clampedOpacity == 0) Color.Transparent else cardBaseColor.copy(alpha = bgAlpha)
-    )
-}
-
 private fun ensureAccentContrastForSurface(
     color: Color,
     onDarkSurface: Boolean
@@ -895,46 +731,5 @@ private fun ensureAccentContrastForSurface(
         if (lum < 0.36f) lerp(color, Color.White, 0.52f) else color
     } else {
         if (lum > 0.42f) lerp(color, Color(0xFF0F172A), 0.45f) else color
-    }
-}
-
-fun resolveTransparentWallpaperTextPalette(basePalette: LauncherPalette): LauncherPalette {
-    val useDarkText = basePalette.homeUsesDarkText
-    return if (useDarkText) {
-        val primary = ensureAccentContrastForSurface(basePalette.primary, onDarkSurface = false)
-        val secondary = ensureAccentContrastForSurface(basePalette.secondary, onDarkSurface = false)
-        val tertiary = ensureAccentContrastForSurface(basePalette.tertiary, onDarkSurface = false)
-        basePalette.copy(
-            isDark = false,
-            primary = primary,
-            secondary = secondary,
-            tertiary = tertiary,
-            danger = Color(0xFFDC2626),
-            textPrimary = Color(0xFF0F172A),
-            textSecondary = Color(0xFF1E293B),
-            textMuted = Color(0xFF334155),
-            textHint = Color(0xFF475569),
-            divider = Color(0x300F172A),
-            borderSubtle = Color(0x330F172A),
-            pillBackground = Color(0xCCFFFFFF)
-        )
-    } else {
-        val primary = ensureAccentContrastForSurface(basePalette.primary, onDarkSurface = true)
-        val secondary = ensureAccentContrastForSurface(basePalette.secondary, onDarkSurface = true)
-        val tertiary = ensureAccentContrastForSurface(basePalette.tertiary, onDarkSurface = true)
-        basePalette.copy(
-            isDark = true,
-            primary = primary,
-            secondary = secondary,
-            tertiary = tertiary,
-            danger = Color(0xFFFCA5A5),
-            textPrimary = Color(0xFFF8FAFC),
-            textSecondary = Color(0xFFE2E8F0),
-            textMuted = Color(0xFFCBD5E1),
-            textHint = Color(0xFF94A3B8),
-            divider = Color(0x38FFFFFF),
-            borderSubtle = Color(0x38FFFFFF),
-            pillBackground = Color(0x780A0E17)
-        )
     }
 }

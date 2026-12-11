@@ -57,10 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.DebugLogExporter
 import com.anu.launcher.model.CalendarWidgetConfig
-import com.anu.launcher.model.AppDrawerWidgetThemeConfig
-import com.anu.launcher.model.AppDrawerWidgetThemeOption
 import com.anu.launcher.model.DrawerAzPadPosition
-import com.anu.launcher.model.DrawerAzPadThemeOption
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerScrollTopPosition
@@ -78,9 +75,6 @@ import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
-import com.anu.launcher.model.NotificationWidgetThemeConfig
-import com.anu.launcher.model.NotificationWidgetThemeOption
-import com.anu.launcher.model.WeatherCalendarCardStyleOption
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
@@ -156,6 +150,7 @@ fun LauncherSettingsDialog(
     onWallpaperColorSourceChange: (WallpaperColorSource) -> Unit,
     onThemeAccentChange: (ThemeAccentOption) -> Unit,
     onSurfaceOpacityChange: (Int) -> Unit,
+    onToggleShowWidgetBorders: (Boolean) -> Unit = {},
     onToggleShowNotificationsInCard: (Boolean) -> Unit = {},
     onTogglePinWeatherCalendarInCard: (Boolean) -> Unit = {},
     onToggleShowNotificationBadges: (Boolean) -> Unit = {},
@@ -168,10 +163,6 @@ fun LauncherSettingsDialog(
     onNotificationSnoozeMinutesChange: (Int) -> Unit = {},
     onSetNotificationCloseButtonMode: (show: Boolean, onLeft: Boolean) -> Unit,
     onNotificationCornerRadiusChange: (Int) -> Unit,
-    onNotificationWidgetThemeChange: (NotificationWidgetThemeOption) -> Unit = {},
-    onNotificationWidgetOpacityChange: (Int) -> Unit = {},
-    onToggleNotificationWidgetShowBorder: (Boolean) -> Unit = {},
-    onWeatherCalendarCardStyleChange: (WeatherCalendarCardStyleOption) -> Unit = {},
     onOpenNotificationRules: () -> Unit,
     onToggleShowWeatherInNotificationCard: (Boolean) -> Unit,
     onConfigureWeatherClick: () -> Unit,
@@ -186,12 +177,8 @@ fun LauncherSettingsDialog(
     onDrawerSearchBarPositionChange: (DrawerSearchBarPosition) -> Unit,
     onDrawerAzRailPositionChange: (DrawerAzRailPosition) -> Unit,
     onDrawerAzPadPositionChange: (DrawerAzPadPosition) -> Unit = {},
-    onDrawerAzPadThemeChange: (DrawerAzPadThemeOption) -> Unit = {},
     onToggleDrawerAzPadDimBackground: (Boolean) -> Unit = {},
     onDrawerScrollTopPositionChange: (DrawerScrollTopPosition) -> Unit = {},
-    onAppDrawerWidgetThemeChange: (AppDrawerWidgetThemeOption) -> Unit = {},
-    onAppDrawerWidgetOpacityChange: (Int) -> Unit = {},
-    onToggleAppDrawerWidgetShowBorder: (Boolean) -> Unit = {},
     pinnedDrawerItemCount: Int = 0,
     onOpenReorderPinnedItems: (() -> Unit)? = null,
     onDoubleTapHomeActionChange: (HomeGestureAction) -> Unit,
@@ -227,11 +214,16 @@ fun LauncherSettingsDialog(
         if (settings.themeMode == ThemeModeOption.WALLPAPER) {
             val srcShort = if (settings.wallpaperColorSource == WallpaperColorSource.DIRECT) "Direct" else "Material You"
             append(" (${settings.wallpaperThemeVariant.label}, $srcShort)")
+        } else if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
+            val toneLabel = if (settings.wallpaperThemeVariant == WallpaperThemeVariant.SYSTEM) "Auto" else settings.wallpaperThemeVariant.label
+            append(" ($toneLabel)")
         }
         if (settings.themeAccent != ThemeAccentOption.AUTO) {
             append(" • ${settings.themeAccent.label}")
         }
-        append(" • ${settings.surfaceOpacityPercent}% opacity")
+        if (settings.themeMode != ThemeModeOption.TRANSPARENT) {
+            append(" • ${settings.surfaceOpacityPercent}% opacity")
+        }
     }
 
     val gridSummary = buildString {
@@ -399,10 +391,32 @@ fun LauncherSettingsDialog(
                         expanded = SettingsSectionId.THEME in expandedSections,
                         onToggle = { toggleSection(SettingsSectionId.THEME) }
                     ) {
+                        Text(
+                            text = "Applies globally to Home, App Drawer, Folders, A–Z Pad, Notification widget & Weather/Calendar",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+
                         ThemeModePickerRow(
                             selectedMode = settings.themeMode,
                             onSelectMode = onThemeModeChange
                         )
+
+                        if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Transparent glass tone",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            WallpaperVariantPickerRow(
+                                selectedVariant = settings.wallpaperThemeVariant,
+                                systemLabel = "Auto",
+                                onSelectVariant = onWallpaperThemeVariantChange
+                            )
+                        }
 
                         if (settings.themeMode == ThemeModeOption.WALLPAPER) {
                             Spacer(modifier = Modifier.height(8.dp))
@@ -459,17 +473,27 @@ fun LauncherSettingsDialog(
                             onSelectAccent = onThemeAccentChange
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
-                        SettingSliderRow(
-                            title = "Surface opacity",
-                            subtitle = "Adjust translucency of cards, folders, drawer, and dialogs",
-                            value = settings.surfaceOpacityPercent,
-                            min = ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
-                            max = ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT,
-                            step = ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT,
-                            valueSuffix = "%",
-                            onValueChange = onSurfaceOpacityChange
-                        )
+                        if (settings.themeMode != ThemeModeOption.TRANSPARENT) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SettingSliderRow(
+                                title = "Surface opacity",
+                                subtitle = "Adjust translucency across widgets, folders, cards & drawer (0% = clear widgets)",
+                                value = settings.surfaceOpacityPercent,
+                                min = ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+                                max = ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT,
+                                step = ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT,
+                                valueSuffix = "%",
+                                onValueChange = onSurfaceOpacityChange
+                            )
+
+                            Spacer(modifier = Modifier.height(4.dp))
+                            SettingToggleRow(
+                                title = "Show widget borders",
+                                subtitle = "Display subtle outlines around the Notification and App Drawer widgets",
+                                checked = settings.showWidgetBorders,
+                                onCheckedChange = onToggleShowWidgetBorders
+                            )
+                        }
 
 
                         Spacer(modifier = Modifier.height(6.dp))
@@ -739,50 +763,6 @@ fun LauncherSettingsDialog(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = "Pad background theme",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = palette.textPrimary
-                            )
-                            Text(
-                                text = "Choose the background surface style for the floating A–Z pad",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textMuted
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                DrawerAzPadThemeOption.entries.forEach { padTheme ->
-                                    val isSelected = padTheme == settings.drawerAzPadTheme
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                                            .border(
-                                                width = if (isSelected) 1.5.dp else 1.dp,
-                                                color = if (isSelected) palette.primary else palette.borderSubtle,
-                                                shape = RoundedCornerShape(12.dp)
-                                            )
-                                            .clickable { onDrawerAzPadThemeChange(padTheme) }
-                                            .padding(vertical = 8.dp, horizontal = 12.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = padTheme.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-
                             Spacer(modifier = Modifier.height(8.dp))
                             SettingToggleRow(
                                 title = "Dim background when pad opens",
@@ -838,73 +818,7 @@ fun LauncherSettingsDialog(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
-                        HorizontalDivider(color = palette.divider)
-                        Spacer(modifier = Modifier.height(8.dp))
 
-                        Text(
-                            text = "App Drawer widget theme",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = "Customize the Home Screen App Drawer widget background independently of the global theme",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textMuted
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            AppDrawerWidgetThemeOption.entries.forEach { wTheme ->
-                                val isSelected = wTheme == settings.appDrawerWidgetTheme
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                                        .border(
-                                            width = if (isSelected) 1.5.dp else 1.dp,
-                                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        .clickable { onAppDrawerWidgetThemeChange(wTheme) }
-                                        .padding(vertical = 8.dp, horizontal = 12.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = wTheme.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-
-                        if (settings.appDrawerWidgetTheme != AppDrawerWidgetThemeOption.TRANSPARENT) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            SettingSliderRow(
-                                title = "Widget background opacity",
-                                subtitle = "Adjust translucency of the Home App Drawer widget (0% = clear)",
-                                value = settings.appDrawerWidgetOpacityPercent,
-                                min = AppDrawerWidgetThemeConfig.MIN_OPACITY_PERCENT,
-                                max = AppDrawerWidgetThemeConfig.MAX_OPACITY_PERCENT,
-                                step = AppDrawerWidgetThemeConfig.OPACITY_STEP_PERCENT,
-                                valueSuffix = "%",
-                                onValueChange = onAppDrawerWidgetOpacityChange
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            SettingToggleRow(
-                                title = "Show App Drawer widget border",
-                                subtitle = "Display a subtle outline around the App Drawer widget card",
-                                checked = settings.appDrawerWidgetShowBorder,
-                                onCheckedChange = onToggleAppDrawerWidgetShowBorder
-                            )
-                        }
 
                         Spacer(modifier = Modifier.height(10.dp))
                         HorizontalDivider(color = palette.divider)
@@ -1844,113 +1758,7 @@ fun LauncherSettingsDialog(
                             onValueChange = onNotificationCornerRadiusChange
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Notification widget theme",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = "Customize the Notification widget background independently of the launcher theme",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textMuted
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            NotificationWidgetThemeOption.entries.forEach { nTheme ->
-                                val isSelected = nTheme == settings.notificationWidgetTheme
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                                        .border(
-                                            width = if (isSelected) 1.5.dp else 1.dp,
-                                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        .clickable { onNotificationWidgetThemeChange(nTheme) }
-                                        .padding(vertical = 8.dp, horizontal = 12.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = nTheme.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
 
-                        if (settings.notificationWidgetTheme != NotificationWidgetThemeOption.TRANSPARENT) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            SettingSliderRow(
-                                title = "Notification widget opacity",
-                                subtitle = "Adjust translucency of the Notification widget background (0% = clear)",
-                                value = settings.notificationWidgetOpacityPercent,
-                                min = NotificationWidgetThemeConfig.MIN_OPACITY_PERCENT,
-                                max = NotificationWidgetThemeConfig.MAX_OPACITY_PERCENT,
-                                step = NotificationWidgetThemeConfig.OPACITY_STEP_PERCENT,
-                                valueSuffix = "%",
-                                onValueChange = onNotificationWidgetOpacityChange
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            SettingToggleRow(
-                                title = "Show Notification widget border",
-                                subtitle = "Display a subtle outline around the Notification widget card",
-                                checked = settings.notificationWidgetShowBorder,
-                                onCheckedChange = onToggleNotificationWidgetShowBorder
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Weather & Calendar card style",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = "Show Weather & Calendar inside a card, transparent directly over the wallpaper, or match the widget theme",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textMuted
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            WeatherCalendarCardStyleOption.entries.forEach { cardStyle ->
-                                val isSelected = cardStyle == settings.weatherCalendarCardStyle
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                                        .border(
-                                            width = if (isSelected) 1.5.dp else 1.dp,
-                                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        .clickable { onWeatherCalendarCardStyleChange(cardStyle) }
-                                        .padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = cardStyle.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
 
                         ActionMenuRow(
                             iconRes = R.drawable.ic_rule,
@@ -2532,7 +2340,7 @@ private fun ThemeModePickerRow(
     val rows = remember {
         listOf(
             listOf(ThemeModeOption.DARK, ThemeModeOption.AMOLED, ThemeModeOption.LIGHT),
-            listOf(ThemeModeOption.SYSTEM, ThemeModeOption.WALLPAPER)
+            listOf(ThemeModeOption.SYSTEM, ThemeModeOption.WALLPAPER, ThemeModeOption.TRANSPARENT)
         )
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2641,6 +2449,7 @@ private fun ThemeAccentPickerRow(
 @Composable
 private fun WallpaperVariantPickerRow(
     selectedVariant: WallpaperThemeVariant,
+    systemLabel: String = WallpaperThemeVariant.SYSTEM.label,
     onSelectVariant: (WallpaperThemeVariant) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -2665,7 +2474,7 @@ private fun WallpaperVariantPickerRow(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = variant.label,
+                    text = if (variant == WallpaperThemeVariant.SYSTEM) systemLabel else variant.label,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,

@@ -35,7 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,14 +73,10 @@ import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
-import com.anu.launcher.model.NotificationWidgetThemeConfig
-import com.anu.launcher.model.NotificationWidgetThemeOption
-import com.anu.launcher.model.WeatherCalendarCardStyleOption
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import com.anu.launcher.ui.theme.resolveNotificationWidgetPalette
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -194,10 +189,7 @@ data class NotificationCardBehaviorConfig(
     },
     val onSwipeUpHome: (() -> Unit)? = null,
     val onSwipeDownHome: (() -> Unit)? = null,
-    val widgetTheme: NotificationWidgetThemeOption = NotificationWidgetThemeOption.MATCH_LAUNCHER,
-    val widgetOpacityPercent: Int = NotificationWidgetThemeConfig.DEFAULT_OPACITY_PERCENT,
-    val widgetShowBorder: Boolean = true,
-    val weatherCalendarCardStyle: WeatherCalendarCardStyleOption = WeatherCalendarCardStyleOption.MATCH_WIDGET
+    val showWidgetBorders: Boolean = true
 )
 
 val LocalNotificationCardBehavior = compositionLocalOf { NotificationCardBehaviorConfig() }
@@ -258,17 +250,11 @@ fun BuiltInNotificationCard(
     onCancelDrag: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val basePalette = LocalLauncherPalette.current
+    val palette = LocalLauncherPalette.current
     val behavior = LocalNotificationCardBehavior.current
-    val showWidgetBorder = behavior.widgetShowBorder &&
-        behavior.widgetTheme != NotificationWidgetThemeOption.TRANSPARENT
-    val palette = remember(basePalette, behavior.widgetTheme, behavior.widgetOpacityPercent) {
-        resolveNotificationWidgetPalette(
-            basePalette = basePalette,
-            themeOption = behavior.widgetTheme,
-            opacityPercent = behavior.widgetOpacityPercent
-        )
-    }
+    val showWidgetBorder = behavior.showWidgetBorders &&
+        !palette.isTransparentTheme &&
+        palette.cardSurface.alpha > 0.02f
     val barPosHolder = remember(item.id) { NotificationBarOffsetHolder() }
     val latestItem by rememberUpdatedState(item)
     val latestPage by rememberUpdatedState(pageIndex)
@@ -299,7 +285,6 @@ fun BuiltInNotificationCard(
     val headerBarRadius = (safeRadiusDp * 0.6f).roundToInt().coerceIn(0, safeRadiusDp).dp
     val outerShape = RoundedCornerShape(outerRadius)
 
-    CompositionLocalProvider(LocalLauncherPalette provides palette) {
     Box(modifier = outerSizeModifier) {
         Column(
             modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
@@ -722,7 +707,6 @@ fun BuiltInNotificationCard(
                 onResizeRect = onResizeRect
             )
         }
-    }
     }
 }
 
