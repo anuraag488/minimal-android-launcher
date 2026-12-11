@@ -341,67 +341,105 @@ fun AppLongPressMenuOverlay(
                     }
                 } else {
                     Spacer(modifier = Modifier.height(14.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(LocalLauncherPalette.current.cardSurfaceSubtle)
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
+                    val quickActions = buildList {
                         if (!isEditLocked) {
-                            QuickIconAction(
-                                iconRes = if (isOnHomeContext) R.drawable.ic_close else R.drawable.ic_home,
-                                label = if (isOnHomeContext) "Remove" else "To Home",
-                                onClick = {
-                                    onPinOrRemoveHome()
-                                    onDismiss()
-                                }
-                            )
-                            if (onRemoveFromCurrentFolder != null && inUserFolderName != null) {
-                                QuickIconAction(
-                                    iconRes = R.drawable.ic_remove,
-                                    label = "Unfolder",
-                                    tint = LocalLauncherPalette.current.warning,
+                            add(
+                                QuickIconActionSpec(
+                                    iconRes = if (isOnHomeContext) R.drawable.ic_close else R.drawable.ic_home,
+                                    label = if (isOnHomeContext) "Remove" else "To Home",
+                                    tint = palette.textPrimary,
                                     onClick = {
-                                        onRemoveFromCurrentFolder()
+                                        onPinOrRemoveHome()
                                         onDismiss()
                                     }
                                 )
+                            )
+                            if (onRemoveFromCurrentFolder != null && inUserFolderName != null) {
+                                add(
+                                    QuickIconActionSpec(
+                                        iconRes = R.drawable.ic_remove,
+                                        label = "Remove",
+                                        tint = palette.warning,
+                                        onClick = {
+                                            onRemoveFromCurrentFolder()
+                                            onDismiss()
+                                        }
+                                    )
+                                )
                             }
                             if (folders.isNotEmpty() || onCreateFolder != null) {
-                                QuickIconAction(
-                                    iconRes = R.drawable.ic_folder_add,
-                                    label = "Folder",
-                                    onClick = { pickingFolder = true }
+                                add(
+                                    QuickIconActionSpec(
+                                        iconRes = R.drawable.ic_folder_add,
+                                        label = "Folder",
+                                        tint = palette.textPrimary,
+                                        onClick = { pickingFolder = true }
+                                    )
                                 )
                             }
                             if (appWidgets.isNotEmpty()) {
-                                QuickIconAction(
-                                    iconRes = R.drawable.ic_widgets,
-                                    label = "Widgets",
-                                    tint = palette.primary,
-                                    onClick = { showingWidgets = true }
+                                add(
+                                    QuickIconActionSpec(
+                                        iconRes = R.drawable.ic_widgets,
+                                        label = "Widgets",
+                                        tint = palette.primary,
+                                        onClick = { showingWidgets = true }
+                                    )
                                 )
                             }
                         }
-                        QuickIconAction(
-                            iconRes = R.drawable.ic_info,
-                            label = "Info",
-                            onClick = {
-                                onAppInfo()
-                                onDismiss()
-                            }
+                        add(
+                            QuickIconActionSpec(
+                                iconRes = R.drawable.ic_info,
+                                label = "Info",
+                                tint = palette.textPrimary,
+                                onClick = {
+                                    onAppInfo()
+                                    onDismiss()
+                                }
+                            )
                         )
-                        QuickIconAction(
-                            iconRes = R.drawable.ic_delete,
-                            label = "Uninstall",
-                            tint = LocalLauncherPalette.current.danger,
-                            onClick = {
-                                onUninstall()
-                                onDismiss()
-                            }
+                        add(
+                            QuickIconActionSpec(
+                                iconRes = R.drawable.ic_delete,
+                                label = "Uninstall",
+                                tint = palette.danger,
+                                onClick = {
+                                    onUninstall()
+                                    onDismiss()
+                                }
+                            )
                         )
+                    }
+                    val actionRows = if (quickActions.size <= 4) {
+                        listOf(quickActions)
+                    } else {
+                        quickActions.chunked(3)
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(palette.cardSurfaceSubtle)
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        actionRows.forEach { rowActions ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                rowActions.forEach { action ->
+                                    QuickIconAction(
+                                        iconRes = action.iconRes,
+                                        label = action.label,
+                                        tint = action.tint,
+                                        onClick = action.onClick,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     if (!isEditLocked && (onTogglePinInDrawer != null || onToggleHideInDrawer != null)) {
@@ -659,18 +697,26 @@ fun AppLongPressMenuOverlay(
     }
 }
 
+private data class QuickIconActionSpec(
+    val iconRes: Int,
+    val label: String,
+    val tint: Color,
+    val onClick: () -> Unit
+)
+
 @Composable
 internal fun QuickIconAction(
     iconRes: Int,
     label: String,
     tint: Color = LocalLauncherPalette.current.textPrimary,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
@@ -1136,12 +1182,7 @@ fun PinnedShortcutOptionsOverlay(
                         if (!isInDrawerContext || onDeleteEverywhere == null) {
                             ActionMenuRow(
                                 iconRes = if (onDeleteEverywhere != null) R.drawable.ic_close else R.drawable.ic_delete,
-                                label = when {
-                                    isOnHomeContext -> "Remove from Home"
-                                    isMostUsedOnly -> "Remove from Most Used"
-                                    isInDrawerContext -> "Remove from App Drawer"
-                                    else -> "Remove from folder"
-                                },
+                                label = "Remove",
                                 tint = if (onDeleteEverywhere != null) palette.warning else palette.danger
                             ) {
                                 onDismiss()
@@ -1151,7 +1192,7 @@ fun PinnedShortcutOptionsOverlay(
                         if (onDeleteEverywhere != null) {
                             ActionMenuRow(
                                 iconRes = R.drawable.ic_delete,
-                                label = "Delete shortcut everywhere",
+                                label = "Delete",
                                 tint = palette.danger
                             ) {
                                 onDismiss()
@@ -1372,16 +1413,9 @@ fun ContactOptionsOverlay(
                             modifier = Modifier.padding(vertical = 4.dp)
                         )
                         if (onRemove != null && (!isInDrawerContext || onDeleteEverywhere == null)) {
-                            val removeLabel = when {
-                                isOnHomeContext -> "Remove from Home"
-                                isInFolderContext -> "Remove from folder"
-                                isInDrawerContext -> "Remove from App Drawer"
-                                isInMostUsed -> "Remove from Most Used"
-                                else -> "Remove"
-                            }
                             ActionMenuRow(
                                 iconRes = if (onDeleteEverywhere != null) R.drawable.ic_close else R.drawable.ic_delete,
-                                label = removeLabel,
+                                label = "Remove",
                                 tint = if (onDeleteEverywhere != null) palette.warning else palette.danger
                             ) {
                                 onDismiss()
@@ -1391,7 +1425,7 @@ fun ContactOptionsOverlay(
                         if (onDeleteEverywhere != null) {
                             ActionMenuRow(
                                 iconRes = R.drawable.ic_delete,
-                                label = "Delete contact everywhere",
+                                label = "Delete",
                                 tint = palette.danger
                             ) {
                                 onDismiss()

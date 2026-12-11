@@ -1408,17 +1408,17 @@ fun FolderOpenOverlay(
 
                             if (!isEditLocked && (isLinked || isSmart)) {
                                 val unlinkLabel = if (location == FolderLocation.HOME) {
-                                    if (isSmart) "Remove from Home" else "Unlink from Home"
+                                    "Remove"
                                 } else {
-                                    if (isSmart) "Hide in Drawer" else "Unlink from Drawer"
+                                    if (isSmart) "Hide in Drawer" else "Remove"
                                 }
                                 DropdownMenuItem(
-                                    text = { Text(unlinkLabel, color = palette.danger) },
+                                    text = { Text(unlinkLabel, color = palette.warning) },
                                     leadingIcon = {
                                         Icon(
                                             painter = painterResource(R.drawable.ic_close),
                                             contentDescription = null,
-                                            tint = palette.danger,
+                                            tint = palette.warning,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     },
@@ -1467,7 +1467,7 @@ fun FolderOpenOverlay(
                                     DropdownMenuItem(
                                         text = {
                                             Text(
-                                                text = if (isLinked) "Delete folder everywhere" else "Delete folder",
+                                                text = "Delete",
                                                 color = palette.danger
                                             )
                                         },
@@ -2745,7 +2745,7 @@ fun FolderOptionsOverlay(
                 if (!isEditLocked && onRemoveFromParentFolder != null && parentFolderName != null) {
                     ActionMenuRow(
                         iconRes = R.drawable.ic_close,
-                        label = "Remove from $parentFolderName",
+                        label = "Remove",
                         tint = palette.warning
                     ) {
                         onDismiss()
@@ -2767,11 +2767,15 @@ fun FolderOptionsOverlay(
                         ActionMenuRow(linkIcon, linkLabel) { onDismiss(); onLinkToOther() }
                     } else {
                         val unlinkLabel = if (location == FolderLocation.HOME) {
-                            if (isSmart) "Remove from Home" else "Unlink from Home (keep in Drawer)"
+                            "Remove"
                         } else {
-                            if (isSmart) "Hide in App Drawer" else "Unlink from Drawer (keep on Home)"
+                            if (isSmart) "Hide in App Drawer" else "Remove"
                         }
-                        ActionMenuRow(R.drawable.ic_close, unlinkLabel) { onDismiss(); onUnlinkCurrent() }
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_close,
+                            label = unlinkLabel,
+                            tint = palette.warning
+                        ) { onDismiss(); onUnlinkCurrent() }
                     }
                     if (onToggleHideInDrawer != null) {
                         ActionMenuRow(
@@ -2809,7 +2813,7 @@ fun FolderOptionsOverlay(
                     )
                     ActionMenuRow(
                         iconRes = R.drawable.ic_delete,
-                        label = "Delete folder everywhere",
+                        label = "Delete",
                         tint = palette.danger
                     ) {
                         onDismiss()

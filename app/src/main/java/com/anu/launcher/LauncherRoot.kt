@@ -141,6 +141,7 @@ internal data class AppMenuTarget(
     val app: AppInfo,
     val homeItemId: String?,
     val folderId: String? = null,
+    val isInDrawer: Boolean = false,
     val anchorRect: Rect? = null,
     val recentSearchItemId: String? = null
 )
@@ -418,6 +419,7 @@ internal class LauncherUiState {
                     appMenuTarget = AppMenuTarget(
                         app = app,
                         homeItemId = null,
+                        isInDrawer = true,
                         anchorRect = anchor,
                         recentSearchItemId = recentId
                     )
@@ -1210,6 +1212,7 @@ internal fun LauncherRoot(
                         ui.appMenuTarget = AppMenuTarget(
                             app = app,
                             homeItemId = null,
+                            isInDrawer = true,
                             anchorRect = anchorRect,
                             recentSearchItemId = recentItem.id
                         )
@@ -1707,6 +1710,7 @@ internal fun LauncherRoot(
                                 ui.appMenuTarget = AppMenuTarget(
                                     app = app,
                                     homeItemId = null,
+                                    isInDrawer = true,
                                     anchorRect = anchorRect,
                                     recentSearchItemId = recentItem.id
                                 )

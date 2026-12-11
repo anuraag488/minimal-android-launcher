@@ -642,7 +642,7 @@ internal fun LauncherInWindowOverlays(
             onAppInfo = { callbacks.onOpenAppInfo(target.app) },
             onUninstall = { callbacks.onUninstallApp(target.app) },
             isPinnedInDrawer = launcherState.isAppPinnedInDrawer(target.app.key),
-            onTogglePinInDrawer = if (target.homeItemId == null && currentFolder == null) {
+            onTogglePinInDrawer = if (target.isInDrawer) {
                 {
                     val pinned = stateHolder.togglePinAppInDrawer(target.app.key)
                     callbacks.onShowToast(
@@ -653,13 +653,13 @@ internal fun LauncherInWindowOverlays(
             } else {
                 null
             },
-            onReorderPinnedItems = if (launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
+            onReorderPinnedItems = if (target.isInDrawer && launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
                 { ui.isReorderPinnedDrawerOpen = true }
             } else {
                 null
             },
             isHiddenInDrawer = launcherState.isAppHiddenInDrawer(target.app.key),
-            onToggleHideInDrawer = if (target.homeItemId == null && currentFolder == null) {
+            onToggleHideInDrawer = if (target.isInDrawer) {
                 {
                     val hidden = stateHolder.toggleHideDrawerItem(DrawerHiddenItemKeys.forApp(target.app.key))
                     callbacks.onShowToast(
@@ -929,7 +929,7 @@ internal fun LauncherInWindowOverlays(
                     ui.pendingDeleteShortcutId = sc.id
                 },
                 isPinnedInDrawer = launcherState.isShortcutPinnedInDrawer(sc.id),
-                onTogglePinInDrawer = if (target.homeItemId == null && target.folderId == null) {
+                onTogglePinInDrawer = if (target.isInDrawer) {
                     {
                         val pinned = stateHolder.togglePinShortcutInDrawer(sc.id)
                         callbacks.onShowToast(
@@ -940,15 +940,14 @@ internal fun LauncherInWindowOverlays(
                 } else {
                     null
                 },
-                onReorderPinnedItems = if (launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
+                onReorderPinnedItems = if (target.isInDrawer && launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
                     { ui.isReorderPinnedDrawerOpen = true }
                 } else {
                     null
                 },
                 isHiddenInDrawer = launcherState.isShortcutHiddenInDrawer(sc.id),
                 onToggleHideInDrawer = if (
-                    target.homeItemId == null &&
-                    target.folderId == null &&
+                    target.isInDrawer &&
                     launcherState.isShortcutInDrawer(sc.id)
                 ) {
                     {
