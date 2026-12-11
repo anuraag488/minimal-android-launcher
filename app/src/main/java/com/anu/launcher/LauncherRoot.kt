@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.PowerManager
 import android.util.DisplayMetrics
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -44,6 +46,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -93,6 +97,7 @@ import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchItem
+import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.model.WidgetProviderItem
 import com.anu.launcher.service.ActiveNotificationItem
@@ -126,6 +131,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 internal data class FolderContextTarget(
@@ -172,6 +178,7 @@ internal class LauncherActivityCallbacks(
     val onRequestRebindWidget: (String, WidgetDestination) -> Unit,
     val onOpenWidgetSettings: (Int) -> Unit,
     val onUpdateSystemBarAppearance: (lightStatusBarIcons: Boolean, lightNavBarIcons: Boolean) -> Unit,
+    val onUpdateWindowBackdropBlur: (blurRadiusPx: Int) -> Unit = {},
     val onLaunchApp: (AppInfo) -> Unit,
     val onLaunchShortcut: (AppShortcutItem) -> Unit,
     val onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
@@ -1313,6 +1320,59 @@ internal fun LauncherRoot(
         }
     )
 
+    val isAnyGlassOverlayOpen = ui.isDrawerOpen ||
+        ui.openFolderTarget != null ||
+        ui.appMenuTarget != null ||
+        ui.folderOptionsTarget != null ||
+        ui.shortcutMenuTarget != null ||
+        ui.contactMenuTarget != null ||
+        ui.activeWidgetAzPadOverlay != null ||
+        ui.isHomeMenuOpen ||
+        ui.isHomeAddItemPickerOpen ||
+        ui.isSettingsOpen ||
+        ui.isWeatherConfigOpen ||
+        ui.isNotificationRulesOpen ||
+        ui.notificationRuleEditorSeed != null ||
+        ui.appNotificationDialogTarget != null ||
+        ui.isAllNotificationsDialogOpen ||
+        ui.isReorderPinnedDrawerOpen ||
+        ui.renameFolderId != null ||
+        ui.manageAppsFolderId != null ||
+        ui.folderSettingsFolderId != null ||
+        ui.creatingFolderLocation != null ||
+        ui.creatingSubfolderParentId != null ||
+        ui.movingFolderToParentId != null ||
+        ui.movingWidgetToFolderId != null ||
+        ui.widgetPickerDestination != null ||
+        ui.shortcutPickerDestination != null ||
+        ui.contactPickerDestination != null ||
+        ui.pendingPinSearchShortcut != null ||
+        ui.pendingDeleteFolderId != null ||
+        ui.pendingDeleteShortcutId != null ||
+        ui.pendingDeleteContactLookupKey != null ||
+        pendingSystemPinRequest != null ||
+        pendingLegacyPinRequest != null
+
+    val targetGlassBlurDp = if (
+        launcherState.settings.themeMode == ThemeModeOption.TRANSPARENT &&
+        launcherState.settings.glassBlurRadiusDp > 0 &&
+        isAnyGlassOverlayOpen &&
+        !isDraggingOverHomeGlobal
+    ) {
+        launcherState.settings.glassBlurRadiusDp.dp
+    } else {
+        0.dp
+    }
+    val animatedHomeBlurDp by animateDpAsState(
+        targetValue = targetGlassBlurDp,
+        animationSpec = tween(durationMillis = 160),
+        label = "transparent_home_blur"
+    )
+    val targetWindowBlurPx = with(density) { (targetGlassBlurDp * 1.35f).toPx().roundToInt() }
+    LaunchedEffect(targetWindowBlurPx) {
+        callbacks.onUpdateWindowBackdropBlur(targetWindowBlurPx)
+    }
+
     CompositionLocalProvider(
         LocalWeatherDisplayOptions provides weatherDisplayOptions,
         LocalLauncherFolders provides launcherState.folders,
@@ -1336,6 +1396,20 @@ internal fun LauncherRoot(
                 }
             }
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && animatedHomeBlurDp > 0.5.dp) {
+                        Modifier.blur(
+                            radius = animatedHomeBlurDp,
+                            edgeTreatment = BlurredEdgeTreatment.Unbounded
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
         HomeScreen(
             state = launcherState,
             pagerState = pagerState,
@@ -1550,6 +1624,7 @@ internal fun LauncherRoot(
                 )
             }
         )
+        }
 
         if (ui.isDrawerOpen) {
             val isDraggingOverHome = ui.activeDrag?.isOverHomeCanvas == true

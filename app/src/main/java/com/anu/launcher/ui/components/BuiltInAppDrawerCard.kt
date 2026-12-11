@@ -75,6 +75,7 @@ import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.ui.screens.AppDrawerOverlay
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.frostedGlassSurface
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -175,8 +176,9 @@ fun BuiltInAppDrawerCard(
 ) {
     val context = LocalContext.current
     val palette = LocalLauncherPalette.current
-    val isClearWidgetBg = palette.isTransparentTheme || state.settings.surfaceOpacityPercent == 0
-    val showWidgetBorder = state.settings.showWidgetBorders && !isClearWidgetBg
+    val showFrostedFrame = palette.isTransparentTheme && state.settings.showWidgetBorders
+    val isClearWidgetBg = (palette.isTransparentTheme && !showFrostedFrame) || state.settings.surfaceOpacityPercent == 0
+    val showWidgetBorder = state.settings.showWidgetBorders && !palette.isTransparentTheme && state.settings.surfaceOpacityPercent > 0
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -278,23 +280,31 @@ fun BuiltInAppDrawerCard(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(if (isResizing) 9.dp else outerPaddingDp.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP).dp)
-                .clip(outerShape)
-                .background(
-                    when {
-                        isResizing -> palette.dialogSurface
-                        isClearWidgetBg -> Color.Transparent
-                        else -> palette.cardSurface
-                    }
-                )
                 .then(
-                    if (isResizing || showWidgetBorder) {
-                        Modifier.border(
-                            width = if (isResizing) 2.dp else 1.dp,
-                            color = if (isResizing) palette.primary else palette.borderSubtle,
-                            shape = outerShape
+                    when {
+                        isResizing -> Modifier
+                            .clip(outerShape)
+                            .background(palette.dialogSurface)
+                            .border(2.dp, palette.primary, outerShape)
+                        showFrostedFrame -> Modifier.frostedGlassSurface(
+                            palette = palette,
+                            shape = outerShape,
+                            surfaceColor = palette.cardSurfaceSubtle.copy(
+                                alpha = (palette.cardSurfaceSubtle.alpha * 0.58f).coerceIn(0.08f, 0.34f)
+                            ),
+                            borderWidth = 1.dp,
+                            elevatedSheen = false
                         )
-                    } else {
-                        Modifier
+                        isClearWidgetBg -> Modifier
+                            .clip(outerShape)
+                            .background(Color.Transparent)
+                        showWidgetBorder -> Modifier
+                            .clip(outerShape)
+                            .background(palette.cardSurface)
+                            .border(1.dp, palette.borderSubtle, outerShape)
+                        else -> Modifier
+                            .clip(outerShape)
+                            .background(palette.cardSurface)
                     }
                 )
                 .padding(

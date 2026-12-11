@@ -434,6 +434,11 @@ object ThemeAppearanceConfig {
     const val MIN_SURFACE_OPACITY_PERCENT = 0
     const val MAX_SURFACE_OPACITY_PERCENT = 100
     const val SURFACE_OPACITY_STEP_PERCENT = 5
+
+    const val DEFAULT_GLASS_BLUR_RADIUS_DP = 20
+    const val MIN_GLASS_BLUR_RADIUS_DP = 0
+    const val MAX_GLASS_BLUR_RADIUS_DP = 32
+    const val GLASS_BLUR_STEP_DP = 2
 }
 
 
@@ -1145,6 +1150,7 @@ data class LauncherSettings(
     val wallpaperColorSource: WallpaperColorSource = WallpaperColorSource.DIRECT,
     val themeAccent: ThemeAccentOption = ThemeAccentOption.AUTO,
     val surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
+    val glassBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_GLASS_BLUR_RADIUS_DP,
     val showWidgetBorders: Boolean = true,
     val showWeatherInNotificationCard: Boolean = true,
     val weatherApiKey: String = "",

@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -78,6 +79,7 @@ import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.frostedGlassSurface
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -253,6 +255,7 @@ fun BuiltInNotificationCard(
 ) {
     val palette = LocalLauncherPalette.current
     val behavior = LocalNotificationCardBehavior.current
+    val showFrostedFrame = palette.isTransparentTheme && behavior.showWidgetBorders
     val showWidgetBorder = behavior.showWidgetBorders &&
         !palette.isTransparentTheme &&
         palette.cardSurface.alpha > 0.02f
@@ -290,17 +293,28 @@ fun BuiltInNotificationCard(
         Column(
             modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
                 .padding(if (isResizing) 9.dp else outerPaddingDp.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP).dp)
-                .clip(outerShape)
-                .background(if (isResizing) palette.dialogSurface else palette.cardSurface)
                 .then(
-                    if (isResizing || showWidgetBorder) {
-                        Modifier.border(
-                            width = if (isResizing) 2.dp else 1.dp,
-                            color = if (isResizing) palette.primary else palette.borderSubtle,
-                            shape = outerShape
+                    when {
+                        isResizing -> Modifier
+                            .clip(outerShape)
+                            .background(palette.dialogSurface)
+                            .border(2.dp, palette.primary, outerShape)
+                        showFrostedFrame -> Modifier.frostedGlassSurface(
+                            palette = palette,
+                            shape = outerShape,
+                            surfaceColor = palette.cardSurfaceSubtle.copy(
+                                alpha = (palette.cardSurfaceSubtle.alpha * 0.62f).coerceIn(0.08f, 0.36f)
+                            ),
+                            borderWidth = 1.dp,
+                            elevatedSheen = false
                         )
-                    } else {
-                        Modifier
+                        showWidgetBorder -> Modifier
+                            .clip(outerShape)
+                            .background(palette.cardSurface)
+                            .border(1.dp, palette.borderSubtle, outerShape)
+                        else -> Modifier
+                            .clip(outerShape)
+                            .background(palette.cardSurface)
                     }
                 )
                 .padding(
@@ -735,10 +749,24 @@ private fun NotificationsSectionHeader(
         }
     }
 
+    val useGlassHeaderPill = palette.isTransparentTheme || palette.cardSurface.alpha < 0.05f
+    val headerPillShape = RoundedCornerShape(badgeCornerRadius.coerceAtLeast(8.dp))
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .then(
+                if (useGlassHeaderPill) {
+                    Modifier.frostedGlassSurface(
+                        palette = palette,
+                        shape = headerPillShape,
+                        surfaceColor = palette.cardSurfaceSubtle,
+                        borderWidth = 0.75.dp,
+                        elevatedSheen = false
+                    )
+                } else {
+                    Modifier.clip(headerPillShape)
+                }
+            )
             .combinedClickable(
                 onClick = {
                     pendingClearConfirm = false
@@ -746,7 +774,7 @@ private fun NotificationsSectionHeader(
                 },
                 onLongClick = onLongPress
             )
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = if (useGlassHeaderPill) 10.dp else 4.dp, vertical = if (useGlassHeaderPill) 5.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -891,14 +919,25 @@ private fun EmptyNotificationsRow(
             .padding(vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
+        val onClearBg = palette.isTransparentTheme || palette.cardSurface.alpha < 0.05f
         Text(
             text = if (hiddenOngoingCount > 0) {
                 "No clearable notifications ($hiddenOngoingCount ongoing hidden)"
             } else {
                 "No active notifications"
             },
-            style = MaterialTheme.typography.bodySmall,
-            color = palette.textMuted
+            style = if (onClearBg) {
+                MaterialTheme.typography.bodySmall.copy(
+                    shadow = Shadow(
+                        color = palette.homeTextShadow,
+                        offset = Offset(0f, 1.2f),
+                        blurRadius = 4f
+                    )
+                )
+            } else {
+                MaterialTheme.typography.bodySmall
+            },
+            color = if (onClearBg) palette.homeTextMuted else palette.textMuted
         )
     }
 }

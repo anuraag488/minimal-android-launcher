@@ -92,6 +92,7 @@ import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.ui.components.ContactAvatarIcon
 import com.anu.launcher.ui.components.iconComposeShape
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.frostedGlassSurface
 import kotlin.math.roundToInt
 
 internal class DrawerSwipeCloseTracker {
@@ -945,11 +946,7 @@ internal fun DrawerAzPadOverlay(
     val maxPadWidthPx = with(density) { 416.dp.roundToPx() }
     val padShape = RoundedCornerShape(24.dp)
 
-    val padSurfaceColor = if (palette.isTransparentTheme) {
-        palette.dialogSurface.copy(alpha = 0.78f)
-    } else {
-        palette.dialogSurface
-    }
+    val padSurfaceColor = palette.dialogSurface
     val padBorderColor = palette.primary.copy(alpha = 0.45f)
     val padCellActiveBg = palette.cardSurfaceSubtle
     val padCellTextColor = palette.textPrimary
@@ -1010,13 +1007,25 @@ internal fun DrawerAzPadOverlay(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = padShape,
-                    color = padSurfaceColor,
-                    shadowElevation = 16.dp
+                    color = if (palette.isTransparentTheme) Color.Transparent else padSurfaceColor,
+                    shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
                 ) {
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, padBorderColor, padShape)
+                            .then(
+                                if (palette.isTransparentTheme) {
+                                    Modifier.frostedGlassSurface(
+                                        palette = palette,
+                                        shape = padShape,
+                                        surfaceColor = padSurfaceColor,
+                                        borderWidth = 1.dp,
+                                        elevatedSheen = true
+                                    )
+                                } else {
+                                    Modifier.border(1.dp, padBorderColor, padShape)
+                                }
+                            )
                             .onGloballyPositioned { coords ->
                                 boundsHolder.padRect = coords.boundsInRoot()
                             }

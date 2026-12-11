@@ -123,6 +123,7 @@ import com.anu.launcher.ui.components.GridTileLabel
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.theme.LauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.frostedGlassSurface
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -689,12 +690,22 @@ fun AppDrawerOverlay(
                             isEmbeddedWidget -> Modifier.fillMaxSize()
                             isCompactDrawer -> Modifier
                                 .height(targetSheetHeight)
-                                .clip(sheetShape)
-                                .background(palette.drawerBackground)
-                                .border(1.dp, palette.borderSubtle, sheetShape)
+                                .frostedGlassSurface(
+                                    palette = palette,
+                                    shape = sheetShape,
+                                    surfaceColor = palette.drawerBackground,
+                                    borderWidth = 1.dp,
+                                    elevatedSheen = true
+                                )
                             else -> Modifier
                                 .fillMaxSize()
-                                .background(palette.drawerBackground)
+                                .frostedGlassSurface(
+                                    palette = palette,
+                                    shape = sheetShape,
+                                    surfaceColor = palette.drawerBackground,
+                                    borderWidth = 0.dp,
+                                    elevatedSheen = false
+                                )
                         }
                     )
                     .onGloballyPositioned { coords ->

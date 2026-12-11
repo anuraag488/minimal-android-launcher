@@ -86,6 +86,7 @@ import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.widget.LauncherAppWidgetHost
 
 @Composable
@@ -1044,9 +1045,13 @@ fun FolderOpenOverlay(
         ) {
             Column(
                 modifier = Modifier
-                    .clip(folderPopupShape)
-                    .background(overlayPalette.dialogSurface)
-                    .border(1.dp, overlayPalette.borderSubtle, folderPopupShape)
+                    .frostedGlassSurface(
+                        palette = overlayPalette,
+                        shape = folderPopupShape,
+                        surfaceColor = overlayPalette.dialogSurface,
+                        borderWidth = 1.dp,
+                        elevatedSheen = true
+                    )
                     .padding(16.dp)
             ) {
                 Row(
@@ -2652,9 +2657,13 @@ fun FolderOptionsOverlay(
         ) {
             Column(
                 modifier = Modifier
-                    .clip(popupShape)
-                    .background(palette.dialogSurface)
-                    .border(1.dp, palette.borderSubtle, popupShape)
+                    .frostedGlassSurface(
+                        palette = palette,
+                        shape = popupShape,
+                        surfaceColor = palette.dialogSurface,
+                        borderWidth = 1.dp,
+                        elevatedSheen = true
+                    )
                     .verticalScroll(rememberScrollState())
                     .padding(14.dp)
             ) {

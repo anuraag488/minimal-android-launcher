@@ -53,6 +53,7 @@ import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.WeatherSnapshot
 import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.frostedGlassSurface
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.LocalDate
@@ -91,23 +92,29 @@ internal fun WeatherCalendarCombinedCard(
     onLongPress: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val isTransparentCard = palette.isTransparentTheme || palette.cardSurface.alpha < 0.05f
+    val isTransparentNonGlass = !palette.isTransparentTheme && palette.cardSurface.alpha < 0.05f
     val combinedShape = RoundedCornerShape(cardCornerRadius)
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(combinedShape)
             .then(
-                if (isTransparentCard) {
-                    Modifier
-                } else {
-                    Modifier
+                when {
+                    palette.isTransparentTheme -> Modifier.frostedGlassSurface(
+                        palette = palette,
+                        shape = combinedShape,
+                        surfaceColor = palette.cardSurfaceElevated,
+                        borderWidth = 0.85.dp,
+                        elevatedSheen = true
+                    )
+                    isTransparentNonGlass -> Modifier.clip(combinedShape)
+                    else -> Modifier
+                        .clip(combinedShape)
                         .background(palette.cardSurfaceElevated)
                         .border(0.75.dp, palette.borderSubtle, combinedShape)
                 }
             )
-            .padding(horizontal = if (isTransparentCard) 4.dp else 8.dp, vertical = 6.dp)
+            .padding(horizontal = if (isTransparentNonGlass) 4.dp else 8.dp, vertical = 6.dp)
     ) {
         val sideBySide = showWeather && showCalendar && maxWidth >= 220.dp
 

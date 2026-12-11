@@ -7,6 +7,8 @@ import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -24,11 +26,17 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
@@ -337,15 +345,37 @@ private fun buildPaletteFromColorScheme(
         val primary = ensureAccentContrastForSurface(scheme.primary, onDarkSurface = isDark)
         val secondary = ensureAccentContrastForSurface(scheme.secondary, onDarkSurface = isDark)
         val tertiary = ensureAccentContrastForSurface(scheme.tertiary, onDarkSurface = isDark)
-        val primaryCont = if (isDark) {
-            lerp(Color(0xFF0F1623), primary, 0.34f)
+        val wallpaperTint = extractedWallpaperColors.firstOrNull()
+        val glassBase = if (isDark) {
+            if (wallpaperTint != null) lerp(Color(0xFF0B101B), wallpaperTint, 0.14f) else Color(0xFF0B101B)
         } else {
-            lerp(Color.White, primary, 0.20f)
+            if (wallpaperTint != null) lerp(Color(0xFFF6F9FF), wallpaperTint, 0.10f) else Color(0xFFF6F9FF)
+        }
+        val frostFactor = (
+            surfaceOpacityPercent.coerceIn(
+                ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+                ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+            ) / 100f
+            )
+        fun glassAlpha(minA: Float, maxA: Float): Float =
+            (minA + (maxA - minA) * frostFactor).coerceIn(0f, 0.94f)
+
+        val drawerGlassAlpha = if (isDark) glassAlpha(0.26f, 0.68f) else glassAlpha(0.36f, 0.76f)
+        val dialogGlassAlpha = if (isDark) glassAlpha(0.42f, 0.80f) else glassAlpha(0.52f, 0.86f)
+        val cardElevGlassAlpha = if (isDark) glassAlpha(0.22f, 0.56f) else glassAlpha(0.34f, 0.72f)
+        val cardSubtleGlassAlpha = if (isDark) glassAlpha(0.16f, 0.42f) else glassAlpha(0.26f, 0.58f)
+        val folderGlassAlpha = if (isDark) glassAlpha(0.18f, 0.46f) else glassAlpha(0.28f, 0.60f)
+        val pillGlassAlpha = if (isDark) glassAlpha(0.30f, 0.64f) else glassAlpha(0.44f, 0.78f)
+
+        val primaryCont = if (isDark) {
+            lerp(glassBase, primary, 0.36f).copy(alpha = glassAlpha(0.48f, 0.82f))
+        } else {
+            lerp(Color.White, primary, 0.22f).copy(alpha = glassAlpha(0.62f, 0.90f))
         }
         val onPrimaryCont = if (isDark) {
-            lerp(primary, Color.White, 0.72f)
+            lerp(primary, Color.White, 0.74f)
         } else {
-            lerp(primary, Color(0xFF0F172A), 0.40f)
+            lerp(primary, Color(0xFF0F172A), 0.42f)
         }
         return LauncherPalette(
             isDark = isDark,
@@ -361,40 +391,37 @@ private fun buildPaletteFromColorScheme(
             danger = if (isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626),
             dangerContainer = Color(0xDDDC2626),
             warning = if (isDark) Color(0xFFFDE68A) else Color(0xFFB45309),
-            warningContainer = if (isDark) Color(0x33D97706) else Color(0x33F59E0B),
-            scrimOverlayLight = if (isDark) Color(0x52000000) else Color(0x380F172A),
-            homeScrimTop = if (homeUsesDarkText) Color(0x20FFFFFF) else Color(0x46000000),
-            homeScrimCenter = if (homeUsesDarkText) Color(0x06FFFFFF) else Color(0x12000000),
-            homeScrimBottom = if (homeUsesDarkText) Color(0x1AFFFFFF) else Color(0x3C000000),
-            drawerBackground = if (isDark) Color(0xBC090D16) else Color(0xCCF3F6FB),
-            dialogSurface = if (isDark) Color(0xEB0E131D) else Color(0xF2F7F9FC),
+            warningContainer = if (isDark) Color(0x40D97706) else Color(0x38F59E0B),
+            scrimOverlayLight = if (isDark) Color(0x38000000) else Color(0x240F172A),
+            homeScrimTop = if (homeUsesDarkText) Color(0x18FFFFFF) else Color(0x3A000000),
+            homeScrimCenter = Color.Transparent,
+            homeScrimBottom = if (homeUsesDarkText) Color(0x14FFFFFF) else Color(0x30000000),
+            drawerBackground = glassBase.copy(alpha = drawerGlassAlpha),
+            dialogSurface = glassBase.copy(alpha = dialogGlassAlpha),
             cardSurface = Color.Transparent,
-            cardSurfaceElevated = if (isDark) Color(0x780A0E17) else Color(0xCCFFFFFF),
-            cardSurfaceSubtle = if (isDark) Color(0x660A0E17) else Color(0xBAFFFFFF),
-            mediaRowSurface = if (isDark) {
-                lerp(Color(0x800A0E17), primaryCont, 0.35f)
-            } else {
-                lerp(Color(0xD4FFFFFF), primaryCont, 0.35f)
-            },
-            outgoingBubbleSurface = primaryCont.copy(alpha = if (isDark) 0.84f else 0.94f),
-            outgoingBubbleBorder = primary.copy(alpha = 0.45f),
+            cardSurfaceElevated = glassBase.copy(alpha = cardElevGlassAlpha),
+            cardSurfaceSubtle = glassBase.copy(alpha = cardSubtleGlassAlpha),
+            mediaRowSurface = lerp(glassBase, primary, if (isDark) 0.16f else 0.12f)
+                .copy(alpha = (cardElevGlassAlpha + 0.08f).coerceAtMost(0.84f)),
+            outgoingBubbleSurface = primaryCont.copy(alpha = (cardElevGlassAlpha + 0.24f).coerceIn(0.65f, 0.92f)),
+            outgoingBubbleBorder = primary.copy(alpha = 0.50f),
             textPrimary = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A),
             textSecondary = if (isDark) Color(0xFFE2E8F0) else Color(0xFF1E293B),
             textMuted = if (isDark) Color(0xFFCBD5E1) else Color(0xFF334155),
             textHint = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569),
             homeTextPrimary = if (homeUsesDarkText) Color(0xFF0F172A) else Color.White,
-            homeTextMuted = if (homeUsesDarkText) Color(0x990F172A) else Color(0xB3FFFFFF),
-            homeTextShadow = if (homeUsesDarkText) Color(0x55FFFFFF) else Color(0xAA000000),
+            homeTextMuted = if (homeUsesDarkText) Color(0xB80F172A) else Color(0xCCFFFFFF),
+            homeTextShadow = if (homeUsesDarkText) Color(0xCCFFFFFF) else Color(0xD9000000),
             homeDotActive = if (homeUsesDarkText) Color(0xFF0F172A) else Color.White,
-            homeDotInactive = if (homeUsesDarkText) Color(0x4D0F172A) else Color(0x66FFFFFF),
-            borderSubtle = if (isDark) Color(0x38FFFFFF) else Color(0x330F172A),
-            borderStrong = if (isDark) Color(0x60FFFFFF) else Color(0x5A0F172A),
-            divider = if (isDark) Color(0x2CFFFFFF) else Color(0x280F172A),
-            folderIconSurface = if (isDark) Color(0x540A0E17) else Color(0x8CFFFFFF),
-            folderIconBorder = if (isDark) Color(0x42FFFFFF) else Color(0x380F172A),
+            homeDotInactive = if (homeUsesDarkText) Color(0x550F172A) else Color(0x70FFFFFF),
+            borderSubtle = if (isDark) Color(0x42FFFFFF) else Color(0x88FFFFFF),
+            borderStrong = if (isDark) Color(0x6EFFFFFF) else Color(0xC8FFFFFF),
+            divider = if (isDark) Color(0x2EFFFFFF) else Color(0x280F172A),
+            folderIconSurface = glassBase.copy(alpha = folderGlassAlpha),
+            folderIconBorder = if (isDark) Color(0x4DFFFFFF) else Color(0x99FFFFFF),
             widgetIdleSurface = Color.Transparent,
             widgetIdleBorder = Color.Transparent,
-            pillBackground = if (isDark) Color(0x880A0E17) else Color(0xDCFFFFFF)
+            pillBackground = glassBase.copy(alpha = pillGlassAlpha)
         )
     }
 
@@ -575,7 +602,7 @@ private fun doesWallpaperSupportDarkText(wallpaperColors: WallpaperColors?): Boo
     val g = AndroidColor.green(argb)
     val b = AndroidColor.blue(argb)
     val luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
-    return luminance > 0.65
+    return luminance > 0.72
 }
 
 val LocalWallpaperChangeTick = staticCompositionLocalOf { 0 }
@@ -655,13 +682,11 @@ fun MinimalLauncherTheme(
             WallpaperThemeVariant.DARK -> true
         }
     }
-    val homeUsesDarkText = remember(isDark, isTransparentTheme, wallpaperVariant, wallpaperIsBright) {
+    // Icon labels directly over wallpaper only switch to dark text when the wallpaper itself is genuinely bright.
+    // This prevents unreadable dark icon labels in Transparent Light mode over dark or colorful wallpapers.
+    val homeUsesDarkText = remember(isDark, isTransparentTheme, wallpaperIsBright) {
         if (isTransparentTheme) {
-            when (wallpaperVariant) {
-                WallpaperThemeVariant.LIGHT -> true
-                WallpaperThemeVariant.DARK -> false
-                WallpaperThemeVariant.SYSTEM -> !isDark
-            }
+            wallpaperIsBright
         } else {
             !isDark && wallpaperIsBright
         }
@@ -739,4 +764,75 @@ private fun ensureAccentContrastForSurface(
     } else {
         if (lum > 0.42f) lerp(color, Color(0xFF0F172A), 0.45f) else color
     }
+}
+
+/**
+ * Applies a layered Frosted Glass finish (vertical specular sheen + top-lit luminous rim border)
+ * when [LauncherPalette.isTransparentTheme] is active, and standard flat surface styling otherwise.
+ */
+fun Modifier.frostedGlassSurface(
+    palette: LauncherPalette,
+    shape: Shape,
+    surfaceColor: Color = palette.dialogSurface,
+    borderWidth: Dp = 1.dp,
+    elevatedSheen: Boolean = false
+): Modifier {
+    if (!palette.isTransparentTheme) {
+        return this
+            .clip(shape)
+            .background(surfaceColor)
+            .then(
+                if (borderWidth > 0.dp) {
+                    Modifier.border(borderWidth, palette.borderSubtle, shape)
+                } else {
+                    Modifier
+                }
+            )
+    }
+
+    val topSheenColor = if (palette.isDark) {
+        lerp(surfaceColor, Color.White, if (elevatedSheen) 0.16f else 0.10f)
+            .copy(alpha = (surfaceColor.alpha + 0.08f).coerceAtMost(0.92f))
+    } else {
+        lerp(surfaceColor, Color.White, if (elevatedSheen) 0.42f else 0.28f)
+            .copy(alpha = (surfaceColor.alpha + 0.10f).coerceAtMost(0.94f))
+    }
+    val bottomDepthColor = if (palette.isDark) {
+        lerp(surfaceColor, Color(0xFF020617), 0.18f)
+            .copy(alpha = surfaceColor.alpha)
+    } else {
+        lerp(surfaceColor, Color(0xFFCBD5E1), 0.12f)
+            .copy(alpha = (surfaceColor.alpha - 0.04f).coerceAtLeast(0.14f))
+    }
+    val fillBrush = Brush.verticalGradient(
+        colors = listOf(topSheenColor, surfaceColor, bottomDepthColor)
+    )
+    val rimBrush = if (palette.isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (elevatedSheen) 0.42f else 0.30f),
+                Color.White.copy(alpha = 0.14f),
+                Color.White.copy(alpha = 0.08f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (elevatedSheen) 0.88f else 0.74f),
+                Color.White.copy(alpha = 0.40f),
+                Color(0x280F172A)
+            )
+        )
+    }
+
+    return this
+        .clip(shape)
+        .background(fillBrush)
+        .then(
+            if (borderWidth > 0.dp) {
+                Modifier.border(borderWidth, rimBrush, shape)
+            } else {
+                Modifier
+            }
+        )
 }

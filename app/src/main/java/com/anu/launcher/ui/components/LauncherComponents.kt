@@ -51,6 +51,7 @@ import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.frostedGlassSurface
 
 data class NotificationBadgeInfo(
     val count: Int,
@@ -273,20 +274,47 @@ fun FolderPreviewIcon(
     val emptyIconSize = (size * 0.48f).coerceIn(18.dp, 32.dp)
 
     Box(modifier = modifier.size(size)) {
+        val hasAccentBorder = isNotificationsSmart || isSmart || isLinked
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(folderShape)
-                .background(palette.folderIconSurface)
-                .border(
-                    width = 1.dp,
-                    color = when {
-                        isNotificationsSmart -> palette.primary.copy(alpha = 0.85f)
-                        isSmart -> palette.tertiary.copy(alpha = 0.85f)
-                        isLinked -> palette.primary.copy(alpha = 0.8f)
-                        else -> palette.folderIconBorder
-                    },
-                    shape = folderShape
+                .then(
+                    if (palette.isTransparentTheme && !hasAccentBorder) {
+                        Modifier.frostedGlassSurface(
+                            palette = palette,
+                            shape = folderShape,
+                            surfaceColor = palette.folderIconSurface,
+                            borderWidth = 1.dp,
+                            elevatedSheen = true
+                        )
+                    } else {
+                        Modifier
+                            .then(
+                                if (palette.isTransparentTheme) {
+                                    Modifier.frostedGlassSurface(
+                                        palette = palette,
+                                        shape = folderShape,
+                                        surfaceColor = palette.folderIconSurface,
+                                        borderWidth = 0.dp,
+                                        elevatedSheen = true
+                                    )
+                                } else {
+                                    Modifier
+                                        .clip(folderShape)
+                                        .background(palette.folderIconSurface)
+                                }
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = when {
+                                    isNotificationsSmart -> palette.primary.copy(alpha = 0.85f)
+                                    isSmart -> palette.tertiary.copy(alpha = 0.85f)
+                                    isLinked -> palette.primary.copy(alpha = 0.8f)
+                                    else -> palette.folderIconBorder
+                                },
+                                shape = folderShape
+                            )
+                    }
                 )
                 .padding(innerPadding),
             contentAlignment = Alignment.Center
@@ -792,8 +820,8 @@ fun GridTileLabel(
         MaterialTheme.typography.labelSmall.copy(
             shadow = Shadow(
                 color = palette.homeTextShadow,
-                offset = Offset(0f, 1.2f),
-                blurRadius = 3.5f
+                offset = Offset(0f, 1.4f),
+                blurRadius = 5.0f
             )
         )
     } else {

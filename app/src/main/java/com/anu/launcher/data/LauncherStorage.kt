@@ -364,6 +364,13 @@ class LauncherStorage(context: Context) {
                     ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
                     ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
                 ),
+            glassBlurRadiusDp = (
+                settingsObj?.optInt("glassBlurRadiusDp", ThemeAppearanceConfig.DEFAULT_GLASS_BLUR_RADIUS_DP)
+                    ?: ThemeAppearanceConfig.DEFAULT_GLASS_BLUR_RADIUS_DP
+                ).coerceIn(
+                    ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP,
+                    ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP
+                ),
             showWidgetBorders = settingsObj?.optBoolean("showWidgetBorders", true) ?: true,
             showWeatherInNotificationCard = settingsObj?.optBoolean("showWeatherInNotificationCard", true) ?: true,
             weatherApiKey = settingsObj?.optString("weatherApiKey", "") ?: "",
@@ -1095,6 +1102,7 @@ class LauncherStorage(context: Context) {
             put("wallpaperColorSource", state.settings.wallpaperColorSource.storageKey)
             put("themeAccent", state.settings.themeAccent.storageKey)
             put("surfaceOpacityPercent", state.settings.surfaceOpacityPercent)
+            put("glassBlurRadiusDp", state.settings.glassBlurRadiusDp)
             put("showWidgetBorders", state.settings.showWidgetBorders)
             put("showWeatherInNotificationCard", state.settings.showWeatherInNotificationCard)
             put("weatherApiKey", state.settings.weatherApiKey)

@@ -64,6 +64,7 @@ import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.WidgetProviderItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.frostedGlassSurface
 
 @Composable
 fun AppLongPressMenuOverlay(
@@ -126,9 +127,13 @@ fun AppLongPressMenuOverlay(
         ) {
             Column(
                 modifier = Modifier
-                    .clip(popupShape)
-                    .background(palette.dialogSurface)
-                    .border(1.dp, palette.borderSubtle, popupShape)
+                    .frostedGlassSurface(
+                        palette = palette,
+                        shape = popupShape,
+                        surfaceColor = palette.dialogSurface,
+                        borderWidth = 1.dp,
+                        elevatedSheen = true
+                    )
                     .verticalScroll(rememberScrollState())
                     .padding(14.dp)
             ) {
@@ -1004,9 +1009,13 @@ fun PinnedShortcutOptionsOverlay(
         ) {
             Column(
                 modifier = Modifier
-                    .clip(popupShape)
-                    .background(palette.dialogSurface)
-                    .border(1.dp, palette.borderSubtle, popupShape)
+                    .frostedGlassSurface(
+                        palette = palette,
+                        shape = popupShape,
+                        surfaceColor = palette.dialogSurface,
+                        borderWidth = 1.dp,
+                        elevatedSheen = true
+                    )
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp)
             ) {
@@ -1255,9 +1264,13 @@ fun ContactOptionsOverlay(
         ) {
             Column(
                 modifier = Modifier
-                    .clip(popupShape)
-                    .background(palette.dialogSurface)
-                    .border(1.dp, palette.borderSubtle, popupShape)
+                    .frostedGlassSurface(
+                        palette = palette,
+                        shape = popupShape,
+                        surfaceColor = palette.dialogSurface,
+                        borderWidth = 1.dp,
+                        elevatedSheen = true
+                    )
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp)
             ) {

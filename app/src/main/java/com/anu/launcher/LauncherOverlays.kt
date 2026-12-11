@@ -1634,6 +1634,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
             onWallpaperColorSourceChange = { stateHolder.setWallpaperColorSource(it) },
             onThemeAccentChange = { stateHolder.setThemeAccent(it) },
             onSurfaceOpacityChange = { stateHolder.setSurfaceOpacityPercent(it) },
+            onGlassBlurRadiusChange = { stateHolder.setGlassBlurRadiusDp(it) },
             onToggleShowWidgetBorders = { stateHolder.setShowWidgetBorders(it) },
             onToggleShowNotificationsInCard = { stateHolder.setShowNotificationsInNotificationCard(it) },
             onTogglePinWeatherCalendarInCard = { stateHolder.setPinWeatherCalendarInNotificationCard(it) },

@@ -19,6 +19,7 @@ import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.provider.Settings
 import android.util.Log
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity() {
     private var lastNightMode: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
     private var permissionTick by mutableIntStateOf(0)
     private var isActivityStarted by mutableStateOf(false)
+    private var lastAppliedWindowBlurPx: Int = -1
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -355,6 +357,7 @@ class MainActivity : ComponentActivity() {
                         onRequestRebindWidget = ::startSavedWidgetRebind,
                         onOpenWidgetSettings = ::reconfigureWidget,
                         onUpdateSystemBarAppearance = ::updateSystemBarAppearance,
+                        onUpdateWindowBackdropBlur = ::updateWindowBackdropBlur,
                         onLaunchApp = ::launchApp,
                         onLaunchShortcut = { shortcut ->
                             if (!AppRepository.launchShortcut(this@MainActivity, shortcut)) {
@@ -631,6 +634,27 @@ class MainActivity : ComponentActivity() {
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = lightStatusBarIcons
             isAppearanceLightNavigationBars = lightNavBarIcons
+        }
+    }
+
+    private fun updateWindowBackdropBlur(blurRadiusPx: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val clamped = blurRadiusPx.coerceIn(0, 120)
+        if (clamped == lastAppliedWindowBlurPx) return
+        lastAppliedWindowBlurPx = clamped
+        runCatching {
+            val effective = if (windowManager.isCrossWindowBlurEnabled) clamped else 0
+            if (effective > 0) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            }
+            window.setBackgroundBlurRadius(effective)
+            val lp = window.attributes
+            if (lp.blurBehindRadius != effective) {
+                lp.blurBehindRadius = effective
+                window.attributes = lp
+            }
         }
     }
 

@@ -151,6 +151,7 @@ fun LauncherSettingsDialog(
     onWallpaperColorSourceChange: (WallpaperColorSource) -> Unit,
     onThemeAccentChange: (ThemeAccentOption) -> Unit,
     onSurfaceOpacityChange: (Int) -> Unit,
+    onGlassBlurRadiusChange: (Int) -> Unit = {},
     onToggleShowWidgetBorders: (Boolean) -> Unit = {},
     onToggleShowNotificationsInCard: (Boolean) -> Unit = {},
     onTogglePinWeatherCalendarInCard: (Boolean) -> Unit = {},
@@ -216,14 +217,13 @@ fun LauncherSettingsDialog(
             val srcShort = if (settings.wallpaperColorSource == WallpaperColorSource.DIRECT) "Direct" else "Material You"
             append(" (${settings.wallpaperThemeVariant.label}, $srcShort)")
         } else if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
-            append(" (${settings.wallpaperThemeVariant.label})")
+            val blurPart = if (settings.glassBlurRadiusDp > 0) ", ${settings.glassBlurRadiusDp}dp blur" else ", no blur"
+            append(" (${settings.wallpaperThemeVariant.label}$blurPart)")
         }
         if (settings.themeAccent != ThemeAccentOption.AUTO) {
             append(" • ${settings.themeAccent.label}")
         }
-        if (settings.themeMode != ThemeModeOption.TRANSPARENT) {
-            append(" • ${settings.surfaceOpacityPercent}% opacity")
-        }
+        append(" • ${settings.surfaceOpacityPercent}% ${if (settings.themeMode == ThemeModeOption.TRANSPARENT) "frost" else "opacity"}")
     }
 
     val gridSummary = buildString {
@@ -406,7 +406,7 @@ fun LauncherSettingsDialog(
                         if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Transparent glass tone",
+                                text = "Frosted glass tone",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.textMuted
                             )
@@ -417,10 +417,33 @@ fun LauncherSettingsDialog(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "System follows device Light / Dark mode, or pick Light / Dark translucent glass",
+                                text = "System follows device Light / Dark mode; Home icon labels automatically stay crisp against your wallpaper",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.textHint
                             )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SettingSliderRow(
+                                title = "Backdrop glass blur",
+                                subtitle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    "Live frosted blur behind App Drawer, Folders, Menus & Dialogs (0dp = crisp)"
+                                } else {
+                                    "Requires Android 12+ for hardware backdrop blur"
+                                },
+                                value = settings.glassBlurRadiusDp,
+                                min = ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP,
+                                max = ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP,
+                                step = ThemeAppearanceConfig.GLASS_BLUR_STEP_DP,
+                                valueSuffix = "dp",
+                                onValueChange = onGlassBlurRadiusChange
+                            )
+
+                            if (palette.extractedWallpaperColors.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                ExtractedWallpaperColorsStrip(
+                                    swatches = palette.extractedWallpaperColors
+                                )
+                            }
                         }
 
                         if (settings.themeMode == ThemeModeOption.WALLPAPER) {
@@ -478,27 +501,33 @@ fun LauncherSettingsDialog(
                             onSelectAccent = onThemeAccentChange
                         )
 
-                        if (settings.themeMode != ThemeModeOption.TRANSPARENT) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            SettingSliderRow(
-                                title = "Surface opacity",
-                                subtitle = "Adjust translucency across widgets, folders, cards & drawer (0% = clear widgets)",
-                                value = settings.surfaceOpacityPercent,
-                                min = ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
-                                max = ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT,
-                                step = ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT,
-                                valueSuffix = "%",
-                                onValueChange = onSurfaceOpacityChange
-                            )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        SettingSliderRow(
+                            title = if (settings.themeMode == ThemeModeOption.TRANSPARENT) "Glass frost density" else "Surface opacity",
+                            subtitle = if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
+                                "Dial frosted glass tint across App Drawer, Folders, Menus & Cards (0% = ultra clear)"
+                            } else {
+                                "Adjust translucency across widgets, folders, cards & drawer (0% = clear widgets)"
+                            },
+                            value = settings.surfaceOpacityPercent,
+                            min = ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+                            max = ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT,
+                            step = ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT,
+                            valueSuffix = "%",
+                            onValueChange = onSurfaceOpacityChange
+                        )
 
-                            Spacer(modifier = Modifier.height(4.dp))
-                            SettingToggleRow(
-                                title = "Show widget borders",
-                                subtitle = "Display subtle outlines around the Notification and App Drawer widgets",
-                                checked = settings.showWidgetBorders,
-                                onCheckedChange = onToggleShowWidgetBorders
-                            )
-                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        SettingToggleRow(
+                            title = if (settings.themeMode == ThemeModeOption.TRANSPARENT) "Frosted glass widget frames" else "Show widget borders",
+                            subtitle = if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
+                                "Wrap Notification and App Drawer widgets in a subtle frosted glass rim (off = floating clear)"
+                            } else {
+                                "Display subtle outlines around the Notification and App Drawer widgets"
+                            },
+                            checked = settings.showWidgetBorders,
+                            onCheckedChange = onToggleShowWidgetBorders
+                        )
 
 
                         Spacer(modifier = Modifier.height(6.dp))
