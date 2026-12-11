@@ -13,6 +13,7 @@ import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
+import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.FolderGridConfig
@@ -139,6 +140,23 @@ class LauncherStorage(context: Context) {
         }
 
         val settingsObj = root.optJSONObject("settings")
+        val legacyShowMostUsed = settingsObj?.optBoolean("showMostUsedAppsInDrawer", true) ?: true
+        val legacyShowRecentSearches = settingsObj?.optBoolean("showRecentSearchesInDrawer", true) ?: true
+        val parsedHiddenDrawerSections = if (settingsObj != null && settingsObj.has("hiddenDrawerSections")) {
+            buildSet {
+                val arr = settingsObj.optJSONArray("hiddenDrawerSections")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        DrawerSectionOption.fromStorageKeyOrNull(arr.optString(i))?.let { add(it) }
+                    }
+                }
+            }
+        } else {
+            buildSet {
+                if (!legacyShowMostUsed) add(DrawerSectionOption.MOST_USED)
+                if (!legacyShowRecentSearches) add(DrawerSectionOption.RECENT_SEARCHES)
+            }
+        }
         val settings = LauncherSettings(
             showPageIndicator = settingsObj?.optBoolean("showPageIndicator", true) ?: true,
             homeHorizontalMarginDp = (
@@ -204,6 +222,9 @@ class LauncherStorage(context: Context) {
                 settingsObj?.optString("drawerAzPadTheme")
             ),
             drawerAzPadDimBackground = settingsObj?.optBoolean("drawerAzPadDimBackground", false) ?: false,
+            drawerScrollTopPosition = DrawerScrollTopPosition.fromStorageKey(
+                settingsObj?.optString("drawerScrollTopPosition")
+            ),
             appDrawerWidgetTheme = AppDrawerWidgetThemeOption.fromStorageKey(
                 settingsObj?.optString("appDrawerWidgetTheme")
             ),
@@ -252,7 +273,7 @@ class LauncherStorage(context: Context) {
                 settingsObj?.optInt("notificationCornerRadiusDp", NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP)
                     ?: NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP
                 ).coerceIn(NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CORNER_RADIUS_DP),
-            showMostUsedAppsInDrawer = settingsObj?.optBoolean("showMostUsedAppsInDrawer", true) ?: true,
+            showMostUsedAppsInDrawer = DrawerSectionOption.MOST_USED !in parsedHiddenDrawerSections,
             showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
             showNotificationsFolderInDrawer = settingsObj?.optBoolean("showNotificationsFolderInDrawer", true) ?: true,
             notificationsFolderSortMode = if (settingsObj != null && settingsObj.has("notificationsFolderSortMode") && !settingsObj.isNull("notificationsFolderSortMode")) {
@@ -285,6 +306,7 @@ class LauncherStorage(context: Context) {
                     }
                 }
             ),
+            hiddenDrawerSections = parsedHiddenDrawerSections,
             showMostUsedFolderSections = settingsObj?.optBoolean("showMostUsedFolderSections", false) ?: false,
             mostUsedFolderSortMode = if (settingsObj != null && settingsObj.has("mostUsedFolderSortMode") && !settingsObj.isNull("mostUsedFolderSortMode")) {
                 FolderSortMode.fromStorageKeyOrNull(settingsObj.optString("mostUsedFolderSortMode"))
@@ -313,7 +335,7 @@ class LauncherStorage(context: Context) {
                 settingsObj?.optInt("mostUsedFolderLimit", SmartFolders.SMART_FOLDER_APP_LIMIT)
                     ?: SmartFolders.SMART_FOLDER_APP_LIMIT
                 ).coerceIn(SmartFolders.MIN_FOLDER_LIMIT, SmartFolders.MAX_FOLDER_LIMIT),
-            showRecentSearchesInDrawer = settingsObj?.optBoolean("showRecentSearchesInDrawer", true) ?: true,
+            showRecentSearchesInDrawer = DrawerSectionOption.RECENT_SEARCHES !in parsedHiddenDrawerSections,
             recentSearchLimit = (
                 settingsObj?.optInt("recentSearchLimit", RecentSearchConfig.DEFAULT_LIMIT)
                     ?: RecentSearchConfig.DEFAULT_LIMIT
@@ -993,6 +1015,7 @@ class LauncherStorage(context: Context) {
             put("drawerAzPadPosition", state.settings.drawerAzPadPosition.storageKey)
             put("drawerAzPadTheme", state.settings.drawerAzPadTheme.storageKey)
             put("drawerAzPadDimBackground", state.settings.drawerAzPadDimBackground)
+            put("drawerScrollTopPosition", state.settings.drawerScrollTopPosition.storageKey)
             put("appDrawerWidgetTheme", state.settings.appDrawerWidgetTheme.storageKey)
             put("appDrawerWidgetOpacityPercent", state.settings.appDrawerWidgetOpacityPercent)
             put("appDrawerWidgetShowBorder", state.settings.appDrawerWidgetShowBorder)
@@ -1026,6 +1049,10 @@ class LauncherStorage(context: Context) {
             put(
                 "drawerSectionOrder",
                 JSONArray(DrawerSectionOption.sanitizeOrder(state.settings.drawerSectionOrder).map { it.storageKey })
+            )
+            put(
+                "hiddenDrawerSections",
+                JSONArray(state.settings.hiddenDrawerSections.map { it.storageKey })
             )
             put("showMostUsedFolderSections", state.settings.showMostUsedFolderSections)
             if (state.settings.mostUsedFolderSortMode != null) {

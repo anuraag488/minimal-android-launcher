@@ -16,6 +16,7 @@ import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
+import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.FolderGridConfig
@@ -646,7 +647,19 @@ class LauncherStateHolder(
     }
 
     fun setShowMostUsedAppsInDrawer(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showMostUsedAppsInDrawer = show)) }
+        update { current ->
+            val nextHidden = if (show) {
+                current.settings.hiddenDrawerSections - DrawerSectionOption.MOST_USED
+            } else {
+                current.settings.hiddenDrawerSections + DrawerSectionOption.MOST_USED
+            }
+            current.copy(
+                settings = current.settings.copy(
+                    showMostUsedAppsInDrawer = show,
+                    hiddenDrawerSections = nextHidden
+                )
+            )
+        }
     }
 
     fun setShowMostUsedFolderInDrawer(show: Boolean) {
@@ -676,8 +689,34 @@ class LauncherStateHolder(
         setDrawerSectionOrder(currentOrder)
     }
 
+    fun toggleDrawerSectionVisibility(section: DrawerSectionOption) {
+        update { current ->
+            val nextHidden = if (section in current.settings.hiddenDrawerSections) {
+                current.settings.hiddenDrawerSections - section
+            } else {
+                current.settings.hiddenDrawerSections + section
+            }
+            current.copy(
+                settings = current.settings.copy(
+                    hiddenDrawerSections = nextHidden,
+                    showMostUsedAppsInDrawer = DrawerSectionOption.MOST_USED !in nextHidden,
+                    showRecentSearchesInDrawer = DrawerSectionOption.RECENT_SEARCHES !in nextHidden
+                )
+            )
+        }
+    }
+
     fun resetDrawerSectionOrder() {
-        setDrawerSectionOrder(DrawerSectionOption.DEFAULT_ORDER)
+        update { current ->
+            current.copy(
+                settings = current.settings.copy(
+                    drawerSectionOrder = DrawerSectionOption.DEFAULT_ORDER,
+                    hiddenDrawerSections = emptySet(),
+                    showMostUsedAppsInDrawer = true,
+                    showRecentSearchesInDrawer = true
+                )
+            )
+        }
     }
 
     fun setShowMostUsedFolderSections(show: Boolean) {
@@ -702,7 +741,19 @@ class LauncherStateHolder(
     }
 
     fun setShowRecentSearchesInDrawer(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showRecentSearchesInDrawer = show)) }
+        update { current ->
+            val nextHidden = if (show) {
+                current.settings.hiddenDrawerSections - DrawerSectionOption.RECENT_SEARCHES
+            } else {
+                current.settings.hiddenDrawerSections + DrawerSectionOption.RECENT_SEARCHES
+            }
+            current.copy(
+                settings = current.settings.copy(
+                    showRecentSearchesInDrawer = show,
+                    hiddenDrawerSections = nextHidden
+                )
+            )
+        }
     }
 
     fun setRecentSearchLimit(limit: Int) {
@@ -1025,6 +1076,10 @@ class LauncherStateHolder(
 
     fun setDrawerAzPadDimBackground(dim: Boolean) {
         update { it.copy(settings = it.settings.copy(drawerAzPadDimBackground = dim)) }
+    }
+
+    fun setDrawerScrollTopPosition(position: DrawerScrollTopPosition) {
+        update { it.copy(settings = it.settings.copy(drawerScrollTopPosition = position)) }
     }
 
     fun setAppDrawerWidgetTheme(theme: AppDrawerWidgetThemeOption) {

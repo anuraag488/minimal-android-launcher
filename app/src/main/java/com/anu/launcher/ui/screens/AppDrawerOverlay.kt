@@ -97,6 +97,7 @@ import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
+import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.HoverTarget
@@ -424,15 +425,23 @@ fun AppDrawerOverlay(
     }
     val hasReorderablePinnedItems = orderedPinnedTokens.size >= 2
 
+    val showPinnedSection = state.settings.isDrawerSectionVisible(DrawerSectionOption.PINNED)
+    val showFoldersSection = state.settings.isDrawerSectionVisible(DrawerSectionOption.FOLDERS)
+    val showNotificationsSection = state.settings.isDrawerSectionVisible(DrawerSectionOption.NOTIFICATIONS)
+    val showMostUsedSection = state.settings.isDrawerSectionVisible(DrawerSectionOption.MOST_USED)
+    val showRecentSearchesSection = state.settings.isDrawerSectionVisible(DrawerSectionOption.RECENT_SEARCHES)
+    val showOtherAppsSection = state.settings.isDrawerSectionVisible(DrawerSectionOption.OTHER_APPS)
+
     val pinnedDrawerTiles = remember(
         orderedPinnedTokens,
+        showPinnedSection,
         appsByKey,
         state.pinnedShortcuts,
         manuallyHiddenAppKeys,
         manuallyHiddenShortcutIds,
         searchQuery
     ) {
-        if (searchQuery.isNotBlank() || orderedPinnedTokens.isEmpty()) {
+        if (!showPinnedSection || searchQuery.isNotBlank() || orderedPinnedTokens.isEmpty()) {
             emptyList()
         } else {
             buildList<ResolvedPinnedDrawerTile> {
@@ -524,13 +533,14 @@ fun AppDrawerOverlay(
     // Includes apps placed inside folders or on Home so active notifications are always immediately reachable.
     val notifiedDrawerApps = remember(
         state.settings.showNotificationBadges,
+        showNotificationsSection,
         allNotifiedAppKeys,
         appsByKey,
         manuallyHiddenAppKeys,
         pinnedDrawerAppKeySet,
         searchQuery
     ) {
-        if (!state.settings.showNotificationBadges || searchQuery.isNotBlank() || allNotifiedAppKeys.isEmpty()) {
+        if (!showNotificationsSection || !state.settings.showNotificationBadges || searchQuery.isNotBlank() || allNotifiedAppKeys.isEmpty()) {
             emptyList()
         } else {
             allNotifiedAppKeys
@@ -547,7 +557,7 @@ fun AppDrawerOverlay(
         state.appUsageStats,
         state.pinnedShortcuts,
         state.cachedContacts,
-        state.settings.showMostUsedAppsInDrawer,
+        showMostUsedSection,
         state.settings.mostUsedIncludeApps,
         state.settings.mostUsedIncludeShortcuts,
         state.settings.mostUsedIncludeContacts,
@@ -562,7 +572,7 @@ fun AppDrawerOverlay(
         searchQuery,
         nowMillis
     ) {
-        if (!state.settings.showMostUsedAppsInDrawer || searchQuery.isNotBlank()) {
+        if (!showMostUsedSection || searchQuery.isNotBlank()) {
             emptyList()
         } else {
             val maxItems = drawerCols * MostUsedConfig.DRAWER_MAX_ROWS
@@ -591,6 +601,7 @@ fun AppDrawerOverlay(
     val drawerFolders = remember(
         state.drawerFolderIds,
         state.folders,
+        showFoldersSection,
         state.settings.showMostUsedFolderInDrawer,
         state.settings.showNotificationsFolderInDrawer,
         state.settings.mostUsedIncludeApps,
@@ -607,6 +618,7 @@ fun AppDrawerOverlay(
         nowMillis
     ) {
         val q = searchQuery.trim()
+        if (q.isEmpty() && !showFoldersSection) return@remember emptyList()
         buildList {
             if (state.settings.showMostUsedFolderInDrawer) {
                 state.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys, nowMillis)?.let { smart ->
@@ -727,7 +739,7 @@ fun AppDrawerOverlay(
     // Recently Searched merged right after Folders & Most Used (excluding duplicates already shown above)
     val resolvedRecentSearches = remember(
         state.recentSearchItems,
-        state.settings.showRecentSearchesInDrawer,
+        showRecentSearchesSection,
         state.settings.recentSearchLimit,
         state.folders,
         state.pinnedShortcuts,
@@ -745,7 +757,7 @@ fun AppDrawerOverlay(
         isSearching,
         nowMillis
     ) {
-        if (!state.settings.showRecentSearchesInDrawer || isSearching) {
+        if (!showRecentSearchesSection || isSearching) {
             emptyList()
         } else {
             val shownFolderIds = drawerFolders.mapTo(HashSet()) { it.id }
@@ -1037,6 +1049,8 @@ fun AppDrawerOverlay(
     }
     val activeOrderedSections = remember(
         effectiveSectionOrder,
+        isSearching,
+        showOtherAppsSection,
         pinnedDrawerTiles.size,
         drawerFolders.size,
         notifiedDrawerApps.size,
@@ -1051,7 +1065,7 @@ fun AppDrawerOverlay(
                 DrawerSectionOption.NOTIFICATIONS -> notifiedDrawerApps.isNotEmpty()
                 DrawerSectionOption.MOST_USED -> mostUsedTiles.isNotEmpty()
                 DrawerSectionOption.RECENT_SEARCHES -> resolvedRecentSearches.isNotEmpty()
-                DrawerSectionOption.OTHER_APPS -> restUnifiedTiles.isNotEmpty()
+                DrawerSectionOption.OTHER_APPS -> (isSearching || showOtherAppsSection) && restUnifiedTiles.isNotEmpty()
             }
         }
     }
@@ -1320,16 +1334,17 @@ fun AppDrawerOverlay(
 
     // Kept as a State<String?> (NOT delegated with `by` here) so reading firstVisibleItemIndex
     // only recomposes DrawerAzFastScrollRail and NEVER recomposes AppDrawerOverlay or LazyVerticalGrid.
-    val currentVisibleRailLabelState = remember(azRailEntries, restUnifiedTiles, restStartIndex) {
+    val hasVisibleOtherAppsSection = DrawerSectionOption.OTHER_APPS in activeOrderedSections
+    val currentVisibleRailLabelState = remember(azRailEntries, restUnifiedTiles, restStartIndex, hasVisibleOtherAppsSection) {
         derivedStateOf {
             if (azRailEntries.isEmpty()) return@derivedStateOf null
             val firstVis = gridState.firstVisibleItemIndex
             val restEndExclusive = restStartIndex + restUnifiedTiles.size
-            if (restUnifiedTiles.isNotEmpty() && firstVis in restStartIndex until restEndExclusive) {
+            if (hasVisibleOtherAppsSection && restUnifiedTiles.isNotEmpty() && firstVis in restStartIndex until restEndExclusive) {
                 val rel = (firstVis - restStartIndex).coerceIn(0, restUnifiedTiles.lastIndex)
                 val ch = restUnifiedTiles[rel].sortLabel.trimStart().firstOrNull()?.uppercaseChar()
                 if (ch != null && ch in 'A'..'Z') ch.toString() else "#"
-            } else if (restStartIndex > 0 || firstVis >= restEndExclusive) {
+            } else if (!hasVisibleOtherAppsSection || restStartIndex > 0 || firstVis >= restEndExclusive) {
                 "★"
             } else {
                 azRailEntries.first().label
@@ -1599,9 +1614,8 @@ fun AppDrawerOverlay(
             ) {
             if (
                 !showHiddenItems &&
-                pinnedDrawerTiles.isEmpty() &&
-                drawerFolders.isEmpty() &&
-                unifiedTiles.isEmpty() &&
+                azFilterResult == null &&
+                activeOrderedSections.isEmpty() &&
                 visibleAppShortcuts.isEmpty() &&
                 visibleContacts.isEmpty() &&
                 !showContactsPermissionBanner
@@ -2968,12 +2982,24 @@ fun AppDrawerOverlay(
                         )
                     }
 
-                    if (!isAnyDragActive) {
-                        val scrollTopAlign = if (showAzRail && azRailPosition == DrawerAzRailPosition.RIGHT) {
-                            Alignment.BottomStart
-                        } else {
-                            Alignment.BottomEnd
+                    val scrollTopPosition = state.settings.drawerScrollTopPosition
+                    if (!isAnyDragActive && scrollTopPosition != DrawerScrollTopPosition.OFF) {
+                        val scrollTopAlign = when (scrollTopPosition) {
+                            DrawerScrollTopPosition.LEFT -> Alignment.BottomStart
+                            DrawerScrollTopPosition.CENTER -> Alignment.BottomCenter
+                            DrawerScrollTopPosition.RIGHT -> Alignment.BottomEnd
+                            DrawerScrollTopPosition.OFF -> Alignment.BottomEnd
                         }
+                        val leftClearance = if (
+                            scrollTopPosition == DrawerScrollTopPosition.LEFT &&
+                            showAzRail &&
+                            azRailPosition == DrawerAzRailPosition.LEFT
+                        ) 28.dp else 8.dp
+                        val rightClearance = if (
+                            scrollTopPosition == DrawerScrollTopPosition.RIGHT &&
+                            showAzRail &&
+                            azRailPosition == DrawerAzRailPosition.RIGHT
+                        ) 28.dp else 8.dp
                         DrawerScrollToTopButton(
                             gridState = gridState,
                             compact = isEmbeddedWidget,
@@ -2983,8 +3009,8 @@ fun AppDrawerOverlay(
                             modifier = Modifier
                                 .align(scrollTopAlign)
                                 .padding(
-                                    start = if (scrollTopAlign == Alignment.BottomStart) 8.dp else 0.dp,
-                                    end = if (scrollTopAlign == Alignment.BottomEnd) 8.dp else 0.dp,
+                                    start = if (scrollTopPosition == DrawerScrollTopPosition.LEFT) leftClearance else 0.dp,
+                                    end = if (scrollTopPosition == DrawerScrollTopPosition.RIGHT) rightClearance else 0.dp,
                                     bottom = 8.dp
                                 )
                         )

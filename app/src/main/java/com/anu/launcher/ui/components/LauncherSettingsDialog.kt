@@ -63,6 +63,7 @@ import com.anu.launcher.model.DrawerAzPadPosition
 import com.anu.launcher.model.DrawerAzPadThemeOption
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
+import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.FolderGridConfig
@@ -122,18 +123,17 @@ fun LauncherSettingsDialog(
     onFolderRowsChange: (Int) -> Unit = {},
     onFolderSortModeChange: (FolderSortMode) -> Unit = {},
     onToggleSubGridPositioning: (Boolean) -> Unit,
-    onToggleShowMostUsedAppsInDrawer: (Boolean) -> Unit,
     onToggleShowMostUsedFolderInDrawer: (Boolean) -> Unit,
     onToggleShowNotificationsFolderInDrawer: (Boolean) -> Unit = {},
     onToggleShowDrawerSections: (Boolean) -> Unit,
     onMoveDrawerSection: (DrawerSectionOption, Int) -> Unit = { _, _ -> },
+    onToggleDrawerSectionVisibility: (DrawerSectionOption) -> Unit = {},
     onResetDrawerSectionOrder: () -> Unit = {},
     onToggleShowMostUsedFolderSections: (Boolean) -> Unit,
     onToggleMostUsedIncludeApps: (Boolean) -> Unit,
     onToggleMostUsedIncludeShortcuts: (Boolean) -> Unit,
     onToggleMostUsedIncludeContacts: (Boolean) -> Unit,
     onMostUsedFolderLimitChange: (Int) -> Unit,
-    onToggleShowRecentSearchesInDrawer: (Boolean) -> Unit,
     onRecentSearchLimitChange: (Int) -> Unit,
     onRecentSearchStyleChange: (RecentSearchStyleOption) -> Unit,
     onRecentSearchCornerRadiusChange: (Int) -> Unit,
@@ -175,6 +175,7 @@ fun LauncherSettingsDialog(
     onDrawerAzPadPositionChange: (DrawerAzPadPosition) -> Unit = {},
     onDrawerAzPadThemeChange: (DrawerAzPadThemeOption) -> Unit = {},
     onToggleDrawerAzPadDimBackground: (Boolean) -> Unit = {},
+    onDrawerScrollTopPositionChange: (DrawerScrollTopPosition) -> Unit = {},
     onAppDrawerWidgetThemeChange: (AppDrawerWidgetThemeOption) -> Unit = {},
     onAppDrawerWidgetOpacityChange: (Int) -> Unit = {},
     onToggleAppDrawerWidgetShowBorder: (Boolean) -> Unit = {},
@@ -232,6 +233,7 @@ fun LauncherSettingsDialog(
         if (settings.drawerAzRailPosition == DrawerAzRailPosition.PAD) append(" • A–Z Pad (${settings.drawerAzPadPosition.label})") else if (settings.drawerAzRailPosition != DrawerAzRailPosition.OFF) append(" • A–Z ${settings.drawerAzRailPosition.label}")
         if (settings.showDrawerSections) append(" • Sections")
         if (DrawerSectionOption.sanitizeOrder(settings.drawerSectionOrder) != DrawerSectionOption.DEFAULT_ORDER) append(" • Custom order")
+        if (settings.hiddenDrawerSections.isNotEmpty()) append(" • ${settings.hiddenDrawerSections.size} hidden")
         if (settings.hideHomeAppsInDrawer) append(" • Hide Home apps")
     }
 
@@ -741,6 +743,52 @@ fun LauncherSettingsDialog(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
+                            text = "Go-to-Top button",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Choose where the floating scroll-to-top button appears when scrolling the App Drawer",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            DrawerScrollTopPosition.entries.forEach { topPos ->
+                                val isSelected = topPos == settings.drawerScrollTopPosition
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                        .border(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { onDrawerScrollTopPositionChange(topPos) }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = topPos.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = palette.divider)
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
                             text = "App Drawer widget theme",
                             style = MaterialTheme.typography.titleSmall,
                             color = palette.textPrimary
@@ -828,7 +876,9 @@ fun LauncherSettingsDialog(
                         val orderedDrawerSections = remember(settings.drawerSectionOrder) {
                             DrawerSectionOption.sanitizeOrder(settings.drawerSectionOrder)
                         }
-                        val isCustomSectionOrder = orderedDrawerSections != DrawerSectionOption.DEFAULT_ORDER
+                        val isCustomSectionConfig =
+                            orderedDrawerSections != DrawerSectionOption.DEFAULT_ORDER ||
+                                settings.hiddenDrawerSections.isNotEmpty()
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -841,12 +891,12 @@ fun LauncherSettingsDialog(
                                     color = palette.textPrimary
                                 )
                                 Text(
-                                    text = "Reorder how Pinned, Folders, Notifications, Most Used, Recently Searched, and Other Apps appear",
+                                    text = "Reorder or hide Pinned, Folders, Notifications, Most Used, Recently Searched, and Other Apps",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.textMuted
                                 )
                             }
-                            if (isCustomSectionOrder) {
+                            if (isCustomSectionConfig) {
                                 TextButton(
                                     onClick = onResetDrawerSectionOrder,
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
@@ -858,6 +908,7 @@ fun LauncherSettingsDialog(
                         Spacer(modifier = Modifier.height(6.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             orderedDrawerSections.forEachIndexed { idx, section ->
+                                val isHidden = !settings.isDrawerSectionVisible(section)
                                 val iconRes = when (section) {
                                     DrawerSectionOption.PINNED -> R.drawable.ic_pin
                                     DrawerSectionOption.FOLDERS -> R.drawable.ic_folder
@@ -870,7 +921,7 @@ fun LauncherSettingsDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(palette.cardSurfaceElevated)
+                                        .background(if (isHidden) palette.cardSurfaceSubtle else palette.cardSurfaceElevated)
                                         .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
                                         .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -879,25 +930,36 @@ fun LauncherSettingsDialog(
                                         text = "${idx + 1}.",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = palette.primary,
+                                        color = if (isHidden) palette.textHint else palette.primary,
                                         modifier = Modifier.width(20.dp)
                                     )
                                     Icon(
                                         painter = painterResource(iconRes),
                                         contentDescription = null,
-                                        tint = palette.textSecondary,
+                                        tint = if (isHidden) palette.textHint else palette.textSecondary,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = section.label,
+                                        text = if (isHidden) "${section.label} (Hidden)" else section.label,
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Medium,
-                                        color = palette.textPrimary,
+                                        color = if (isHidden) palette.textHint else palette.textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
+                                    IconButton(
+                                        onClick = { onToggleDrawerSectionVisibility(section) },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(if (isHidden) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
+                                            contentDescription = if (isHidden) "Show ${section.label}" else "Hide ${section.label}",
+                                            tint = if (isHidden) palette.textHint else palette.primary,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
                                     IconButton(
                                         onClick = { onMoveDrawerSection(section, -1) },
                                         enabled = idx > 0,
@@ -941,15 +1003,6 @@ fun LauncherSettingsDialog(
                         Spacer(modifier = Modifier.height(6.dp))
 
                         SettingToggleRow(
-                            title = "Show Most Used in Drawer",
-                            subtitle = "Show up to 2 rows of your most-used items right after Folders (7-day half-life)",
-                            checked = settings.showMostUsedAppsInDrawer,
-                            onCheckedChange = onToggleShowMostUsedAppsInDrawer
-                        )
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        SettingToggleRow(
                             title = "Show Most Used folder in Drawer",
                             subtitle = "Display an auto-updated Most Used smart folder (can also be pinned to Home)",
                             checked = settings.showMostUsedFolderInDrawer,
@@ -965,16 +1018,7 @@ fun LauncherSettingsDialog(
                             onCheckedChange = onToggleShowNotificationsFolderInDrawer
                         )
 
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        SettingToggleRow(
-                            title = "Show recently searched in Drawer",
-                            subtitle = "Merge recently searched apps, folders, shortcuts & contacts right after Most Used",
-                            checked = settings.showRecentSearchesInDrawer,
-                            onCheckedChange = onToggleShowRecentSearchesInDrawer
-                        )
-
-                        if (settings.showRecentSearchesInDrawer) {
+                        if (settings.isDrawerSectionVisible(DrawerSectionOption.RECENT_SEARCHES)) {
                             Spacer(modifier = Modifier.height(6.dp))
                             SettingSliderRow(
                                 title = "Recently searched items",

@@ -312,6 +312,22 @@ enum class DrawerAzPadPosition(
     }
 }
 
+enum class DrawerScrollTopPosition(
+    val storageKey: String,
+    val label: String
+) {
+    OFF("off", "Off"),
+    LEFT("left", "Left"),
+    CENTER("center", "Center"),
+    RIGHT("right", "Right");
+
+    companion object {
+        fun fromStorageKey(key: String?): DrawerScrollTopPosition {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: RIGHT
+        }
+    }
+}
+
 enum class DrawerAzPadThemeOption(
     val storageKey: String,
     val label: String
@@ -1110,6 +1126,7 @@ data class LauncherSettings(
     val drawerAzPadPosition: DrawerAzPadPosition = DrawerAzPadPosition.BOTTOM_CENTER,
     val drawerAzPadTheme: DrawerAzPadThemeOption = DrawerAzPadThemeOption.MATCH_THEME,
     val drawerAzPadDimBackground: Boolean = false,
+    val drawerScrollTopPosition: DrawerScrollTopPosition = DrawerScrollTopPosition.RIGHT,
     val appDrawerWidgetTheme: AppDrawerWidgetThemeOption = AppDrawerWidgetThemeOption.MATCH_LAUNCHER,
     val appDrawerWidgetOpacityPercent: Int = AppDrawerWidgetThemeConfig.DEFAULT_OPACITY_PERCENT,
     val appDrawerWidgetShowBorder: Boolean = true,
@@ -1135,6 +1152,7 @@ data class LauncherSettings(
     val notificationsFolderGridRows: Int? = null,
     val showDrawerSections: Boolean = false,
     val drawerSectionOrder: List<DrawerSectionOption> = DrawerSectionOption.DEFAULT_ORDER,
+    val hiddenDrawerSections: Set<DrawerSectionOption> = emptySet(),
     val showMostUsedFolderSections: Boolean = false,
     val mostUsedFolderSortMode: FolderSortMode? = null,
     val mostUsedFolderGridColumns: Int? = null,
@@ -1179,6 +1197,9 @@ data class LauncherSettings(
 ) {
     val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
     val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE
+
+    fun isDrawerSectionVisible(section: DrawerSectionOption): Boolean =
+        section !in hiddenDrawerSections
 }
 
 data class LauncherState(

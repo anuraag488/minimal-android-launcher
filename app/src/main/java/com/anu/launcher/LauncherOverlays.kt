@@ -1304,21 +1304,20 @@ internal fun LauncherDialogsHost(
             onFolderRowsChange = { stateHolder.setFolderRows(it) },
             onFolderSortModeChange = { stateHolder.setFolderSortMode(it) },
             onToggleSubGridPositioning = { stateHolder.setSubGridPositioning(it) },
-            onToggleShowMostUsedAppsInDrawer = { stateHolder.setShowMostUsedAppsInDrawer(it) },
             onToggleShowMostUsedFolderInDrawer = { stateHolder.setShowMostUsedFolderInDrawer(it) },
             onToggleShowNotificationsFolderInDrawer = { stateHolder.setShowNotificationsFolderInDrawer(it) },
             onToggleShowDrawerSections = { stateHolder.setShowDrawerSections(it) },
             onMoveDrawerSection = { section, delta -> stateHolder.moveDrawerSection(section, delta) },
+            onToggleDrawerSectionVisibility = { section -> stateHolder.toggleDrawerSectionVisibility(section) },
             onResetDrawerSectionOrder = {
                 stateHolder.resetDrawerSectionOrder()
-                callbacks.onShowToast("Drawer section order reset to default")
+                callbacks.onShowToast("Drawer sections reset to default")
             },
             onToggleShowMostUsedFolderSections = { stateHolder.setShowMostUsedFolderSections(it) },
             onToggleMostUsedIncludeApps = { stateHolder.setMostUsedIncludeApps(it) },
             onToggleMostUsedIncludeShortcuts = { stateHolder.setMostUsedIncludeShortcuts(it) },
             onToggleMostUsedIncludeContacts = { stateHolder.setMostUsedIncludeContacts(it) },
             onMostUsedFolderLimitChange = { stateHolder.setMostUsedFolderLimit(it) },
-            onToggleShowRecentSearchesInDrawer = { stateHolder.setShowRecentSearchesInDrawer(it) },
             onRecentSearchLimitChange = { stateHolder.setRecentSearchLimit(it) },
             onRecentSearchStyleChange = { stateHolder.setRecentSearchStyle(it) },
             onRecentSearchCornerRadiusChange = { stateHolder.setRecentSearchCornerRadiusDp(it) },
@@ -1368,6 +1367,7 @@ internal fun LauncherDialogsHost(
             onDrawerAzPadPositionChange = { pos -> stateHolder.setDrawerAzPadPosition(pos) },
             onDrawerAzPadThemeChange = { theme -> stateHolder.setDrawerAzPadTheme(theme) },
             onToggleDrawerAzPadDimBackground = { dim -> stateHolder.setDrawerAzPadDimBackground(dim) },
+            onDrawerScrollTopPositionChange = { pos -> stateHolder.setDrawerScrollTopPosition(pos) },
             onAppDrawerWidgetThemeChange = { theme -> stateHolder.setAppDrawerWidgetTheme(theme) },
             onAppDrawerWidgetOpacityChange = { pct -> stateHolder.setAppDrawerWidgetOpacityPercent(pct) },
             onToggleAppDrawerWidgetShowBorder = { show -> stateHolder.setAppDrawerWidgetShowBorder(show) },
