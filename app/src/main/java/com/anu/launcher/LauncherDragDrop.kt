@@ -21,7 +21,21 @@ import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.floor
+
+internal fun shiftHomePayloadPageIndex(payload: DragPayload, delta: Int): DragPayload = when (payload) {
+    is DragPayload.HomeApp -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
+    is DragPayload.HomeFolder -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
+    is DragPayload.HomeWidget -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
+    is DragPayload.HomeNotificationCard -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
+    is DragPayload.HomeAppDrawerWidget -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
+    is DragPayload.HomePinnedShortcut -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
+    is DragPayload.HomeContact -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
+    else -> payload
+}
 
 internal fun handleLauncherDragEnd(
     wasShortLongPress: Boolean,
@@ -29,6 +43,7 @@ internal fun handleLauncherDragEnd(
     context: Context,
     stateHolder: LauncherStateHolder,
     pagerState: PagerState,
+    scope: CoroutineScope,
     appsByKey: Map<String, AppInfo>,
     topZoneHeightPx: Float,
     drawerHomeDropY: Float,
@@ -46,20 +61,21 @@ internal fun handleLauncherDragEnd(
     ui.dismissImmediateOverlays()
 
     val liveState = stateHolder.state
-    val livePageIndex = pagerState.currentPage.coerceIn(0, (liveState.pages.size - 1).coerceAtLeast(0))
+    val currentPageIndex = pagerState.currentPage.coerceIn(0, (liveState.pages.size - 1).coerceAtLeast(0))
 
     val finalHover = computeHoverTarget(
         drag = drag,
         state = liveState,
         stateHolder = stateHolder,
-        currentPageIndex = livePageIndex,
+        currentPageIndex = currentPageIndex,
         rootSize = ui.rootSize,
         topZoneHeightPx = topZoneHeightPx,
         drawerHomeDropY = drawerHomeDropY,
-        gridBounds = ui.pageGridBounds[livePageIndex],
-        pageScrollY = ui.pageScrollOffsetsPx[livePageIndex] ?: 0f,
+        gridBounds = ui.pageGridBounds[-1] ?: ui.pageGridBounds[currentPageIndex],
+        pageScrollY = ui.pageScrollOffsetsPx[currentPageIndex] ?: 0f,
         homeTileBounds = ui.homeTileBounds,
-        drawerTileBounds = ui.drawerTileBounds
+        drawerTileBounds = ui.drawerTileBounds,
+        topPagePillBounds = ui.topPagePillBounds
     )
 
     if (finalHover == HoverTarget.BottomCancelZone) {
@@ -67,7 +83,33 @@ internal fun handleLauncherDragEnd(
         return
     }
 
-    when (val payload = drag.payload) {
+    var livePageIndex = currentPageIndex
+    var scrollToPageAfterDrop: Int? = null
+    var effectivePayload = drag.payload
+    var droppedOnPageBar = false
+
+    when (finalHover) {
+        is HoverTarget.TopPageDropZone -> {
+            livePageIndex = finalHover.pageIndex.coerceIn(0, (liveState.pages.size - 1).coerceAtLeast(0))
+            scrollToPageAfterDrop = livePageIndex
+            droppedOnPageBar = true
+        }
+        is HoverTarget.TopNewPageDropZone -> {
+            droppedOnPageBar = true
+            if (finalHover.atLeft) {
+                stateHolder.addHomePageAtLeft()
+                livePageIndex = 0
+                effectivePayload = shiftHomePayloadPageIndex(drag.payload, +1)
+                scrollToPageAfterDrop = 0
+            } else {
+                livePageIndex = stateHolder.addHomePage()
+                scrollToPageAfterDrop = livePageIndex
+            }
+        }
+        else -> Unit
+    }
+
+    when (val payload = effectivePayload) {
         is DragPayload.DrawerFolder -> {
             val folder = liveState.resolveFolder(payload.folderId, appsByKey.keys)
             val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
@@ -223,7 +265,10 @@ internal fun handleLauncherDragEnd(
                 }
                 else -> {
                     if (payload.sourcePageIndex != livePageIndex) {
-                        stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
+                        val moved = stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
+                        if (moved && droppedOnPageBar) {
+                            callbacks.onShowToast("Moved to Page ${livePageIndex + 1}")
+                        }
                     }
                 }
             }
@@ -259,7 +304,10 @@ internal fun handleLauncherDragEnd(
                 }
                 else -> {
                     if (payload.sourcePageIndex != livePageIndex) {
-                        stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
+                        val moved = stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
+                        if (moved && droppedOnPageBar) {
+                            callbacks.onShowToast("Moved folder to Page ${livePageIndex + 1}")
+                        }
                     }
                 }
             }
@@ -828,6 +876,13 @@ internal fun handleLauncherDragEnd(
         }
     }
     stateHolder.pruneEmptyPagesIfEnabled()
+    scrollToPageAfterDrop?.let { targetIdx ->
+        val safeTarget = targetIdx.coerceIn(0, (stateHolder.state.pages.size - 1).coerceAtLeast(0))
+        scope.launch {
+            delay(16L)
+            pagerState.animateScrollToPage(safeTarget)
+        }
+    }
 }
 
 internal fun computeHoverTarget(
@@ -841,7 +896,8 @@ internal fun computeHoverTarget(
     gridBounds: Rect?,
     pageScrollY: Float = 0f,
     homeTileBounds: Map<String, Rect>,
-    drawerTileBounds: Map<String, Rect>
+    drawerTileBounds: Map<String, Rect>,
+    topPagePillBounds: Map<String, Rect> = emptyMap()
 ): HoverTarget? {
     if (drag == null || !drag.hasEnteredDragMode) return null
     val pos = drag.currentPosition
@@ -901,7 +957,25 @@ internal fun computeHoverTarget(
         return null
     }
 
-    // 2. Top drop-bar zones when dragging over Home Screen canvas (keeps the bottom row completely unblocked)
+    // 2a. Top Page Drop Bar pills (checked first so page pills never collide with Remove/Cancel)
+    if (topPagePillBounds.isNotEmpty()) {
+        val leftRect = topPagePillBounds["new_left"]
+        if (leftRect != null && leftRect.inflate(6f).contains(pos)) {
+            return HoverTarget.TopNewPageDropZone(atLeft = true)
+        }
+        val rightRect = topPagePillBounds["new_right"]
+        if (rightRect != null && rightRect.inflate(6f).contains(pos)) {
+            return HoverTarget.TopNewPageDropZone(atLeft = false)
+        }
+        for (idx in state.pages.indices) {
+            val rect = topPagePillBounds["page:$idx"] ?: continue
+            if (rect.inflate(6f).contains(pos)) {
+                return HoverTarget.TopPageDropZone(idx)
+            }
+        }
+    }
+
+    // 2b. Top drop-bar zones when dragging over Home Screen canvas (keeps the bottom row completely unblocked)
     if (pos.y < topZoneHeightPx) {
         when (p) {
             is DragPayload.DrawerFolder,
@@ -988,7 +1062,14 @@ internal fun computeHoverTarget(
     }
 
     // 4. Snap to configurable sub-grid (0.5-cell) or full-cell slot for ghost placement preview
-    if (gridBounds != null && gridBounds.width > 0f && gridBounds.height > 0f && gridBounds.contains(pos)) {
+    // Clamps horizontal/bottom margin coordinates to the nearest grid edge so edge drops always snap cleanly.
+    if (
+        gridBounds != null &&
+        gridBounds.width > 0f &&
+        gridBounds.height > 0f &&
+        pos.y >= gridBounds.top - 16f &&
+        pos.y <= gridBounds.bottom + 36f
+    ) {
         val subCols = state.subColumns
         val viewportSubRows = state.subRows
         val maxPageSubRows = state.pageCanvasSubRows(page, includeEditBuffer = true)
@@ -1002,8 +1083,10 @@ internal fun computeHoverTarget(
         val subCellW = gridBounds.width / subCols
         val subCellH = gridBounds.height / viewportSubRows
         val effectiveScrollY = if (page.verticalScrollEnabled) pageScrollY else 0f
-        val rawSubCol = floor((pos.x - gridBounds.left) / subCellW).toInt()
-        val rawSubRow = floor((pos.y - gridBounds.top + effectiveScrollY) / subCellH).toInt()
+        val clampedX = pos.x.coerceIn(gridBounds.left, gridBounds.right - 1f)
+        val clampedY = pos.y.coerceIn(gridBounds.top, gridBounds.bottom - 1f)
+        val rawSubCol = floor((clampedX - gridBounds.left) / subCellW).toInt()
+        val rawSubRow = floor((clampedY - gridBounds.top + effectiveScrollY) / subCellH).toInt()
 
         val useSubSnap = state.settings.subGridPositioning ||
             drag.payload is DragPayload.HomeWidget ||

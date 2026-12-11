@@ -845,6 +845,8 @@ fun DragFloatingPreview(
         HoverTarget.TopRemoveZone -> "Release to remove"
         HoverTarget.TopUninstallZone -> "Release to uninstall"
         HoverTarget.BottomCancelZone -> "Release to cancel"
+        is HoverTarget.TopPageDropZone -> "Drop to move to Page ${hoverTarget.pageIndex + 1}"
+        is HoverTarget.TopNewPageDropZone -> if (hoverTarget.atLeft) "Drop to place on new left page" else "Drop to place on new page"
         null -> when (payload) {
             is DragPayload.DrawerFolder -> "Drop anywhere on Home to link"
             is DragPayload.DrawerApp -> "Drop on app to fold, or drag up for Home"
@@ -884,6 +886,7 @@ fun DragFloatingPreview(
     val accentColor = when (hoverTarget) {
         HoverTarget.TopRemoveZone, HoverTarget.TopUninstallZone, HoverTarget.BottomCancelZone -> palette.danger
         is HoverTarget.HomeGridSlot -> if (hoverTarget.canPlace) palette.primary else palette.danger
+        is HoverTarget.TopPageDropZone, is HoverTarget.TopNewPageDropZone -> palette.primary
         is HoverTarget.DrawerApp, is HoverTarget.HomeApp, is HoverTarget.DrawerFolder, is HoverTarget.HomeFolder -> palette.secondary
         else -> palette.primary
     }

@@ -262,6 +262,9 @@ fun HomeScreen(
             }
             .systemBarsPadding()
     ) {
+        val pagerHorizMarginPx = with(density) { state.settings.homeHorizontalMarginDp.dp.toPx() }
+        val pagerVertMarginPx = with(density) { state.settings.homeVerticalMarginDp.dp.toPx() }
+        val pagerHasIndicator = state.settings.showPageIndicator && state.pages.size > 1
         Column(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
                 state = pagerState,
@@ -271,6 +274,16 @@ fun HomeScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        val pb = coords.boundsInRoot()
+                        val gridRect = Rect(
+                            left = pb.left + pagerHorizMarginPx,
+                            top = pb.top + pagerVertMarginPx,
+                            right = (pb.right - pagerHorizMarginPx).coerceAtLeast(pb.left + pagerHorizMarginPx + 1f),
+                            bottom = (pb.bottom - if (pagerHasIndicator) 0f else pagerVertMarginPx).coerceAtLeast(pb.top + pagerVertMarginPx + 1f)
+                        )
+                        onRegisterGridBounds(-1, gridRect)
+                    }
             ) { pageIndex ->
                 val page = state.pages.getOrNull(pageIndex) ?: return@HorizontalPager
 

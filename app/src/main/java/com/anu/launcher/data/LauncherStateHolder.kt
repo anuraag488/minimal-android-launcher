@@ -510,22 +510,42 @@ class LauncherStateHolder(
     ): LauncherState {
         val subCols = current.subColumns
         val idxSafe = safePageIndex(current, targetPageIndex)
+        val safeCSpan = colSpan.coerceIn(1, subCols)
+
+        // 1. Try the requested page first (honoring preferred cell if supplied)
         val targetPage = current.pages[idxSafe]
         val targetSubRows = current.pageMaxSubRows(targetPage)
-        val safeCSpan = colSpan.coerceIn(1, subCols)
-        val safeRSpan = rowSpan.coerceIn(1, targetSubRows)
-        val slot = findFreeCellInList(targetPage.items, subCols, targetSubRows, safeCSpan, safeRSpan, preferred)
-        return if (slot != null) {
-            val item = builder(slot)
+        val targetRSpan = rowSpan.coerceIn(1, targetSubRows)
+        val directSlot = findFreeCellInList(targetPage.items, subCols, targetSubRows, safeCSpan, targetRSpan, preferred)
+        if (directSlot != null) {
+            val item = builder(directSlot)
             val nextPages = current.pages.mapIndexed { idx, page ->
                 if (idx == idxSafe) page.copy(items = page.items + item) else page
             }
-            current.copy(pages = nextPages)
-        } else {
-            val item = builder(GridRect(0, 0, safeCSpan, safeRSpan))
-            val newPage = HomePage(id = UUID.randomUUID().toString(), items = listOf(item))
-            current.copy(pages = current.pages + newPage)
+            return current.copy(pages = nextPages)
         }
+
+        // 2. Scan all other existing pages for empty cells before creating a new page
+        val fallbackPageOrder = ((idxSafe + 1) until current.pages.size) + (0 until idxSafe)
+        for (pageIdx in fallbackPageOrder) {
+            val candidatePage = current.pages[pageIdx]
+            val candidateSubRows = current.pageMaxSubRows(candidatePage)
+            val candidateRSpan = rowSpan.coerceIn(1, candidateSubRows)
+            val slot = findFreeCellInList(candidatePage.items, subCols, candidateSubRows, safeCSpan, candidateRSpan, preferred = null)
+            if (slot != null) {
+                val item = builder(slot)
+                val nextPages = current.pages.mapIndexed { idx, page ->
+                    if (idx == pageIdx) page.copy(items = page.items + item) else page
+                }
+                return current.copy(pages = nextPages)
+            }
+        }
+
+        // 3. Only append a new page when every existing page has no space that fits
+        val newPageRSpan = rowSpan.coerceIn(1, current.subRows)
+        val item = builder(GridRect(0, 0, safeCSpan, newPageRSpan))
+        val newPage = HomePage(id = UUID.randomUUID().toString(), items = listOf(item))
+        return current.copy(pages = current.pages + newPage)
     }
 
     // -----------------------------------------------------------------------
@@ -2919,6 +2939,41 @@ class LauncherStateHolder(
         }
     }
 
+    fun deleteShortcutEverywhere(shortcutId: String) {
+        if (shortcutId.isBlank()) return
+        update(pruneEmptyPages = true) { current ->
+            val pinToken = DrawerPinnedItemKeys.forShortcut(shortcutId)
+            val hiddenToken = DrawerHiddenItemKeys.forShortcut(shortcutId)
+            val orderToken = FolderItemOrderKeys.forShortcut(shortcutId)
+            val nextPages = current.pages.map { page ->
+                page.copy(items = page.items.filterNot { it is HomeItem.PinnedShortcutRef && it.shortcutId == shortcutId })
+            }
+            val nextFolders = current.folders.mapValues { (_, f) ->
+                if (shortcutId in f.shortcutIds || orderToken in f.customItemOrder) {
+                    f.copy(
+                        shortcutIds = f.shortcutIds.filterNot { it == shortcutId },
+                        customItemOrder = f.customItemOrder.filterNot { it == orderToken }
+                    )
+                } else {
+                    f
+                }
+            }
+            current.copy(
+                pages = nextPages,
+                folders = nextFolders,
+                drawerShortcutIds = current.drawerShortcutIds.filterNot { it == shortcutId },
+                pinnedDrawerShortcutIds = current.pinnedDrawerShortcutIds.filterNot { it == shortcutId },
+                pinnedDrawerItemOrder = current.pinnedDrawerItemOrder.filterNot { it == pinToken },
+                hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken,
+                appUsageStats = current.appUsageStats - MostUsedKeys.forShortcut(shortcutId),
+                recentSearchItems = current.recentSearchItems.filterNot {
+                    it is RecentSearchItem.Shortcut && it.shortcutId == shortcutId
+                },
+                pinnedShortcuts = current.pinnedShortcuts - shortcutId
+            )
+        }
+    }
+
     fun pinDrawerShortcutToHome(
         shortcutId: String,
         pageIndex: Int,
@@ -3264,6 +3319,38 @@ class LauncherStateHolder(
         if (lookupKey !in state.drawerContactLookupKeys) return
         update { current ->
             current.copy(drawerContactLookupKeys = current.drawerContactLookupKeys.filterNot { it == lookupKey })
+        }
+    }
+
+    fun deleteContactEverywhere(lookupKey: String) {
+        if (lookupKey.isBlank()) return
+        update(pruneEmptyPages = true) { current ->
+            val hiddenToken = DrawerHiddenItemKeys.forContact(lookupKey)
+            val orderToken = FolderItemOrderKeys.forContact(lookupKey)
+            val nextPages = current.pages.map { page ->
+                page.copy(items = page.items.filterNot { it is HomeItem.ContactRef && it.lookupKey == lookupKey })
+            }
+            val nextFolders = current.folders.mapValues { (_, f) ->
+                if (lookupKey in f.contactLookupKeys || orderToken in f.customItemOrder) {
+                    f.copy(
+                        contactLookupKeys = f.contactLookupKeys.filterNot { it == lookupKey },
+                        customItemOrder = f.customItemOrder.filterNot { it == orderToken }
+                    )
+                } else {
+                    f
+                }
+            }
+            current.copy(
+                pages = nextPages,
+                folders = nextFolders,
+                drawerContactLookupKeys = current.drawerContactLookupKeys.filterNot { it == lookupKey },
+                hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken,
+                appUsageStats = current.appUsageStats - MostUsedKeys.forContact(lookupKey),
+                recentSearchItems = current.recentSearchItems.filterNot {
+                    it is RecentSearchItem.Contact && it.lookupKey == lookupKey
+                },
+                cachedContacts = current.cachedContacts - lookupKey
+            )
         }
     }
 

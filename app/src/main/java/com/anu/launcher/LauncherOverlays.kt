@@ -8,9 +8,13 @@ import android.util.Base64
 import android.util.DisplayMetrics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -30,7 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -95,6 +102,7 @@ import kotlin.math.roundToInt
 internal fun BoxScope.LauncherDragChromeOverlay(
     ui: LauncherUiState,
     launcherState: LauncherState,
+    currentPageIndex: Int,
     hoverTarget: HoverTarget?,
     appsByKey: Map<String, AppInfo>,
     notifiedAppKeys: List<String>,
@@ -119,59 +127,125 @@ internal fun BoxScope.LauncherDragChromeOverlay(
         drag.payload is DragPayload.HomeContact
 
     if (drag.hasEnteredDragMode && (isHomeItemDrag || isFolderToHomeDrag || isDrawerToHomeDrag)) {
-        Row(
+        val pageCount = launcherState.pages.size
+        val canAddLeft = pageCount < 8 && launcherState.pages.firstOrNull()?.items?.isNotEmpty() == true
+        val canAddRight = pageCount < 8 && launcherState.pages.lastOrNull()?.items?.isNotEmpty() == true
+
+        Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            when {
-                isDrawerToHomeDrag -> {
-                    val isCancelling = hoverTarget == HoverTarget.BottomCancelZone
-                    TopDropZonePill(
-                        iconRes = R.drawable.ic_close,
-                        label = if (isCancelling) "Release to cancel" else "Cancel",
-                        isActive = isCancelling,
-                        activeColor = palette.dangerContainer,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                isFolderToHomeDrag -> {
-                    val isCancelling = hoverTarget == HoverTarget.BottomCancelZone
-                    TopDropZonePill(
-                        iconRes = R.drawable.ic_delete,
-                        label = "Remove",
-                        isActive = hoverTarget == HoverTarget.TopRemoveZone,
-                        activeColor = Color(0xDDDC2626),
-                        modifier = Modifier.weight(1f)
-                    )
-                    TopDropZonePill(
-                        iconRes = R.drawable.ic_close,
-                        label = if (isCancelling) "Release to cancel" else "Cancel",
-                        isActive = isCancelling,
-                        activeColor = palette.dangerContainer,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                else -> {
-                    TopDropZonePill(
-                        iconRes = R.drawable.ic_close,
-                        label = "Remove",
-                        isActive = hoverTarget == HoverTarget.TopRemoveZone,
-                        activeColor = Color(0xDDDC2626),
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (drag.payload is DragPayload.HomeApp) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        ui.topActionRowBottomY = coords.boundsInRoot().bottom
+                    },
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
+            ) {
+                when {
+                    isDrawerToHomeDrag -> {
+                        val isCancelling = hoverTarget == HoverTarget.BottomCancelZone
                         TopDropZonePill(
-                            iconRes = R.drawable.ic_delete,
-                            label = "Uninstall",
-                            isActive = hoverTarget == HoverTarget.TopUninstallZone,
-                            activeColor = Color(0xDDB91C1C),
+                            iconRes = R.drawable.ic_close,
+                            label = if (isCancelling) "Release to cancel" else "Cancel",
+                            isActive = isCancelling,
+                            activeColor = palette.dangerContainer,
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    isFolderToHomeDrag -> {
+                        val isCancelling = hoverTarget == HoverTarget.BottomCancelZone
+                        TopDropZonePill(
+                            iconRes = R.drawable.ic_delete,
+                            label = "Remove",
+                            isActive = hoverTarget == HoverTarget.TopRemoveZone,
+                            activeColor = Color(0xDDDC2626),
+                            modifier = Modifier.weight(1f)
+                        )
+                        TopDropZonePill(
+                            iconRes = R.drawable.ic_close,
+                            label = if (isCancelling) "Release to cancel" else "Cancel",
+                            isActive = isCancelling,
+                            activeColor = palette.dangerContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    else -> {
+                        TopDropZonePill(
+                            iconRes = R.drawable.ic_close,
+                            label = "Remove",
+                            isActive = hoverTarget == HoverTarget.TopRemoveZone,
+                            activeColor = Color(0xDDDC2626),
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (drag.payload is DragPayload.HomeApp) {
+                            TopDropZonePill(
+                                iconRes = R.drawable.ic_delete,
+                                label = "Uninstall",
+                                isActive = hoverTarget == HoverTarget.TopUninstallZone,
+                                activeColor = Color(0xDDB91C1C),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Interactive Page Drop Bar: drop on a page pill to move directly, or hover 0.3s to flip pages
+            Row(
+                modifier = Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(palette.dialogSurface.copy(alpha = 0.94f))
+                    .border(1.dp, palette.borderSubtle, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (canAddLeft) {
+                    val isHoveredLeft = hoverTarget == HoverTarget.TopNewPageDropZone(atLeft = true)
+                    TopPageDropPill(
+                        label = "+",
+                        isCurrent = false,
+                        isHovered = isHoveredLeft,
+                        modifier = Modifier.onGloballyPositioned { coords ->
+                            ui.topPagePillBounds["new_left"] = coords.boundsInRoot()
+                        }
+                    )
+                } else {
+                    ui.topPagePillBounds.remove("new_left")
+                }
+
+                for (idx in 0 until pageCount) {
+                    val isHoveredPage = hoverTarget == HoverTarget.TopPageDropZone(idx)
+                    TopPageDropPill(
+                        label = "P${idx + 1}",
+                        isCurrent = idx == currentPageIndex,
+                        isHovered = isHoveredPage,
+                        modifier = Modifier.onGloballyPositioned { coords ->
+                            ui.topPagePillBounds["page:$idx"] = coords.boundsInRoot()
+                        }
+                    )
+                }
+
+                if (canAddRight) {
+                    val isHoveredRight = hoverTarget == HoverTarget.TopNewPageDropZone(atLeft = false)
+                    TopPageDropPill(
+                        label = "+",
+                        isCurrent = false,
+                        isHovered = isHoveredRight,
+                        modifier = Modifier.onGloballyPositioned { coords ->
+                            ui.topPagePillBounds["new_right"] = coords.boundsInRoot()
+                        }
+                    )
+                } else {
+                    ui.topPagePillBounds.remove("new_right")
                 }
             }
         }
@@ -676,6 +750,9 @@ internal fun LauncherInWindowOverlays(
                 },
                 onDeleteEverywhere = {
                     stateHolder.deleteFolderEverywhere(folder.id)
+                    if (ui.openFolderStack.any { it.folderId == folder.id }) {
+                        ui.openFolderTarget = null
+                    }
                     callbacks.onShowToast("Deleted '${folder.name}'")
                 },
                 onResetMostUsed = if (isMostUsedSmart) {
@@ -843,6 +920,12 @@ internal fun LauncherInWindowOverlays(
                         }
                     }
                     syncPinnedShortcutsForPkg(context, stateHolder, pkg)
+                },
+                onDeleteEverywhere = {
+                    val pkg = sc.packageName
+                    stateHolder.deleteShortcutEverywhere(sc.id)
+                    syncPinnedShortcutsForPkg(context, stateHolder, pkg)
+                    callbacks.onShowToast("Deleted '${sc.label}'")
                 },
                 isPinnedInDrawer = launcherState.isShortcutPinnedInDrawer(sc.id),
                 onTogglePinInDrawer = if (target.homeItemId == null && target.folderId == null) {
@@ -1025,6 +1108,20 @@ internal fun LauncherInWindowOverlays(
                             callbacks.onShowToast("Removed '${contact.displayName}' from Most Used")
                         }
                     }
+                }
+            } else {
+                null
+            },
+            onDeleteEverywhere = if (
+                target.homeItemId != null ||
+                target.folderId != null ||
+                target.isInDrawer ||
+                launcherState.isContactInDrawer(contact.lookupKey) ||
+                contact.lookupKey in launcherState.cachedContacts
+            ) {
+                {
+                    stateHolder.deleteContactEverywhere(contact.lookupKey)
+                    callbacks.onShowToast("Deleted '${contact.displayName}'")
                 }
             } else {
                 null
@@ -2279,6 +2376,46 @@ private fun TopDropZonePill(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
+            color = fg
+        )
+    }
+}
+
+@Composable
+private fun TopPageDropPill(
+    label: String,
+    isCurrent: Boolean,
+    isHovered: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val bg = when {
+        isHovered -> palette.primary
+        isCurrent -> palette.primaryContainer
+        else -> palette.cardSurfaceSubtle
+    }
+    val borderColor = when {
+        isHovered -> palette.onPrimary
+        isCurrent -> palette.primary
+        else -> palette.borderSubtle
+    }
+    val fg = when {
+        isHovered -> palette.onPrimary
+        isCurrent -> palette.onPrimaryContainer
+        else -> palette.textPrimary
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .border(if (isHovered || isCurrent) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(999.dp))
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (isHovered || isCurrent) FontWeight.Bold else FontWeight.Medium,
             color = fg
         )
     }

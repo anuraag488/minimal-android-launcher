@@ -50,12 +50,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.text.font.FontWeight
@@ -228,6 +230,8 @@ internal class LauncherUiState {
     val drawerWidgetScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
     val homeTileBounds = HashMap<String, Rect>()
     val drawerTileBounds = HashMap<String, Rect>()
+    val topPagePillBounds = HashMap<String, Rect>()
+    var topActionRowBottomY: Float = 0f
     var drawerTopY: Float = 0f
     var lastTouchRootPos: Offset? = null
 
@@ -542,6 +546,7 @@ internal fun LauncherRoot(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val launcherState = stateHolder.state
     val palette = LocalLauncherPalette.current
@@ -788,16 +793,26 @@ internal fun LauncherRoot(
         }
     }
 
-    val topZoneHeightPx = with(density) { 112.dp.toPx() }
+    val topZoneHeightPx = with(density) { 96.dp.toPx() }
+    val effectiveTopRemoveBottomY = if (ui.topActionRowBottomY > 0f) ui.topActionRowBottomY + with(density) { 6.dp.toPx() } else topZoneHeightPx
+    val topChromeBlockY = maxOf(effectiveTopRemoveBottomY, with(density) { 148.dp.toPx() })
+
+    LaunchedEffect(ui.activeDrag == null) {
+        if (ui.activeDrag == null) {
+            ui.topPagePillBounds.clear()
+            ui.topActionRowBottomY = 0f
+        }
+    }
+
     // Edge-hover auto page switching while dragging over the Home Screen.
-    // Narrow 22dp screen-bezel strip + start-in-edge guard prevents accidental swipes on 1st/last column.
-    val edgeMarginPx = with(density) { 22.dp.toPx() }
-    val deepBezelPx = with(density) { 12.dp.toPx() }
-    val edgePushDeltaPx = with(density) { 8.dp.toPx() }
-    val dragEdgeDirection = remember(ui.activeDrag, ui.rootSize, edgeMarginPx, deepBezelPx, edgePushDeltaPx, topZoneHeightPx) {
+    // Generous 42dp edge strip so thumbs don't fight system back gesture or phone case edges.
+    val edgeMarginPx = with(density) { 42.dp.toPx() }
+    val deepBezelPx = with(density) { 22.dp.toPx() }
+    val edgePushDeltaPx = with(density) { 6.dp.toPx() }
+    val dragEdgeDirection = remember(ui.activeDrag, ui.rootSize, edgeMarginPx, deepBezelPx, edgePushDeltaPx, topChromeBlockY) {
         val drag = ui.activeDrag
         val width = ui.rootSize.width.toFloat()
-        if (drag == null || !drag.isOverHomeCanvas || width <= 0f || drag.currentPosition.y < topZoneHeightPx) {
+        if (drag == null || !drag.isOverHomeCanvas || width <= 0f || drag.currentPosition.y < topChromeBlockY) {
             0
         } else if (drag.currentPosition.x < edgeMarginPx) {
             val startedInLeftEdge = drag.startPosition.x < edgeMarginPx
@@ -826,27 +841,19 @@ internal fun LauncherRoot(
             if (isCreatingNewPage && pagesNow.getOrNull(current)?.items.isNullOrEmpty()) {
                 break
             }
-            delay(if (isCreatingNewPage) 1050L else 600L)
+            delay(if (isCreatingNewPage) 750L else 360L)
             val livePages = latestPages
             val liveCount = livePages.size.coerceAtLeast(1)
             val liveCurrent = pagerState.settledPage.coerceIn(0, liveCount - 1)
             if (dragEdgeDirection < 0) {
                 if (liveCurrent > 0) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     pagerState.animateScrollToPage(liveCurrent - 1)
                 } else if (liveCount < 8 && livePages.getOrNull(0)?.items?.isNotEmpty() == true) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     stateHolder.addHomePageAtLeft()
                     ui.activeDrag = ui.activeDrag?.let { active ->
-                        val shifted = when (val p = active.payload) {
-                            is DragPayload.HomeApp -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
-                            is DragPayload.HomeFolder -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
-                            is DragPayload.HomeWidget -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
-                            is DragPayload.HomeNotificationCard -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
-                            is DragPayload.HomeAppDrawerWidget -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
-                            is DragPayload.HomePinnedShortcut -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
-                            is DragPayload.HomeContact -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
-                            else -> p
-                        }
-                        active.copy(payload = shifted)
+                        active.copy(payload = shiftHomePayloadPageIndex(active.payload, +1))
                     }
                     callbacks.onShowToast("Added page on left")
                     // Let keyed HorizontalPager shift old Page 1 to index 1, then glide onto the new Page 0
@@ -858,8 +865,10 @@ internal fun LauncherRoot(
                 }
             } else if (dragEdgeDirection > 0) {
                 if (liveCurrent < liveCount - 1) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     pagerState.animateScrollToPage(liveCurrent + 1)
                 } else if (liveCount < 8 && livePages.getOrNull(liveCurrent)?.items?.isNotEmpty() == true) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     val newIdx = stateHolder.addHomePage()
                     pagerState.animateScrollToPage(newIdx)
                     break
@@ -870,7 +879,7 @@ internal fun LauncherRoot(
         }
     }
     val drawerDropExtraPx = with(density) { 88.dp.toPx() }
-    val getDrawerHomeDropY: () -> Float = { maxOf(topZoneHeightPx, ui.drawerTopY + drawerDropExtraPx) }
+    val getDrawerHomeDropY: () -> Float = { maxOf(effectiveTopRemoveBottomY, ui.drawerTopY + drawerDropExtraPx) }
     val currentPageIndex = pagerState.currentPage.coerceIn(0, (launcherState.pages.size - 1).coerceAtLeast(0))
 
     val activeDrag = ui.activeDrag
@@ -883,13 +892,27 @@ internal fun LauncherRoot(
             stateHolder = stateHolder,
             currentPageIndex = currentPageIndex,
             rootSize = ui.rootSize,
-            topZoneHeightPx = topZoneHeightPx,
+            topZoneHeightPx = effectiveTopRemoveBottomY,
             drawerHomeDropY = getDrawerHomeDropY(),
-            gridBounds = ui.pageGridBounds[currentPageIndex],
+            gridBounds = ui.pageGridBounds[-1] ?: ui.pageGridBounds[currentPageIndex],
             pageScrollY = ui.pageScrollOffsetsPx[currentPageIndex] ?: 0f,
             homeTileBounds = ui.homeTileBounds,
-            drawerTileBounds = ui.drawerTileBounds
+            drawerTileBounds = ui.drawerTileBounds,
+            topPagePillBounds = ui.topPagePillBounds
         )
+    }
+
+    // Hovering briefly over a page pill in the Top Page Drop Bar switches to that page
+    // so the user can either release immediately (quick move) or drop onto an exact cell.
+    val hoveredTopPageIndex = (hoverTarget as? HoverTarget.TopPageDropZone)?.pageIndex
+    LaunchedEffect(hoveredTopPageIndex) {
+        val targetIdx = hoveredTopPageIndex ?: return@LaunchedEffect
+        if (targetIdx == pagerState.currentPage) return@LaunchedEffect
+        delay(320L)
+        if (targetIdx in latestPages.indices && targetIdx != pagerState.currentPage) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            pagerState.animateScrollToPage(targetIdx)
+        }
     }
 
     val draggedHomeItemId = when (val payload = ui.activeDrag?.takeIf { it.hasEnteredDragMode }?.payload) {
@@ -913,8 +936,9 @@ internal fun LauncherRoot(
             context = context,
             stateHolder = stateHolder,
             pagerState = pagerState,
+            scope = scope,
             appsByKey = appsByKey,
-            topZoneHeightPx = topZoneHeightPx,
+            topZoneHeightPx = effectiveTopRemoveBottomY,
             drawerHomeDropY = getDrawerHomeDropY(),
             callbacks = callbacks
         )
@@ -1808,23 +1832,24 @@ internal fun LauncherRoot(
                 Box(
                     modifier = Modifier
                         .align(if (dragEdgeDirection < 0) Alignment.CenterStart else Alignment.CenterEnd)
-                        .width(24.dp)
-                        .height(104.dp)
+                        .width(34.dp)
+                        .height(112.dp)
                         .clip(edgeShape)
-                        .background(palette.primary.copy(alpha = 0.85f))
-                        .border(1.dp, palette.onPrimary.copy(alpha = 0.7f), edgeShape)
+                        .background(palette.primary.copy(alpha = 0.90f))
+                        .border(1.5.dp, palette.onPrimary.copy(alpha = 0.8f), edgeShape)
                         .padding(horizontal = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = when {
                             canCreateNew -> "+"
-                            dragEdgeDirection < 0 -> "‹"
-                            else -> "›"
+                            dragEdgeDirection < 0 -> "‹P$currentPageIndex"
+                            else -> "P${currentPageIndex + 2}›"
                         },
                         color = palette.onPrimary,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = if (canCreateNew) 22.sp else 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                 }
             }
@@ -1833,6 +1858,7 @@ internal fun LauncherRoot(
         LauncherDragChromeOverlay(
             ui = ui,
             launcherState = launcherState,
+            currentPageIndex = currentPageIndex,
             hoverTarget = hoverTarget,
             appsByKey = appsByKey,
             notifiedAppKeys = notifiedAppKeys,

@@ -928,6 +928,7 @@ fun PinnedShortcutOptionsOverlay(
     onAddToDrawer: (() -> Unit)? = null,
     onMoveToFolder: (String) -> Unit,
     onRemove: () -> Unit,
+    onDeleteEverywhere: (() -> Unit)? = null,
     isPinnedInDrawer: Boolean = false,
     onTogglePinInDrawer: (() -> Unit)? = null,
     onReorderPinnedItems: (() -> Unit)? = null,
@@ -1128,18 +1129,34 @@ fun PinnedShortcutOptionsOverlay(
                                 onRemoveFromRecentSearches()
                             }
                         }
-                        ActionMenuRow(
-                            iconRes = R.drawable.ic_delete,
-                            label = when {
-                                isOnHomeContext -> "Remove from Home"
-                                isMostUsedOnly -> "Remove from Most Used"
-                                isInDrawerContext -> "Remove from App Drawer"
-                                else -> "Remove from folder"
-                            },
-                            tint = LocalLauncherPalette.current.danger
-                        ) {
-                            onDismiss()
-                            onRemove()
+                        HorizontalDivider(
+                            color = palette.divider,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
+                        if (!isInDrawerContext || onDeleteEverywhere == null) {
+                            ActionMenuRow(
+                                iconRes = if (onDeleteEverywhere != null) R.drawable.ic_close else R.drawable.ic_delete,
+                                label = when {
+                                    isOnHomeContext -> "Remove from Home"
+                                    isMostUsedOnly -> "Remove from Most Used"
+                                    isInDrawerContext -> "Remove from App Drawer"
+                                    else -> "Remove from folder"
+                                },
+                                tint = if (onDeleteEverywhere != null) palette.warning else palette.danger
+                            ) {
+                                onDismiss()
+                                onRemove()
+                            }
+                        }
+                        if (onDeleteEverywhere != null) {
+                            ActionMenuRow(
+                                iconRes = R.drawable.ic_delete,
+                                label = "Delete shortcut everywhere",
+                                tint = palette.danger
+                            ) {
+                                onDismiss()
+                                onDeleteEverywhere()
+                            }
                         }
                     }
                 }
@@ -1172,6 +1189,7 @@ fun ContactOptionsOverlay(
     onAddToDrawer: (() -> Unit)? = null,
     onMoveToFolder: ((String) -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
+    onDeleteEverywhere: (() -> Unit)? = null,
     isHiddenInDrawer: Boolean = false,
     onToggleHideInDrawer: (() -> Unit)? = null,
     onRemoveFromRecentSearches: (() -> Unit)? = null,
@@ -1348,30 +1366,42 @@ fun ContactOptionsOverlay(
                         }
                     }
 
-                    if (!isEditLocked && onRemove != null) {
-                        val removeLabel = when {
-                            isOnHomeContext -> "Remove from Home"
-                            isInFolderContext -> "Remove from folder"
-                            isInDrawerContext -> "Remove from App Drawer"
-                            isInMostUsed -> "Remove from Most Used"
-                            else -> "Remove"
-                        }
+                    if (!isEditLocked && (onRemove != null || onDeleteEverywhere != null)) {
                         HorizontalDivider(
                             color = palette.divider,
                             modifier = Modifier.padding(vertical = 4.dp)
                         )
-                        ActionMenuRow(
-                            iconRes = R.drawable.ic_delete,
-                            label = removeLabel,
-                            tint = palette.danger
-                        ) {
-                            onDismiss()
-                            onRemove()
+                        if (onRemove != null && (!isInDrawerContext || onDeleteEverywhere == null)) {
+                            val removeLabel = when {
+                                isOnHomeContext -> "Remove from Home"
+                                isInFolderContext -> "Remove from folder"
+                                isInDrawerContext -> "Remove from App Drawer"
+                                isInMostUsed -> "Remove from Most Used"
+                                else -> "Remove"
+                            }
+                            ActionMenuRow(
+                                iconRes = if (onDeleteEverywhere != null) R.drawable.ic_close else R.drawable.ic_delete,
+                                label = removeLabel,
+                                tint = if (onDeleteEverywhere != null) palette.warning else palette.danger
+                            ) {
+                                onDismiss()
+                                onRemove()
+                            }
+                        }
+                        if (onDeleteEverywhere != null) {
+                            ActionMenuRow(
+                                iconRes = R.drawable.ic_delete,
+                                label = "Delete contact everywhere",
+                                tint = palette.danger
+                            ) {
+                                onDismiss()
+                                onDeleteEverywhere()
+                            }
                         }
                     }
 
                     if (onRemoveFromRecentSearches != null) {
-                        if (onRemove == null) {
+                        if (onRemove == null && onDeleteEverywhere == null) {
                             HorizontalDivider(
                                 color = palette.divider,
                                 modifier = Modifier.padding(vertical = 4.dp)

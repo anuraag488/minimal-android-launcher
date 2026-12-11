@@ -2738,9 +2738,6 @@ fun FolderOptionsOverlay(
                 }
                 if (!isSmart && !isEditLocked) {
                     ActionMenuRow(R.drawable.ic_edit, "Rename folder") { onDismiss(); onRename() }
-                    if (onCreateSubfolder != null) {
-                        ActionMenuRow(R.drawable.ic_folder, "Create subfolder") { onDismiss(); onCreateSubfolder() }
-                    }
                     if (onMoveToFolder != null) {
                         ActionMenuRow(R.drawable.ic_folder, "Nest inside another folder") { onDismiss(); onMoveToFolder() }
                     }
@@ -2806,9 +2803,13 @@ fun FolderOptionsOverlay(
                         onResetMostUsed()
                     }
                 } else if (!isSmart && !isEditLocked) {
+                    HorizontalDivider(
+                        color = palette.divider,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
                     ActionMenuRow(
                         iconRes = R.drawable.ic_delete,
-                        label = if (isLinked) "Delete folder everywhere" else "Delete folder",
+                        label = "Delete folder everywhere",
                         tint = palette.danger
                     ) {
                         onDismiss()

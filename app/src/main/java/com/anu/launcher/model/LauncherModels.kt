@@ -1593,6 +1593,8 @@ sealed interface HoverTarget {
     data object TopRemoveZone : HoverTarget
     data object TopUninstallZone : HoverTarget
     data object BottomCancelZone : HoverTarget
+    data class TopPageDropZone(val pageIndex: Int) : HoverTarget
+    data class TopNewPageDropZone(val atLeft: Boolean) : HoverTarget
 }
 
 data class ActiveDrag(
