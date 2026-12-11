@@ -373,6 +373,45 @@ object AppDrawerWidgetThemeConfig {
     const val OPACITY_STEP_PERCENT = 5
 }
 
+enum class NotificationWidgetThemeOption(
+    val storageKey: String,
+    val label: String
+) {
+    MATCH_LAUNCHER("match_launcher", "Match launcher"),
+    DARK("dark", "Dark"),
+    AMOLED("amoled", "AMOLED"),
+    LIGHT("light", "Light"),
+    TRANSPARENT("transparent", "Transparent");
+
+    companion object {
+        fun fromStorageKey(key: String?): NotificationWidgetThemeOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: MATCH_LAUNCHER
+        }
+    }
+}
+
+object NotificationWidgetThemeConfig {
+    const val DEFAULT_OPACITY_PERCENT = 85
+    const val MIN_OPACITY_PERCENT = 0
+    const val MAX_OPACITY_PERCENT = 100
+    const val OPACITY_STEP_PERCENT = 5
+}
+
+enum class WeatherCalendarCardStyleOption(
+    val storageKey: String,
+    val label: String
+) {
+    MATCH_WIDGET("match_widget", "Match widget"),
+    CARD("card", "Card"),
+    TRANSPARENT("transparent", "Transparent");
+
+    companion object {
+        fun fromStorageKey(key: String?): WeatherCalendarCardStyleOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: MATCH_WIDGET
+        }
+    }
+}
+
 enum class DrawerSectionOption(
     val storageKey: String,
     val label: String
@@ -1135,6 +1174,7 @@ data class LauncherSettings(
     val appDrawerWidgetOpacityPercent: Int = AppDrawerWidgetThemeConfig.DEFAULT_OPACITY_PERCENT,
     val appDrawerWidgetShowBorder: Boolean = true,
     val subGridPositioning: Boolean = true,
+    val lockLayoutEditing: Boolean = false,
     val showNotificationsInNotificationCard: Boolean = true,
     val pinWeatherCalendarInNotificationCard: Boolean = false,
     val showNotificationBadges: Boolean = true,
@@ -1148,6 +1188,10 @@ data class LauncherSettings(
     val showNotificationCloseButton: Boolean = true,
     val notificationCloseButtonOnLeft: Boolean = false,
     val notificationCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
+    val notificationWidgetTheme: NotificationWidgetThemeOption = NotificationWidgetThemeOption.MATCH_LAUNCHER,
+    val notificationWidgetOpacityPercent: Int = NotificationWidgetThemeConfig.DEFAULT_OPACITY_PERCENT,
+    val notificationWidgetShowBorder: Boolean = true,
+    val weatherCalendarCardStyle: WeatherCalendarCardStyleOption = WeatherCalendarCardStyleOption.MATCH_WIDGET,
     val showMostUsedAppsInDrawer: Boolean = true,
     val showMostUsedFolderInDrawer: Boolean = true,
     val showNotificationsFolderInDrawer: Boolean = true,
@@ -1237,10 +1281,10 @@ data class LauncherState(
         return pageMaxSubRows(page)
     }
 
-    fun pageCanvasSubRows(page: HomePage): Int {
+    fun pageCanvasSubRows(page: HomePage, includeEditBuffer: Boolean = false): Int {
         if (!page.verticalScrollEnabled) return subRows
         val maxItemBottom = page.items.maxOfOrNull { it.row + it.rowSpan } ?: 0
-        val extraBuffer = 2 * HomeGridConfig.SUBGRID_SCALE
+        val extraBuffer = if (includeEditBuffer) 2 * HomeGridConfig.SUBGRID_SCALE else 0
         val desired = maxOf(subRows + extraBuffer, maxItemBottom + extraBuffer)
         val aligned = ((desired + HomeGridConfig.SUBGRID_SCALE - 1) / HomeGridConfig.SUBGRID_SCALE) * HomeGridConfig.SUBGRID_SCALE
         return aligned.coerceIn(subRows, pageMaxSubRows(page))

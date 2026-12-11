@@ -39,6 +39,9 @@ import com.anu.launcher.model.NotificationRuleDefaults
 import com.anu.launcher.model.NotificationTextMatchMode
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.model.NotificationWidgetThemeConfig
+import com.anu.launcher.model.NotificationWidgetThemeOption
+import com.anu.launcher.model.WeatherCalendarCardStyleOption
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchConfig
 import com.anu.launcher.model.RecentSearchStyleOption
@@ -237,6 +240,7 @@ class LauncherStorage(context: Context) {
                 ),
             appDrawerWidgetShowBorder = settingsObj?.optBoolean("appDrawerWidgetShowBorder", true) ?: true,
             subGridPositioning = settingsObj?.optBoolean("subGridPositioning", true) ?: true,
+            lockLayoutEditing = settingsObj?.optBoolean("lockLayoutEditing", false) ?: false,
             showNotificationsInNotificationCard = settingsObj?.optBoolean("showNotificationsInNotificationCard", true) ?: true,
             pinWeatherCalendarInNotificationCard = settingsObj?.optBoolean("pinWeatherCalendarInNotificationCard", false) ?: false,
             showNotificationBadges = settingsObj?.optBoolean("showNotificationBadges", true) ?: true,
@@ -273,6 +277,20 @@ class LauncherStorage(context: Context) {
                 settingsObj?.optInt("notificationCornerRadiusDp", NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP)
                     ?: NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP
                 ).coerceIn(NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CORNER_RADIUS_DP),
+            notificationWidgetTheme = NotificationWidgetThemeOption.fromStorageKey(
+                settingsObj?.optString("notificationWidgetTheme")
+            ),
+            notificationWidgetOpacityPercent = (
+                settingsObj?.optInt("notificationWidgetOpacityPercent", NotificationWidgetThemeConfig.DEFAULT_OPACITY_PERCENT)
+                    ?: NotificationWidgetThemeConfig.DEFAULT_OPACITY_PERCENT
+                ).coerceIn(
+                    NotificationWidgetThemeConfig.MIN_OPACITY_PERCENT,
+                    NotificationWidgetThemeConfig.MAX_OPACITY_PERCENT
+                ),
+            notificationWidgetShowBorder = settingsObj?.optBoolean("notificationWidgetShowBorder", true) ?: true,
+            weatherCalendarCardStyle = WeatherCalendarCardStyleOption.fromStorageKey(
+                settingsObj?.optString("weatherCalendarCardStyle")
+            ),
             showMostUsedAppsInDrawer = DrawerSectionOption.MOST_USED !in parsedHiddenDrawerSections,
             showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
             showNotificationsFolderInDrawer = settingsObj?.optBoolean("showNotificationsFolderInDrawer", true) ?: true,
@@ -1032,6 +1050,7 @@ class LauncherStorage(context: Context) {
             put("appDrawerWidgetOpacityPercent", state.settings.appDrawerWidgetOpacityPercent)
             put("appDrawerWidgetShowBorder", state.settings.appDrawerWidgetShowBorder)
             put("subGridPositioning", state.settings.subGridPositioning)
+            put("lockLayoutEditing", state.settings.lockLayoutEditing)
             put("showNotificationsInNotificationCard", state.settings.showNotificationsInNotificationCard)
             put("pinWeatherCalendarInNotificationCard", state.settings.pinWeatherCalendarInNotificationCard)
             put("showNotificationBadges", state.settings.showNotificationBadges)
@@ -1045,6 +1064,10 @@ class LauncherStorage(context: Context) {
             put("showNotificationCloseButton", state.settings.showNotificationCloseButton)
             put("notificationCloseButtonOnLeft", state.settings.notificationCloseButtonOnLeft)
             put("notificationCornerRadiusDp", state.settings.notificationCornerRadiusDp)
+            put("notificationWidgetTheme", state.settings.notificationWidgetTheme.storageKey)
+            put("notificationWidgetOpacityPercent", state.settings.notificationWidgetOpacityPercent)
+            put("notificationWidgetShowBorder", state.settings.notificationWidgetShowBorder)
+            put("weatherCalendarCardStyle", state.settings.weatherCalendarCardStyle.storageKey)
             put("showMostUsedAppsInDrawer", state.settings.showMostUsedAppsInDrawer)
             put("showMostUsedFolderInDrawer", state.settings.showMostUsedFolderInDrawer)
             put("showNotificationsFolderInDrawer", state.settings.showNotificationsFolderInDrawer)

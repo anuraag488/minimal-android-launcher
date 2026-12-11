@@ -293,6 +293,7 @@ internal fun DrawerSearchAndOverflowRow(
     onToggleShowHiddenItems: () -> Unit = {},
     onOverflowExpandedChange: (Boolean) -> Unit,
     onCreateDrawerFolder: () -> Unit,
+    isEditLocked: Boolean = false,
     hasReorderablePinnedItems: Boolean = false,
     onReorderPinnedItems: () -> Unit = {},
     onAddDrawerShortcut: () -> Unit,
@@ -400,6 +401,7 @@ internal fun DrawerSearchAndOverflowRow(
             overflowMenuExpanded = overflowMenuExpanded,
             onOverflowExpandedChange = onOverflowExpandedChange,
             onCreateDrawerFolder = onCreateDrawerFolder,
+            isEditLocked = isEditLocked,
             hasReorderablePinnedItems = hasReorderablePinnedItems,
             onReorderPinnedItems = onReorderPinnedItems,
             onAddDrawerShortcut = onAddDrawerShortcut,
@@ -460,6 +462,7 @@ internal fun DrawerOverflowMenuButton(
     overflowMenuExpanded: Boolean,
     onOverflowExpandedChange: (Boolean) -> Unit,
     onCreateDrawerFolder: () -> Unit,
+    isEditLocked: Boolean = false,
     hasReorderablePinnedItems: Boolean = false,
     onReorderPinnedItems: () -> Unit = {},
     onAddDrawerShortcut: () -> Unit,
@@ -491,7 +494,7 @@ internal fun DrawerOverflowMenuButton(
             expanded = overflowMenuExpanded,
             onDismissRequest = { onOverflowExpandedChange(false) }
         ) {
-            if (hasReorderablePinnedItems) {
+            if (!isEditLocked && hasReorderablePinnedItems) {
                 DropdownMenuItem(
                     text = { Text("Reorder pinned items") },
                     leadingIcon = {
@@ -507,6 +510,7 @@ internal fun DrawerOverflowMenuButton(
                     }
                 )
             }
+            if (!isEditLocked) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.new_folder)) },
                 leadingIcon = {
@@ -549,6 +553,7 @@ internal fun DrawerOverflowMenuButton(
                     onAddDrawerContact()
                 }
             )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.create_contact)) },
                 leadingIcon = {
@@ -704,6 +709,7 @@ internal fun DrawerBottomSearchPadBar(
     onPadClose: () -> Unit,
     onOverflowExpandedChange: (Boolean) -> Unit,
     onCreateDrawerFolder: () -> Unit,
+    isEditLocked: Boolean = false,
     hasReorderablePinnedItems: Boolean = false,
     onReorderPinnedItems: () -> Unit = {},
     onAddDrawerShortcut: () -> Unit,
@@ -896,6 +902,7 @@ internal fun DrawerBottomSearchPadBar(
                         overflowMenuExpanded = overflowMenuExpanded,
                         onOverflowExpandedChange = onOverflowExpandedChange,
                         onCreateDrawerFolder = onCreateDrawerFolder,
+                        isEditLocked = isEditLocked,
                         hasReorderablePinnedItems = hasReorderablePinnedItems,
                         onReorderPinnedItems = onReorderPinnedItems,
                         onAddDrawerShortcut = onAddDrawerShortcut,
@@ -930,6 +937,7 @@ internal fun DrawerBottomSearchPadBar(
                         overflowMenuExpanded = overflowMenuExpanded,
                         onOverflowExpandedChange = onOverflowExpandedChange,
                         onCreateDrawerFolder = onCreateDrawerFolder,
+                        isEditLocked = isEditLocked,
                         hasReorderablePinnedItems = hasReorderablePinnedItems,
                         onReorderPinnedItems = onReorderPinnedItems,
                         onAddDrawerShortcut = onAddDrawerShortcut,
@@ -958,6 +966,7 @@ internal fun DrawerBottomSearchPadBar(
                         overflowMenuExpanded = overflowMenuExpanded,
                         onOverflowExpandedChange = onOverflowExpandedChange,
                         onCreateDrawerFolder = onCreateDrawerFolder,
+                        isEditLocked = isEditLocked,
                         hasReorderablePinnedItems = hasReorderablePinnedItems,
                         onReorderPinnedItems = onReorderPinnedItems,
                         onAddDrawerShortcut = onAddDrawerShortcut,

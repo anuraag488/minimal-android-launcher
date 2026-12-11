@@ -344,7 +344,11 @@ internal fun LauncherInWindowOverlays(
                 },
                 onStartFolderDrag = { payload, startPos ->
                     ui.dismissImmediateOverlays()
-                    ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))
+                    if (launcherState.settings.lockLayoutEditing) {
+                        ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, startPos)
+                    } else {
+                        ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))
+                    }
                 },
                 onFolderDragDelta = { delta ->
                     ui.activeDrag = ui.activeDrag?.let { current ->
@@ -605,7 +609,8 @@ internal fun LauncherInWindowOverlays(
                     stateHolder.removeRecentSearchItem(recentId)
                     callbacks.onShowToast("Removed from recent searches")
                 }
-            }
+            },
+            isEditLocked = launcherState.settings.lockLayoutEditing
         )
     }
 
@@ -734,7 +739,8 @@ internal fun LauncherInWindowOverlays(
                         stateHolder.removeRecentSearchItem(recentId)
                         callbacks.onShowToast("Removed from recent searches")
                     }
-                }
+                },
+                isEditLocked = launcherState.settings.lockLayoutEditing
             )
         }
     }
@@ -899,7 +905,8 @@ internal fun LauncherInWindowOverlays(
                     callbacks.onOpenNotificationAccessSettings
                 } else {
                     null
-                }
+                },
+                isEditLocked = launcherState.settings.lockLayoutEditing
             )
         }
     }
@@ -1056,7 +1063,8 @@ internal fun LauncherInWindowOverlays(
                     stateHolder.removeRecentSearchItem(recentId)
                     callbacks.onShowToast("Removed from recent searches")
                 }
-            }
+            },
+            isEditLocked = launcherState.settings.lockLayoutEditing
         )
     }
 }
@@ -1238,6 +1246,7 @@ internal fun LauncherDialogsHost(
             pageCount = launcherState.pages.size,
             isPrimaryPage = currentPageIndex == launcherState.safePrimaryPageIndex,
             isVerticalScrollEnabled = launcherState.pages.getOrNull(currentPageIndex)?.verticalScrollEnabled == true,
+            isEditLocked = launcherState.settings.lockLayoutEditing,
             hasMostUsedFolderOnHome = launcherState.isFolderOnHome(SmartFolders.MOST_USED_ID),
             hasNotificationsFolderOnHome = launcherState.isFolderOnHome(SmartFolders.NOTIFICATIONS_ID),
             onDismiss = { ui.isHomeMenuOpen = false },
@@ -1277,6 +1286,13 @@ internal fun LauncherDialogsHost(
                     else "Vertical scroll disabled on Page ${currentPageIndex + 1}"
                 )
             },
+            onToggleLockLayoutEditing = { locked ->
+                stateHolder.setLockLayoutEditing(locked)
+                callbacks.onShowToast(
+                    if (locked) "Layout editing locked"
+                    else "Layout editing unlocked"
+                )
+            },
             onRemoveCurrentPage = {
                 val targetPage = currentPageIndex
                 if (stateHolder.removeHomePage(targetPage)) {
@@ -1312,6 +1328,13 @@ internal fun LauncherDialogsHost(
             onFolderRowsChange = { stateHolder.setFolderRows(it) },
             onFolderSortModeChange = { stateHolder.setFolderSortMode(it) },
             onToggleSubGridPositioning = { stateHolder.setSubGridPositioning(it) },
+            onToggleLockLayoutEditing = { locked ->
+                stateHolder.setLockLayoutEditing(locked)
+                callbacks.onShowToast(
+                    if (locked) "Layout editing locked"
+                    else "Layout editing unlocked"
+                )
+            },
             onToggleShowMostUsedFolderInDrawer = { stateHolder.setShowMostUsedFolderInDrawer(it) },
             onToggleShowNotificationsFolderInDrawer = { stateHolder.setShowNotificationsFolderInDrawer(it) },
             onToggleShowDrawerSections = { stateHolder.setShowDrawerSections(it) },
@@ -1362,6 +1385,10 @@ internal fun LauncherDialogsHost(
                 stateHolder.setNotificationCloseButtonMode(show, onLeft)
             },
             onNotificationCornerRadiusChange = { stateHolder.setNotificationCornerRadiusDp(it) },
+            onNotificationWidgetThemeChange = { stateHolder.setNotificationWidgetTheme(it) },
+            onNotificationWidgetOpacityChange = { stateHolder.setNotificationWidgetOpacityPercent(it) },
+            onToggleNotificationWidgetShowBorder = { stateHolder.setNotificationWidgetShowBorder(it) },
+            onWeatherCalendarCardStyleChange = { stateHolder.setWeatherCalendarCardStyle(it) },
             onOpenNotificationRules = { ui.isNotificationRulesOpen = true },
             onToggleShowWeatherInNotificationCard = { stateHolder.setShowWeatherInNotificationCard(it) },
             onConfigureWeatherClick = { ui.isWeatherConfigOpen = true },

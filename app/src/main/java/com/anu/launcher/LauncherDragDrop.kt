@@ -987,7 +987,7 @@ internal fun computeHoverTarget(
     if (gridBounds != null && gridBounds.width > 0f && gridBounds.height > 0f && gridBounds.contains(pos)) {
         val subCols = state.subColumns
         val viewportSubRows = state.subRows
-        val maxPageSubRows = state.pageCanvasSubRows(page)
+        val maxPageSubRows = state.pageCanvasSubRows(page, includeEditBuffer = true)
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
         val (colSpan, rowSpan) = when (val pl = drag.payload) {
             is DragPayload.HomeWidget -> pl.colSpan to pl.rowSpan

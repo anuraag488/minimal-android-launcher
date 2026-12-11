@@ -32,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.anu.launcher.model.AppDrawerWidgetThemeConfig
 import com.anu.launcher.model.AppDrawerWidgetThemeOption
+import com.anu.launcher.model.NotificationWidgetThemeConfig
+import com.anu.launcher.model.NotificationWidgetThemeOption
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeModeOption
@@ -734,5 +736,106 @@ fun resolveAppDrawerWidgetPalette(
     val drawerBaseColor = if (targetIsAmoled) Color.Black else themedScheme.surface
     return rebuilt.copy(
         drawerBackground = if (clampedOpacity == 0) Color.Transparent else drawerBaseColor.copy(alpha = bgAlpha)
+    )
+}
+
+fun resolveNotificationWidgetPalette(
+    basePalette: LauncherPalette,
+    themeOption: NotificationWidgetThemeOption,
+    opacityPercent: Int
+): LauncherPalette {
+    val clampedOpacity = opacityPercent.coerceIn(
+        NotificationWidgetThemeConfig.MIN_OPACITY_PERCENT,
+        NotificationWidgetThemeConfig.MAX_OPACITY_PERCENT
+    )
+    val bgAlpha = clampedOpacity / 100f
+
+    if (themeOption == NotificationWidgetThemeOption.MATCH_LAUNCHER) {
+        return if (clampedOpacity == NotificationWidgetThemeConfig.DEFAULT_OPACITY_PERCENT) {
+            basePalette
+        } else if (clampedOpacity == 0) {
+            basePalette.copy(cardSurface = Color.Transparent)
+        } else {
+            basePalette.copy(
+                cardSurface = basePalette.cardSurface.copy(alpha = bgAlpha)
+            )
+        }
+    }
+
+    if (themeOption == NotificationWidgetThemeOption.TRANSPARENT) {
+        val useDarkText = basePalette.homeUsesDarkText
+        return if (useDarkText) {
+            basePalette.copy(
+                isDark = false,
+                cardSurface = Color.Transparent,
+                cardSurfaceElevated = Color(0x59FFFFFF),
+                cardSurfaceSubtle = Color(0x40FFFFFF),
+                mediaRowSurface = lerp(Color(0x66FFFFFF), basePalette.primaryContainer, 0.35f),
+                textPrimary = Color(0xFF0F172A),
+                textSecondary = Color(0xFF1E293B),
+                textMuted = Color(0xFF334155),
+                textHint = Color(0xFF475569),
+                borderSubtle = Color(0x300F172A),
+                borderStrong = Color(0x550F172A),
+                divider = Color(0x280F172A),
+                pillBackground = Color(0x66FFFFFF)
+            )
+        } else {
+            basePalette.copy(
+                isDark = true,
+                cardSurface = Color.Transparent,
+                cardSurfaceElevated = Color(0x4D0A0E17),
+                cardSurfaceSubtle = Color(0x380A0E17),
+                mediaRowSurface = lerp(Color(0x590A0E17), basePalette.primaryContainer, 0.35f),
+                textPrimary = Color(0xFFF8FAFC),
+                textSecondary = Color(0xFFE2E8F0),
+                textMuted = Color(0xFFCBD5E1),
+                textHint = Color(0xFF94A3B8),
+                borderSubtle = Color(0x33FFFFFF),
+                borderStrong = Color(0x55FFFFFF),
+                divider = Color(0x28FFFFFF),
+                pillBackground = Color(0x4D0A0E17)
+            )
+        }
+    }
+
+    val targetIsDark = themeOption != NotificationWidgetThemeOption.LIGHT
+    val targetIsAmoled = themeOption == NotificationWidgetThemeOption.AMOLED
+    val baseScheme = when (themeOption) {
+        NotificationWidgetThemeOption.AMOLED -> AmoledDarkColorScheme
+        NotificationWidgetThemeOption.LIGHT -> ClassicLightColorScheme
+        else -> ClassicDarkColorScheme
+    }
+    val themedScheme = baseScheme.copy(
+        primary = basePalette.primary,
+        onPrimary = basePalette.onPrimary,
+        primaryContainer = if (targetIsDark) {
+            lerp(baseScheme.surface, basePalette.primary, 0.30f)
+        } else {
+            lerp(Color.White, basePalette.primary, 0.18f)
+        },
+        onPrimaryContainer = if (targetIsDark) {
+            lerp(basePalette.primary, Color.White, 0.68f)
+        } else {
+            lerp(basePalette.primary, Color(0xFF0F172A), 0.40f)
+        },
+        secondary = basePalette.secondary,
+        tertiary = basePalette.tertiary
+    )
+    val safeSurfacePct = clampedOpacity.coerceIn(
+        ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+    )
+    val rebuilt = buildPaletteFromColorScheme(
+        scheme = themedScheme,
+        isDark = targetIsDark,
+        isAmoled = targetIsAmoled,
+        homeUsesDarkText = basePalette.homeUsesDarkText,
+        surfaceOpacityPercent = safeSurfacePct,
+        extractedWallpaperColors = basePalette.extractedWallpaperColors
+    )
+    val cardBaseColor = if (targetIsAmoled) Color.Black else themedScheme.surface
+    return rebuilt.copy(
+        cardSurface = if (clampedOpacity == 0) Color.Transparent else cardBaseColor.copy(alpha = bgAlpha)
     )
 }

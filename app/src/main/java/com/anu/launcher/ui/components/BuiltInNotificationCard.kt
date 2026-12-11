@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +55,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -72,10 +74,14 @@ import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.model.NotificationWidgetThemeConfig
+import com.anu.launcher.model.NotificationWidgetThemeOption
+import com.anu.launcher.model.WeatherCalendarCardStyleOption
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.resolveNotificationWidgetPalette
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -187,7 +193,11 @@ data class NotificationCardBehaviorConfig(
         NotificationHub.snooze(key, mins.toLong() * 60_000L)
     },
     val onSwipeUpHome: (() -> Unit)? = null,
-    val onSwipeDownHome: (() -> Unit)? = null
+    val onSwipeDownHome: (() -> Unit)? = null,
+    val widgetTheme: NotificationWidgetThemeOption = NotificationWidgetThemeOption.MATCH_LAUNCHER,
+    val widgetOpacityPercent: Int = NotificationWidgetThemeConfig.DEFAULT_OPACITY_PERCENT,
+    val widgetShowBorder: Boolean = true,
+    val weatherCalendarCardStyle: WeatherCalendarCardStyleOption = WeatherCalendarCardStyleOption.MATCH_WIDGET
 )
 
 val LocalNotificationCardBehavior = compositionLocalOf { NotificationCardBehaviorConfig() }
@@ -248,7 +258,17 @@ fun BuiltInNotificationCard(
     onCancelDrag: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val palette = LocalLauncherPalette.current
+    val basePalette = LocalLauncherPalette.current
+    val behavior = LocalNotificationCardBehavior.current
+    val showWidgetBorder = behavior.widgetShowBorder &&
+        behavior.widgetTheme != NotificationWidgetThemeOption.TRANSPARENT
+    val palette = remember(basePalette, behavior.widgetTheme, behavior.widgetOpacityPercent) {
+        resolveNotificationWidgetPalette(
+            basePalette = basePalette,
+            themeOption = behavior.widgetTheme,
+            opacityPercent = behavior.widgetOpacityPercent
+        )
+    }
     val barPosHolder = remember(item.id) { NotificationBarOffsetHolder() }
     val latestItem by rememberUpdatedState(item)
     val latestPage by rememberUpdatedState(pageIndex)
@@ -279,16 +299,23 @@ fun BuiltInNotificationCard(
     val headerBarRadius = (safeRadiusDp * 0.6f).roundToInt().coerceIn(0, safeRadiusDp).dp
     val outerShape = RoundedCornerShape(outerRadius)
 
+    CompositionLocalProvider(LocalLauncherPalette provides palette) {
     Box(modifier = outerSizeModifier) {
         Column(
             modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
                 .padding(if (isResizing) 9.dp else if (removeOuterPadding) 0.dp else 4.dp)
                 .clip(outerShape)
                 .background(if (isResizing) palette.dialogSurface else palette.cardSurface)
-                .border(
-                    width = if (isResizing) 2.dp else 1.dp,
-                    color = if (isResizing) palette.primary else palette.borderSubtle,
-                    shape = outerShape
+                .then(
+                    if (isResizing || showWidgetBorder) {
+                        Modifier.border(
+                            width = if (isResizing) 2.dp else 1.dp,
+                            color = if (isResizing) palette.primary else palette.borderSubtle,
+                            shape = outerShape
+                        )
+                    } else {
+                        Modifier
+                    }
                 )
                 .padding(
                     start = if (isResizing) 10.dp else 8.dp,
@@ -298,7 +325,6 @@ fun BuiltInNotificationCard(
                 )
         ) {
             val cardContext = LocalContext.current
-            val behavior = LocalNotificationCardBehavior.current
             val showNotificationsSection = behavior.showNotifications
             val pinWeatherCalendar = behavior.pinWeatherCalendarAtTop
             val notificationsExpanded = NotificationUiRuntimeStore.isCardExpanded(cardContext, item.id)
@@ -313,13 +339,22 @@ fun BuiltInNotificationCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onGloballyPositioned { barPosHolder.rootPos = it.positionInRoot() }
+                        .onGloballyPositioned { coords ->
+                            barPosHolder.coords = coords
+                            barPosHolder.rootPos = coords.positionInRoot()
+                        }
                         .clip(RoundedCornerShape(headerBarRadius))
                         .background(palette.cardSurfaceElevated)
                         .pointerInput(item.id) {
+                            var lastRootPos = Offset.Zero
                             detectDragGestures(
                                 onDragStart = { localOffset ->
                                     val cur = latestItem
+                                    val startRoot = barPosHolder.coords
+                                        ?.takeIf { it.isAttached }
+                                        ?.localToRoot(localOffset)
+                                        ?: (barPosHolder.rootPos + localOffset)
+                                    lastRootPos = startRoot
                                     latestStartDrag(
                                         DragPayload.HomeNotificationCard(
                                             itemId = cur.id,
@@ -327,12 +362,22 @@ fun BuiltInNotificationCard(
                                             rowSpan = cur.rowSpan,
                                             sourcePageIndex = latestPage
                                         ),
-                                        barPosHolder.rootPos + localOffset
+                                        startRoot
                                     )
                                 },
                                 onDrag = { change, dragAmount ->
                                     change.consume()
-                                    latestDragDelta(dragAmount)
+                                    val curRoot = barPosHolder.coords
+                                        ?.takeIf { it.isAttached }
+                                        ?.localToRoot(change.position)
+                                    val rootDelta = if (curRoot != null) {
+                                        val d = curRoot - lastRootPos
+                                        lastRootPos = curRoot
+                                        d
+                                    } else {
+                                        dragAmount
+                                    }
+                                    latestDragDelta(rootDelta)
                                 },
                                 onDragEnd = { latestEndDrag() },
                                 onDragCancel = { latestCancelDrag() }
@@ -678,6 +723,7 @@ fun BuiltInNotificationCard(
             )
         }
     }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -895,5 +941,6 @@ internal fun resolveNotificationBorderColor(
 }
 
 private class NotificationBarOffsetHolder {
+    var coords: LayoutCoordinates? = null
     var rootPos: Offset = Offset.Zero
 }

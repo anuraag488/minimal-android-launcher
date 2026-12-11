@@ -39,6 +39,9 @@ import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.model.NotificationWidgetThemeConfig
+import com.anu.launcher.model.NotificationWidgetThemeOption
+import com.anu.launcher.model.WeatherCalendarCardStyleOption
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchConfig
 import com.anu.launcher.model.RecentSearchStyleOption
@@ -545,6 +548,10 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(subGridPositioning = enabled)) }
     }
 
+    fun setLockLayoutEditing(locked: Boolean) {
+        update { it.copy(settings = it.settings.copy(lockLayoutEditing = locked)) }
+    }
+
     fun setHideOngoingNotifications(hide: Boolean) {
         update { it.copy(settings = it.settings.copy(hideOngoingNotifications = hide)) }
     }
@@ -614,6 +621,26 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
         )
         update { it.copy(settings = it.settings.copy(notificationCornerRadiusDp = clamped)) }
+    }
+
+    fun setNotificationWidgetTheme(theme: NotificationWidgetThemeOption) {
+        update { it.copy(settings = it.settings.copy(notificationWidgetTheme = theme)) }
+    }
+
+    fun setNotificationWidgetOpacityPercent(percent: Int) {
+        val clamped = percent.coerceIn(
+            NotificationWidgetThemeConfig.MIN_OPACITY_PERCENT,
+            NotificationWidgetThemeConfig.MAX_OPACITY_PERCENT
+        )
+        update { it.copy(settings = it.settings.copy(notificationWidgetOpacityPercent = clamped)) }
+    }
+
+    fun setNotificationWidgetShowBorder(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(notificationWidgetShowBorder = show)) }
+    }
+
+    fun setWeatherCalendarCardStyle(style: WeatherCalendarCardStyleOption) {
+        update { it.copy(settings = it.settings.copy(weatherCalendarCardStyle = style)) }
     }
 
     fun addOrUpdateNotificationRule(rule: NotificationRule) {

@@ -806,6 +806,7 @@ fun FolderOpenOverlay(
 ) {
     val isSmart = SmartFolders.isSmartFolder(folder.id)
     val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
+    val isEditLocked = launcherState.settings.lockLayoutEditing
     val rawColumns = FolderGridConfig.sanitizeColumns(folder.gridColumns ?: defaultFolderColumns)
     val effectiveColumns = if (rawColumns == FolderGridConfig.AUTO_COLUMNS) {
         launcherState.settings.drawerColumns.coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
@@ -1249,7 +1250,7 @@ fun FolderOpenOverlay(
                                 }
                             )
 
-                            if (!isSmart) {
+                            if (!isSmart && !isEditLocked) {
                                 if (sortedUnifiedTiles.size >= 2) {
                                     DropdownMenuItem(
                                         text = { Text(if (isReordering) "Finish reordering" else "Reorder items") },
@@ -1377,7 +1378,7 @@ fun FolderOpenOverlay(
                                 HorizontalDivider(color = palette.divider)
                             }
 
-                            if (!isLinked) {
+                            if (!isEditLocked && !isLinked) {
                                 val linkLabel = if (location == FolderLocation.DRAWER) {
                                     if (isSmart) "Pin to Home" else "Link to Home"
                                 } else {
@@ -1404,7 +1405,7 @@ fun FolderOpenOverlay(
                                 )
                             }
 
-                            if (isLinked || isSmart) {
+                            if (!isEditLocked && (isLinked || isSmart)) {
                                 val unlinkLabel = if (location == FolderLocation.HOME) {
                                     if (isSmart) "Remove from Home" else "Unlink from Home"
                                 } else {
@@ -1459,7 +1460,7 @@ fun FolderOpenOverlay(
                                         onResetMostUsedClick()
                                     }
                                 )
-                            } else if (!isSmart) {
+                            } else if (!isSmart && !isEditLocked) {
                                 val deleteAction = if (!isLinked) onDeleteOrUnlinkClick else onDeleteEverywhereClick
                                 if (deleteAction != null) {
                                     DropdownMenuItem(
@@ -1592,17 +1593,19 @@ fun FolderOpenOverlay(
                                 color = overlayPalette.textMuted
                             )
                         } else {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                TextButton(onClick = onManageAppsClick) {
-                                    Text("Add apps to folder")
-                                }
-                                if (onCreateSubfolderClick != null) {
-                                    TextButton(onClick = onCreateSubfolderClick) {
-                                        Text("Create subfolder")
+                            if (!isEditLocked) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    TextButton(onClick = onManageAppsClick) {
+                                        Text("Add apps to folder")
                                     }
-                                }
-                                TextButton(onClick = onAddWidgetClick) {
-                                    Text("Add widget to folder")
+                                    if (onCreateSubfolderClick != null) {
+                                        TextButton(onClick = onCreateSubfolderClick) {
+                                            Text("Create subfolder")
+                                        }
+                                    }
+                                    TextButton(onClick = onAddWidgetClick) {
+                                        Text("Add widget to folder")
+                                    }
                                 }
                             }
                         }
@@ -2621,7 +2624,8 @@ fun FolderOptionsOverlay(
     onClearAllNotifications: (() -> Unit)? = null,
     isHiddenInDrawer: Boolean = false,
     onToggleHideInDrawer: (() -> Unit)? = null,
-    onRemoveFromRecentSearches: (() -> Unit)? = null
+    onRemoveFromRecentSearches: (() -> Unit)? = null,
+    isEditLocked: Boolean = false
 ) {
     val isSmart = SmartFolders.isSmartFolder(folder.id)
     val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
@@ -2674,7 +2678,7 @@ fun FolderOptionsOverlay(
                     )
                 }
 
-                if (!isSmart) {
+                if (!isSmart && !isEditLocked) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         modifier = Modifier
@@ -2737,7 +2741,7 @@ fun FolderOptionsOverlay(
                 if (onFolderSettings != null) {
                     ActionMenuRow(R.drawable.ic_settings, "Folder settings") { onDismiss(); onFolderSettings() }
                 }
-                if (!isSmart) {
+                if (!isSmart && !isEditLocked) {
                     ActionMenuRow(R.drawable.ic_edit, "Rename folder") { onDismiss(); onRename() }
                     if (onCreateSubfolder != null) {
                         ActionMenuRow(R.drawable.ic_folder, "Create subfolder") { onDismiss(); onCreateSubfolder() }
@@ -2746,7 +2750,7 @@ fun FolderOptionsOverlay(
                         ActionMenuRow(R.drawable.ic_folder, "Nest inside another folder") { onDismiss(); onMoveToFolder() }
                     }
                 }
-                if (onRemoveFromParentFolder != null && parentFolderName != null) {
+                if (!isEditLocked && onRemoveFromParentFolder != null && parentFolderName != null) {
                     ActionMenuRow(
                         iconRes = R.drawable.ic_close,
                         label = "Remove from $parentFolderName",
@@ -2756,7 +2760,7 @@ fun FolderOptionsOverlay(
                         onRemoveFromParentFolder()
                     }
                 }
-                if (parentFolderName == null) {
+                if (!isEditLocked && parentFolderName == null) {
                     if (!isLinked) {
                         val linkLabel = if (location == FolderLocation.DRAWER) {
                             if (isSmart) "Pin to Home Screen" else "Link to Home Screen"
@@ -2806,7 +2810,7 @@ fun FolderOptionsOverlay(
                         onDismiss()
                         onResetMostUsed()
                     }
-                } else if (!isSmart) {
+                } else if (!isSmart && !isEditLocked) {
                     ActionMenuRow(
                         iconRes = R.drawable.ic_delete,
                         label = if (isLinked) "Delete folder everywhere" else "Delete folder",

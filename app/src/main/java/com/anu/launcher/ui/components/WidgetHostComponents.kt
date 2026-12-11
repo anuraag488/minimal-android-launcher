@@ -259,14 +259,21 @@ fun GridWidgetCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .onGloballyPositioned { coords ->
+                            barPosHolder.coords = coords
                             barPosHolder.rootPos = coords.positionInRoot()
                         }
                         .clip(RoundedCornerShape(12.dp))
                         .background(palette.cardSurfaceElevated)
                         .pointerInput(widgetItem.id) {
+                            var lastRootPos = Offset.Zero
                             detectDragGestures(
                                 onDragStart = { localOffset ->
                                     val w = latestWidget
+                                    val startRoot = barPosHolder.coords
+                                        ?.takeIf { it.isAttached }
+                                        ?.localToRoot(localOffset)
+                                        ?: (barPosHolder.rootPos + localOffset)
+                                    lastRootPos = startRoot
                                     latestStartDrag(
                                         DragPayload.HomeWidget(
                                             itemId = w.id,
@@ -275,12 +282,22 @@ fun GridWidgetCard(
                                             rowSpan = w.rowSpan,
                                             sourcePageIndex = latestPage
                                         ),
-                                        barPosHolder.rootPos + localOffset
+                                        startRoot
                                     )
                                 },
                                 onDrag = { change, dragAmount ->
                                     change.consume()
-                                    latestDragDelta(dragAmount)
+                                    val curRoot = barPosHolder.coords
+                                        ?.takeIf { it.isAttached }
+                                        ?.localToRoot(change.position)
+                                    val rootDelta = if (curRoot != null) {
+                                        val d = curRoot - lastRootPos
+                                        lastRootPos = curRoot
+                                        d
+                                    } else {
+                                        dragAmount
+                                    }
+                                    latestDragDelta(rootDelta)
                                 },
                                 onDragEnd = { latestEndDrag() },
                                 onDragCancel = { latestCancelDrag() }
@@ -1017,6 +1034,7 @@ private fun enableWidgetNestedScroll(view: View) {
 }
 
 private class WidgetBarOffsetHolder {
+    var coords: LayoutCoordinates? = null
     var rootPos: Offset = Offset.Zero
 }
 

@@ -78,6 +78,9 @@ import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.model.NotificationWidgetThemeConfig
+import com.anu.launcher.model.NotificationWidgetThemeOption
+import com.anu.launcher.model.WeatherCalendarCardStyleOption
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
@@ -124,6 +127,7 @@ fun LauncherSettingsDialog(
     onFolderRowsChange: (Int) -> Unit = {},
     onFolderSortModeChange: (FolderSortMode) -> Unit = {},
     onToggleSubGridPositioning: (Boolean) -> Unit,
+    onToggleLockLayoutEditing: (Boolean) -> Unit = {},
     onToggleShowMostUsedFolderInDrawer: (Boolean) -> Unit,
     onToggleShowNotificationsFolderInDrawer: (Boolean) -> Unit = {},
     onToggleShowDrawerSections: (Boolean) -> Unit,
@@ -163,6 +167,10 @@ fun LauncherSettingsDialog(
     onNotificationSnoozeMinutesChange: (Int) -> Unit = {},
     onSetNotificationCloseButtonMode: (show: Boolean, onLeft: Boolean) -> Unit,
     onNotificationCornerRadiusChange: (Int) -> Unit,
+    onNotificationWidgetThemeChange: (NotificationWidgetThemeOption) -> Unit = {},
+    onNotificationWidgetOpacityChange: (Int) -> Unit = {},
+    onToggleNotificationWidgetShowBorder: (Boolean) -> Unit = {},
+    onWeatherCalendarCardStyleChange: (WeatherCalendarCardStyleOption) -> Unit = {},
     onOpenNotificationRules: () -> Unit,
     onToggleShowWeatherInNotificationCard: (Boolean) -> Unit,
     onConfigureWeatherClick: () -> Unit,
@@ -228,6 +236,7 @@ fun LauncherSettingsDialog(
     val gridSummary = buildString {
         append("${settings.homeColumns}×${settings.homeRows} grid")
         if (settings.subGridPositioning) append(" • 0.5-cell")
+        if (settings.lockLayoutEditing) append(" • Locked")
     }
 
     val appDrawerSummary = buildString {
@@ -502,6 +511,15 @@ fun LauncherSettingsDialog(
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
+
+                        SettingToggleRow(
+                            title = "Lock layout editing",
+                            subtitle = "Prevent moving, resizing, adding, or removing items on Home, Drawer & Folders (external apps can still request shortcuts & widgets)",
+                            checked = settings.lockLayoutEditing,
+                            onCheckedChange = onToggleLockLayoutEditing
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         SettingToggleRow(
                             title = "Sub-grid positioning (0.5 cell)",
@@ -1812,6 +1830,114 @@ fun LauncherSettingsDialog(
                             valueSuffix = "dp",
                             onValueChange = onNotificationCornerRadiusChange
                         )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Notification widget theme",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Customize the Notification widget background independently of the launcher theme",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            NotificationWidgetThemeOption.entries.forEach { nTheme ->
+                                val isSelected = nTheme == settings.notificationWidgetTheme
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                        .border(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { onNotificationWidgetThemeChange(nTheme) }
+                                        .padding(vertical = 8.dp, horizontal = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = nTheme.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        if (settings.notificationWidgetTheme != NotificationWidgetThemeOption.TRANSPARENT) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SettingSliderRow(
+                                title = "Notification widget opacity",
+                                subtitle = "Adjust translucency of the Notification widget background (0% = clear)",
+                                value = settings.notificationWidgetOpacityPercent,
+                                min = NotificationWidgetThemeConfig.MIN_OPACITY_PERCENT,
+                                max = NotificationWidgetThemeConfig.MAX_OPACITY_PERCENT,
+                                step = NotificationWidgetThemeConfig.OPACITY_STEP_PERCENT,
+                                valueSuffix = "%",
+                                onValueChange = onNotificationWidgetOpacityChange
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            SettingToggleRow(
+                                title = "Show Notification widget border",
+                                subtitle = "Display a subtle outline around the Notification widget card",
+                                checked = settings.notificationWidgetShowBorder,
+                                onCheckedChange = onToggleNotificationWidgetShowBorder
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Weather & Calendar card style",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Show Weather & Calendar inside a card, transparent directly over the wallpaper, or match the widget theme",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            WeatherCalendarCardStyleOption.entries.forEach { cardStyle ->
+                                val isSelected = cardStyle == settings.weatherCalendarCardStyle
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                        .border(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { onWeatherCalendarCardStyleChange(cardStyle) }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = cardStyle.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
 
                         ActionMenuRow(
                             iconRes = R.drawable.ic_rule,

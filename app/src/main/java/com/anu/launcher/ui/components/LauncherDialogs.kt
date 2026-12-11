@@ -98,7 +98,8 @@ fun AppLongPressMenuOverlay(
     onReorderPinnedItems: (() -> Unit)? = null,
     isHiddenInDrawer: Boolean = false,
     onToggleHideInDrawer: (() -> Unit)? = null,
-    onRemoveFromRecentSearches: (() -> Unit)? = null
+    onRemoveFromRecentSearches: (() -> Unit)? = null,
+    isEditLocked: Boolean = false
 ) {
     var pickingFolder by remember(app.key) { mutableStateOf(false) }
     var pickingFolderForShortcut by remember(app.key) { mutableStateOf<AppShortcutItem?>(null) }
@@ -348,39 +349,41 @@ fun AppLongPressMenuOverlay(
                             .padding(vertical = 8.dp, horizontal = 4.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        QuickIconAction(
-                            iconRes = if (isOnHomeContext) R.drawable.ic_close else R.drawable.ic_home,
-                            label = if (isOnHomeContext) "Remove" else "To Home",
-                            onClick = {
-                                onPinOrRemoveHome()
-                                onDismiss()
-                            }
-                        )
-                        if (onRemoveFromCurrentFolder != null && inUserFolderName != null) {
+                        if (!isEditLocked) {
                             QuickIconAction(
-                                iconRes = R.drawable.ic_remove,
-                                label = "Unfolder",
-                                tint = LocalLauncherPalette.current.warning,
+                                iconRes = if (isOnHomeContext) R.drawable.ic_close else R.drawable.ic_home,
+                                label = if (isOnHomeContext) "Remove" else "To Home",
                                 onClick = {
-                                    onRemoveFromCurrentFolder()
+                                    onPinOrRemoveHome()
                                     onDismiss()
                                 }
                             )
-                        }
-                        if (folders.isNotEmpty() || onCreateFolder != null) {
-                            QuickIconAction(
-                                iconRes = R.drawable.ic_folder_add,
-                                label = "Folder",
-                                onClick = { pickingFolder = true }
-                            )
-                        }
-                        if (appWidgets.isNotEmpty()) {
-                            QuickIconAction(
-                                iconRes = R.drawable.ic_widgets,
-                                label = "Widgets",
-                                tint = palette.primary,
-                                onClick = { showingWidgets = true }
-                            )
+                            if (onRemoveFromCurrentFolder != null && inUserFolderName != null) {
+                                QuickIconAction(
+                                    iconRes = R.drawable.ic_remove,
+                                    label = "Unfolder",
+                                    tint = LocalLauncherPalette.current.warning,
+                                    onClick = {
+                                        onRemoveFromCurrentFolder()
+                                        onDismiss()
+                                    }
+                                )
+                            }
+                            if (folders.isNotEmpty() || onCreateFolder != null) {
+                                QuickIconAction(
+                                    iconRes = R.drawable.ic_folder_add,
+                                    label = "Folder",
+                                    onClick = { pickingFolder = true }
+                                )
+                            }
+                            if (appWidgets.isNotEmpty()) {
+                                QuickIconAction(
+                                    iconRes = R.drawable.ic_widgets,
+                                    label = "Widgets",
+                                    tint = palette.primary,
+                                    onClick = { showingWidgets = true }
+                                )
+                            }
                         }
                         QuickIconAction(
                             iconRes = R.drawable.ic_info,
@@ -401,7 +404,7 @@ fun AppLongPressMenuOverlay(
                         )
                     }
 
-                    if (onTogglePinInDrawer != null || onToggleHideInDrawer != null) {
+                    if (!isEditLocked && (onTogglePinInDrawer != null || onToggleHideInDrawer != null)) {
                         Spacer(modifier = Modifier.height(6.dp))
                         if (onTogglePinInDrawer != null) {
                             ActionMenuRow(
@@ -492,51 +495,53 @@ fun AppLongPressMenuOverlay(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    IconButton(
-                                        onClick = {
-                                            onPinShortcutToHome(item)
-                                            onDismiss()
-                                        },
-                                        modifier = Modifier.size(30.dp)
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_home),
-                                            contentDescription = "Pin shortcut to Home",
-                                            tint = LocalLauncherPalette.current.primary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            onPinShortcutToDrawer(item)
-                                            onDismiss()
-                                        },
-                                        modifier = Modifier.size(30.dp)
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_apps),
-                                            contentDescription = "Add shortcut to App Drawer",
-                                            tint = LocalLauncherPalette.current.tertiary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                    if (folders.isNotEmpty() || onCreateFolder != null) {
+                                    if (!isEditLocked) {
                                         IconButton(
-                                            onClick = { pickingFolderForShortcut = item },
+                                            onClick = {
+                                                onPinShortcutToHome(item)
+                                                onDismiss()
+                                            },
                                             modifier = Modifier.size(30.dp)
                                         ) {
                                             Icon(
-                                                painter = painterResource(R.drawable.ic_folder_add),
-                                                contentDescription = "Add shortcut to folder",
-                                                tint = LocalLauncherPalette.current.secondary,
+                                                painter = painterResource(R.drawable.ic_home),
+                                                contentDescription = "Pin shortcut to Home",
+                                                tint = LocalLauncherPalette.current.primary,
                                                 modifier = Modifier.size(16.dp)
                                             )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                onPinShortcutToDrawer(item)
+                                                onDismiss()
+                                            },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_apps),
+                                                contentDescription = "Add shortcut to App Drawer",
+                                                tint = LocalLauncherPalette.current.tertiary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        if (folders.isNotEmpty() || onCreateFolder != null) {
+                                            IconButton(
+                                                onClick = { pickingFolderForShortcut = item },
+                                                modifier = Modifier.size(30.dp)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_folder_add),
+                                                    contentDescription = "Add shortcut to folder",
+                                                    tint = LocalLauncherPalette.current.secondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
 
-                            createShortcuts.forEach { createItem ->
+                            if (!isEditLocked) createShortcuts.forEach { createItem ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -691,6 +696,7 @@ fun HomeBackgroundMenuDialog(
     pageCount: Int,
     isPrimaryPage: Boolean,
     isVerticalScrollEnabled: Boolean = false,
+    isEditLocked: Boolean = false,
     hasMostUsedFolderOnHome: Boolean,
     hasNotificationsFolderOnHome: Boolean = false,
     onDismiss: () -> Unit,
@@ -704,6 +710,7 @@ fun HomeBackgroundMenuDialog(
     onAddPageRight: () -> Unit,
     onSetAsPrimaryPage: () -> Unit,
     onToggleVerticalScroll: (Boolean) -> Unit = {},
+    onToggleLockLayoutEditing: (Boolean) -> Unit = {},
     onRemoveCurrentPage: () -> Unit,
     onChangeWallpaper: () -> Unit,
     onOpenSettings: () -> Unit
@@ -727,6 +734,52 @@ fun HomeBackgroundMenuDialog(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            onToggleLockLayoutEditing(!isEditLocked)
+                            onDismiss()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lock),
+                            contentDescription = null,
+                            tint = if (isEditLocked) LocalLauncherPalette.current.warning else LocalLauncherPalette.current.textPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column {
+                            Text(
+                                text = "Lock layout editing",
+                                color = LocalLauncherPalette.current.textPrimary,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                text = if (isEditLocked) "Editing locked • External app pins allowed" else "Prevent accidental moves, resizes & removals",
+                                color = LocalLauncherPalette.current.textMuted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = isEditLocked,
+                        onCheckedChange = { locked ->
+                            onToggleLockLayoutEditing(locked)
+                            onDismiss()
+                        }
+                    )
+                }
+
+                if (!isEditLocked) {
                 ActionMenuRow(R.drawable.ic_widgets, "Add widget") {
                     onDismiss()
                     onAddWidget()
@@ -825,6 +878,7 @@ fun HomeBackgroundMenuDialog(
                         onRemoveCurrentPage()
                     }
                 }
+                }
                 HorizontalDivider(
                     color = LocalLauncherPalette.current.divider,
                     modifier = Modifier.padding(vertical = 6.dp)
@@ -902,7 +956,8 @@ fun PinnedShortcutOptionsOverlay(
     onToggleHideInDrawer: (() -> Unit)? = null,
     onRemoveFromRecentSearches: (() -> Unit)? = null,
     onOpenAccessibilitySettings: (() -> Unit)? = null,
-    onOpenNotificationAccessSettings: (() -> Unit)? = null
+    onOpenNotificationAccessSettings: (() -> Unit)? = null,
+    isEditLocked: Boolean = false
 ) {
     var pickingFolder by remember(shortcut.id) { mutableStateOf(false) }
 
@@ -1033,78 +1088,80 @@ fun PinnedShortcutOptionsOverlay(
                             onOpenParentApp()
                         }
                     }
-                    if (!isOnHomeContext && onMoveToHome != null) {
+                    if (!isEditLocked) {
+                        if (!isOnHomeContext && onMoveToHome != null) {
+                            ActionMenuRow(
+                                R.drawable.ic_home,
+                                if (isInDrawerContext || isMostUsedOnly) "Pin to Home Screen" else "Move to Home Screen"
+                            ) {
+                                onDismiss()
+                                onMoveToHome()
+                            }
+                        }
+                        if (!isInDrawerContext && !isAlreadyInDrawer && onAddToDrawer != null) {
+                            ActionMenuRow(R.drawable.ic_apps, "Add to App Drawer") {
+                                onDismiss()
+                                onAddToDrawer()
+                            }
+                        }
+                        if ((isOnHomeContext || isInDrawerContext || isMostUsedOnly) && (folders.isNotEmpty() || onCreateFolder != null)) {
+                            ActionMenuRow(R.drawable.ic_folder_add, "Move to folder") {
+                                pickingFolder = true
+                            }
+                        }
+                        if (onTogglePinInDrawer != null) {
+                            ActionMenuRow(
+                                iconRes = R.drawable.ic_pin,
+                                label = if (isPinnedInDrawer) "Unpin from App Drawer" else "Pin in App Drawer",
+                                tint = if (isPinnedInDrawer) palette.primary else palette.textPrimary
+                            ) {
+                                onDismiss()
+                                onTogglePinInDrawer()
+                            }
+                        }
+                        if (isPinnedInDrawer && onReorderPinnedItems != null) {
+                            ActionMenuRow(
+                                iconRes = R.drawable.ic_drag_handle,
+                                label = "Reorder pinned items",
+                                tint = palette.primary
+                            ) {
+                                onDismiss()
+                                onReorderPinnedItems()
+                            }
+                        }
+                        if (onToggleHideInDrawer != null) {
+                            ActionMenuRow(
+                                iconRes = if (isHiddenInDrawer) R.drawable.ic_visibility else R.drawable.ic_visibility_off,
+                                label = if (isHiddenInDrawer) "Unhide in App Drawer" else "Hide from App Drawer",
+                                tint = if (isHiddenInDrawer) palette.primary else palette.warning
+                            ) {
+                                onDismiss()
+                                onToggleHideInDrawer()
+                            }
+                        }
+                        if (onRemoveFromRecentSearches != null) {
+                            ActionMenuRow(
+                                iconRes = R.drawable.ic_close,
+                                label = "Remove from recently searched",
+                                tint = palette.warning
+                            ) {
+                                onDismiss()
+                                onRemoveFromRecentSearches()
+                            }
+                        }
                         ActionMenuRow(
-                            R.drawable.ic_home,
-                            if (isInDrawerContext || isMostUsedOnly) "Pin to Home Screen" else "Move to Home Screen"
+                            iconRes = R.drawable.ic_delete,
+                            label = when {
+                                isOnHomeContext -> "Remove from Home"
+                                isMostUsedOnly -> "Remove from Most Used"
+                                isInDrawerContext -> "Remove from App Drawer"
+                                else -> "Remove from folder"
+                            },
+                            tint = LocalLauncherPalette.current.danger
                         ) {
                             onDismiss()
-                            onMoveToHome()
+                            onRemove()
                         }
-                    }
-                    if (!isInDrawerContext && !isAlreadyInDrawer && onAddToDrawer != null) {
-                        ActionMenuRow(R.drawable.ic_apps, "Add to App Drawer") {
-                            onDismiss()
-                            onAddToDrawer()
-                        }
-                    }
-                    if ((isOnHomeContext || isInDrawerContext || isMostUsedOnly) && (folders.isNotEmpty() || onCreateFolder != null)) {
-                        ActionMenuRow(R.drawable.ic_folder_add, "Move to folder") {
-                            pickingFolder = true
-                        }
-                    }
-                    if (onTogglePinInDrawer != null) {
-                        ActionMenuRow(
-                            iconRes = R.drawable.ic_pin,
-                            label = if (isPinnedInDrawer) "Unpin from App Drawer" else "Pin in App Drawer",
-                            tint = if (isPinnedInDrawer) palette.primary else palette.textPrimary
-                        ) {
-                            onDismiss()
-                            onTogglePinInDrawer()
-                        }
-                    }
-                    if (isPinnedInDrawer && onReorderPinnedItems != null) {
-                        ActionMenuRow(
-                            iconRes = R.drawable.ic_drag_handle,
-                            label = "Reorder pinned items",
-                            tint = palette.primary
-                        ) {
-                            onDismiss()
-                            onReorderPinnedItems()
-                        }
-                    }
-                    if (onToggleHideInDrawer != null) {
-                        ActionMenuRow(
-                            iconRes = if (isHiddenInDrawer) R.drawable.ic_visibility else R.drawable.ic_visibility_off,
-                            label = if (isHiddenInDrawer) "Unhide in App Drawer" else "Hide from App Drawer",
-                            tint = if (isHiddenInDrawer) palette.primary else palette.warning
-                        ) {
-                            onDismiss()
-                            onToggleHideInDrawer()
-                        }
-                    }
-                    if (onRemoveFromRecentSearches != null) {
-                        ActionMenuRow(
-                            iconRes = R.drawable.ic_close,
-                            label = "Remove from recently searched",
-                            tint = palette.warning
-                        ) {
-                            onDismiss()
-                            onRemoveFromRecentSearches()
-                        }
-                    }
-                    ActionMenuRow(
-                        iconRes = R.drawable.ic_delete,
-                        label = when {
-                            isOnHomeContext -> "Remove from Home"
-                            isMostUsedOnly -> "Remove from Most Used"
-                            isInDrawerContext -> "Remove from App Drawer"
-                            else -> "Remove from folder"
-                        },
-                        tint = LocalLauncherPalette.current.danger
-                    ) {
-                        onDismiss()
-                        onRemove()
                     }
                 }
             }
@@ -1138,7 +1195,8 @@ fun ContactOptionsOverlay(
     onRemove: (() -> Unit)? = null,
     isHiddenInDrawer: Boolean = false,
     onToggleHideInDrawer: (() -> Unit)? = null,
-    onRemoveFromRecentSearches: (() -> Unit)? = null
+    onRemoveFromRecentSearches: (() -> Unit)? = null,
+    isEditLocked: Boolean = false
 ) {
     val palette = LocalLauncherPalette.current
     var pickingFolder by remember(contact.lookupKey) { mutableStateOf(false) }
@@ -1261,9 +1319,11 @@ fun ContactOptionsOverlay(
                         }
                     }
 
-                    val hasPlacementActions = (!isOnHomeContext && onPinOrMoveToHome != null) ||
-                        (!isInDrawerContext && !isAlreadyInDrawer && onAddToDrawer != null) ||
-                        (onMoveToFolder != null && (folders.isNotEmpty() || onCreateFolder != null))
+                    val hasPlacementActions = !isEditLocked && (
+                        (!isOnHomeContext && onPinOrMoveToHome != null) ||
+                            (!isInDrawerContext && !isAlreadyInDrawer && onAddToDrawer != null) ||
+                            (onMoveToFolder != null && (folders.isNotEmpty() || onCreateFolder != null))
+                        )
 
                     if (hasPlacementActions) {
                         HorizontalDivider(
@@ -1272,7 +1332,7 @@ fun ContactOptionsOverlay(
                         )
                     }
 
-                    if (!isOnHomeContext && onPinOrMoveToHome != null) {
+                    if (!isEditLocked && !isOnHomeContext && onPinOrMoveToHome != null) {
                         ActionMenuRow(
                             iconRes = R.drawable.ic_home,
                             label = if (isInFolderContext) "Move to Home Screen" else "Pin to Home Screen"
@@ -1281,7 +1341,7 @@ fun ContactOptionsOverlay(
                             onPinOrMoveToHome()
                         }
                     }
-                    if (!isInDrawerContext && !isAlreadyInDrawer && onAddToDrawer != null) {
+                    if (!isEditLocked && !isInDrawerContext && !isAlreadyInDrawer && onAddToDrawer != null) {
                         ActionMenuRow(
                             iconRes = R.drawable.ic_apps,
                             label = "Add to App Drawer"
@@ -1290,7 +1350,7 @@ fun ContactOptionsOverlay(
                             onAddToDrawer()
                         }
                     }
-                    if (onMoveToFolder != null && (folders.isNotEmpty() || onCreateFolder != null)) {
+                    if (!isEditLocked && onMoveToFolder != null && (folders.isNotEmpty() || onCreateFolder != null)) {
                         ActionMenuRow(
                             iconRes = R.drawable.ic_folder_add,
                             label = if (isOnHomeContext || isInFolderContext) "Move to folder" else "Add to folder"
@@ -1298,7 +1358,7 @@ fun ContactOptionsOverlay(
                             pickingFolder = true
                         }
                     }
-                    if (onToggleHideInDrawer != null) {
+                    if (!isEditLocked && onToggleHideInDrawer != null) {
                         ActionMenuRow(
                             iconRes = if (isHiddenInDrawer) R.drawable.ic_visibility else R.drawable.ic_visibility_off,
                             label = if (isHiddenInDrawer) "Unhide in App Drawer" else "Hide from App Drawer",
@@ -1309,7 +1369,7 @@ fun ContactOptionsOverlay(
                         }
                     }
 
-                    if (onRemove != null) {
+                    if (!isEditLocked && onRemove != null) {
                         val removeLabel = when {
                             isOnHomeContext -> "Remove from Home"
                             isInFolderContext -> "Remove from folder"

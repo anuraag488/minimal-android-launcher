@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -130,6 +131,7 @@ class AppDrawerWidgetHostBridge(
 val LocalAppDrawerWidgetHostBridge = compositionLocalOf<AppDrawerWidgetHostBridge?> { null }
 
 private class AppDrawerWidgetBarOffsetHolder {
+    var coords: LayoutCoordinates? = null
     var rootPos: Offset = Offset.Zero
 }
 
@@ -306,13 +308,22 @@ fun BuiltInAppDrawerCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onGloballyPositioned { barPosHolder.rootPos = it.positionInRoot() }
+                        .onGloballyPositioned { coords ->
+                            barPosHolder.coords = coords
+                            barPosHolder.rootPos = coords.positionInRoot()
+                        }
                         .clip(RoundedCornerShape(headerBarRadius))
                         .background(palette.cardSurfaceElevated)
                         .pointerInput(item.id) {
+                            var lastRootPos = Offset.Zero
                             detectDragGestures(
                                 onDragStart = { localOffset ->
                                     val cur = latestItem
+                                    val startRoot = barPosHolder.coords
+                                        ?.takeIf { it.isAttached }
+                                        ?.localToRoot(localOffset)
+                                        ?: (barPosHolder.rootPos + localOffset)
+                                    lastRootPos = startRoot
                                     latestStartDrag(
                                         DragPayload.HomeAppDrawerWidget(
                                             itemId = cur.id,
@@ -320,12 +331,22 @@ fun BuiltInAppDrawerCard(
                                             rowSpan = cur.rowSpan,
                                             sourcePageIndex = latestPage
                                         ),
-                                        barPosHolder.rootPos + localOffset
+                                        startRoot
                                     )
                                 },
                                 onDrag = { change, dragAmount ->
                                     change.consume()
-                                    latestDragDelta(dragAmount)
+                                    val curRoot = barPosHolder.coords
+                                        ?.takeIf { it.isAttached }
+                                        ?.localToRoot(change.position)
+                                    val rootDelta = if (curRoot != null) {
+                                        val d = curRoot - lastRootPos
+                                        lastRootPos = curRoot
+                                        d
+                                    } else {
+                                        dragAmount
+                                    }
+                                    latestDragDelta(rootDelta)
                                 },
                                 onDragEnd = { latestEndDrag() },
                                 onDragCancel = { latestCancelDrag() }
@@ -430,18 +451,20 @@ fun BuiltInAppDrawerCard(
                             .clip(RoundedCornerShape(999.dp))
                             .background(palette.borderStrong)
                     )
-                    IconButton(
-                        onClick = onLongPressCard,
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .size(20.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_resize),
-                            contentDescription = "Resize or move App Drawer widget",
-                            tint = palette.textHint,
-                            modifier = Modifier.size(13.dp)
-                        )
+                    if (!state.settings.lockLayoutEditing) {
+                        IconButton(
+                            onClick = onLongPressCard,
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .size(20.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_resize),
+                                contentDescription = "Resize or move App Drawer widget",
+                                tint = palette.textHint,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(2.dp))

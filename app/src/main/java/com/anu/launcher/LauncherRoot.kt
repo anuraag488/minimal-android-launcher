@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -540,6 +541,14 @@ internal fun LauncherRoot(
         }
     }
 
+    val isEditLocked = launcherState.settings.lockLayoutEditing
+    LaunchedEffect(isEditLocked) {
+        if (isEditLocked) {
+            ui.resizingWidgetId = null
+            ui.activeDrag = null
+        }
+    }
+
     LaunchedEffect(ui.isDrawerOpen) {
         if (ui.isDrawerOpen) {
             ui.activeWidgetAzPadOverlay = null
@@ -737,7 +746,7 @@ internal fun LauncherRoot(
     }
 
     // Edge-hover auto page switching while dragging over the Home Screen
-    val edgeMarginPx = with(density) { 46.dp.toPx() }
+    val edgeMarginPx = with(density) { 56.dp.toPx() }
     val dragEdgeDirection = remember(ui.activeDrag, ui.rootSize, edgeMarginPx) {
         val drag = ui.activeDrag
         if (drag == null || !drag.isOverHomeCanvas || ui.rootSize.width <= 0) {
@@ -751,36 +760,47 @@ internal fun LauncherRoot(
         }
     }
 
-    LaunchedEffect(dragEdgeDirection, pagerState.currentPage, launcherState.pages.size) {
+    val latestPageCount by rememberUpdatedState(launcherState.pages.size)
+    LaunchedEffect(dragEdgeDirection) {
         if (dragEdgeDirection == 0) return@LaunchedEffect
-        delay(550)
-        val current = pagerState.currentPage
-        if (dragEdgeDirection < 0) {
-            if (current > 0) {
-                pagerState.animateScrollToPage(current - 1)
-            } else if (launcherState.pages.size < 8) {
-                stateHolder.addHomePageAtLeft()
-                ui.activeDrag = ui.activeDrag?.let { active ->
-                    val shifted = when (val p = active.payload) {
-                        is DragPayload.HomeApp -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
-                        is DragPayload.HomeFolder -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
-                        is DragPayload.HomeWidget -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
-                        is DragPayload.HomeNotificationCard -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
-                        is DragPayload.HomeAppDrawerWidget -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
-                        is DragPayload.HomePinnedShortcut -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
-                        is DragPayload.HomeContact -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
-                        else -> p
+        while (true) {
+            val current = pagerState.settledPage.coerceIn(0, (latestPageCount - 1).coerceAtLeast(0))
+            val isCreatingNewPage = (dragEdgeDirection < 0 && current == 0) ||
+                (dragEdgeDirection > 0 && current >= latestPageCount - 1)
+            delay(if (isCreatingNewPage) 850L else 480L)
+            val liveCurrent = pagerState.settledPage.coerceIn(0, (latestPageCount - 1).coerceAtLeast(0))
+            if (dragEdgeDirection < 0) {
+                if (liveCurrent > 0) {
+                    pagerState.animateScrollToPage(liveCurrent - 1)
+                } else if (latestPageCount < 8) {
+                    stateHolder.addHomePageAtLeft()
+                    ui.activeDrag = ui.activeDrag?.let { active ->
+                        val shifted = when (val p = active.payload) {
+                            is DragPayload.HomeApp -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
+                            is DragPayload.HomeFolder -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
+                            is DragPayload.HomeWidget -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
+                            is DragPayload.HomeNotificationCard -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
+                            is DragPayload.HomeAppDrawerWidget -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
+                            is DragPayload.HomePinnedShortcut -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
+                            is DragPayload.HomeContact -> p.copy(sourcePageIndex = p.sourcePageIndex + 1)
+                            else -> p
+                        }
+                        active.copy(payload = shifted)
                     }
-                    active.copy(payload = shifted)
+                    callbacks.onShowToast("Added page on left")
+                    pagerState.animateScrollToPage(0)
+                } else {
+                    break
                 }
-                callbacks.onShowToast("Added page on left")
-            }
-        } else if (dragEdgeDirection > 0) {
-            if (current < launcherState.pages.lastIndex) {
-                pagerState.animateScrollToPage(current + 1)
-            } else if (launcherState.pages.size < 8) {
-                val newIdx = stateHolder.addHomePage()
-                pagerState.animateScrollToPage(newIdx)
+            } else if (dragEdgeDirection > 0) {
+                if (liveCurrent < latestPageCount - 1) {
+                    pagerState.animateScrollToPage(liveCurrent + 1)
+                } else if (latestPageCount < 8) {
+                    val newIdx = stateHolder.addHomePage()
+                    pagerState.animateScrollToPage(newIdx)
+                } else {
+                    break
+                }
             }
         }
     }
@@ -899,7 +919,11 @@ internal fun LauncherRoot(
         launcherState.settings.notificationSwipeRightAction,
         launcherState.settings.notificationSnoozeMinutes,
         launcherState.settings.swipeUpHomeAction,
-        launcherState.settings.swipeDownHomeAction
+        launcherState.settings.swipeDownHomeAction,
+        launcherState.settings.notificationWidgetTheme,
+        launcherState.settings.notificationWidgetOpacityPercent,
+        launcherState.settings.notificationWidgetShowBorder,
+        launcherState.settings.weatherCalendarCardStyle
     ) {
         NotificationCardBehaviorConfig(
             showNotifications = launcherState.settings.showNotificationsInNotificationCard,
@@ -916,7 +940,11 @@ internal fun LauncherRoot(
                 }
             },
             onSwipeUpHome = homeSwipeUpCallback,
-            onSwipeDownHome = homeSwipeDownCallback
+            onSwipeDownHome = homeSwipeDownCallback,
+            widgetTheme = launcherState.settings.notificationWidgetTheme,
+            widgetOpacityPercent = launcherState.settings.notificationWidgetOpacityPercent,
+            widgetShowBorder = launcherState.settings.notificationWidgetShowBorder,
+            weatherCalendarCardStyle = launcherState.settings.weatherCalendarCardStyle
         )
     }
 
@@ -1141,7 +1169,9 @@ internal fun LauncherRoot(
             callbacks.onShowToast("Recent searches cleared")
         },
         onStartDrag = { payload, startPos ->
-            ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))
+            if (!isEditLocked) {
+                ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))
+            }
             ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, startPos)
         },
         onDragDelta = { delta ->
@@ -1324,11 +1354,16 @@ internal fun LauncherRoot(
                 )
             },
             onStartHomeDrag = { payload, startPos ->
-                if (payload !is DragPayload.HomeWidget && payload !is DragPayload.HomeNotificationCard && payload !is DragPayload.HomeAppDrawerWidget) {
+                if (isEditLocked) {
                     ui.resizingWidgetId = null
+                    ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, startPos)
+                } else {
+                    if (payload !is DragPayload.HomeWidget && payload !is DragPayload.HomeNotificationCard && payload !is DragPayload.HomeAppDrawerWidget) {
+                        ui.resizingWidgetId = null
+                    }
+                    ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))
+                    ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, startPos)
                 }
-                ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))
-                ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, startPos)
             },
             onHomeDragDelta = { delta ->
                 ui.activeDrag = ui.activeDrag?.let { current ->
@@ -1349,7 +1384,13 @@ internal fun LauncherRoot(
                 ui.activeDrag = null
                 if (wasDragging) ui.dismissImmediateOverlays()
             },
-            onLongPressWidget = { widgetId -> ui.resizingWidgetId = widgetId },
+            onLongPressWidget = { widgetId ->
+                if (isEditLocked) {
+                    callbacks.onShowToast("Layout editing is locked")
+                } else {
+                    ui.resizingWidgetId = widgetId
+                }
+            },
             onFinishResizeWidget = { ui.resizingWidgetId = null },
             onResizeWidgetSpan = { id, newColSpan, newRowSpan ->
                 if (!stateHolder.resizeWidgetSpan(id, newColSpan, newRowSpan)) {
@@ -1606,7 +1647,9 @@ internal fun LauncherRoot(
                     callbacks.onShowToast("Recent searches cleared")
                 },
                 onStartDrag = { payload, startPos ->
-                    ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))
+                    if (!isEditLocked) {
+                        ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))
+                    }
                     ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, startPos)
                 },
                 onDragDelta = { delta ->

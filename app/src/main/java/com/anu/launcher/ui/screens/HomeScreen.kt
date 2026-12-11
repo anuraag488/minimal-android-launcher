@@ -260,6 +260,7 @@ fun HomeScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
                 state = pagerState,
+                beyondViewportPageCount = if (isDragActive) state.pages.size.coerceAtLeast(1) else 1,
                 userScrollEnabled = state.pages.size > 1 && !isDragActive && resizingWidgetId == null,
                 modifier = Modifier
                     .weight(1f)
@@ -394,7 +395,11 @@ fun HomeScreen(
                     ) {
                         val fullCols = state.settings.homeColumns
                         val fullRows = state.settings.homeRows
-                        val canvasSubRows = state.pageCanvasSubRows(page)
+                        val showEditBuffer = !state.settings.lockLayoutEditing && (
+                            (isDropTargetActive && pagerState.currentPage == pageIndex) ||
+                                (resizingWidgetId != null && page.items.any { it.id == resizingWidgetId })
+                            )
+                        val canvasSubRows = state.pageCanvasSubRows(page, includeEditBuffer = showEditBuffer)
                         val canvasFullRows = (canvasSubRows / HomeGridConfig.SUBGRID_SCALE).coerceAtLeast(fullRows)
                         val cellWidthDp = maxWidth / fullCols
                         val cellHeightDp = maxHeight / fullRows
@@ -1027,6 +1032,7 @@ private fun DraggableHomeTile(
             .clickable(onClick = onClick)
             .pointerInput(boundsKey) {
                 var movedDistance = 0f
+                var lastRootPos = Offset.Zero
                 detectDragGesturesAfterLongPress(
                     onDragStart = { localOffset ->
                         movedDistance = 0f
@@ -1035,12 +1041,23 @@ private fun DraggableHomeTile(
                             ?.takeIf { it.isAttached }
                             ?.localToRoot(localOffset)
                             ?: (posHolder.rootPosition + localOffset)
+                        lastRootPos = startRoot
                         latestStart(latestPayload, startRoot)
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
-                        movedDistance += dragAmount.getDistance()
-                        latestDelta(dragAmount)
+                        val curRoot = posHolder.tileCoords
+                            ?.takeIf { it.isAttached }
+                            ?.localToRoot(change.position)
+                        val rootDelta = if (curRoot != null) {
+                            val d = curRoot - lastRootPos
+                            lastRootPos = curRoot
+                            d
+                        } else {
+                            dragAmount
+                        }
+                        movedDistance += rootDelta.getDistance()
+                        latestDelta(rootDelta)
                     },
                     onDragEnd = {
                         latestEnd(movedDistance < dragSlopPx)
