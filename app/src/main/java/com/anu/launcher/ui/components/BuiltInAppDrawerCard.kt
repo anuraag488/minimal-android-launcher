@@ -402,10 +402,14 @@ fun BuiltInAppDrawerCard(
                 // Sleek App Drawer-style top handle strip: long-press or tap resize icon to resize/move; swipe down triggers Home swipe-down
                 val handleSwipeAction = bridge?.onSwipeDownAtTop
                 val handleSwipeThresholdPx = with(LocalDensity.current) { 44.dp.toPx() }
+                val topStripShape = RoundedCornerShape(headerBarRadius.coerceAtLeast(10.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(20.dp)
+                        .height(24.dp)
+                        .clip(topStripShape)
+                        .background(palette.cardSurfaceSubtle)
+                        .border(0.75.dp, palette.borderSubtle, topStripShape)
                         .pointerInput(handleSwipeAction, handleSwipeThresholdPx) {
                             if (handleSwipeAction == null) return@pointerInput
                             var pullDown = 0f
@@ -456,12 +460,13 @@ fun BuiltInAppDrawerCard(
                             onClick = onLongPressCard,
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
-                                .size(20.dp)
+                                .padding(end = 4.dp)
+                                .size(22.dp)
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_resize),
                                 contentDescription = "Resize or move App Drawer widget",
-                                tint = palette.textHint,
+                                tint = palette.textSecondary,
                                 modifier = Modifier.size(13.dp)
                             )
                         }

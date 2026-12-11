@@ -338,6 +338,7 @@ fun AppDrawerOverlay(
     }
 
     val drawerCols = state.settings.drawerColumns
+    val isTransparentDrawerSurface = isEmbeddedWidget && palette.drawerBackground.alpha < 0.05f
     val appIconByPackage = remember(allApps) {
         allApps.associate { it.packageName to it.icon }
     }
@@ -1867,7 +1868,7 @@ fun AppDrawerOverlay(
                                                 showNotificationBadge = true
                                             )
                                             Spacer(modifier = Modifier.height(drawerLabelGap))
-                                            GridTileLabel(folder.name)
+                                            GridTileLabel(folder.name, onWallpaper = isTransparentDrawerSurface)
                                         }
                                     }
                                 }
@@ -1879,6 +1880,7 @@ fun AppDrawerOverlay(
                                 ) { tile ->
                                     DrawerUnifiedTileCell(
                                         tile = tile,
+                                        onWallpaper = isTransparentDrawerSurface,
                                         appIconByPackage = appIconByPackage,
                                         shortcutIcons = shortcutIcons,
                                         cachedContactPhotos = cachedContactPhotos,
@@ -1967,6 +1969,7 @@ fun AppDrawerOverlay(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(999.dp))
                                             .background(palette.pillBackground)
+                                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(999.dp))
                                             .clickable {
                                                 onSelectAzLetter(null)
                                                 scope.launch { gridState.scrollToItem(0) }
@@ -1991,6 +1994,7 @@ fun AppDrawerOverlay(
                                 ) { tile ->
                                     DrawerUnifiedTileCell(
                                         tile = tile,
+                                        onWallpaper = isTransparentDrawerSurface,
                                         appIconByPackage = appIconByPackage,
                                         shortcutIcons = shortcutIcons,
                                         cachedContactPhotos = cachedContactPhotos,
@@ -2048,6 +2052,7 @@ fun AppDrawerOverlay(
                                 ) { tile ->
                                     DrawerUnifiedTileCell(
                                         tile = tile,
+                                        onWallpaper = isTransparentDrawerSurface,
                                         appIconByPackage = appIconByPackage,
                                         shortcutIcons = shortcutIcons,
                                         cachedContactPhotos = cachedContactPhotos,
@@ -2138,7 +2143,7 @@ fun AppDrawerOverlay(
                                                         isPinnedBadge = true
                                                     )
                                                     Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                    GridTileLabel(app.label)
+                                                    GridTileLabel(app.label, onWallpaper = isTransparentDrawerSurface)
                                                 }
                                             }
 
@@ -2175,7 +2180,7 @@ fun AppDrawerOverlay(
                                                         isPinnedBadge = true
                                                     )
                                                     Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                    GridTileLabel(sc.label)
+                                                    GridTileLabel(sc.label, onWallpaper = isTransparentDrawerSurface)
                                                 }
                                             }
                                         }
@@ -2242,7 +2247,7 @@ fun AppDrawerOverlay(
                                                 showNotificationBadge = true
                                             )
                                             Spacer(modifier = Modifier.height(drawerLabelGap))
-                                            GridTileLabel(folder.name)
+                                            GridTileLabel(folder.name, onWallpaper = isTransparentDrawerSurface)
                                         }
                                     }
 
@@ -2301,7 +2306,7 @@ fun AppDrawerOverlay(
                                                 showNotificationBadge = true
                                             )
                                             Spacer(modifier = Modifier.height(drawerLabelGap))
-                                            GridTileLabel(app.label)
+                                            GridTileLabel(app.label, onWallpaper = isTransparentDrawerSurface)
                                         }
                                     }
 
@@ -2364,7 +2369,7 @@ fun AppDrawerOverlay(
                                                 ) {
                                                     AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape, showNotificationBadge = true)
                                                     Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                    GridTileLabel(app.label)
+                                                    GridTileLabel(app.label, onWallpaper = isTransparentDrawerSurface)
                                                 }
                                             }
 
@@ -2400,7 +2405,7 @@ fun AppDrawerOverlay(
                                                         iconShape = iconShape
                                                     )
                                                     Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                    GridTileLabel(sc.label)
+                                                    GridTileLabel(sc.label, onWallpaper = isTransparentDrawerSurface)
                                                 }
                                             }
 
@@ -2434,7 +2439,7 @@ fun AppDrawerOverlay(
                                                         iconShape = iconShape
                                                     )
                                                     Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                    GridTileLabel(contact.displayName)
+                                                    GridTileLabel(contact.displayName, onWallpaper = isTransparentDrawerSurface)
                                                 }
                                             }
                                         }
@@ -2518,7 +2523,7 @@ fun AppDrawerOverlay(
                                                     ) {
                                                         AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape, showNotificationBadge = true)
                                                         Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                        GridTileLabel(app.label)
+                                                        GridTileLabel(app.label, onWallpaper = isTransparentDrawerSurface)
                                                     }
                                                 }
 
@@ -2554,7 +2559,7 @@ fun AppDrawerOverlay(
                                                             iconShape = iconShape
                                                         )
                                                         Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                        GridTileLabel(sc.label)
+                                                        GridTileLabel(sc.label, onWallpaper = isTransparentDrawerSurface)
                                                     }
                                                 }
 
@@ -2596,7 +2601,7 @@ fun AppDrawerOverlay(
                                                             showNotificationBadge = true
                                                         )
                                                         Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                        GridTileLabel(folder.name)
+                                                        GridTileLabel(folder.name, onWallpaper = isTransparentDrawerSurface)
                                                     }
                                                 }
 
@@ -2630,7 +2635,7 @@ fun AppDrawerOverlay(
                                                             iconShape = iconShape
                                                         )
                                                         Spacer(modifier = Modifier.height(drawerLabelGap))
-                                                        GridTileLabel(contact.displayName)
+                                                        GridTileLabel(contact.displayName, onWallpaper = isTransparentDrawerSurface)
                                                     }
                                                 }
                                             }
@@ -2754,6 +2759,7 @@ fun AppDrawerOverlay(
                                     ) { tile ->
                                         DrawerUnifiedTileCell(
                                             tile = tile,
+                                            onWallpaper = isTransparentDrawerSurface,
                                             appIconByPackage = appIconByPackage,
                                             shortcutIcons = shortcutIcons,
                                             cachedContactPhotos = cachedContactPhotos,
@@ -3219,6 +3225,7 @@ fun AppDrawerOverlay(
 @Composable
 private fun DrawerUnifiedTileCell(
     tile: DrawerUnifiedTile,
+    onWallpaper: Boolean = false,
     appIconByPackage: Map<String, ImageBitmap?>,
     shortcutIcons: Map<String, ImageBitmap?>,
     cachedContactPhotos: Map<String, ImageBitmap?>,
@@ -3266,7 +3273,7 @@ private fun DrawerUnifiedTileCell(
                     iconShape = iconShape
                 )
                 Spacer(modifier = Modifier.height(drawerLabelGap))
-                GridTileLabel(sc.label)
+                GridTileLabel(sc.label, onWallpaper = onWallpaper)
             }
         }
 
@@ -3293,7 +3300,7 @@ private fun DrawerUnifiedTileCell(
                     iconShape = iconShape
                 )
                 Spacer(modifier = Modifier.height(drawerLabelGap))
-                GridTileLabel(contact.displayName)
+                GridTileLabel(contact.displayName, onWallpaper = onWallpaper)
             }
         }
 
@@ -3316,7 +3323,7 @@ private fun DrawerUnifiedTileCell(
             ) {
                 AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape, showNotificationBadge = true)
                 Spacer(modifier = Modifier.height(drawerLabelGap))
-                GridTileLabel(app.label)
+                GridTileLabel(app.label, onWallpaper = onWallpaper)
             }
         }
     }

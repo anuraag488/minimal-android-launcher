@@ -662,38 +662,60 @@ fun resolveAppDrawerWidgetPalette(
     }
 
     if (themeOption == AppDrawerWidgetThemeOption.TRANSPARENT) {
-        val useDarkText = basePalette.homeUsesDarkText
-        return if (useDarkText) {
+        val useLightSurfaces = !basePalette.isDark
+        return if (useLightSurfaces) {
+            val primary = ensureAccentContrastForSurface(basePalette.primary, onDarkSurface = false)
+            val secondary = ensureAccentContrastForSurface(basePalette.secondary, onDarkSurface = false)
+            val tertiary = ensureAccentContrastForSurface(basePalette.tertiary, onDarkSurface = false)
             basePalette.copy(
                 isDark = false,
+                primary = primary,
+                onPrimary = contrastingOnColor(primary),
+                primaryContainer = lerp(Color.White, primary, 0.20f),
+                onPrimaryContainer = lerp(primary, Color(0xFF0F172A), 0.40f),
+                secondary = secondary,
+                tertiary = tertiary,
+                danger = Color(0xFFDC2626),
+                warning = Color(0xFFB45309),
                 drawerBackground = Color.Transparent,
-                cardSurface = Color(0x88FFFFFF),
-                cardSurfaceElevated = Color(0xCCFFFFFF),
-                cardSurfaceSubtle = Color(0x66FFFFFF),
+                cardSurface = Color(0xC8FFFFFF),
+                cardSurfaceElevated = Color(0xEBFFFFFF),
+                cardSurfaceSubtle = Color(0xC2FFFFFF),
                 textPrimary = Color(0xFF0F172A),
                 textSecondary = Color(0xFF1E293B),
                 textMuted = Color(0xFF334155),
                 textHint = Color(0xFF475569),
                 borderSubtle = Color(0x330F172A),
-                borderStrong = Color(0x550F172A),
+                borderStrong = Color(0x5A0F172A),
                 divider = Color(0x280F172A),
-                pillBackground = Color(0x88FFFFFF)
+                pillBackground = Color(0xE0FFFFFF)
             )
         } else {
+            val primary = ensureAccentContrastForSurface(basePalette.primary, onDarkSurface = true)
+            val secondary = ensureAccentContrastForSurface(basePalette.secondary, onDarkSurface = true)
+            val tertiary = ensureAccentContrastForSurface(basePalette.tertiary, onDarkSurface = true)
             basePalette.copy(
                 isDark = true,
+                primary = primary,
+                onPrimary = contrastingOnColor(primary),
+                primaryContainer = lerp(Color(0xFF0F1623), primary, 0.34f),
+                onPrimaryContainer = lerp(primary, Color.White, 0.72f),
+                secondary = secondary,
+                tertiary = tertiary,
+                danger = Color(0xFFFCA5A5),
+                warning = Color(0xFFFDE68A),
                 drawerBackground = Color.Transparent,
-                cardSurface = Color(0x660A0E17),
-                cardSurfaceElevated = Color(0xAA0F1623),
-                cardSurfaceSubtle = Color(0x550A0E17),
+                cardSurface = Color(0x780A0E17),
+                cardSurfaceElevated = Color(0xC40F1623),
+                cardSurfaceSubtle = Color(0x780A0E17),
                 textPrimary = Color(0xFFF8FAFC),
                 textSecondary = Color(0xFFE2E8F0),
                 textMuted = Color(0xFFCBD5E1),
                 textHint = Color(0xFF94A3B8),
-                borderSubtle = Color(0x33FFFFFF),
-                borderStrong = Color(0x55FFFFFF),
-                divider = Color(0x28FFFFFF),
-                pillBackground = Color(0x660A0E17)
+                borderSubtle = Color(0x38FFFFFF),
+                borderStrong = Color(0x60FFFFFF),
+                divider = Color(0x2CFFFFFF),
+                pillBackground = Color(0x940A0E17)
             )
         }
     }
@@ -763,38 +785,62 @@ fun resolveNotificationWidgetPalette(
     }
 
     if (themeOption == NotificationWidgetThemeOption.TRANSPARENT) {
-        val useDarkText = basePalette.homeUsesDarkText
-        return if (useDarkText) {
+        val useLightSurfaces = !basePalette.isDark
+        return if (useLightSurfaces) {
+            val primary = ensureAccentContrastForSurface(basePalette.primary, onDarkSurface = false)
+            val secondary = ensureAccentContrastForSurface(basePalette.secondary, onDarkSurface = false)
+            val tertiary = ensureAccentContrastForSurface(basePalette.tertiary, onDarkSurface = false)
+            val primaryCont = lerp(Color.White, primary, 0.20f)
             basePalette.copy(
                 isDark = false,
+                primary = primary,
+                onPrimary = contrastingOnColor(primary),
+                primaryContainer = primaryCont,
+                onPrimaryContainer = lerp(primary, Color(0xFF0F172A), 0.40f),
+                secondary = secondary,
+                tertiary = tertiary,
+                danger = Color(0xFFDC2626),
+                warning = Color(0xFFB45309),
                 cardSurface = Color.Transparent,
-                cardSurfaceElevated = Color(0x59FFFFFF),
-                cardSurfaceSubtle = Color(0x40FFFFFF),
-                mediaRowSurface = lerp(Color(0x66FFFFFF), basePalette.primaryContainer, 0.35f),
+                cardSurfaceElevated = Color(0xBAFFFFFF),
+                cardSurfaceSubtle = Color(0x9CFFFFFF),
+                mediaRowSurface = lerp(Color(0xC2FFFFFF), primaryCont, 0.35f),
                 textPrimary = Color(0xFF0F172A),
                 textSecondary = Color(0xFF1E293B),
                 textMuted = Color(0xFF334155),
                 textHint = Color(0xFF475569),
-                borderSubtle = Color(0x300F172A),
-                borderStrong = Color(0x550F172A),
+                borderSubtle = Color(0x330F172A),
+                borderStrong = Color(0x5A0F172A),
                 divider = Color(0x280F172A),
-                pillBackground = Color(0x66FFFFFF)
+                pillBackground = Color(0xCCFFFFFF)
             )
         } else {
+            val primary = ensureAccentContrastForSurface(basePalette.primary, onDarkSurface = true)
+            val secondary = ensureAccentContrastForSurface(basePalette.secondary, onDarkSurface = true)
+            val tertiary = ensureAccentContrastForSurface(basePalette.tertiary, onDarkSurface = true)
+            val primaryCont = lerp(Color(0xFF0F1623), primary, 0.34f)
             basePalette.copy(
                 isDark = true,
+                primary = primary,
+                onPrimary = contrastingOnColor(primary),
+                primaryContainer = primaryCont,
+                onPrimaryContainer = lerp(primary, Color.White, 0.72f),
+                secondary = secondary,
+                tertiary = tertiary,
+                danger = Color(0xFFFCA5A5),
+                warning = Color(0xFFFDE68A),
                 cardSurface = Color.Transparent,
-                cardSurfaceElevated = Color(0x4D0A0E17),
-                cardSurfaceSubtle = Color(0x380A0E17),
-                mediaRowSurface = lerp(Color(0x590A0E17), basePalette.primaryContainer, 0.35f),
+                cardSurfaceElevated = Color(0x6E0A0E17),
+                cardSurfaceSubtle = Color(0x590A0E17),
+                mediaRowSurface = lerp(Color(0x7A0A0E17), primaryCont, 0.35f),
                 textPrimary = Color(0xFFF8FAFC),
                 textSecondary = Color(0xFFE2E8F0),
                 textMuted = Color(0xFFCBD5E1),
                 textHint = Color(0xFF94A3B8),
-                borderSubtle = Color(0x33FFFFFF),
-                borderStrong = Color(0x55FFFFFF),
-                divider = Color(0x28FFFFFF),
-                pillBackground = Color(0x4D0A0E17)
+                borderSubtle = Color(0x38FFFFFF),
+                borderStrong = Color(0x60FFFFFF),
+                divider = Color(0x2CFFFFFF),
+                pillBackground = Color(0x780A0E17)
             )
         }
     }
@@ -838,4 +884,57 @@ fun resolveNotificationWidgetPalette(
     return rebuilt.copy(
         cardSurface = if (clampedOpacity == 0) Color.Transparent else cardBaseColor.copy(alpha = bgAlpha)
     )
+}
+
+private fun ensureAccentContrastForSurface(
+    color: Color,
+    onDarkSurface: Boolean
+): Color {
+    val lum = relativeLuminance(color)
+    return if (onDarkSurface) {
+        if (lum < 0.36f) lerp(color, Color.White, 0.52f) else color
+    } else {
+        if (lum > 0.42f) lerp(color, Color(0xFF0F172A), 0.45f) else color
+    }
+}
+
+fun resolveTransparentWallpaperTextPalette(basePalette: LauncherPalette): LauncherPalette {
+    val useDarkText = basePalette.homeUsesDarkText
+    return if (useDarkText) {
+        val primary = ensureAccentContrastForSurface(basePalette.primary, onDarkSurface = false)
+        val secondary = ensureAccentContrastForSurface(basePalette.secondary, onDarkSurface = false)
+        val tertiary = ensureAccentContrastForSurface(basePalette.tertiary, onDarkSurface = false)
+        basePalette.copy(
+            isDark = false,
+            primary = primary,
+            secondary = secondary,
+            tertiary = tertiary,
+            danger = Color(0xFFDC2626),
+            textPrimary = Color(0xFF0F172A),
+            textSecondary = Color(0xFF1E293B),
+            textMuted = Color(0xFF334155),
+            textHint = Color(0xFF475569),
+            divider = Color(0x300F172A),
+            borderSubtle = Color(0x330F172A),
+            pillBackground = Color(0xCCFFFFFF)
+        )
+    } else {
+        val primary = ensureAccentContrastForSurface(basePalette.primary, onDarkSurface = true)
+        val secondary = ensureAccentContrastForSurface(basePalette.secondary, onDarkSurface = true)
+        val tertiary = ensureAccentContrastForSurface(basePalette.tertiary, onDarkSurface = true)
+        basePalette.copy(
+            isDark = true,
+            primary = primary,
+            secondary = secondary,
+            tertiary = tertiary,
+            danger = Color(0xFFFCA5A5),
+            textPrimary = Color(0xFFF8FAFC),
+            textSecondary = Color(0xFFE2E8F0),
+            textMuted = Color(0xFFCBD5E1),
+            textHint = Color(0xFF94A3B8),
+            divider = Color(0x38FFFFFF),
+            borderSubtle = Color(0x38FFFFFF),
+            pillBackground = Color(0x780A0E17)
+        )
+    }
 }

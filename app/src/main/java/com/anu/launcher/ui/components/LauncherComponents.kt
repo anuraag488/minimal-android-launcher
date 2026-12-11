@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -462,11 +463,16 @@ private fun MiniFolderCell(
             }
         }
         is MiniFolderPreviewItem.BuiltinIconBadge -> {
+            val plateBg = if (palette.isDark) {
+                lerp(Color(0xFF151C28), palette.primaryContainer, 0.25f)
+            } else {
+                lerp(Color(0xFFF8FAFC), palette.primaryContainer, 0.35f)
+            }
             Box(
                 modifier = Modifier
                     .size(cellSize)
                     .clip(cellShape)
-                    .background(palette.cardSurfaceElevated)
+                    .background(plateBg)
                     .border(0.5.dp, palette.primary.copy(alpha = 0.6f), cellShape),
                 contentAlignment = Alignment.Center
             ) {
@@ -517,8 +523,16 @@ fun PinnedShortcutIcon(
         )
         return
     }
+    val palette = LocalLauncherPalette.current
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
     val badgeSize = (size * 0.36f).coerceIn(14.dp, 22.dp)
+    val fallbackPlateBg = if (palette.isDark) {
+        lerp(Color(0xFF151C28), palette.primaryContainer, 0.25f)
+    } else {
+        lerp(Color(0xFFF8FAFC), palette.primaryContainer, 0.35f)
+    }
+    val cornerBadgeBg = if (palette.isDark) Color(0xEE0F172A) else Color(0xF5FFFFFF)
+    val cornerBadgeBorder = if (palette.isDark) Color(0xCCFFFFFF) else Color(0x380F172A)
 
     Box(modifier = modifier.size(size)) {
         if (icon != null) {
@@ -532,14 +546,14 @@ fun PinnedShortcutIcon(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(containerShape)
-                    .background(Color(0xAA1E293B))
-                    .border(1.dp, Color(0x6693C5FD), containerShape),
+                    .background(fallbackPlateBg)
+                    .border(1.dp, palette.primary.copy(alpha = 0.65f), containerShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_shortcut),
                     contentDescription = shortcut.label,
-                    tint = Color(0xFF93C5FD),
+                    tint = palette.primary,
                     modifier = Modifier.size(size * 0.48f)
                 )
             }
@@ -551,8 +565,8 @@ fun PinnedShortcutIcon(
                 .align(if (isPinnedBadge) Alignment.BottomStart else Alignment.BottomEnd)
                 .size(badgeSize)
                 .clip(CircleShape)
-                .background(Color(0xEE0F172A))
-                .border(1.dp, Color(0xCCFFFFFF), CircleShape)
+                .background(cornerBadgeBg)
+                .border(1.dp, cornerBadgeBorder, CircleShape)
                 .padding(1.5.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -568,7 +582,7 @@ fun PinnedShortcutIcon(
                 Icon(
                     painter = painterResource(R.drawable.ic_shortcut),
                     contentDescription = null,
-                    tint = Color(0xFF93C5FD),
+                    tint = palette.primary,
                     modifier = Modifier.fillMaxSize(0.75f)
                 )
             }
@@ -663,20 +677,21 @@ fun ContactAvatarIcon(
         }
 
         if (showBadge) {
+            val palette = LocalLauncherPalette.current
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .size(badgeSize)
                     .clip(CircleShape)
-                    .background(Color(0xEE0F172A))
-                    .border(1.dp, Color(0xCCFFFFFF), CircleShape)
+                    .background(if (palette.isDark) Color(0xEE0F172A) else Color(0xF5FFFFFF))
+                    .border(1.dp, if (palette.isDark) Color(0xCCFFFFFF) else Color(0x380F172A), CircleShape)
                     .padding(2.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_person),
                     contentDescription = null,
-                    tint = Color(0xFF6EE7B7),
+                    tint = palette.secondary,
                     modifier = Modifier.fillMaxSize(0.85f)
                 )
             }
@@ -693,12 +708,17 @@ fun LockScreenShortcutIcon(
 ) {
     val palette = LocalLauncherPalette.current
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val plateBg = if (palette.isDark) {
+        lerp(Color(0xFF151C28), palette.primaryContainer, 0.25f)
+    } else {
+        lerp(Color(0xFFF8FAFC), palette.primaryContainer, 0.35f)
+    }
     Box(modifier = modifier.size(size)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(containerShape)
-                .background(palette.cardSurfaceElevated)
+                .background(plateBg)
                 .border(1.dp, palette.primary.copy(alpha = 0.65f), containerShape),
             contentAlignment = Alignment.Center
         ) {
@@ -724,6 +744,11 @@ fun AllNotificationsShortcutIcon(
 ) {
     val palette = LocalLauncherPalette.current
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val plateBg = if (palette.isDark) {
+        lerp(Color(0xFF151C28), palette.primaryContainer, 0.25f)
+    } else {
+        lerp(Color(0xFFF8FAFC), palette.primaryContainer, 0.35f)
+    }
     val allBadges = LocalNotificationBadgesByPackage.current
     val totalCount = remember(allBadges) { allBadges.values.sumOf { it.count } }
     val anyUnseen = remember(allBadges) { allBadges.values.any { it.hasUnseen } }
@@ -733,7 +758,7 @@ fun AllNotificationsShortcutIcon(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(containerShape)
-                .background(palette.cardSurfaceElevated)
+                .background(plateBg)
                 .border(1.dp, palette.primary.copy(alpha = 0.65f), containerShape),
             contentAlignment = Alignment.Center
         ) {
