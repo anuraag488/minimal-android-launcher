@@ -765,8 +765,10 @@ private data class IconVisualMetrics(
     val opaqueSamples: Int,
     val overallOpaqueRatio: Float,
     val bboxFillRatio: Float,
+    val solidBboxFillRatio: Float,
     val aspectRatio: Float,
     val cornersOpaque: Boolean,
+    val hasThinOpaqueFrame: Boolean,
     val avgLuminance: Double,
     val perimeterColor: Int?
 )
@@ -817,8 +819,10 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
             opaqueSamples = 0,
             overallOpaqueRatio = 0f,
             bboxFillRatio = 0f,
+            solidBboxFillRatio = 0f,
             aspectRatio = 1f,
             cornersOpaque = false,
+            hasThinOpaqueFrame = false,
             avgLuminance = 0.5,
             perimeterColor = null
         )
@@ -829,10 +833,11 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
     val maxDim = maxOf(contentW, contentH).coerceAtLeast(1)
     val aspectRatio = minOf(contentW, contentH).toFloat() / maxDim.toFloat()
 
-    // Second fast pass inside the tight bounding box to measure fill density & perimeter color uniformity
+    // Second fast pass inside the tight bounding box to measure visible fill, true solid opacity & perimeter uniformity
     val bboxStep = (maxDim / 36).coerceAtLeast(1)
     var bboxTotal = 0
     var bboxOpaque = 0
+    var bboxSolidOpaque = 0
     val perimeterPixels = ArrayList<Int>(128)
 
     var by = minY
@@ -843,8 +848,12 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
         while (bx <= maxX) {
             bboxTotal++
             val px = rawBitmap.getPixel(bx, by)
-            if (AndroidColor.alpha(px) >= 40) {
+            val alpha = AndroidColor.alpha(px)
+            if (alpha >= 40) {
                 bboxOpaque++
+                if (alpha >= 200) {
+                    bboxSolidOpaque++
+                }
                 if (firstOpaqueInRow == -1) firstOpaqueInRow = px
                 lastOpaqueInRow = px
             }
@@ -895,6 +904,33 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
             AndroidColor.alpha(rawBitmap.getPixel(cLeft, cBottom)) >= 210 &&
             AndroidColor.alpha(rawBitmap.getPixel(cRight, cBottom)) >= 210
 
+    val solidBboxFillRatio = bboxSolidOpaque.toFloat() / bboxTotal.coerceAtLeast(1)
+
+    // Detect legacy framed icons (e.g. AOSP QuickContactBadge): solid 1-2px outer border around a translucent interior
+    val hasThinOpaqueFrame = if (solidBboxFillRatio < 0.55f && contentW >= 24 && contentH >= 24) {
+        val edgeStepX = (contentW / 16).coerceAtLeast(1)
+        val edgeStepY = (contentH / 16).coerceAtLeast(1)
+        var edgeTotal = 0
+        var edgeSolid = 0
+        var ex = minX
+        while (ex <= maxX) {
+            edgeTotal += 2
+            if (AndroidColor.alpha(rawBitmap.getPixel(ex, minY)) >= 200) edgeSolid++
+            if (AndroidColor.alpha(rawBitmap.getPixel(ex, maxY)) >= 200) edgeSolid++
+            ex += edgeStepX
+        }
+        var ey = minY
+        while (ey <= maxY) {
+            edgeTotal += 2
+            if (AndroidColor.alpha(rawBitmap.getPixel(minX, ey)) >= 200) edgeSolid++
+            if (AndroidColor.alpha(rawBitmap.getPixel(maxX, ey)) >= 200) edgeSolid++
+            ey += edgeStepY
+        }
+        edgeTotal > 0 && (edgeSolid.toFloat() / edgeTotal.toFloat()) >= 0.80f
+    } else {
+        false
+    }
+
     val avgR = sumR / opaqueSamples
     val avgG = sumG / opaqueSamples
     val avgB = sumB / opaqueSamples
@@ -910,8 +946,10 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
         opaqueSamples = opaqueSamples,
         overallOpaqueRatio = opaqueSamples.toFloat() / totalSamples.coerceAtLeast(1),
         bboxFillRatio = bboxOpaque.toFloat() / bboxTotal.coerceAtLeast(1),
+        solidBboxFillRatio = solidBboxFillRatio,
         aspectRatio = aspectRatio,
         cornersOpaque = cornersOpaque,
+        hasThinOpaqueFrame = hasThinOpaqueFrame,
         avgLuminance = avgLum,
         perimeterColor = perimeterColor
     )
@@ -990,12 +1028,15 @@ private fun renderNormalizedFromRawBitmap(
         outCanvas.clipPath(maskPath)
 
         val isSquareFullBleed = metrics.aspectRatio >= 0.88f &&
-            metrics.bboxFillRatio >= 0.88f &&
+            metrics.solidBboxFillRatio >= 0.88f &&
             metrics.cornersOpaque
         val isPreRoundedSolidBadge = metrics.aspectRatio >= 0.88f && (
-            metrics.bboxFillRatio >= 0.80f ||
-                (metrics.bboxFillRatio >= 0.72f && metrics.perimeterColor != null)
+            metrics.solidBboxFillRatio >= 0.78f ||
+                (metrics.solidBboxFillRatio >= 0.70f && metrics.perimeterColor != null)
             )
+        val isTranslucentFullCanvas = metrics.aspectRatio >= 0.88f &&
+            metrics.bboxFillRatio >= 0.68f &&
+            metrics.solidBboxFillRatio < 0.70f
 
         when {
             isSquareFullBleed -> {
@@ -1014,6 +1055,25 @@ private fun renderNormalizedFromRawBitmap(
                 } finally {
                     filled.recycle()
                 }
+            }
+            isTranslucentFullCanvas -> {
+                // Translucent / framed legacy shortcut (e.g. QuickContact avatar with semi-transparent tint & thin border):
+                // composite cleanly over a contrasting adaptive plate and strip any thin outer square border frame
+                val plateColor = if (metrics.avgLuminance < 0.56) 0xFFF5F7FB.toInt() else 0xFF1E293B.toInt()
+                outCanvas.drawColor(plateColor)
+                val effectiveSrc = if (metrics.hasThinOpaqueFrame) {
+                    val trimX = (metrics.contentW * 0.035f).roundToInt().coerceIn(1, (metrics.contentW / 8).coerceAtLeast(1))
+                    val trimY = (metrics.contentH * 0.035f).roundToInt().coerceIn(1, (metrics.contentH / 8).coerceAtLeast(1))
+                    Rect(
+                        (srcRect.left + trimX).coerceAtMost(srcRect.right - 1),
+                        (srcRect.top + trimY).coerceAtMost(srcRect.bottom - 1),
+                        (srcRect.right - trimX).coerceAtLeast(srcRect.left + 1),
+                        (srcRect.bottom - trimY).coerceAtLeast(srcRect.top + 1)
+                    )
+                } else {
+                    srcRect
+                }
+                outCanvas.drawBitmap(rawBitmap, effectiveSrc, Rect(0, 0, sizePx, sizePx), paint)
             }
             else -> {
                 // Irregular / freeform silhouette: contrasting adaptive plate + visual-weight normalized glyph scale
@@ -1068,7 +1128,7 @@ private fun fillTransparentCornersFromInnerEdge(bitmap: Bitmap) {
     val dst = src.copyOf()
     val cx = (w - 1) * 0.5f
     val cy = (h - 1) * 0.5f
-    val maxSteps = (maxOf(w, h) / 2) + 4
+    val maxSteps = (minOf(w, h) * 0.34f).roundToInt().coerceAtLeast(4)
 
     for (y in 0 until h) {
         val rowOff = y * w
