@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -153,6 +154,9 @@ fun DrawerItemPickerDialog(
     alreadyPlacedBadgeText: String = "On page",
     requireNonEmptySelection: Boolean = false,
     confirmLabel: String,
+    autoSelectTokenEvent: Pair<Int, String>? = null,
+    onCreateShortcutClick: (() -> Unit)? = null,
+    onCreateContactClick: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onConfirm: (folderName: String, selection: DrawerPickerSelection) -> Unit
 ) {
@@ -170,6 +174,48 @@ fun DrawerItemPickerDialog(
     var selectedShortcuts by remember { mutableStateOf(initialSelectedShortcutIds) }
     var selectedContacts by remember { mutableStateOf(initialSelectedContactKeys) }
     var selectedFolders by remember { mutableStateOf(initialSelectedFolderIds) }
+
+    // Auto-select shortcuts or contacts newly added to App Drawer while this picker is open
+    var knownDrawerShortcuts by remember { mutableStateOf(launcherState.drawerShortcutIds.toSet()) }
+    var knownDrawerContacts by remember { mutableStateOf(launcherState.drawerContactLookupKeys.toSet()) }
+    LaunchedEffect(launcherState.drawerShortcutIds) {
+        val currentSet = launcherState.drawerShortcutIds.toSet()
+        val added = currentSet - knownDrawerShortcuts
+        if (added.isNotEmpty()) {
+            selectedShortcuts = selectedShortcuts + added.filterNot { it in alreadyPlacedShortcutIds }
+        }
+        knownDrawerShortcuts = currentSet
+    }
+    LaunchedEffect(launcherState.drawerContactLookupKeys) {
+        val currentSet = launcherState.drawerContactLookupKeys.toSet()
+        val added = currentSet - knownDrawerContacts
+        if (added.isNotEmpty()) {
+            selectedContacts = selectedContacts + added.filterNot { it in alreadyPlacedContactKeys }
+        }
+        knownDrawerContacts = currentSet
+    }
+    var lastHandledAutoSelectTick by remember { mutableStateOf(autoSelectTokenEvent?.first ?: 0) }
+    LaunchedEffect(autoSelectTokenEvent) {
+        val ev = autoSelectTokenEvent ?: return@LaunchedEffect
+        if (ev.first != lastHandledAutoSelectTick) {
+            lastHandledAutoSelectTick = ev.first
+            val tok = ev.second
+            when {
+                tok.startsWith("shortcut:") -> {
+                    val sid = tok.removePrefix("shortcut:")
+                    if (sid.isNotBlank() && sid !in alreadyPlacedShortcutIds) {
+                        selectedShortcuts = selectedShortcuts + sid
+                    }
+                }
+                tok.startsWith("contact:") -> {
+                    val lk = tok.removePrefix("contact:")
+                    if (lk.isNotBlank() && lk !in alreadyPlacedContactKeys) {
+                        selectedContacts = selectedContacts + lk
+                    }
+                }
+            }
+        }
+    }
 
     val installedKeys = remember(allApps) { allApps.mapTo(HashSet()) { it.key } }
     val preservedUninstalled = remember(selectedApps, installedKeys) {
@@ -500,6 +546,32 @@ fun DrawerItemPickerDialog(
                 )
             }
 
+            if (onCreateShortcutClick != null || onCreateContactClick != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onCreateShortcutClick != null) {
+                        PickerActionChip(
+                            label = "New shortcut",
+                            iconRes = R.drawable.ic_shortcut,
+                            onClick = onCreateShortcutClick
+                        )
+                    }
+                    if (onCreateContactClick != null) {
+                        PickerActionChip(
+                            label = "New contact",
+                            iconRes = R.drawable.ic_person,
+                            onClick = onCreateContactClick
+                        )
+                    }
+                }
+            }
+
             if (preservedUninstalled.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 val namesPreview = preservedUninstalled
@@ -734,6 +806,46 @@ fun DrawerItemPickerDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PickerActionChip(
+    label: String,
+    iconRes: Int,
+    onClick: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        modifier = Modifier
+            .clip(shape)
+            .background(palette.cardSurfaceSubtle)
+            .border(1.dp, palette.primary.copy(alpha = 0.5f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_add),
+            contentDescription = null,
+            tint = palette.primary,
+            modifier = Modifier.size(13.dp)
+        )
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = palette.primary,
+            modifier = Modifier.size(14.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = palette.primary,
+            maxLines = 1
+        )
     }
 }
 

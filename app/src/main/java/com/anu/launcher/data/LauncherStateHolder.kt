@@ -29,6 +29,7 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.IconShapeOption
+import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
@@ -64,7 +65,7 @@ class LauncherStateHolder(
     private val storage: LauncherStorage,
     private val onDeleteWidgetId: (Int) -> Unit
 ) {
-    var state by mutableStateOf(storage.load())
+    var state by mutableStateOf(deduplicateDrawerShortcutsAndContacts(storage.load()))
         private set
 
     private val saveExecutor = Executors.newSingleThreadExecutor { runnable ->
@@ -163,8 +164,146 @@ class LauncherStateHolder(
         if (pendingSaveState.get() != null || saveScheduled.get()) return
         val diskMod = storage.lastModifiedMillis()
         if (diskMod <= 0L || diskMod == lastKnownDiskTimestamp) return
-        state = storage.load()
+        state = deduplicateDrawerShortcutsAndContacts(storage.load())
         lastKnownDiskTimestamp = storage.lastModifiedMillis()
+    }
+
+    private fun shortcutCanonicalKey(sc: PinnedShortcut): String = when {
+        LauncherBuiltinShortcuts.isLockScreen(sc) -> "builtin:lock_screen"
+        LauncherBuiltinShortcuts.isAllNotifications(sc) -> "builtin:all_notifications"
+        !sc.shortcutId.isNullOrBlank() -> "sc:${sc.packageName}/${sc.shortcutId}"
+        !sc.intentUri.isNullOrBlank() -> "uri:${sc.intentUri}"
+        else -> "id:${sc.id}"
+    }
+
+    private fun findExistingMatchingShortcut(
+        current: LauncherState,
+        candidate: PinnedShortcut
+    ): PinnedShortcut? {
+        current.pinnedShortcuts[candidate.id]?.let { return it }
+        val targetKey = shortcutCanonicalKey(candidate)
+        return current.pinnedShortcuts.values.firstOrNull { shortcutCanonicalKey(it) == targetKey }
+    }
+
+    private fun findExistingContactLookupKey(
+        current: LauncherState,
+        candidate: CachedContact
+    ): String? {
+        if (candidate.lookupKey in current.cachedContacts) return candidate.lookupKey
+        if (candidate.contactId > 0L) {
+            return current.cachedContacts.values
+                .firstOrNull { it.contactId == candidate.contactId }
+                ?.lookupKey
+        }
+        return null
+    }
+
+    private fun deduplicateDrawerShortcutsAndContacts(raw: LauncherState): LauncherState {
+        // 1. Collapse equivalent shortcuts (same builtin, same pkg+shortcutId, or same intentUri)
+        val canonicalByKey = HashMap<String, String>()
+        val scRemap = HashMap<String, String>()
+        val orderedScIds = (raw.drawerShortcutIds + raw.pinnedShortcuts.keys).distinct()
+        for (sid in orderedScIds) {
+            val sc = raw.pinnedShortcuts[sid] ?: continue
+            val key = shortcutCanonicalKey(sc)
+            val canonical = canonicalByKey.putIfAbsent(key, sid) ?: sid
+            if (canonical != sid) {
+                scRemap[sid] = canonical
+            }
+        }
+
+        // 2. Collapse duplicate contacts (same lookupKey or same contactId > 0)
+        val canonicalByContactId = HashMap<Long, String>()
+        val contactRemap = HashMap<String, String>()
+        val orderedContactKeys = (raw.drawerContactLookupKeys + raw.cachedContacts.keys).distinct()
+        for (lk in orderedContactKeys) {
+            val c = raw.cachedContacts[lk] ?: continue
+            if (c.contactId > 0L) {
+                val canonical = canonicalByContactId.putIfAbsent(c.contactId, lk) ?: lk
+                if (canonical != lk) {
+                    contactRemap[lk] = canonical
+                }
+            }
+        }
+
+        val hasListDups = raw.drawerShortcutIds.size != raw.drawerShortcutIds.distinct().size ||
+            raw.drawerContactLookupKeys.size != raw.drawerContactLookupKeys.distinct().size
+        if (scRemap.isEmpty() && contactRemap.isEmpty() && !hasListDups) {
+            return raw
+        }
+
+        fun mapSc(id: String): String = scRemap[id] ?: id
+        fun mapContact(lk: String): String = contactRemap[lk] ?: lk
+
+        val nextDrawerShortcuts = raw.drawerShortcutIds.map(::mapSc).distinct()
+        val nextPinnedDrawerShortcuts = raw.pinnedDrawerShortcutIds.map(::mapSc).distinct()
+        val nextPinnedOrder = raw.pinnedDrawerItemOrder.map { token ->
+            val sid = DrawerPinnedItemKeys.shortcutIdFrom(token)
+            if (sid != null) DrawerPinnedItemKeys.forShortcut(mapSc(sid)) else token
+        }.distinct()
+        val nextDrawerContacts = raw.drawerContactLookupKeys.map(::mapContact).distinct()
+        val nextHidden = raw.hiddenDrawerItemKeys.mapTo(LinkedHashSet()) { token ->
+            val sid = DrawerHiddenItemKeys.shortcutIdFrom(token)
+            val lk = DrawerHiddenItemKeys.contactLookupKeyFrom(token)
+            when {
+                sid != null -> DrawerHiddenItemKeys.forShortcut(mapSc(sid))
+                lk != null -> DrawerHiddenItemKeys.forContact(mapContact(lk))
+                else -> token
+            }
+        }
+        val nextFolders = raw.folders.mapValues { (_, f) ->
+            f.copy(
+                shortcutIds = f.shortcutIds.map(::mapSc).distinct(),
+                contactLookupKeys = f.contactLookupKeys.map(::mapContact).distinct(),
+                customItemOrder = f.customItemOrder.map { tok ->
+                    when {
+                        tok.startsWith("shortcut:") -> FolderItemOrderKeys.forShortcut(mapSc(tok.removePrefix("shortcut:")))
+                        tok.startsWith("contact:") -> FolderItemOrderKeys.forContact(mapContact(tok.removePrefix("contact:")))
+                        else -> tok
+                    }
+                }.distinct()
+            )
+        }
+        val nextPages = raw.pages.map { page ->
+            val seenScOnPage = HashSet<String>()
+            val seenContactOnPage = HashSet<String>()
+            val cleanedItems = page.items.mapNotNull { item ->
+                when (item) {
+                    is HomeItem.PinnedShortcutRef -> {
+                        val mapped = mapSc(item.shortcutId)
+                        if (seenScOnPage.add(mapped)) item.copy(shortcutId = mapped) else null
+                    }
+                    is HomeItem.ContactRef -> {
+                        val mapped = mapContact(item.lookupKey)
+                        if (seenContactOnPage.add(mapped)) item.copy(lookupKey = mapped) else null
+                    }
+                    else -> item
+                }
+            }
+            page.copy(items = cleanedItems)
+        }
+        val nextRecent = raw.recentSearchItems.map { item ->
+            when (item) {
+                is RecentSearchItem.Shortcut -> RecentSearchItem.Shortcut(mapSc(item.shortcutId))
+                is RecentSearchItem.Contact -> RecentSearchItem.Contact(mapContact(item.lookupKey))
+                else -> item
+            }
+        }.distinctBy { it.id }
+        val nextShortcutsMap = raw.pinnedShortcuts.filterKeys { it !in scRemap }
+        val nextContactsMap = raw.cachedContacts.filterKeys { it !in contactRemap }
+
+        return raw.copy(
+            folders = nextFolders,
+            pages = nextPages,
+            drawerShortcutIds = nextDrawerShortcuts,
+            pinnedDrawerShortcutIds = nextPinnedDrawerShortcuts,
+            pinnedDrawerItemOrder = nextPinnedOrder,
+            drawerContactLookupKeys = nextDrawerContacts,
+            hiddenDrawerItemKeys = nextHidden,
+            recentSearchItems = nextRecent,
+            pinnedShortcuts = nextShortcutsMap,
+            cachedContacts = nextContactsMap
+        )
     }
 
     private fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
@@ -2636,33 +2775,58 @@ class LauncherStateHolder(
         shortcut: PinnedShortcut,
         pageIndex: Int,
         preferredCell: GridCell? = null
-    ) {
+    ): Boolean {
+        val existing = findExistingMatchingShortcut(state, shortcut)
+        val canonicalId = existing?.id ?: shortcut.id
+        val targetIdx = safePageIndex(state, pageIndex)
+        val alreadyOnPage = state.pages[targetIdx].items.any {
+            it is HomeItem.PinnedShortcutRef && it.shortcutId == canonicalId
+        }
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
         update { current ->
-            val nextDrawer = if (shortcut.id in current.drawerShortcutIds) {
+            val liveExisting = findExistingMatchingShortcut(current, shortcut)
+            val resolvedId = liveExisting?.id ?: shortcut.id
+            val merged = if (liveExisting != null) {
+                liveExisting.copy(
+                    label = shortcut.label.ifBlank { liveExisting.label },
+                    iconBase64 = shortcut.iconBase64 ?: liveExisting.iconBase64
+                )
+            } else {
+                shortcut
+            }
+            val nextDrawer = if (resolvedId in current.drawerShortcutIds) {
                 current.drawerShortcutIds
             } else {
-                current.drawerShortcutIds + shortcut.id
+                current.drawerShortcutIds + resolvedId
             }
             val withShortcut = current.copy(
-                pinnedShortcuts = current.pinnedShortcuts + (shortcut.id to shortcut),
+                pinnedShortcuts = current.pinnedShortcuts + (resolvedId to merged),
                 drawerShortcutIds = nextDrawer
             )
-            placeItemWithOverflowPage(
-                current = withShortcut,
-                targetPageIndex = pageIndex,
-                colSpan = iconSpan,
-                rowSpan = iconSpan,
-                preferred = preferredCell
-            ) { rect ->
-                HomeItem.PinnedShortcutRef(
-                    id = UUID.randomUUID().toString(),
-                    shortcutId = shortcut.id,
-                    col = rect.col,
-                    row = rect.row
-                )
+            val idxSafe = safePageIndex(withShortcut, pageIndex)
+            val onPageNow = withShortcut.pages[idxSafe].items.any {
+                it is HomeItem.PinnedShortcutRef && it.shortcutId == resolvedId
+            }
+            if (onPageNow) {
+                withShortcut
+            } else {
+                placeItemWithOverflowPage(
+                    current = withShortcut,
+                    targetPageIndex = pageIndex,
+                    colSpan = iconSpan,
+                    rowSpan = iconSpan,
+                    preferred = preferredCell
+                ) { rect ->
+                    HomeItem.PinnedShortcutRef(
+                        id = UUID.randomUUID().toString(),
+                        shortcutId = resolvedId,
+                        col = rect.col,
+                        row = rect.row
+                    )
+                }
             }
         }
+        return !alreadyOnPage
     }
 
     fun addPinnedShortcutToFolder(
@@ -2673,14 +2837,24 @@ class LauncherStateHolder(
         if (folderId !in state.folders) return false
         update { current ->
             val folder = current.folders[folderId] ?: return@update current
-            val nextIds = if (shortcut.id in folder.shortcutIds) folder.shortcutIds else folder.shortcutIds + shortcut.id
-            val nextDrawer = if (shortcut.id in current.drawerShortcutIds) {
+            val liveExisting = findExistingMatchingShortcut(current, shortcut)
+            val resolvedId = liveExisting?.id ?: shortcut.id
+            val merged = if (liveExisting != null) {
+                liveExisting.copy(
+                    label = shortcut.label.ifBlank { liveExisting.label },
+                    iconBase64 = shortcut.iconBase64 ?: liveExisting.iconBase64
+                )
+            } else {
+                shortcut
+            }
+            val nextIds = if (resolvedId in folder.shortcutIds) folder.shortcutIds else folder.shortcutIds + resolvedId
+            val nextDrawer = if (resolvedId in current.drawerShortcutIds) {
                 current.drawerShortcutIds
             } else {
-                current.drawerShortcutIds + shortcut.id
+                current.drawerShortcutIds + resolvedId
             }
             current.copy(
-                pinnedShortcuts = current.pinnedShortcuts + (shortcut.id to shortcut),
+                pinnedShortcuts = current.pinnedShortcuts + (resolvedId to merged),
                 drawerShortcutIds = nextDrawer,
                 folders = current.folders + (folderId to folder.copy(shortcutIds = nextIds))
             )
@@ -2688,19 +2862,36 @@ class LauncherStateHolder(
         return true
     }
 
-    fun addPinnedShortcutToDrawer(shortcut: PinnedShortcut) {
+    fun addPinnedShortcutToDrawerReturningId(shortcut: PinnedShortcut): Pair<String, Boolean> {
+        var resolvedId = shortcut.id
+        var newlyAdded = false
         update { current ->
-            val nextDrawer = if (shortcut.id in current.drawerShortcutIds) {
+            val liveExisting = findExistingMatchingShortcut(current, shortcut)
+            resolvedId = liveExisting?.id ?: shortcut.id
+            newlyAdded = resolvedId !in current.drawerShortcutIds
+            val merged = if (liveExisting != null) {
+                liveExisting.copy(
+                    label = shortcut.label.ifBlank { liveExisting.label },
+                    iconBase64 = shortcut.iconBase64 ?: liveExisting.iconBase64
+                )
+            } else {
+                shortcut
+            }
+            val nextDrawer = if (resolvedId in current.drawerShortcutIds) {
                 current.drawerShortcutIds
             } else {
-                current.drawerShortcutIds + shortcut.id
+                current.drawerShortcutIds + resolvedId
             }
             current.copy(
-                pinnedShortcuts = current.pinnedShortcuts + (shortcut.id to shortcut),
+                pinnedShortcuts = current.pinnedShortcuts + (resolvedId to merged),
                 drawerShortcutIds = nextDrawer
             )
         }
+        return resolvedId to newlyAdded
     }
+
+    fun addPinnedShortcutToDrawer(shortcut: PinnedShortcut): Boolean =
+        addPinnedShortcutToDrawerReturningId(shortcut).second
 
     fun linkPinnedShortcutToDrawer(shortcutId: String): Boolean {
         if (shortcutId !in state.pinnedShortcuts) return false
@@ -2961,20 +3152,23 @@ class LauncherStateHolder(
         preferredCell: GridCell? = null
     ): Boolean {
         if (contact.lookupKey.isBlank()) return false
+        val canonicalKey = findExistingContactLookupKey(state, contact) ?: contact.lookupKey
         val targetIdx = safePageIndex(state, pageIndex)
         val alreadyOnPage = state.pages[targetIdx].items.any {
-            it is HomeItem.ContactRef && it.lookupKey == contact.lookupKey
+            it is HomeItem.ContactRef && it.lookupKey == canonicalKey
         }
         if (alreadyOnPage) return false
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
         update { current ->
-            val nextDrawer = if (contact.lookupKey in current.drawerContactLookupKeys) {
+            val resolvedKey = findExistingContactLookupKey(current, contact) ?: contact.lookupKey
+            val merged = contact.copy(lookupKey = resolvedKey)
+            val nextDrawer = if (resolvedKey in current.drawerContactLookupKeys) {
                 current.drawerContactLookupKeys
             } else {
-                current.drawerContactLookupKeys + contact.lookupKey
+                current.drawerContactLookupKeys + resolvedKey
             }
             val withContact = current.copy(
-                cachedContacts = current.cachedContacts + (contact.lookupKey to contact),
+                cachedContacts = current.cachedContacts + (resolvedKey to merged),
                 drawerContactLookupKeys = nextDrawer
             )
             placeItemWithOverflowPage(
@@ -2986,7 +3180,7 @@ class LauncherStateHolder(
             ) { rect ->
                 HomeItem.ContactRef(
                     id = UUID.randomUUID().toString(),
-                    lookupKey = contact.lookupKey,
+                    lookupKey = resolvedKey,
                     col = rect.col,
                     row = rect.row
                 )
@@ -3012,18 +3206,20 @@ class LauncherStateHolder(
         if (folderId !in state.folders) return false
         update { current ->
             val folder = current.folders[folderId] ?: return@update current
-            val nextKeys = if (contact.lookupKey in folder.contactLookupKeys) {
+            val resolvedKey = findExistingContactLookupKey(current, contact) ?: contact.lookupKey
+            val merged = contact.copy(lookupKey = resolvedKey)
+            val nextKeys = if (resolvedKey in folder.contactLookupKeys) {
                 folder.contactLookupKeys
             } else {
-                folder.contactLookupKeys + contact.lookupKey
+                folder.contactLookupKeys + resolvedKey
             }
-            val nextDrawer = if (contact.lookupKey in current.drawerContactLookupKeys) {
+            val nextDrawer = if (resolvedKey in current.drawerContactLookupKeys) {
                 current.drawerContactLookupKeys
             } else {
-                current.drawerContactLookupKeys + contact.lookupKey
+                current.drawerContactLookupKeys + resolvedKey
             }
             current.copy(
-                cachedContacts = current.cachedContacts + (contact.lookupKey to contact),
+                cachedContacts = current.cachedContacts + (resolvedKey to merged),
                 drawerContactLookupKeys = nextDrawer,
                 folders = current.folders + (folderId to folder.copy(contactLookupKeys = nextKeys))
             )
@@ -3031,22 +3227,29 @@ class LauncherStateHolder(
         return true
     }
 
-    fun addContactToDrawer(contact: CachedContact): Boolean {
-        if (contact.lookupKey.isBlank()) return false
-        val already = contact.lookupKey in state.drawerContactLookupKeys
+    fun addContactToDrawerReturningKey(contact: CachedContact): Pair<String, Boolean> {
+        if (contact.lookupKey.isBlank()) return "" to false
+        var resolvedKey = contact.lookupKey
+        var newlyAdded = false
         update { current ->
-            val nextDrawer = if (contact.lookupKey in current.drawerContactLookupKeys) {
+            resolvedKey = findExistingContactLookupKey(current, contact) ?: contact.lookupKey
+            newlyAdded = resolvedKey !in current.drawerContactLookupKeys
+            val merged = contact.copy(lookupKey = resolvedKey)
+            val nextDrawer = if (resolvedKey in current.drawerContactLookupKeys) {
                 current.drawerContactLookupKeys
             } else {
-                current.drawerContactLookupKeys + contact.lookupKey
+                current.drawerContactLookupKeys + resolvedKey
             }
             current.copy(
-                cachedContacts = current.cachedContacts + (contact.lookupKey to contact),
+                cachedContacts = current.cachedContacts + (resolvedKey to merged),
                 drawerContactLookupKeys = nextDrawer
             )
         }
-        return !already
+        return resolvedKey to newlyAdded
     }
+
+    fun addContactToDrawer(contact: CachedContact): Boolean =
+        addContactToDrawerReturningKey(contact).second
 
     fun linkContactToDrawer(lookupKey: String): Boolean {
         if (lookupKey !in state.cachedContacts) return false

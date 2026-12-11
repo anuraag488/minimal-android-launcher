@@ -233,6 +233,12 @@ internal class LauncherUiState {
 
     var isHomeMenuOpen by mutableStateOf(false)
     var isHomeAddItemPickerOpen by mutableStateOf(false)
+    var pickerAutoSelectToken by mutableStateOf<Pair<Int, String>?>(null)
+
+    fun emitPickerAutoSelect(token: String) {
+        val nextTick = (pickerAutoSelectToken?.first ?: 0) + 1
+        pickerAutoSelectToken = nextTick to token
+    }
     var isSettingsOpen by mutableStateOf(false)
     var isWeatherConfigOpen by mutableStateOf(false)
     var isNotificationRulesOpen by mutableStateOf(false)

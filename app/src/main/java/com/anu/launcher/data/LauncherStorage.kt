@@ -583,7 +583,7 @@ class LauncherStorage(context: Context) {
                 val id = arr.optString(i)
                 if (id in foldersMap) add(id)
             }
-        }
+        }.distinct()
 
         val drawerShortcutIds = buildList {
             val arr = root.optJSONArray("drawerShortcutIds") ?: JSONArray()
@@ -591,7 +591,7 @@ class LauncherStorage(context: Context) {
                 val id = arr.optString(i)
                 if (id in shortcutsMap) add(id)
             }
-        }
+        }.distinct()
 
         val drawerContactLookupKeys = buildList {
             val arr = root.optJSONArray("drawerContactLookupKeys") ?: JSONArray()
@@ -599,7 +599,7 @@ class LauncherStorage(context: Context) {
                 val lk = arr.optString(i)
                 if (lk in contactsMap) add(lk)
             }
-        }
+        }.distinct()
 
         val pinnedDrawerAppKeys = buildList {
             val arr = root.optJSONArray("pinnedDrawerAppKeys") ?: JSONArray()

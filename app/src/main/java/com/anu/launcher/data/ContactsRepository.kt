@@ -1,6 +1,7 @@
 package com.anu.launcher.data
 
 import android.Manifest
+import android.content.ContentResolver
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -13,6 +14,7 @@ import android.provider.ContactsContract
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
+import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.IconShapeOption
@@ -22,6 +24,8 @@ import kotlinx.coroutines.withContext
 
 object ContactsRepository {
 
+    private const val MAX_EAGER_PICKER_PHOTOS = 320
+
     fun hasContactsPermission(context: Context): Boolean {
         return ContextCompat.checkSelfPermission(
             context,
@@ -29,21 +33,96 @@ object ContactsRepository {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
+    /**
+     * Loads every contact from the device Contacts provider without artificial row limits,
+     * HAS_PHONE_NUMBER filtering, or IN_VISIBLE_GROUP filtering (which hides SIM, device-only,
+     * and ungrouped account contacts on many OEMs).
+     */
     suspend fun loadAllContacts(
         context: Context,
-        iconShape: IconShapeOption = IconShapeOption.SYSTEM,
-        limit: Int = 300
+        iconShape: IconShapeOption = IconShapeOption.SYSTEM
     ): List<ContactInfo> = withContext(Dispatchers.IO) {
-        if (!hasContactsPermission(context) || limit <= 0) {
-            return@withContext emptyList()
-        }
-        queryContactsFromUri(
-            context = context,
-            uri = ContactsContract.Contacts.CONTENT_URI,
-            iconShape = iconShape,
-            limit = limit,
-            sortOrder = "${ContactsContract.Contacts.STARRED} DESC, ${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} COLLATE NOCASE ASC"
+        if (!hasContactsPermission(context)) return@withContext emptyList()
+        val resolver = context.contentResolver
+        val phonesByLookup = loadPrimaryPhonesByLookupKey(resolver)
+        val phonesById = phonesByLookup.second
+        val phonesByKey = phonesByLookup.first
+
+        val projection = arrayOf(
+            ContactsContract.Contacts._ID,
+            ContactsContract.Contacts.LOOKUP_KEY,
+            ContactsContract.Contacts.DISPLAY_NAME_PRIMARY,
+            ContactsContract.Contacts.PHOTO_THUMBNAIL_URI,
+            ContactsContract.Contacts.PHOTO_URI
         )
+
+        val rawList = ArrayList<CachedContact>(256)
+        val seenLookupKeys = HashSet<String>()
+        val seenContactIds = HashSet<Long>()
+
+        runCatching {
+            resolver.query(
+                ContactsContract.Contacts.CONTENT_URI,
+                projection,
+                null,
+                null,
+                "${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} COLLATE NOCASE ASC"
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndex(ContactsContract.Contacts._ID)
+                val lookupCol = cursor.getColumnIndex(ContactsContract.Contacts.LOOKUP_KEY)
+                val nameCol = cursor.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY)
+                val thumbCol = cursor.getColumnIndex(ContactsContract.Contacts.PHOTO_THUMBNAIL_URI)
+                val photoCol = cursor.getColumnIndex(ContactsContract.Contacts.PHOTO_URI)
+
+                while (cursor.moveToNext()) {
+                    val id = if (idCol >= 0) cursor.getLong(idCol) else -1L
+                    if (id <= 0L) continue
+                    val lookupKey = if (lookupCol >= 0) cursor.getString(lookupCol).orEmpty().trim() else ""
+                    if (lookupKey.isEmpty()) continue
+                    if (!seenLookupKeys.add(lookupKey) || !seenContactIds.add(id)) continue
+
+                    val phone = phonesByKey[lookupKey] ?: phonesById[id]
+                    val rawName = if (nameCol >= 0) cursor.getString(nameCol)?.trim().orEmpty() else ""
+                    val displayName = rawName.ifEmpty { phone.orEmpty() }
+                    if (displayName.isEmpty()) continue
+
+                    val photoUri = (if (thumbCol >= 0) cursor.getString(thumbCol) else null)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: (if (photoCol >= 0) cursor.getString(photoCol) else null)?.takeIf { it.isNotBlank() }
+
+                    rawList.add(
+                        CachedContact(
+                            lookupKey = lookupKey,
+                            contactId = id,
+                            displayName = displayName,
+                            primaryPhone = phone,
+                            photoUri = photoUri
+                        )
+                    )
+                }
+            }
+        }
+
+        val sorted = rawList.sortedBy { it.displayName.lowercase() }
+        val photoSizePx = (48 * context.resources.displayMetrics.density).toInt().coerceIn(48, 160)
+        var decodedPhotos = 0
+
+        sorted.map { cached ->
+            val bitmap = if (!cached.photoUri.isNullOrBlank() && decodedPhotos < MAX_EAGER_PICKER_PHOTOS) {
+                decodedPhotos++
+                decodeShapedContactPhoto(resolver, cached.photoUri, photoSizePx, iconShape)
+            } else {
+                null
+            }
+            ContactInfo(
+                lookupKey = cached.lookupKey,
+                contactId = cached.contactId,
+                displayName = cached.displayName,
+                primaryPhone = cached.primaryPhone,
+                photoUri = cached.photoUri,
+                photo = bitmap
+            )
+        }
     }
 
     suspend fun searchContacts(
@@ -52,21 +131,133 @@ object ContactsRepository {
         iconShape: IconShapeOption = IconShapeOption.SYSTEM,
         limit: Int = 16
     ): List<ContactInfo> = withContext(Dispatchers.IO) {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty() || !hasContactsPermission(context) || limit <= 0) {
-            return@withContext emptyList()
+        val q = query.trim()
+        if (q.isEmpty() || limit <= 0 || !hasContactsPermission(context)) return@withContext emptyList()
+        val resolver = context.contentResolver
+        val digitsQuery = q.filter { it.isDigit() }
+        val phonesByLookup = loadPrimaryPhonesByLookupKey(resolver)
+        val phonesByKey = phonesByLookup.first
+        val phonesById = phonesByLookup.second
+
+        val projection = arrayOf(
+            ContactsContract.Contacts._ID,
+            ContactsContract.Contacts.LOOKUP_KEY,
+            ContactsContract.Contacts.DISPLAY_NAME_PRIMARY,
+            ContactsContract.Contacts.PHOTO_THUMBNAIL_URI,
+            ContactsContract.Contacts.PHOTO_URI
+        )
+
+        val matched = ArrayList<Pair<Int, CachedContact>>()
+        val seenLookupKeys = HashSet<String>()
+
+        runCatching {
+            resolver.query(
+                ContactsContract.Contacts.CONTENT_URI,
+                projection,
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndex(ContactsContract.Contacts._ID)
+                val lookupCol = cursor.getColumnIndex(ContactsContract.Contacts.LOOKUP_KEY)
+                val nameCol = cursor.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY)
+                val thumbCol = cursor.getColumnIndex(ContactsContract.Contacts.PHOTO_THUMBNAIL_URI)
+                val photoCol = cursor.getColumnIndex(ContactsContract.Contacts.PHOTO_URI)
+
+                while (cursor.moveToNext()) {
+                    val id = if (idCol >= 0) cursor.getLong(idCol) else -1L
+                    if (id <= 0L) continue
+                    val lookupKey = if (lookupCol >= 0) cursor.getString(lookupCol).orEmpty().trim() else ""
+                    if (lookupKey.isEmpty() || !seenLookupKeys.add(lookupKey)) continue
+
+                    val phone = phonesByKey[lookupKey] ?: phonesById[id]
+                    val rawName = if (nameCol >= 0) cursor.getString(nameCol)?.trim().orEmpty() else ""
+                    val displayName = rawName.ifEmpty { phone.orEmpty() }
+                    if (displayName.isEmpty()) continue
+
+                    val nameRank = AppSearchMatcher.labelOrPackageMatchRank(displayName, "", q)
+                    val phoneRank = if (!phone.isNullOrBlank()) {
+                        when {
+                            phone.contains(q, ignoreCase = true) -> 3
+                            digitsQuery.length >= 2 && phone.filter { it.isDigit() }.contains(digitsQuery) -> 3
+                            else -> -1
+                        }
+                    } else {
+                        -1
+                    }
+                    val bestRank = listOf(nameRank, phoneRank).filter { it >= 0 }.minOrNull() ?: continue
+
+                    val photoUri = (if (thumbCol >= 0) cursor.getString(thumbCol) else null)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: (if (photoCol >= 0) cursor.getString(photoCol) else null)?.takeIf { it.isNotBlank() }
+
+                    matched.add(
+                        bestRank to CachedContact(
+                            lookupKey = lookupKey,
+                            contactId = id,
+                            displayName = displayName,
+                            primaryPhone = phone,
+                            photoUri = photoUri
+                        )
+                    )
+                }
+            }
         }
-        val filterUri = Uri.withAppendedPath(
-            ContactsContract.Contacts.CONTENT_FILTER_URI,
-            Uri.encode(trimmed)
-        )
-        queryContactsFromUri(
-            context = context,
-            uri = filterUri,
-            iconShape = iconShape,
-            limit = limit,
-            sortOrder = "${ContactsContract.Contacts.STARRED} DESC, ${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} COLLATE NOCASE ASC"
-        )
+
+        if (matched.isEmpty()) return@withContext emptyList()
+        val photoSizePx = (48 * context.resources.displayMetrics.density).toInt().coerceIn(48, 160)
+
+        matched
+            .sortedWith(compareBy<Pair<Int, CachedContact>> { it.first }.thenBy { it.second.displayName.lowercase() })
+            .take(limit)
+            .map { (_, cached) ->
+                val photo = cached.photoUri?.let { uri ->
+                    decodeShapedContactPhoto(resolver, uri, photoSizePx, iconShape)
+                }
+                ContactInfo(
+                    lookupKey = cached.lookupKey,
+                    contactId = cached.contactId,
+                    displayName = cached.displayName,
+                    primaryPhone = cached.primaryPhone,
+                    photoUri = cached.photoUri,
+                    photo = photo
+                )
+            }
+    }
+
+    suspend fun loadContactPhotos(
+        context: Context,
+        contacts: Map<String, CachedContact>,
+        iconShape: IconShapeOption = IconShapeOption.SYSTEM
+    ): Map<String, ImageBitmap?> = withContext(Dispatchers.IO) {
+        if (contacts.isEmpty() || !hasContactsPermission(context)) return@withContext emptyMap()
+        val resolver = context.contentResolver
+        val sizePx = (96 * context.resources.displayMetrics.density).toInt().coerceIn(96, 256)
+        contacts.mapValues { (_, cached) ->
+            val fromUri = cached.photoUri?.takeIf { it.isNotBlank() }?.let { uri ->
+                decodeShapedContactPhoto(resolver, uri, sizePx, iconShape)
+            }
+            if (fromUri != null) {
+                fromUri
+            } else {
+                val lookupUri = ContactsContract.Contacts.getLookupUri(cached.contactId, cached.lookupKey)
+                if (lookupUri != null) {
+                    runCatching {
+                        ContactsContract.Contacts.openContactPhotoInputStream(resolver, lookupUri, false)?.use { stream ->
+                            BitmapFactory.decodeStream(stream)?.let { raw ->
+                                try {
+                                    shapeSquarePhoto(raw, sizePx, iconShape).asImageBitmap()
+                                } finally {
+                                    raw.recycle()
+                                }
+                            }
+                        }
+                    }.getOrNull()
+                } else {
+                    null
+                }
+            }
+        }
     }
 
     suspend fun loadContactByUri(
@@ -74,180 +265,187 @@ object ContactsRepository {
         contactUri: Uri
     ): CachedContact? = withContext(Dispatchers.IO) {
         if (!hasContactsPermission(context)) return@withContext null
-        val rows = queryContactsFromUri(
-            context = context,
-            uri = contactUri,
-            iconShape = IconShapeOption.SYSTEM,
-            limit = 1,
-            sortOrder = null,
-            loadBitmaps = false
-        )
-        rows.firstOrNull()?.toCachedContact()
-    }
-
-    private fun queryContactsFromUri(
-        context: Context,
-        uri: Uri,
-        iconShape: IconShapeOption,
-        limit: Int,
-        sortOrder: String?,
-        loadBitmaps: Boolean = true
-    ): List<ContactInfo> {
         val resolver = context.contentResolver
+        val resolvedUri = runCatching {
+            ContactsContract.Contacts.lookupContact(resolver, contactUri)
+        }.getOrNull() ?: contactUri
+
         val projection = arrayOf(
             ContactsContract.Contacts._ID,
             ContactsContract.Contacts.LOOKUP_KEY,
             ContactsContract.Contacts.DISPLAY_NAME_PRIMARY,
             ContactsContract.Contacts.PHOTO_THUMBNAIL_URI,
-            ContactsContract.Contacts.HAS_PHONE_NUMBER
+            ContactsContract.Contacts.PHOTO_URI
         )
 
-        val rawMatches = mutableListOf<RawContactRow>()
-        val seenLookupKeys = HashSet<String>()
-
         runCatching {
-            resolver.query(uri, projection, null, null, sortOrder)?.use { cursor ->
+            resolver.query(resolvedUri, projection, null, null, null)?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
                 val idCol = cursor.getColumnIndex(ContactsContract.Contacts._ID)
                 val lookupCol = cursor.getColumnIndex(ContactsContract.Contacts.LOOKUP_KEY)
                 val nameCol = cursor.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY)
-                val photoCol = cursor.getColumnIndex(ContactsContract.Contacts.PHOTO_THUMBNAIL_URI)
-                val hasPhoneCol = cursor.getColumnIndex(ContactsContract.Contacts.HAS_PHONE_NUMBER)
+                val thumbCol = cursor.getColumnIndex(ContactsContract.Contacts.PHOTO_THUMBNAIL_URI)
+                val photoCol = cursor.getColumnIndex(ContactsContract.Contacts.PHOTO_URI)
 
-                while (cursor.moveToNext() && rawMatches.size < limit) {
-                    val contactId = if (idCol >= 0) cursor.getLong(idCol) else -1L
-                    val lookupKey = if (lookupCol >= 0) cursor.getString(lookupCol)?.trim().orEmpty() else ""
-                    val displayName = if (nameCol >= 0) cursor.getString(nameCol)?.trim().orEmpty() else ""
-                    val photoUri = if (photoCol >= 0) cursor.getString(photoCol)?.takeIf { it.isNotBlank() } else null
-                    val hasPhone = if (hasPhoneCol >= 0) cursor.getInt(hasPhoneCol) > 0 else false
+                val id = if (idCol >= 0) cursor.getLong(idCol) else -1L
+                val lookupKey = if (lookupCol >= 0) cursor.getString(lookupCol).orEmpty().trim() else ""
+                if (id <= 0L || lookupKey.isEmpty()) return@use null
 
-                    if (contactId <= 0L || lookupKey.isEmpty() || displayName.isEmpty()) continue
-                    if (!seenLookupKeys.add(lookupKey)) continue
+                val phone = loadPrimaryPhoneForContactId(resolver, id)
+                val rawName = if (nameCol >= 0) cursor.getString(nameCol)?.trim().orEmpty() else ""
+                val displayName = rawName.ifEmpty { phone.orEmpty().ifEmpty { "Contact" } }
+                val photoUri = (if (thumbCol >= 0) cursor.getString(thumbCol) else null)
+                    ?.takeIf { it.isNotBlank() }
+                    ?: (if (photoCol >= 0) cursor.getString(photoCol) else null)?.takeIf { it.isNotBlank() }
 
-                    rawMatches.add(
-                        RawContactRow(
-                            contactId = contactId,
-                            lookupKey = lookupKey,
-                            displayName = displayName,
-                            photoUri = photoUri,
-                            hasPhone = hasPhone
-                        )
-                    )
-                }
-            }
-        }
-
-        if (rawMatches.isEmpty()) return emptyList()
-
-        // Batch-fetch primary phone numbers in chunks to stay safely below SQLite parameter limits
-        val phoneMap = HashMap<Long, String>()
-        val idsWithPhones = rawMatches.filter { it.hasPhone }.map { it.contactId }
-        val phoneProjection = arrayOf(
-            ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
-            ContactsContract.CommonDataKinds.Phone.NUMBER,
-            ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY,
-            ContactsContract.CommonDataKinds.Phone.IS_PRIMARY
-        )
-        idsWithPhones.chunked(200).forEach { chunk ->
-            val placeholders = chunk.joinToString(",") { "?" }
-            val selection = "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} IN ($placeholders)"
-            val selectionArgs = chunk.map { it.toString() }.toTypedArray()
-            runCatching {
-                resolver.query(
-                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                    phoneProjection,
-                    selection,
-                    selectionArgs,
-                    "${ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY} DESC, ${ContactsContract.CommonDataKinds.Phone.IS_PRIMARY} DESC"
-                )?.use { pCursor ->
-                    val cidCol = pCursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
-                    val numCol = pCursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                    while (pCursor.moveToNext()) {
-                        val cid = if (cidCol >= 0) pCursor.getLong(cidCol) else -1L
-                        val number = if (numCol >= 0) pCursor.getString(numCol)?.trim().orEmpty() else ""
-                        if (cid > 0L && number.isNotEmpty() && cid !in phoneMap) {
-                            phoneMap[cid] = number
-                        }
-                    }
-                }
-            }
-        }
-
-        val iconSizePx = (64 * context.resources.displayMetrics.density).toInt().coerceIn(64, 224)
-
-        return rawMatches.map { row ->
-            val photoBmp = if (loadBitmaps) {
-                row.photoUri?.let { uriStr ->
-                    decodeShapedContactPhoto(context, uriStr, iconSizePx, iconShape)
-                }
-            } else {
-                null
-            }
-            ContactInfo(
-                lookupKey = row.lookupKey,
-                contactId = row.contactId,
-                displayName = row.displayName,
-                primaryPhone = phoneMap[row.contactId],
-                photoUri = row.photoUri,
-                photo = photoBmp
-            )
-        }
-    }
-
-    suspend fun loadContactPhotos(
-        context: Context,
-        contacts: Map<String, CachedContact>,
-        iconShape: IconShapeOption
-    ): Map<String, ImageBitmap?> = withContext(Dispatchers.IO) {
-        if (contacts.isEmpty() || !hasContactsPermission(context)) return@withContext emptyMap()
-        val iconSizePx = (96 * context.resources.displayMetrics.density).toInt().coerceIn(96, 320)
-        contacts.mapValues { (_, cached) ->
-            cached.photoUri?.let { uriStr ->
-                decodeShapedContactPhoto(context, uriStr, iconSizePx, iconShape)
-            }
-        }
-    }
-
-    private fun decodeShapedContactPhoto(
-        context: Context,
-        photoUriString: String,
-        sizePx: Int,
-        iconShape: IconShapeOption
-    ): ImageBitmap? {
-        return runCatching {
-            val uri = Uri.parse(photoUriString)
-            val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream)
-            } ?: return@runCatching null
-
-            try {
-                val safeSize = sizePx.coerceAtLeast(32)
-                val output = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(output)
-                val maskPath = createIconMaskPath(iconShape, safeSize.toFloat())
-                val save = canvas.save()
-                canvas.clipPath(maskPath)
-
-                // Center-crop square from raw contact photo
-                val minDim = minOf(raw.width, raw.height).coerceAtLeast(1)
-                val srcLeft = (raw.width - minDim) / 2
-                val srcTop = (raw.height - minDim) / 2
-                val srcRect = Rect(srcLeft, srcTop, srcLeft + minDim, srcTop + minDim)
-                val dstRect = Rect(0, 0, safeSize, safeSize)
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-                canvas.drawBitmap(raw, srcRect, dstRect, paint)
-                canvas.restoreToCount(save)
-                output.asImageBitmap()
-            } finally {
-                raw.recycle()
+                CachedContact(
+                    lookupKey = lookupKey,
+                    contactId = id,
+                    displayName = displayName,
+                    primaryPhone = phone,
+                    photoUri = photoUri
+                )
             }
         }.getOrNull()
     }
 
-    private data class RawContactRow(
-        val contactId: Long,
-        val lookupKey: String,
-        val displayName: String,
-        val photoUri: String?,
-        val hasPhone: Boolean
-    )
+    private fun loadPrimaryPhonesByLookupKey(
+        resolver: ContentResolver
+    ): Pair<Map<String, String>, Map<Long, String>> {
+        val byLookup = HashMap<String, String>(256)
+        val byId = HashMap<Long, String>(256)
+        val priorityByLookup = HashMap<String, Int>(256)
+        val priorityById = HashMap<Long, Int>(256)
+
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+            ContactsContract.CommonDataKinds.Phone.LOOKUP_KEY,
+            ContactsContract.CommonDataKinds.Phone.NUMBER,
+            ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY,
+            ContactsContract.CommonDataKinds.Phone.IS_PRIMARY
+        )
+
+        runCatching {
+            resolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection,
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
+                val lookupCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.LOOKUP_KEY)
+                val numCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                val superCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY)
+                val primaryCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.IS_PRIMARY)
+
+                while (cursor.moveToNext()) {
+                    val number = if (numCol >= 0) cursor.getString(numCol)?.trim().orEmpty() else ""
+                    if (number.isEmpty()) continue
+                    val isSuper = if (superCol >= 0) cursor.getInt(superCol) != 0 else false
+                    val isPrimary = if (primaryCol >= 0) cursor.getInt(primaryCol) != 0 else false
+                    val score = when {
+                        isSuper -> 3
+                        isPrimary -> 2
+                        else -> 1
+                    }
+
+                    val lk = if (lookupCol >= 0) cursor.getString(lookupCol)?.trim().orEmpty() else ""
+                    if (lk.isNotEmpty() && score > (priorityByLookup[lk] ?: 0)) {
+                        priorityByLookup[lk] = score
+                        byLookup[lk] = number
+                    }
+
+                    val cid = if (idCol >= 0) cursor.getLong(idCol) else -1L
+                    if (cid > 0L && score > (priorityById[cid] ?: 0)) {
+                        priorityById[cid] = score
+                        byId[cid] = number
+                    }
+                }
+            }
+        }
+        return byLookup to byId
+    }
+
+    private fun loadPrimaryPhoneForContactId(resolver: ContentResolver, contactId: Long): String? {
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.NUMBER,
+            ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY,
+            ContactsContract.CommonDataKinds.Phone.IS_PRIMARY
+        )
+        var bestPhone: String? = null
+        var bestScore = 0
+        runCatching {
+            resolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection,
+                "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
+                arrayOf(contactId.toString()),
+                null
+            )?.use { cursor ->
+                val numCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                val superCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY)
+                val primaryCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.IS_PRIMARY)
+                while (cursor.moveToNext()) {
+                    val number = if (numCol >= 0) cursor.getString(numCol)?.trim().orEmpty() else ""
+                    if (number.isEmpty()) continue
+                    val score = when {
+                        superCol >= 0 && cursor.getInt(superCol) != 0 -> 3
+                        primaryCol >= 0 && cursor.getInt(primaryCol) != 0 -> 2
+                        else -> 1
+                    }
+                    if (score > bestScore) {
+                        bestScore = score
+                        bestPhone = number
+                    }
+                }
+            }
+        }
+        return bestPhone
+    }
+
+    private fun decodeShapedContactPhoto(
+        resolver: ContentResolver,
+        photoUri: String,
+        sizePx: Int,
+        iconShape: IconShapeOption
+    ): ImageBitmap? {
+        return runCatching {
+            val uri = Uri.parse(photoUri)
+            resolver.openInputStream(uri)?.use { stream ->
+                val raw = BitmapFactory.decodeStream(stream) ?: return@use null
+                try {
+                    shapeSquarePhoto(raw, sizePx, iconShape).asImageBitmap()
+                } finally {
+                    raw.recycle()
+                }
+            }
+        }.getOrNull()
+    }
+
+    private fun shapeSquarePhoto(
+        raw: Bitmap,
+        sizePx: Int,
+        iconShape: IconShapeOption
+    ): Bitmap {
+        val safeSize = sizePx.coerceAtLeast(32)
+        val output = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val maskPath = createIconMaskPath(iconShape, safeSize.toFloat())
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+        val srcW = raw.width.coerceAtLeast(1)
+        val srcH = raw.height.coerceAtLeast(1)
+        val minDim = minOf(srcW, srcH)
+        val srcLeft = (srcW - minDim) / 2
+        val srcTop = (srcH - minDim) / 2
+        val srcRect = Rect(srcLeft, srcTop, srcLeft + minDim, srcTop + minDim)
+        val dstRect = Rect(0, 0, safeSize, safeSize)
+
+        val save = canvas.save()
+        canvas.clipPath(maskPath)
+        canvas.drawBitmap(raw, srcRect, dstRect, paint)
+        canvas.restoreToCount(save)
+        return output
+    }
 }

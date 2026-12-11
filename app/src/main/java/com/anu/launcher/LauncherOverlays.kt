@@ -505,9 +505,12 @@ internal fun LauncherInWindowOverlays(
             },
             onPinShortcutToDrawer = { shortcut ->
                 val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(context, shortcut.shortcutInfo)
-                stateHolder.addPinnedShortcutToDrawer(pinned)
+                val added = stateHolder.addPinnedShortcutToDrawer(pinned)
                 syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
-                callbacks.onShowToast("Added '${pinned.label}' to App Drawer")
+                callbacks.onShowToast(
+                    if (added) "Added '${pinned.label}' to App Drawer"
+                    else "'${pinned.label}' is already in App Drawer"
+                )
             },
             onPinShortcutToFolder = { shortcut, folderId ->
                 val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(context, shortcut.shortcutInfo)
@@ -1171,8 +1174,12 @@ private fun LauncherPinConfirmDialogsHost(
                         callbacks.onShowToast("Shortcut '${pinned.label}' added to $fName")
                     }
                     PinDestination.DrawerTarget -> {
-                        stateHolder.addPinnedShortcutToDrawer(pinned)
-                        callbacks.onShowToast("Shortcut '${pinned.label}' added to App Drawer")
+                        val (scId, added) = stateHolder.addPinnedShortcutToDrawerReturningId(pinned)
+                        ui.emitPickerAutoSelect("shortcut:$scId")
+                        callbacks.onShowToast(
+                            if (added) "Shortcut '${pinned.label}' added to App Drawer"
+                            else "'${pinned.label}' is already in App Drawer"
+                        )
                     }
                 }
                 syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
@@ -1282,8 +1289,12 @@ private fun LauncherPinConfirmDialogsHost(
                         callbacks.onShowToast("Shortcut '${sc.label}' added to $fName")
                     }
                     PinDestination.DrawerTarget -> {
-                        stateHolder.addPinnedShortcutToDrawer(sc)
-                        callbacks.onShowToast("Shortcut '${sc.label}' added to App Drawer")
+                        val (scId, added) = stateHolder.addPinnedShortcutToDrawerReturningId(sc)
+                        ui.emitPickerAutoSelect("shortcut:$scId")
+                        callbacks.onShowToast(
+                            if (added) "Shortcut '${sc.label}' added to App Drawer"
+                            else "'${sc.label}' is already in App Drawer"
+                        )
                     }
                 }
             }
@@ -1757,6 +1768,9 @@ private fun LauncherFolderManagementDialogsHost(
             alreadyPlacedBadgeText = "On page",
             requireNonEmptySelection = true,
             confirmLabel = "Add",
+            autoSelectTokenEvent = ui.pickerAutoSelectToken,
+            onCreateShortcutClick = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
+            onCreateContactClick = { ui.contactPickerDestination = PinDestination.DrawerTarget },
             onDismiss = { ui.isHomeAddItemPickerOpen = false },
             onConfirm = { _, selection ->
                 ui.isHomeAddItemPickerOpen = false
@@ -1800,6 +1814,9 @@ private fun LauncherFolderManagementDialogsHost(
             cachedContactPhotos = ui.cachedContactPhotos,
             initialName = "",
             confirmLabel = "Create",
+            autoSelectTokenEvent = ui.pickerAutoSelectToken,
+            onCreateShortcutClick = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
+            onCreateContactClick = { ui.contactPickerDestination = PinDestination.DrawerTarget },
             onDismiss = { ui.creatingFolderLocation = null },
             onConfirm = { name, selection ->
                 if (location == FolderLocation.DRAWER) {
@@ -1845,6 +1862,9 @@ private fun LauncherFolderManagementDialogsHost(
                 initialSelectedContactKeys = folder.contactLookupKeys.toSet(),
                 initialSelectedFolderIds = folder.childFolderIds.toSet(),
                 confirmLabel = "Save",
+                autoSelectTokenEvent = ui.pickerAutoSelectToken,
+                onCreateShortcutClick = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
+                onCreateContactClick = { ui.contactPickerDestination = PinDestination.DrawerTarget },
                 onDismiss = { ui.manageAppsFolderId = null },
                 onConfirm = { _, selection ->
                     stateHolder.updateFolderContents(
@@ -1876,6 +1896,9 @@ private fun LauncherFolderManagementDialogsHost(
                 initialName = "",
                 editingFolderId = parentId,
                 confirmLabel = "Create",
+                autoSelectTokenEvent = ui.pickerAutoSelectToken,
+                onCreateShortcutClick = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
+                onCreateContactClick = { ui.contactPickerDestination = PinDestination.DrawerTarget },
                 onDismiss = { ui.creatingSubfolderParentId = null },
                 onConfirm = { name, selection ->
                     val created = stateHolder.createNestedFolder(
@@ -2094,8 +2117,12 @@ private fun LauncherItemPickerDialogsHost(
                             callbacks.onShowToast("Notifications shortcut added to $fName")
                         }
                         PinDestination.DrawerTarget -> {
-                            stateHolder.addPinnedShortcutToDrawer(notifSc)
-                            callbacks.onShowToast("Notifications shortcut added to App Drawer")
+                            val (scId, added) = stateHolder.addPinnedShortcutToDrawerReturningId(notifSc)
+                            ui.emitPickerAutoSelect("shortcut:$scId")
+                            callbacks.onShowToast(
+                                if (added) "Notifications shortcut added to App Drawer"
+                                else "Notifications shortcut is already in App Drawer"
+                            )
                         }
                     }
                 }
@@ -2120,8 +2147,12 @@ private fun LauncherItemPickerDialogsHost(
                             callbacks.onShowToast("Lock Screen shortcut added to $fName")
                         }
                         PinDestination.DrawerTarget -> {
-                            stateHolder.addPinnedShortcutToDrawer(lockSc)
-                            callbacks.onShowToast("Lock Screen shortcut added to App Drawer")
+                            val (scId, added) = stateHolder.addPinnedShortcutToDrawerReturningId(lockSc)
+                            ui.emitPickerAutoSelect("shortcut:$scId")
+                            callbacks.onShowToast(
+                                if (added) "Lock Screen shortcut added to App Drawer"
+                                else "Lock Screen shortcut is already in App Drawer"
+                            )
                         }
                     }
                 }
@@ -2150,8 +2181,12 @@ private fun LauncherItemPickerDialogsHost(
                         callbacks.onShowToast("Shortcut '${pinned.label}' added to $fName")
                     }
                     PinDestination.DrawerTarget -> {
-                        stateHolder.addPinnedShortcutToDrawer(pinned)
-                        callbacks.onShowToast("Shortcut '${pinned.label}' added to App Drawer")
+                        val (scId, added) = stateHolder.addPinnedShortcutToDrawerReturningId(pinned)
+                        ui.emitPickerAutoSelect("shortcut:$scId")
+                        callbacks.onShowToast(
+                            if (added) "Shortcut '${pinned.label}' added to App Drawer"
+                            else "'${pinned.label}' is already in App Drawer"
+                        )
                     }
                 }
                 syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
@@ -2198,7 +2233,8 @@ private fun LauncherItemPickerDialogsHost(
                         callbacks.onShowToast("Contact '${cached.displayName}' added to $fName")
                     }
                     PinDestination.DrawerTarget -> {
-                        val added = stateHolder.addContactToDrawer(cached)
+                        val (lk, added) = stateHolder.addContactToDrawerReturningKey(cached)
+                        if (lk.isNotBlank()) ui.emitPickerAutoSelect("contact:$lk")
                         callbacks.onShowToast(
                             if (added) "Contact '${cached.displayName}' added to App Drawer"
                             else "'${cached.displayName}' is already in App Drawer"

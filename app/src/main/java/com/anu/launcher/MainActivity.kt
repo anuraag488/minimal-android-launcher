@@ -142,8 +142,11 @@ class MainActivity : ComponentActivity() {
                         showToast("Shortcut '${pinned.label}' added to $fName")
                     }
                     PinDestination.DrawerTarget -> {
-                        stateHolder.addPinnedShortcutToDrawer(pinned)
-                        showToast("Shortcut '${pinned.label}' added to App Drawer")
+                        val added = stateHolder.addPinnedShortcutToDrawer(pinned)
+                        showToast(
+                            if (added) "Shortcut '${pinned.label}' added to App Drawer"
+                            else "'${pinned.label}' is already in App Drawer"
+                        )
                     }
                 }
             } else {
@@ -336,8 +339,11 @@ class MainActivity : ComponentActivity() {
                                 showToast("Contact '${created.displayName}' added to $fName")
                             }
                             PinDestination.DrawerTarget -> {
-                                stateHolder.addContactToDrawer(created)
-                                showToast("Contact '${created.displayName}' added to App Drawer")
+                                val added = stateHolder.addContactToDrawer(created)
+                                showToast(
+                                    if (added) "Contact '${created.displayName}' added to App Drawer"
+                                    else "'${created.displayName}' is already in App Drawer"
+                                )
                             }
                         }
                     }
@@ -521,8 +527,11 @@ class MainActivity : ComponentActivity() {
                         showToast("Shortcut '${pinned.label}' added to $fName")
                     }
                     PinDestination.DrawerTarget -> {
-                        stateHolder.addPinnedShortcutToDrawer(pinned)
-                        showToast("Shortcut '${pinned.label}' added to App Drawer")
+                        val added = stateHolder.addPinnedShortcutToDrawer(pinned)
+                        showToast(
+                            if (added) "Shortcut '${pinned.label}' added to App Drawer"
+                            else "'${pinned.label}' is already in App Drawer"
+                        )
                     }
                 }
                 AppRepository.syncSystemPinnedShortcutsForPackage(
