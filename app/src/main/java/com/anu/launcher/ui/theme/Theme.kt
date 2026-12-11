@@ -576,8 +576,9 @@ private fun doesWallpaperSupportDarkText(wallpaperColors: WallpaperColors?): Boo
     return luminance > 0.72
 }
 
-val LocalLauncherPalette = staticCompositionLocalOf {
 val LocalWallpaperChangeTick = staticCompositionLocalOf { 0 }
+
+val LocalLauncherPalette = staticCompositionLocalOf {
     buildPaletteFromColorScheme(
         scheme = ClassicDarkColorScheme,
         isDark = true,
