@@ -545,10 +545,10 @@ fun PinnedShortcutIcon(
             }
         }
 
-        // Small bottom-right badge so pinned shortcuts are clearly distinguishable
+        // Small badge so pinned shortcuts are clearly distinguishable; shifts bottom-left when pinned so pin badge shares bottom-right with apps
         Box(
             modifier = Modifier
-                .align(Alignment.BottomEnd)
+                .align(if (isPinnedBadge) Alignment.BottomStart else Alignment.BottomEnd)
                 .size(badgeSize)
                 .clip(CircleShape)
                 .background(Color(0xEE0F172A))
@@ -575,7 +575,7 @@ fun PinnedShortcutIcon(
         }
 
         if (isPinnedBadge) {
-            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.TopStart))
+            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.BottomEnd))
         }
     }
 }
@@ -710,7 +710,7 @@ fun LockScreenShortcutIcon(
             )
         }
         if (isPinnedBadge) {
-            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.TopStart))
+            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.BottomEnd))
         }
     }
 }
@@ -752,7 +752,7 @@ fun AllNotificationsShortcutIcon(
             )
         }
         if (isPinnedBadge) {
-            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.TopStart))
+            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.BottomEnd))
         }
     }
 }

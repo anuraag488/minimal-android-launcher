@@ -212,6 +212,7 @@ internal class LauncherUiState {
     // Plain maps/floats (not Compose snapshot state) so scroll-time onGloballyPositioned
     // updates NEVER trigger LauncherRoot/HomeScreen/AppDrawerOverlay recompositions.
     val pageGridBounds = HashMap<Int, Rect>()
+    val pageScrollOffsetsPx = HashMap<Int, Float>()
     val homeTileBounds = HashMap<String, Rect>()
     val drawerTileBounds = HashMap<String, Rect>()
     var drawerTopY: Float = 0f
@@ -802,6 +803,7 @@ internal fun LauncherRoot(
             topZoneHeightPx = topZoneHeightPx,
             drawerHomeDropY = getDrawerHomeDropY(),
             gridBounds = ui.pageGridBounds[currentPageIndex],
+            pageScrollY = ui.pageScrollOffsetsPx[currentPageIndex] ?: 0f,
             homeTileBounds = ui.homeTileBounds,
             drawerTileBounds = ui.drawerTileBounds
         )
@@ -1225,7 +1227,9 @@ internal fun LauncherRoot(
             hoverTarget = hoverTarget,
             isDropTargetActive = ui.activeDrag?.isOverHomeCanvas == true && hoverTarget != HoverTarget.BottomCancelZone,
             isDragActive = ui.activeDrag?.hasEnteredDragMode == true,
+            dragPositionY = ui.activeDrag?.takeIf { it.isOverHomeCanvas }?.currentPosition?.y,
             onRegisterGridBounds = { pageIdx, rect -> ui.pageGridBounds[pageIdx] = rect },
+            onRegisterPageScrollY = { pageIdx, scrollY -> ui.pageScrollOffsetsPx[pageIdx] = scrollY },
             onRegisterTileBounds = { pageIdx, itemId, rect -> ui.homeTileBounds["$pageIdx:$itemId"] = rect },
             onUnregisterTileBounds = { pageIdx, itemId -> ui.homeTileBounds.remove("$pageIdx:$itemId") },
             onDoubleTapEmptySpace = {

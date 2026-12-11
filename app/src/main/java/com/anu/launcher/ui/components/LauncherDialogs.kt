@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -689,6 +690,7 @@ fun HomeBackgroundMenuDialog(
     currentPageIndex: Int,
     pageCount: Int,
     isPrimaryPage: Boolean,
+    isVerticalScrollEnabled: Boolean = false,
     hasMostUsedFolderOnHome: Boolean,
     hasNotificationsFolderOnHome: Boolean = false,
     onDismiss: () -> Unit,
@@ -701,6 +703,7 @@ fun HomeBackgroundMenuDialog(
     onAddPageLeft: () -> Unit,
     onAddPageRight: () -> Unit,
     onSetAsPrimaryPage: () -> Unit,
+    onToggleVerticalScroll: (Boolean) -> Unit = {},
     onRemoveCurrentPage: () -> Unit,
     onChangeWallpaper: () -> Unit,
     onOpenSettings: () -> Unit
@@ -767,6 +770,50 @@ fun HomeBackgroundMenuDialog(
                         onDismiss()
                         onSetAsPrimaryPage()
                     }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            onToggleVerticalScroll(!isVerticalScrollEnabled)
+                            onDismiss()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_down),
+                            contentDescription = null,
+                            tint = if (isVerticalScrollEnabled) LocalLauncherPalette.current.primary else LocalLauncherPalette.current.textPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column {
+                            Text(
+                                text = "Vertical scroll on this page",
+                                color = LocalLauncherPalette.current.textPrimary,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                text = "Scroll down to place more icons & widgets",
+                                color = LocalLauncherPalette.current.textMuted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = isVerticalScrollEnabled,
+                        onCheckedChange = { enabled ->
+                            onToggleVerticalScroll(enabled)
+                            onDismiss()
+                        }
+                    )
                 }
                 if (pageCount > 1) {
                     ActionMenuRow(

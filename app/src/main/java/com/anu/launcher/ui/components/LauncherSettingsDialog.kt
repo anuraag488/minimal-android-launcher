@@ -71,6 +71,7 @@ import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.HideFolderAppsMode
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGridConfig
+import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LayoutSpacingConfig
@@ -167,6 +168,9 @@ fun LauncherSettingsDialog(
     onConfigureWeatherClick: () -> Unit,
     onToggleShowCalendarInNotificationCard: (Boolean) -> Unit,
     onCalendarEventCountChange: (Int) -> Unit,
+    homePages: List<HomePage> = emptyList(),
+    primaryPageIndex: Int = 0,
+    onTogglePageVerticalScroll: (pageIndex: Int, enabled: Boolean) -> Unit = { _, _ -> },
     onHomeGridSizeChange: (columns: Int, rows: Int) -> Unit,
     onDrawerColumnsChange: (Int) -> Unit,
     onDrawerHeightPercentChange: (Int) -> Unit,
@@ -523,6 +527,34 @@ fun LauncherSettingsDialog(
                             checked = settings.removeWidgetPadding,
                             onCheckedChange = onToggleRemoveWidgetPadding
                         )
+
+                        if (homePages.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            HorizontalDivider(color = palette.divider)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Vertical scroll per page",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "Allow individual Home pages to scroll vertically for extra rows of apps & widgets",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                homePages.forEachIndexed { idx, page ->
+                                    val mainTag = if (idx == primaryPageIndex && homePages.size > 1) " (Main)" else ""
+                                    SettingToggleRow(
+                                        title = "Page ${idx + 1}$mainTag",
+                                        subtitle = if (page.verticalScrollEnabled) "Scrolls vertically" else "Fixed single screen",
+                                        checked = page.verticalScrollEnabled,
+                                        onCheckedChange = { enabled -> onTogglePageVerticalScroll(idx, enabled) }
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     // 3. App Drawer

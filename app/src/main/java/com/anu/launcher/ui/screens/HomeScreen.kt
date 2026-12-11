@@ -7,6 +7,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -39,11 +43,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
@@ -56,6 +64,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.anu.launcher.data.UpcomingCalendarEvent
@@ -65,6 +74,7 @@ import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGestureAction
+import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherFolder
@@ -82,6 +92,7 @@ import com.anu.launcher.ui.components.GridTileLabel
 import com.anu.launcher.ui.components.GridWidgetCard
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.widget.LauncherAppWidgetHost
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
@@ -104,7 +115,9 @@ fun HomeScreen(
     hoverTarget: HoverTarget?,
     isDropTargetActive: Boolean,
     isDragActive: Boolean,
+    dragPositionY: Float? = null,
     onRegisterGridBounds: (pageIndex: Int, rect: Rect) -> Unit,
+    onRegisterPageScrollY: (pageIndex: Int, scrollY: Float) -> Unit = { _, _ -> },
     onRegisterTileBounds: (pageIndex: Int, itemId: String, rect: Rect) -> Unit,
     onUnregisterTileBounds: (pageIndex: Int, itemId: String) -> Unit,
     onDoubleTapEmptySpace: () -> Unit,
@@ -157,6 +170,7 @@ fun HomeScreen(
     val latestOnFinishResize by rememberUpdatedState(onFinishResizeWidget)
     val latestOnSwipeUp by rememberUpdatedState(onSwipeUpHome)
     val latestOnSwipeDown by rememberUpdatedState(onSwipeDownHome)
+    val latestDragPosY by rememberUpdatedState(dragPositionY)
 
     Box(
         modifier = Modifier
@@ -269,21 +283,124 @@ fun HomeScreen(
                             bottom = if (showIndicatorRow) 0.dp else homeVerticalMargin
                         )
                 ) {
+                    val pageScrollState = key(page.id) { rememberScrollState() }
+                    val viewportHolder = remember(page.id) { HomeViewportBoundsHolder() }
+                    val pageSwipeThresholdPx = with(density) { 48.dp.toPx() }
+                    val edgeScrollZonePx = with(density) { 64.dp.toPx() }
+                    val edgeScrollStepPx = with(density) { 14.dp.toPx() }
+
+                    LaunchedEffect(pageIndex, page.verticalScrollEnabled, pageScrollState.value) {
+                        onRegisterPageScrollY(
+                            pageIndex,
+                            if (page.verticalScrollEnabled) pageScrollState.value.toFloat() else 0f
+                        )
+                    }
+                    DisposableEffect(pageIndex) {
+                        onDispose { onRegisterPageScrollY(pageIndex, 0f) }
+                    }
+
+                    LaunchedEffect(
+                        page.verticalScrollEnabled,
+                        isDropTargetActive,
+                        pagerState.currentPage == pageIndex
+                    ) {
+                        if (!page.verticalScrollEnabled || !isDropTargetActive || pagerState.currentPage != pageIndex) {
+                            return@LaunchedEffect
+                        }
+                        while (true) {
+                            val y = latestDragPosY
+                            val vp = viewportHolder.rect
+                            if (y != null && vp != null) {
+                                when {
+                                    y > vp.bottom - edgeScrollZonePx && pageScrollState.canScrollForward ->
+                                        pageScrollState.scrollBy(edgeScrollStepPx)
+                                    y < vp.top + edgeScrollZonePx && pageScrollState.canScrollBackward ->
+                                        pageScrollState.scrollBy(-edgeScrollStepPx)
+                                }
+                            }
+                            delay(16L)
+                        }
+                    }
+
+                    val pageBoundaryNestedScroll = remember(
+                        page.id,
+                        pageScrollState,
+                        isSwipeUpEnabled,
+                        isSwipeDownEnabled,
+                        isDragActive,
+                        resizingWidgetId,
+                        pageSwipeThresholdPx
+                    ) {
+                        var pullDownAtTop = 0f
+                        var pullUpAtBottom = 0f
+                        var triggered = false
+                        object : NestedScrollConnection {
+                            override fun onPostScroll(
+                                consumed: Offset,
+                                available: Offset,
+                                source: NestedScrollSource
+                            ): Offset {
+                                if (source != NestedScrollSource.UserInput || isDragActive || resizingWidgetId != null) {
+                                    pullDownAtTop = 0f
+                                    pullUpAtBottom = 0f
+                                    return Offset.Zero
+                                }
+                                if (consumed.y != 0f) {
+                                    pullDownAtTop = 0f
+                                    pullUpAtBottom = 0f
+                                    triggered = false
+                                    return Offset.Zero
+                                }
+                                if (!triggered && available.y > 0f && isSwipeDownEnabled && pageScrollState.value == 0) {
+                                    pullUpAtBottom = 0f
+                                    pullDownAtTop += available.y
+                                    if (pullDownAtTop >= pageSwipeThresholdPx) {
+                                        triggered = true
+                                        pullDownAtTop = 0f
+                                        latestOnSwipeDown()
+                                    }
+                                } else if (!triggered && available.y < 0f && isSwipeUpEnabled && !pageScrollState.canScrollForward) {
+                                    pullDownAtTop = 0f
+                                    pullUpAtBottom += -available.y
+                                    if (pullUpAtBottom >= pageSwipeThresholdPx) {
+                                        triggered = true
+                                        pullUpAtBottom = 0f
+                                        latestOnSwipeUp()
+                                    }
+                                }
+                                return Offset.Zero
+                            }
+
+                            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                                pullDownAtTop = 0f
+                                pullUpAtBottom = 0f
+                                triggered = false
+                                return Velocity.Zero
+                            }
+                        }
+                    }
+
                     // Free-placement configurable grid with 0.5-cell sub-grid precision
                     BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
+                            .clipToBounds()
                             .onGloballyPositioned { coords ->
-                                onRegisterGridBounds(pageIndex, coords.boundsInRoot())
+                                val bounds = coords.boundsInRoot()
+                                viewportHolder.rect = bounds
+                                onRegisterGridBounds(pageIndex, bounds)
                             }
                     ) {
                         val fullCols = state.settings.homeColumns
                         val fullRows = state.settings.homeRows
+                        val canvasSubRows = state.pageCanvasSubRows(page)
+                        val canvasFullRows = (canvasSubRows / HomeGridConfig.SUBGRID_SCALE).coerceAtLeast(fullRows)
                         val cellWidthDp = maxWidth / fullCols
                         val cellHeightDp = maxHeight / fullRows
                         val subCellWidthDp = maxWidth / state.subColumns
                         val subCellHeightDp = maxHeight / state.subRows
+                        val canvasHeightDp = subCellHeightDp * canvasSubRows
                         val subCellWidthPx = with(density) { subCellWidthDp.toPx() }
                         val subCellHeightPx = with(density) { subCellHeightDp.toPx() }
                         val baseIconSize = (minOf(cellWidthDp, cellHeightDp) * 0.64f).coerceIn(32.dp, 60.dp)
@@ -295,9 +412,30 @@ fun HomeScreen(
                             .coerceIn(24.dp, minOf(96.dp, maxSafeIconSize))
                         val iconShape = state.settings.iconShape
 
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (page.verticalScrollEnabled) {
+                                        Modifier
+                                            .nestedScroll(pageBoundaryNestedScroll)
+                                            .verticalScroll(
+                                                state = pageScrollState,
+                                                enabled = !isDragActive && resizingWidgetId == null
+                                            )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                        ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(canvasHeightDp)
+                        ) {
                         // Subtle grid cell guides while dragging over this page
                         if (isDropTargetActive && pagerState.currentPage == pageIndex) {
-                            for (r in 0 until fullRows) {
+                            for (r in 0 until canvasFullRows) {
                                 for (c in 0 until fullCols) {
                                     Box(
                                         modifier = Modifier
@@ -405,7 +543,7 @@ fun HomeScreen(
                                                 removePadding = item.removePadding ?: state.settings.removeWidgetPadding,
                                                 hasFolders = hasFolders,
                                                 maxSubColumns = state.subColumns,
-                                                maxSubRows = state.subRows,
+                                                maxSubRows = canvasSubRows,
                                                 subCellWidthPx = subCellWidthPx,
                                                 subCellHeightPx = subCellHeightPx,
                                                 onLongPressWidget = { onLongPressWidget(item.id) },
@@ -557,7 +695,7 @@ fun HomeScreen(
                                     is HomeItem.NotificationCard -> {
                                         val isCardResizing = resizingWidgetId == item.id
                                         val useDynamic = state.settings.notificationDynamicHeight && !isCardResizing
-                                        val availableBelowDp = (maxHeight - (subCellHeightDp * item.row)).coerceAtLeast(120.dp)
+                                        val availableBelowDp = (canvasHeightDp - (subCellHeightDp * item.row)).coerceAtLeast(120.dp)
                                         val effectiveMaxHeightDp = minOf(
                                             state.settings.notificationMaxHeightDp.dp,
                                             availableBelowDp
@@ -594,7 +732,7 @@ fun HomeScreen(
                                                 hasCalendarPermission = hasCalendarPermission,
                                                 upcomingEvents = upcomingCalendarEvents,
                                                 maxSubColumns = state.subColumns,
-                                                maxSubRows = state.subRows,
+                                                maxSubRows = canvasSubRows,
                                                 subCellWidthPx = subCellWidthPx,
                                                 subCellHeightPx = subCellHeightPx,
                                                 onRefreshWeather = onRefreshWeather,
@@ -650,7 +788,7 @@ fun HomeScreen(
                                                 cornerRadiusDp = state.settings.notificationCornerRadiusDp,
                                                 removeOuterPadding = state.settings.removeWidgetPadding,
                                                 maxSubColumns = state.subColumns,
-                                                maxSubRows = state.subRows,
+                                                maxSubRows = canvasSubRows,
                                                 subCellWidthPx = subCellWidthPx,
                                                 subCellHeightPx = subCellHeightPx,
                                                 onLaunchApp = { app ->
@@ -781,6 +919,8 @@ fun HomeScreen(
                                 }
                             }
                         }
+                        }
+                        }
                     }
                 }
             }
@@ -819,6 +959,10 @@ fun HomeScreen(
     }
 }
 
+
+private class HomeViewportBoundsHolder {
+    var rect: Rect? = null
+}
 
 private class HomeTilePositionHolder {
     var rootPosition: Offset = Offset.Zero

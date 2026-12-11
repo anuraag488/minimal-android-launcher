@@ -257,8 +257,8 @@ class LauncherStateHolder(
         rect: GridRect,
         ignoreItemId: String? = null
     ): Boolean {
-        if (!rect.isWithinGrid(state.subColumns, state.subRows)) return false
         val page = state.pages.getOrNull(pageIndex) ?: return false
+        if (!rect.isWithinGrid(state.subColumns, state.pageMaxSubRows(page))) return false
         return page.items.none { it.id != ignoreItemId && it.gridRect().overlaps(rect) }
     }
 
@@ -341,12 +341,12 @@ class LauncherStateHolder(
         builder: (GridRect) -> HomeItem
     ): LauncherState {
         val subCols = current.subColumns
-        val subRows = current.subRows
-        val safeCSpan = colSpan.coerceIn(1, subCols)
-        val safeRSpan = rowSpan.coerceIn(1, subRows)
         val idxSafe = safePageIndex(current, targetPageIndex)
         val targetPage = current.pages[idxSafe]
-        val slot = findFreeCellInList(targetPage.items, subCols, subRows, safeCSpan, safeRSpan, preferred)
+        val targetSubRows = current.pageMaxSubRows(targetPage)
+        val safeCSpan = colSpan.coerceIn(1, subCols)
+        val safeRSpan = rowSpan.coerceIn(1, targetSubRows)
+        val slot = findFreeCellInList(targetPage.items, subCols, targetSubRows, safeCSpan, safeRSpan, preferred)
         return if (slot != null) {
             val item = builder(slot)
             val nextPages = current.pages.mapIndexed { idx, page ->
@@ -1230,14 +1230,19 @@ class LauncherStateHolder(
 
             val overflowItems = mutableListOf<HomeItem>()
             val reflowedPages = current.pages.map { page ->
+                val pageSubRows = if (page.verticalScrollEnabled) {
+                    maxOf(subRows, HomeGridConfig.MAX_SCROLLABLE_SUB_ROWS)
+                } else {
+                    subRows
+                }
                 val placedOnPage = mutableListOf<HomeItem>()
                 page.items.forEach { item ->
                     val cSpan = item.colSpan.coerceIn(1, subCols)
-                    val rSpan = item.rowSpan.coerceIn(1, subRows)
+                    val rSpan = item.rowSpan.coerceIn(1, pageSubRows)
                     val slot = findFreeCellInList(
                         items = placedOnPage,
                         subColumns = subCols,
-                        subRows = subRows,
+                        subRows = pageSubRows,
                         colSpan = cSpan,
                         rowSpan = rSpan,
                         preferred = GridCell(item.col, item.row)
@@ -1303,6 +1308,63 @@ class LauncherStateHolder(
         update { current ->
             val safeIdx = pageIndex.coerceIn(0, (current.pages.size - 1).coerceAtLeast(0))
             current.copy(primaryPageIndex = safeIdx)
+        }
+    }
+
+    fun setPageVerticalScrollEnabled(pageIndex: Int, enabled: Boolean) {
+        if (pageIndex !in state.pages.indices) return
+        val existingPage = state.pages[pageIndex]
+        if (existingPage.verticalScrollEnabled == enabled) return
+        update { current ->
+            val page = current.pages.getOrNull(pageIndex) ?: return@update current
+            if (enabled) {
+                val nextPages = current.pages.mapIndexed { idx, p ->
+                    if (idx == pageIndex) p.copy(verticalScrollEnabled = true) else p
+                }
+                current.copy(pages = nextPages)
+            } else {
+                val subCols = current.subColumns
+                val subRows = current.subRows
+                val kept = mutableListOf<HomeItem>()
+                val overflow = mutableListOf<HomeItem>()
+                val (inBounds, outOfBounds) = page.items.partition {
+                    it.row + it.rowSpan <= subRows && it.col + it.colSpan <= subCols
+                }
+                kept.addAll(inBounds)
+                outOfBounds.forEach { item ->
+                    val cSpan = item.colSpan.coerceIn(1, subCols)
+                    val rSpan = item.rowSpan.coerceIn(1, subRows)
+                    val slot = findFreeCellInList(
+                        items = kept,
+                        subColumns = subCols,
+                        subRows = subRows,
+                        colSpan = cSpan,
+                        rowSpan = rSpan,
+                        preferred = GridCell(item.col, item.row.coerceAtMost(subRows - rSpan))
+                    )
+                    if (slot != null) {
+                        kept.add(withPosition(item, slot))
+                    } else {
+                        overflow.add(withPosition(item, GridRect(0, 0, cSpan, rSpan)))
+                    }
+                }
+                val nextPages = current.pages.mapIndexed { idx, p ->
+                    if (idx == pageIndex) p.copy(items = kept, verticalScrollEnabled = false) else p
+                }
+                var result = current.copy(pages = nextPages)
+                overflow.forEach { item ->
+                    result = placeItemWithOverflowPage(
+                        current = result,
+                        targetPageIndex = result.pages.lastIndex,
+                        colSpan = item.colSpan,
+                        rowSpan = item.rowSpan,
+                        preferred = null
+                    ) { rect ->
+                        withPosition(item, rect)
+                    }
+                }
+                result
+            }
         }
     }
 
@@ -1432,7 +1494,7 @@ class LauncherStateHolder(
                         val slot = findFreeCellInList(
                             items = replaced,
                             subColumns = current.subColumns,
-                            subRows = current.subRows,
+                            subRows = current.pageMaxSubRows(current.pages[targetIdx]),
                             colSpan = iconSpan,
                             rowSpan = iconSpan,
                             preferred = GridCell(col, row)
@@ -2309,7 +2371,7 @@ class LauncherStateHolder(
         val item = state.pages[sourcePageIndex].items.firstOrNull { it.id == itemId } ?: return false
         val targetIdx = safePageIndex(state, targetPageIndex)
         val subCols = state.subColumns
-        val subRows = state.subRows
+        val subRows = state.pageMaxSubRows(state.pages[targetIdx])
 
         val clampedCol = targetCell.col.coerceIn(0, subCols - item.colSpan)
         val clampedRow = targetCell.row.coerceIn(0, subRows - item.rowSpan)
@@ -3089,7 +3151,7 @@ class LauncherStateHolder(
         val page = state.pages[pageIdx]
         val existing = page.items.firstOrNull { it.id == itemId } ?: return false
         val subCols = state.subColumns
-        val subRows = state.subRows
+        val subRows = state.pageMaxSubRows(page)
 
         val (minColSpan, minRowSpan) = when (existing) {
             is HomeItem.Widget -> 1 to 1 // 0.5 x 0.5 cell minimum
@@ -3163,7 +3225,7 @@ class LauncherStateHolder(
         val page = state.pages[pageIdx]
         val existing = page.items.firstOrNull { it.id == itemId } ?: return false
         val subCols = state.subColumns
-        val subRows = state.subRows
+        val subRows = state.pageMaxSubRows(page)
 
         val (minColSpan, minRowSpan) = when (existing) {
             is HomeItem.Widget -> 1 to 1 // 0.5 x 0.5 cell minimum

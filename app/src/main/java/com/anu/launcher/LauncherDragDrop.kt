@@ -57,6 +57,7 @@ internal fun handleLauncherDragEnd(
         topZoneHeightPx = topZoneHeightPx,
         drawerHomeDropY = drawerHomeDropY,
         gridBounds = ui.pageGridBounds[livePageIndex],
+        pageScrollY = ui.pageScrollOffsetsPx[livePageIndex] ?: 0f,
         homeTileBounds = ui.homeTileBounds,
         drawerTileBounds = ui.drawerTileBounds
     )
@@ -834,6 +835,7 @@ internal fun computeHoverTarget(
     topZoneHeightPx: Float,
     drawerHomeDropY: Float,
     gridBounds: Rect?,
+    pageScrollY: Float = 0f,
     homeTileBounds: Map<String, Rect>,
     drawerTileBounds: Map<String, Rect>
 ): HoverTarget? {
@@ -984,7 +986,8 @@ internal fun computeHoverTarget(
     // 4. Snap to configurable sub-grid (0.5-cell) or full-cell slot for ghost placement preview
     if (gridBounds != null && gridBounds.width > 0f && gridBounds.height > 0f && gridBounds.contains(pos)) {
         val subCols = state.subColumns
-        val subRows = state.subRows
+        val viewportSubRows = state.subRows
+        val maxPageSubRows = state.pageCanvasSubRows(page)
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
         val (colSpan, rowSpan) = when (val pl = drag.payload) {
             is DragPayload.HomeWidget -> pl.colSpan to pl.rowSpan
@@ -993,9 +996,10 @@ internal fun computeHoverTarget(
             else -> iconSpan to iconSpan
         }
         val subCellW = gridBounds.width / subCols
-        val subCellH = gridBounds.height / subRows
+        val subCellH = gridBounds.height / viewportSubRows
+        val effectiveScrollY = if (page.verticalScrollEnabled) pageScrollY else 0f
         val rawSubCol = floor((pos.x - gridBounds.left) / subCellW).toInt()
-        val rawSubRow = floor((pos.y - gridBounds.top) / subCellH).toInt()
+        val rawSubRow = floor((pos.y - gridBounds.top + effectiveScrollY) / subCellH).toInt()
 
         val useSubSnap = state.settings.subGridPositioning ||
             drag.payload is DragPayload.HomeWidget ||
@@ -1014,7 +1018,7 @@ internal fun computeHoverTarget(
         }
 
         val targetCol = snappedCol.coerceIn(0, (subCols - colSpan).coerceAtLeast(0))
-        val targetRow = snappedRow.coerceIn(0, (subRows - rowSpan).coerceAtLeast(0))
+        val targetRow = snappedRow.coerceIn(0, (maxPageSubRows - rowSpan).coerceAtLeast(0))
         val slotRect = GridRect(targetCol, targetRow, colSpan, rowSpan)
         val canPlace = stateHolder.canPlaceOnPage(currentPageIndex, slotRect, ignoreItemId = excludedItemId)
         return HoverTarget.HomeGridSlot(slotRect, canPlace)

@@ -211,6 +211,7 @@ fun BuiltInAppDrawerCard(
     var fallbackSearchQuery by remember(item.id) { mutableStateOf("") }
     var fallbackAzLetter by remember(item.id) { mutableStateOf<String?>(null) }
     var fallbackShowHidden by remember(item.id) { mutableStateOf(false) }
+    var scrollToTopTrigger by remember(item.id) { mutableStateOf(0) }
     val widgetSearchQuery = bridge?.getWidgetSearchQuery?.invoke(item.id) ?: fallbackSearchQuery
     val widgetAzLetter = bridge?.getWidgetAzLetter?.invoke(item.id) ?: fallbackAzLetter
     val widgetShowHidden = bridge?.getWidgetShowHidden?.invoke(item.id) ?: fallbackShowHidden
@@ -411,6 +412,7 @@ fun BuiltInAppDrawerCard(
                             onClick = {
                                 keyboardController?.hide()
                                 focusManager.clearFocus()
+                                scrollToTopTrigger++
                             },
                             onLongClick = {
                                 keyboardController?.hide()
@@ -467,6 +469,7 @@ fun BuiltInAppDrawerCard(
                     onToggleShowHiddenItems = toggleWidgetShowHidden,
                     autoFocusSearch = false,
                     refreshKey = refreshKey,
+                    scrollToTopTrigger = scrollToTopTrigger,
                     isDraggingOverHome = bridge?.isDraggingOverHome == true,
                     isDraggingDrawerAppInDrawer = bridge != null && !bridge.isFullDrawerOpen && bridge.isDraggingDrawerAppInDrawer,
                     draggedAppKey = if (bridge != null && !bridge.isFullDrawerOpen) bridge.draggedAppKey else null,

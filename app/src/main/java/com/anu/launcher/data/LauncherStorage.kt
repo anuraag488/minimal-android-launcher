@@ -658,8 +658,15 @@ class LauncherStorage(context: Context) {
                 for (p in 0 until pagesArray.length()) {
                     val pageObj = pagesArray.optJSONObject(p) ?: continue
                     val pageId = pageObj.optString("id").ifBlank { UUID.randomUUID().toString() }
+                    val verticalScrollEnabled = pageObj.optBoolean("verticalScrollEnabled", false)
                     val itemsArr = pageObj.optJSONArray("items") ?: JSONArray()
-                    add(HomePage(id = pageId, items = parseHomeItems(itemsArr, foldersMap, shortcutsMap, contactsMap, settings)))
+                    add(
+                        HomePage(
+                            id = pageId,
+                            items = parseHomeItems(itemsArr, foldersMap, shortcutsMap, contactsMap, settings, verticalScrollEnabled),
+                            verticalScrollEnabled = verticalScrollEnabled
+                        )
+                    )
                 }
             }
         } else {
@@ -817,10 +824,15 @@ class LauncherStorage(context: Context) {
         foldersMap: Map<String, LauncherFolder>,
         shortcutsMap: MutableMap<String, PinnedShortcut>,
         contactsMap: Map<String, CachedContact>,
-        settings: LauncherSettings
+        settings: LauncherSettings,
+        verticalScrollEnabled: Boolean = false
     ): List<HomeItem> {
         val subCols = settings.subColumns
-        val subRows = settings.subRows
+        val subRows = if (verticalScrollEnabled) {
+            maxOf(settings.subRows, HomeGridConfig.MAX_SCROLLABLE_SUB_ROWS)
+        } else {
+            settings.subRows
+        }
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
         val placed = mutableListOf<HomeItem>()
         val occupied = mutableListOf<GridRect>()
@@ -1170,6 +1182,9 @@ class LauncherStorage(context: Context) {
         state.pages.forEach { page ->
             val pageObj = JSONObject()
             pageObj.put("id", page.id)
+            if (page.verticalScrollEnabled) {
+                pageObj.put("verticalScrollEnabled", true)
+            }
             val itemsArray = JSONArray()
             page.items.forEach { item ->
                 val obj = JSONObject()

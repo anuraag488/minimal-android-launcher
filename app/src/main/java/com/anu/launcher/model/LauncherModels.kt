@@ -21,6 +21,9 @@ object HomeGridConfig {
     const val MIN_DRAWER_COLUMNS = 3
     const val MAX_DRAWER_COLUMNS = 6
 
+    const val MAX_SCROLLABLE_ROWS = 40
+    const val MAX_SCROLLABLE_SUB_ROWS = MAX_SCROLLABLE_ROWS * SUBGRID_SCALE
+
     fun formatSubSpan(subUnits: Int): String {
         val whole = subUnits / SUBGRID_SCALE
         val rem = subUnits % SUBGRID_SCALE
@@ -1102,7 +1105,8 @@ sealed interface HomeItem {
 
 data class HomePage(
     val id: String,
-    val items: List<HomeItem> = emptyList()
+    val items: List<HomeItem> = emptyList(),
+    val verticalScrollEnabled: Boolean = false
 )
 
 data class LauncherSettings(
@@ -1224,6 +1228,23 @@ data class LauncherState(
     val subColumns: Int get() = settings.subColumns
     val subRows: Int get() = settings.subRows
     val safePrimaryPageIndex: Int get() = primaryPageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+
+    fun pageMaxSubRows(page: HomePage): Int =
+        if (page.verticalScrollEnabled) maxOf(subRows, HomeGridConfig.MAX_SCROLLABLE_SUB_ROWS) else subRows
+
+    fun pageMaxSubRows(pageIndex: Int): Int {
+        val page = pages.getOrNull(pageIndex) ?: return subRows
+        return pageMaxSubRows(page)
+    }
+
+    fun pageCanvasSubRows(page: HomePage): Int {
+        if (!page.verticalScrollEnabled) return subRows
+        val maxItemBottom = page.items.maxOfOrNull { it.row + it.rowSpan } ?: 0
+        val extraBuffer = 2 * HomeGridConfig.SUBGRID_SCALE
+        val desired = maxOf(subRows + extraBuffer, maxItemBottom + extraBuffer)
+        val aligned = ((desired + HomeGridConfig.SUBGRID_SCALE - 1) / HomeGridConfig.SUBGRID_SCALE) * HomeGridConfig.SUBGRID_SCALE
+        return aligned.coerceIn(subRows, pageMaxSubRows(page))
+    }
 
 
     fun topMostUsedEntries(

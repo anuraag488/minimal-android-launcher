@@ -1237,6 +1237,7 @@ internal fun LauncherDialogsHost(
             currentPageIndex = currentPageIndex,
             pageCount = launcherState.pages.size,
             isPrimaryPage = currentPageIndex == launcherState.safePrimaryPageIndex,
+            isVerticalScrollEnabled = launcherState.pages.getOrNull(currentPageIndex)?.verticalScrollEnabled == true,
             hasMostUsedFolderOnHome = launcherState.isFolderOnHome(SmartFolders.MOST_USED_ID),
             hasNotificationsFolderOnHome = launcherState.isFolderOnHome(SmartFolders.NOTIFICATIONS_ID),
             onDismiss = { ui.isHomeMenuOpen = false },
@@ -1268,6 +1269,13 @@ internal fun LauncherDialogsHost(
             onSetAsPrimaryPage = {
                 stateHolder.setPrimaryHomePage(currentPageIndex)
                 callbacks.onShowToast("Page ${currentPageIndex + 1} set as main Home page")
+            },
+            onToggleVerticalScroll = { enabled ->
+                stateHolder.setPageVerticalScrollEnabled(currentPageIndex, enabled)
+                callbacks.onShowToast(
+                    if (enabled) "Vertical scroll enabled on Page ${currentPageIndex + 1}"
+                    else "Vertical scroll disabled on Page ${currentPageIndex + 1}"
+                )
             },
             onRemoveCurrentPage = {
                 val targetPage = currentPageIndex
@@ -1359,6 +1367,9 @@ internal fun LauncherDialogsHost(
             onConfigureWeatherClick = { ui.isWeatherConfigOpen = true },
             onToggleShowCalendarInNotificationCard = { stateHolder.setShowCalendarInNotificationCard(it) },
             onCalendarEventCountChange = { stateHolder.setCalendarEventCount(it) },
+            homePages = launcherState.pages,
+            primaryPageIndex = launcherState.safePrimaryPageIndex,
+            onTogglePageVerticalScroll = { idx, enabled -> stateHolder.setPageVerticalScrollEnabled(idx, enabled) },
             onHomeGridSizeChange = { cols, rows -> stateHolder.setHomeGridSize(cols, rows) },
             onDrawerColumnsChange = { cols -> stateHolder.setDrawerColumns(cols) },
             onDrawerHeightPercentChange = { pct -> stateHolder.setDrawerHeightPercent(pct) },

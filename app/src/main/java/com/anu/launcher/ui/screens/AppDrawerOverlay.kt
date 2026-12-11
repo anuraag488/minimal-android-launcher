@@ -258,6 +258,7 @@ fun AppDrawerOverlay(
     onToggleShowHiddenItems: () -> Unit = {},
     autoFocusSearch: Boolean,
     refreshKey: Int = 0,
+    scrollToTopTrigger: Int = 0,
     isDraggingOverHome: Boolean,
     isDraggingDrawerAppInDrawer: Boolean,
     draggedAppKey: String?,
@@ -854,6 +855,11 @@ fun AppDrawerOverlay(
 
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
+    LaunchedEffect(scrollToTopTrigger) {
+        if (scrollToTopTrigger > 0) {
+            gridState.animateScrollToItem(0)
+        }
+    }
     var prevAzLetter by remember { mutableStateOf(selectedAzLetter) }
     LaunchedEffect(selectedAzLetter) {
         if (prevAzLetter != null && selectedAzLetter == null) {
@@ -1970,11 +1976,9 @@ fun AppDrawerOverlay(
 
                             if (azFilterResult.startsWith.isNotEmpty()) {
                                 item(span = { GridItemSpan(drawerCols) }, key = "az_header_starts", contentType = "section_header") {
-                                    Text(
-                                        text = "Starts with ${azFilterResult.letter}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.primary,
-                                        modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                                    DrawerSectionHeader(
+                                        title = "Starts with ${azFilterResult.letter}",
+                                        titleColor = palette.primary
                                     )
                                 }
 
@@ -2029,11 +2033,9 @@ fun AppDrawerOverlay(
 
                             if (azFilterResult.contains.isNotEmpty()) {
                                 item(span = { GridItemSpan(drawerCols) }, key = "az_header_contains", contentType = "section_header") {
-                                    Text(
-                                        text = "Contains ${azFilterResult.letter}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.textSecondary,
-                                        modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                                    DrawerSectionHeader(
+                                        title = "Contains ${azFilterResult.letter}",
+                                        titleColor = palette.textSecondary
                                     )
                                 }
 
@@ -2083,11 +2085,9 @@ fun AppDrawerOverlay(
                                 DrawerSectionOption.PINNED -> {
                                     if (showSections) {
                                         item(span = { GridItemSpan(drawerCols) }, key = "header_pinned_apps", contentType = "section_header") {
-                                            Text(
-                                                text = "Pinned",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = palette.primary,
-                                                modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                                            DrawerSectionHeader(
+                                                title = "Pinned",
+                                                titleColor = palette.primary
                                             )
                                         }
                                     }
@@ -2192,11 +2192,9 @@ fun AppDrawerOverlay(
                                 DrawerSectionOption.FOLDERS -> {
                                     if (showSections) {
                                         item(span = { GridItemSpan(drawerCols) }, key = "header_folders", contentType = "section_header") {
-                                            Text(
-                                                text = "Folders",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = palette.primary,
-                                                modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                                            DrawerSectionHeader(
+                                                title = "Folders",
+                                                titleColor = palette.primary
                                             )
                                         }
                                     }
@@ -2259,11 +2257,9 @@ fun AppDrawerOverlay(
                                 DrawerSectionOption.NOTIFICATIONS -> {
                                     if (showSections) {
                                         item(span = { GridItemSpan(drawerCols) }, key = "header_notified_apps", contentType = "section_header") {
-                                            Text(
-                                                text = "Notifications",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = palette.danger,
-                                                modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                                            DrawerSectionHeader(
+                                                title = "Notifications",
+                                                titleColor = palette.danger
                                             )
                                         }
                                     }
@@ -2320,11 +2316,9 @@ fun AppDrawerOverlay(
                                 DrawerSectionOption.MOST_USED -> {
                                     if (showSections) {
                                         item(span = { GridItemSpan(drawerCols) }, key = "header_most_used", contentType = "section_header") {
-                                            Text(
-                                                text = "Most Used",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = palette.tertiary,
-                                                modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                                            DrawerSectionHeader(
+                                                title = "Most Used",
+                                                titleColor = palette.tertiary
                                             )
                                         }
                                     }
@@ -2463,28 +2457,21 @@ fun AppDrawerOverlay(
 
                                     if (showSections) {
                                         item(span = { GridItemSpan(drawerCols) }, key = "header_recent_searches", contentType = "recent_header") {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(start = 4.dp, bottom = 2.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Text(
-                                                    text = "Recently Searched",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = palette.primary
-                                                )
-                                                Text(
-                                                    text = "Clear",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = palette.textMuted,
-                                                    modifier = Modifier
-                                                        .clip(recentChipShape)
-                                                        .clickable(onClick = onClearRecentSearches)
-                                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                                )
-                                            }
+                                            DrawerSectionHeader(
+                                                title = "Recently Searched",
+                                                titleColor = palette.primary,
+                                                trailing = {
+                                                    Text(
+                                                        text = "Clear",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = palette.textMuted,
+                                                        modifier = Modifier
+                                                            .clip(recentChipShape)
+                                                            .clickable(onClick = onClearRecentSearches)
+                                                            .padding(horizontal = 8.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                            )
                                         }
                                     }
 
@@ -2751,11 +2738,9 @@ fun AppDrawerOverlay(
                                 DrawerSectionOption.OTHER_APPS -> {
                                     if (showSections) {
                                         item(span = { GridItemSpan(drawerCols) }, key = "header_all_apps", contentType = "section_header") {
-                                            Text(
-                                                text = if (pinnedDrawerTiles.isNotEmpty() || notifiedDrawerApps.isNotEmpty() || mostUsedTiles.isNotEmpty() || resolvedRecentSearches.isNotEmpty()) "Other Apps" else "All Apps",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = palette.textSecondary,
-                                                modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                                            DrawerSectionHeader(
+                                                title = if (pinnedDrawerTiles.isNotEmpty() || notifiedDrawerApps.isNotEmpty() || mostUsedTiles.isNotEmpty() || resolvedRecentSearches.isNotEmpty()) "Other Apps" else "All Apps",
+                                                titleColor = palette.textSecondary
                                             )
                                         }
                                     }
@@ -2823,11 +2808,9 @@ fun AppDrawerOverlay(
                             }
 
                             item(span = { GridItemSpan(drawerCols) }, key = "header_shortcuts_search") {
-                                Text(
-                                    text = "Shortcuts",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = palette.primary,
-                                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                                DrawerSectionHeader(
+                                    title = "Shortcuts",
+                                    titleColor = palette.primary
                                 )
                             }
 
@@ -2865,11 +2848,9 @@ fun AppDrawerOverlay(
                             }
 
                             item(span = { GridItemSpan(drawerCols) }, key = "header_contacts_search") {
-                                Text(
-                                    text = "Contacts",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = palette.secondary,
-                                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                                DrawerSectionHeader(
+                                    title = "Contacts",
+                                    titleColor = palette.secondary
                                 )
                             }
 
@@ -3377,5 +3358,36 @@ private fun DrawerScrollToTopButton(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DrawerSectionHeader(
+    title: String,
+    titleColor: Color,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val palette = LocalLauncherPalette.current
+    val headerShape = RoundedCornerShape(10.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp)
+            .clip(headerShape)
+            .background(palette.cardSurfaceSubtle)
+            .border(0.75.dp, palette.borderSubtle, headerShape)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            color = titleColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        trailing?.invoke()
     }
 }
