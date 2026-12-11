@@ -33,9 +33,13 @@ fun createIconMaskPath(shape: IconShapeOption, sizePx: Float): AndroidPath {
                     val bounds = RectF()
                     copy.computeBounds(bounds, true)
                     val scaleBase = maxOf(bounds.width(), bounds.height()).takeIf { it > 1f } ?: 100f
+                    val scale = s / scaleBase
+                    val scaledW = bounds.width() * scale
+                    val scaledH = bounds.height() * scale
                     val matrix = Matrix().apply {
                         postTranslate(-bounds.left, -bounds.top)
-                        postScale(s / scaleBase, s / scaleBase)
+                        postScale(scale, scale)
+                        postTranslate((s - scaledW) / 2f, (s - scaledH) / 2f)
                     }
                     copy.transform(matrix)
                     copy

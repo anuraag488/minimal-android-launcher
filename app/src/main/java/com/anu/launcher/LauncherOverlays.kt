@@ -1136,7 +1136,7 @@ internal fun LauncherDialogsHost(
     pendingSystemPinRequest?.let { req ->
         val isWidget = req.requestType == LauncherApps.PinItemRequest.REQUEST_TYPE_APPWIDGET
         val pm = context.packageManager
-        val previewInfo = remember(req, launcherState.settings.iconShape, launcherState.settings.reshapeLegacyIcons) {
+        val previewInfo = remember(req, launcherState.settings.iconShape, launcherState.settings.reshapeLegacyIcons, launcherState.settings.normalizeIconSizes) {
             if (isWidget) {
                 val info = req.getAppWidgetProviderInfo(context)
                 val label = info?.loadLabel(pm)?.trim().orEmpty().ifEmpty { "Widget" }
@@ -1167,7 +1167,8 @@ internal fun LauncherDialogsHost(
                 val bmp = drawable?.toShapedIconBitmap(
                     sizePx = 128,
                     iconShape = launcherState.settings.iconShape,
-                    reshapeLegacy = launcherState.settings.reshapeLegacyIcons
+                    reshapeLegacy = launcherState.settings.reshapeLegacyIcons,
+                    normalizeSize = launcherState.settings.normalizeIconSizes
                 )
                 Triple(label, appName, bmp)
             }
@@ -1190,7 +1191,7 @@ internal fun LauncherDialogsHost(
     // Legacy INSTALL_SHORTCUT confirmation dialog
     pendingLegacyPinRequest?.let { legacyReq ->
         val sc = legacyReq.shortcut
-        val legacyPreview = remember(sc, launcherState.settings.iconShape, launcherState.settings.reshapeLegacyIcons) {
+        val legacyPreview = remember(sc, launcherState.settings.iconShape, launcherState.settings.reshapeLegacyIcons, launcherState.settings.normalizeIconSizes) {
             sc.iconBase64?.let { b64 ->
                 runCatching {
                     val bytes = Base64.decode(b64, Base64.DEFAULT)
@@ -1198,7 +1199,8 @@ internal fun LauncherDialogsHost(
                     BitmapDrawable(context.resources, bmp).toShapedIconBitmap(
                         sizePx = 128,
                         iconShape = launcherState.settings.iconShape,
-                        reshapeLegacy = launcherState.settings.reshapeLegacyIcons
+                        reshapeLegacy = launcherState.settings.reshapeLegacyIcons,
+                        normalizeSize = launcherState.settings.normalizeIconSizes
                     )
                 }.getOrNull()
             }
@@ -1362,6 +1364,7 @@ internal fun LauncherDialogsHost(
             },
             onIconSizePercentChange = { stateHolder.setIconSizePercent(it) },
             onIconShapeChange = { stateHolder.setIconShape(it) },
+            onToggleNormalizeIconSizes = { stateHolder.setNormalizeIconSizes(it) },
             onToggleReshapeLegacyIcons = { stateHolder.setReshapeLegacyIcons(it) },
             onToggleRemoveWidgetPadding = { stateHolder.setRemoveWidgetPadding(it) },
             onToggleTransparentStatusBar = { stateHolder.setTransparentStatusBar(it) },

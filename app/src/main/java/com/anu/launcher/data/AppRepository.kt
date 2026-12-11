@@ -33,14 +33,17 @@ import java.util.UUID
 import com.anu.launcher.ui.components.createIconMaskPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 object AppRepository {
 
     suspend fun loadLaunchableApps(
         context: Context,
         iconShape: IconShapeOption = IconShapeOption.SYSTEM,
-        reshapeLegacyIcons: Boolean = false
+        reshapeLegacyIcons: Boolean = false,
+        normalizeIconSizes: Boolean = true
     ): List<AppInfo> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
@@ -68,7 +71,8 @@ object AppRepository {
                     info.loadIcon(pm).toShapedIconBitmap(
                         sizePx = iconSizePx,
                         iconShape = iconShape,
-                        reshapeLegacy = reshapeLegacyIcons
+                        reshapeLegacy = reshapeLegacyIcons,
+                        normalizeSize = normalizeIconSizes
                     )
                 }.getOrNull()
 
@@ -86,7 +90,10 @@ object AppRepository {
 
     suspend fun loadAppShortcuts(
         context: Context,
-        app: AppInfo
+        app: AppInfo,
+        iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+        reshapeLegacyIcons: Boolean = false,
+        normalizeIconSizes: Boolean = true
     ): List<AppShortcutItem> = withContext(Dispatchers.IO) {
         val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return@withContext emptyList()
         if (!launcherApps.hasShortcutHostPermission()) return@withContext emptyList()
@@ -127,7 +134,12 @@ object AppRepository {
                     .ifEmpty { "Shortcut" }
                 val icon = runCatching {
                     launcherApps.getShortcutIconDrawable(shortcut, densityDpi)
-                        ?.toImageBitmap(iconSizePx)
+                        ?.toShapedIconBitmap(
+                            sizePx = iconSizePx,
+                            iconShape = iconShape,
+                            reshapeLegacy = reshapeLegacyIcons,
+                            normalizeSize = normalizeIconSizes
+                        )
                 }.getOrNull()
                 AppShortcutItem(
                     shortcutInfo = shortcut,
@@ -227,7 +239,8 @@ object AppRepository {
         context: Context,
         shortcuts: Map<String, PinnedShortcut>,
         iconShape: IconShapeOption,
-        reshapeLegacyIcons: Boolean
+        reshapeLegacyIcons: Boolean,
+        normalizeIconSizes: Boolean = true
     ): Map<String, ImageBitmap?> = withContext(Dispatchers.IO) {
         if (shortcuts.isEmpty()) return@withContext emptyMap()
 
@@ -277,7 +290,8 @@ object AppRepository {
                     liveDrawable.toShapedIconBitmap(
                         sizePx = iconSizePx,
                         iconShape = iconShape,
-                        reshapeLegacy = reshapeLegacyIcons
+                        reshapeLegacy = reshapeLegacyIcons,
+                        normalizeSize = normalizeIconSizes
                     )
                 }.getOrNull()
             } else if (!pinned.iconBase64.isNullOrBlank()) {
@@ -287,7 +301,8 @@ object AppRepository {
                     BitmapDrawable(context.resources, bmp).toShapedIconBitmap(
                         sizePx = iconSizePx,
                         iconShape = iconShape,
-                        reshapeLegacy = reshapeLegacyIcons
+                        reshapeLegacy = reshapeLegacyIcons,
+                        normalizeSize = normalizeIconSizes
                     )
                 }.getOrNull()
             } else if (pinned.packageName.isNotBlank()) {
@@ -295,7 +310,8 @@ object AppRepository {
                     context.packageManager.getApplicationIcon(pinned.packageName).toShapedIconBitmap(
                         sizePx = iconSizePx,
                         iconShape = iconShape,
-                        reshapeLegacy = reshapeLegacyIcons
+                        reshapeLegacy = reshapeLegacyIcons,
+                        normalizeSize = normalizeIconSizes
                     )
                 }.getOrNull()
             } else {
@@ -305,7 +321,10 @@ object AppRepository {
     }
 
     suspend fun loadAllAvailableAppShortcuts(
-        context: Context
+        context: Context,
+        iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+        reshapeLegacyIcons: Boolean = false,
+        normalizeIconSizes: Boolean = true
     ): List<AvailableAppShortcutItem> = withContext(Dispatchers.IO) {
         val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return@withContext emptyList()
         if (!runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)) {
@@ -344,7 +363,12 @@ object AppRepository {
                     }.getOrDefault(pkg)
                 }
                 val icon = runCatching {
-                    launcherApps.getShortcutIconDrawable(info, densityDpi)?.toImageBitmap(iconSizePx)
+                    launcherApps.getShortcutIconDrawable(info, densityDpi)?.toShapedIconBitmap(
+                        sizePx = iconSizePx,
+                        iconShape = iconShape,
+                        reshapeLegacy = reshapeLegacyIcons,
+                        normalizeSize = normalizeIconSizes
+                    )
                 }.getOrNull()
                 AvailableAppShortcutItem(
                     shortcutInfo = info,
@@ -370,6 +394,7 @@ object AppRepository {
         query: String,
         iconShape: IconShapeOption = IconShapeOption.SYSTEM,
         reshapeLegacyIcons: Boolean = false,
+        normalizeIconSizes: Boolean = true,
         limit: Int = 16
     ): List<AvailableAppShortcutItem> = withContext(Dispatchers.IO) {
         val q = query.trim()
@@ -442,7 +467,8 @@ object AppRepository {
                 launcherApps.getShortcutIconDrawable(info, densityDpi)?.toShapedIconBitmap(
                     sizePx = iconSizePx,
                     iconShape = iconShape,
-                    reshapeLegacy = reshapeLegacyIcons
+                    reshapeLegacy = reshapeLegacyIcons,
+                    normalizeSize = normalizeIconSizes
                 )
             }.getOrNull()
             AvailableAppShortcutItem(
@@ -456,7 +482,10 @@ object AppRepository {
     }
 
     suspend fun loadCreateShortcutActivities(
-        context: Context
+        context: Context,
+        iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+        reshapeLegacyIcons: Boolean = false,
+        normalizeIconSizes: Boolean = true
     ): List<CreateShortcutActivityItem> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_CREATE_SHORTCUT)
@@ -483,7 +512,14 @@ object AppRepository {
                         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
                     }.getOrDefault(pkg)
                 }
-                val icon = runCatching { info.loadIcon(pm)?.toImageBitmap(iconSizePx) }.getOrNull()
+                val icon = runCatching {
+                    info.loadIcon(pm)?.toShapedIconBitmap(
+                        sizePx = iconSizePx,
+                        iconShape = iconShape,
+                        reshapeLegacy = reshapeLegacyIcons,
+                        normalizeSize = normalizeIconSizes
+                    )
+                }.getOrNull()
                 CreateShortcutActivityItem(
                     label = label,
                     appName = appName,
@@ -587,15 +623,21 @@ object AppRepository {
 
     fun drawableToBase64Png(drawable: Drawable, maxSizePx: Int = 144): String? {
         return runCatching {
-            val rawWidth = drawable.intrinsicWidth.takeIf { it > 0 } ?: maxSizePx
-            val rawHeight = drawable.intrinsicHeight.takeIf { it > 0 } ?: maxSizePx
-            val scale = minOf(1f, maxSizePx.toFloat() / maxOf(rawWidth, rawHeight).toFloat())
-            val width = (rawWidth * scale).toInt().coerceAtLeast(1)
-            val height = (rawHeight * scale).toInt().coerceAtLeast(1)
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            drawable.setBounds(0, 0, canvas.width, canvas.height)
-            drawable.draw(canvas)
+            val bitmap = if (drawable is AdaptiveIconDrawable) {
+                val dim = maxSizePx.coerceIn(64, 192)
+                renderAdaptiveUnmaskedSquare(drawable, dim, drawWhiteIfNoBg = true)
+            } else {
+                val rawWidth = drawable.intrinsicWidth.takeIf { it > 0 } ?: maxSizePx
+                val rawHeight = drawable.intrinsicHeight.takeIf { it > 0 } ?: maxSizePx
+                val scale = minOf(1f, maxSizePx.toFloat() / maxOf(rawWidth, rawHeight).toFloat())
+                val width = (rawWidth * scale).toInt().coerceAtLeast(1)
+                val height = (rawHeight * scale).toInt().coerceAtLeast(1)
+                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bmp ->
+                    val canvas = Canvas(bmp)
+                    drawable.setBounds(0, 0, canvas.width, canvas.height)
+                    drawable.draw(canvas)
+                }
+            }
             val baos = ByteArrayOutputStream()
             try {
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, baos)
@@ -610,44 +652,41 @@ object AppRepository {
 internal fun Drawable.toShapedIconBitmap(
     sizePx: Int,
     iconShape: IconShapeOption,
-    reshapeLegacy: Boolean
+    reshapeLegacy: Boolean,
+    normalizeSize: Boolean = true
 ): ImageBitmap {
     val safeSize = sizePx.coerceAtLeast(32)
 
     if (this is AdaptiveIconDrawable) {
-        if (iconShape == IconShapeOption.SYSTEM) {
-            return renderSquareDrawable(this, safeSize).asImageBitmap()
-        }
-        return renderAdaptiveWithShape(this, safeSize, iconShape).asImageBitmap()
+        return renderAdaptiveWithShape(
+            adaptive = this,
+            sizePx = safeSize,
+            iconShape = iconShape,
+            reshapeLegacy = reshapeLegacy,
+            normalizeSize = normalizeSize
+        ).asImageBitmap()
     }
 
     // Legacy (non-adaptive) drawable
-    if (!reshapeLegacy) {
+    if (!reshapeLegacy && !normalizeSize) {
         return toImageBitmap(safeSize)
     }
-    return renderLegacyReshaped(this, safeSize, iconShape).asImageBitmap()
+    return renderLegacyNormalizedOrReshaped(
+        drawable = this,
+        sizePx = safeSize,
+        iconShape = iconShape,
+        reshapeLegacy = reshapeLegacy,
+        normalizeSize = normalizeSize
+    ).asImageBitmap()
 }
 
-private fun renderSquareDrawable(drawable: Drawable, sizePx: Int): Bitmap {
-    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    drawable.setBounds(0, 0, sizePx, sizePx)
-    drawable.draw(canvas)
-    return bitmap
-}
-
-private fun renderAdaptiveWithShape(
+private fun renderAdaptiveUnmaskedSquare(
     adaptive: AdaptiveIconDrawable,
     sizePx: Int,
-    iconShape: IconShapeOption
+    drawWhiteIfNoBg: Boolean
 ): Bitmap {
     val output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(output)
-    val maskPath = createIconMaskPath(iconShape, sizePx.toFloat())
-
-    val save = canvas.save()
-    canvas.clipPath(maskPath)
-
     // Adaptive layers are 108dp for a 72dp viewport -> 0.25x extra bleed on every side
     val inset = (sizePx * AdaptiveIconDrawable.getExtraInsetFraction()).roundToInt()
     val layerBounds = Rect(-inset, -inset, sizePx + inset, sizePx + inset)
@@ -656,7 +695,7 @@ private fun renderAdaptiveWithShape(
     if (bg != null) {
         bg.bounds = layerBounds
         bg.draw(canvas)
-    } else {
+    } else if (drawWhiteIfNoBg) {
         canvas.drawColor(AndroidColor.WHITE)
     }
 
@@ -665,32 +704,75 @@ private fun renderAdaptiveWithShape(
         fg.bounds = layerBounds
         fg.draw(canvas)
     }
-
-    canvas.restoreToCount(save)
     return output
 }
 
-private fun renderLegacyReshaped(
-    drawable: Drawable,
+private fun renderAdaptiveWithShape(
+    adaptive: AdaptiveIconDrawable,
     sizePx: Int,
-    iconShape: IconShapeOption
+    iconShape: IconShapeOption,
+    reshapeLegacy: Boolean,
+    normalizeSize: Boolean
 ): Bitmap {
-    // Render legacy drawable to a square working bitmap first
-    val rawBitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-    val rawCanvas = Canvas(rawBitmap)
-    val intrW = drawable.intrinsicWidth.takeIf { it > 0 } ?: sizePx
-    val intrH = drawable.intrinsicHeight.takeIf { it > 0 } ?: sizePx
-    val fitScale = minOf(sizePx.toFloat() / intrW.toFloat(), sizePx.toFloat() / intrH.toFloat())
-    val drawW = (intrW * fitScale).roundToInt().coerceIn(1, sizePx)
-    val drawH = (intrH * fitScale).roundToInt().coerceIn(1, sizePx)
-    val left = (sizePx - drawW) / 2
-    val top = (sizePx - drawH) / 2
-    drawable.setBounds(left, top, left + drawW, top + drawH)
-    drawable.draw(rawCanvas)
+    val unmasked = renderAdaptiveUnmaskedSquare(
+        adaptive = adaptive,
+        sizePx = sizePx,
+        drawWhiteIfNoBg = !normalizeSize
+    )
+    try {
+        if (normalizeSize) {
+            val metrics = analyzeIconBitmap(unmasked)
+            val isFullBleedAdaptive = metrics.opaqueSamples > 0 &&
+                metrics.contentW >= sizePx * 0.88f &&
+                metrics.contentH >= sizePx * 0.88f &&
+                metrics.overallOpaqueRatio >= 0.78f
+            if (!isFullBleedAdaptive) {
+                // Adaptive wrapper has transparent background or heavy outer padding: normalize visually
+                return renderNormalizedFromRawBitmap(
+                    rawBitmap = unmasked,
+                    metrics = metrics,
+                    sizePx = sizePx,
+                    iconShape = iconShape,
+                    reshapeLegacy = reshapeLegacy,
+                    normalizeSize = true
+                )
+            }
+        }
 
-    // Sample opaque pixels to detect full-bleed icons vs irregular silhouettes & pick a contrasting plate
+        val output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val maskPath = createIconMaskPath(iconShape, sizePx.toFloat())
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val save = canvas.save()
+        canvas.clipPath(maskPath)
+        canvas.drawBitmap(unmasked, 0f, 0f, paint)
+        canvas.restoreToCount(save)
+        return output
+    } finally {
+        unmasked.recycle()
+    }
+}
+
+private data class IconVisualMetrics(
+    val minX: Int,
+    val minY: Int,
+    val maxX: Int,
+    val maxY: Int,
+    val contentW: Int,
+    val contentH: Int,
+    val opaqueSamples: Int,
+    val overallOpaqueRatio: Float,
+    val bboxFillRatio: Float,
+    val aspectRatio: Float,
+    val avgLuminance: Double,
+    val perimeterColor: Int?
+)
+
+private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
+    val sizePx = rawBitmap.width.coerceAtLeast(1)
+    val heightPx = rawBitmap.height.coerceAtLeast(1)
     var minX = sizePx
-    var minY = sizePx
+    var minY = heightPx
     var maxX = -1
     var maxY = -1
     var opaqueSamples = 0
@@ -699,15 +781,14 @@ private fun renderLegacyReshaped(
     var sumG = 0L
     var sumB = 0L
 
-    val step = (sizePx / 48).coerceAtLeast(1)
+    val step = (maxOf(sizePx, heightPx) / 48).coerceAtLeast(1)
     var y = 0
-    while (y < sizePx) {
+    while (y < heightPx) {
         var x = 0
         while (x < sizePx) {
             totalSamples++
             val pixel = rawBitmap.getPixel(x, y)
-            val alpha = AndroidColor.alpha(pixel)
-            if (alpha >= 48) {
+            if (AndroidColor.alpha(pixel) >= 40) {
                 opaqueSamples++
                 if (x < minX) minX = x
                 if (y < minY) minY = y
@@ -722,54 +803,242 @@ private fun renderLegacyReshaped(
         y += step
     }
 
+    if (opaqueSamples == 0 || maxX < minX || maxY < minY) {
+        return IconVisualMetrics(
+            minX = 0,
+            minY = 0,
+            maxX = sizePx - 1,
+            maxY = heightPx - 1,
+            contentW = 0,
+            contentH = 0,
+            opaqueSamples = 0,
+            overallOpaqueRatio = 0f,
+            bboxFillRatio = 0f,
+            aspectRatio = 1f,
+            avgLuminance = 0.5,
+            perimeterColor = null
+        )
+    }
+
+    val contentW = (maxX - minX + 1).coerceAtLeast(1)
+    val contentH = (maxY - minY + 1).coerceAtLeast(1)
+    val maxDim = maxOf(contentW, contentH).coerceAtLeast(1)
+    val aspectRatio = minOf(contentW, contentH).toFloat() / maxDim.toFloat()
+
+    // Second fast pass inside the tight bounding box to measure fill density & perimeter color uniformity
+    val bboxStep = (maxDim / 36).coerceAtLeast(1)
+    var bboxTotal = 0
+    var bboxOpaque = 0
+    val perimeterPixels = ArrayList<Int>(128)
+
+    var by = minY
+    while (by <= maxY) {
+        var firstOpaqueInRow = -1
+        var lastOpaqueInRow = -1
+        var bx = minX
+        while (bx <= maxX) {
+            bboxTotal++
+            val px = rawBitmap.getPixel(bx, by)
+            if (AndroidColor.alpha(px) >= 40) {
+                bboxOpaque++
+                if (firstOpaqueInRow == -1) firstOpaqueInRow = px
+                lastOpaqueInRow = px
+            }
+            bx += bboxStep
+        }
+        if (firstOpaqueInRow != -1 && AndroidColor.alpha(firstOpaqueInRow) >= 210) {
+            perimeterPixels.add(firstOpaqueInRow)
+        }
+        if (lastOpaqueInRow != -1 && AndroidColor.alpha(lastOpaqueInRow) >= 210) {
+            perimeterPixels.add(lastOpaqueInRow)
+        }
+        by += bboxStep
+    }
+
+    val perimeterColor = if (perimeterPixels.size >= 14) {
+        var pR = 0L
+        var pG = 0L
+        var pB = 0L
+        perimeterPixels.forEach { px ->
+            pR += AndroidColor.red(px)
+            pG += AndroidColor.green(px)
+            pB += AndroidColor.blue(px)
+        }
+        val mR = (pR / perimeterPixels.size).toInt()
+        val mG = (pG / perimeterPixels.size).toInt()
+        val mB = (pB / perimeterPixels.size).toInt()
+        var totalDev = 0L
+        perimeterPixels.forEach { px ->
+            totalDev += abs(AndroidColor.red(px) - mR) +
+                abs(AndroidColor.green(px) - mG) +
+                abs(AndroidColor.blue(px) - mB)
+        }
+        val avgDev = totalDev.toFloat() / (perimeterPixels.size * 3f)
+        if (avgDev <= 26f) AndroidColor.rgb(mR, mG, mB) else null
+    } else {
+        null
+    }
+
+    val avgR = sumR / opaqueSamples
+    val avgG = sumG / opaqueSamples
+    val avgB = sumB / opaqueSamples
+    val avgLum = (0.299 * avgR + 0.587 * avgG + 0.114 * avgB) / 255.0
+
+    return IconVisualMetrics(
+        minX = minX,
+        minY = minY,
+        maxX = maxX,
+        maxY = maxY,
+        contentW = contentW,
+        contentH = contentH,
+        opaqueSamples = opaqueSamples,
+        overallOpaqueRatio = opaqueSamples.toFloat() / totalSamples.coerceAtLeast(1),
+        bboxFillRatio = bboxOpaque.toFloat() / bboxTotal.coerceAtLeast(1),
+        aspectRatio = aspectRatio,
+        avgLuminance = avgLum,
+        perimeterColor = perimeterColor
+    )
+}
+
+private fun renderLegacyNormalizedOrReshaped(
+    drawable: Drawable,
+    sizePx: Int,
+    iconShape: IconShapeOption,
+    reshapeLegacy: Boolean,
+    normalizeSize: Boolean
+): Bitmap {
+    val rawBitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    try {
+        val rawCanvas = Canvas(rawBitmap)
+        val intrW = drawable.intrinsicWidth.takeIf { it > 0 } ?: sizePx
+        val intrH = drawable.intrinsicHeight.takeIf { it > 0 } ?: sizePx
+        val fitScale = minOf(sizePx.toFloat() / intrW.toFloat(), sizePx.toFloat() / intrH.toFloat())
+        val drawW = (intrW * fitScale).roundToInt().coerceIn(1, sizePx)
+        val drawH = (intrH * fitScale).roundToInt().coerceIn(1, sizePx)
+        val left = (sizePx - drawW) / 2
+        val top = (sizePx - drawH) / 2
+        drawable.setBounds(left, top, left + drawW, top + drawH)
+        drawable.draw(rawCanvas)
+
+        val metrics = analyzeIconBitmap(rawBitmap)
+        return renderNormalizedFromRawBitmap(
+            rawBitmap = rawBitmap,
+            metrics = metrics,
+            sizePx = sizePx,
+            iconShape = iconShape,
+            reshapeLegacy = reshapeLegacy,
+            normalizeSize = normalizeSize
+        )
+    } finally {
+        rawBitmap.recycle()
+    }
+}
+
+private fun renderNormalizedFromRawBitmap(
+    rawBitmap: Bitmap,
+    metrics: IconVisualMetrics,
+    sizePx: Int,
+    iconShape: IconShapeOption,
+    reshapeLegacy: Boolean,
+    normalizeSize: Boolean
+): Bitmap {
     val output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     val outCanvas = Canvas(output)
-    val maskPath = createIconMaskPath(iconShape, sizePx.toFloat())
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-    val save = outCanvas.save()
-    outCanvas.clipPath(maskPath)
-
-    if (opaqueSamples == 0 || maxX < minX || maxY < minY) {
-        outCanvas.drawColor(0xFFF3F4F6.toInt())
-        outCanvas.drawBitmap(rawBitmap, 0f, 0f, paint)
-        outCanvas.restoreToCount(save)
-        rawBitmap.recycle()
+    if (metrics.opaqueSamples == 0 || metrics.contentW <= 0 || metrics.contentH <= 0) {
+        if (reshapeLegacy) {
+            val maskPath = createIconMaskPath(iconShape, sizePx.toFloat())
+            val save = outCanvas.save()
+            outCanvas.clipPath(maskPath)
+            outCanvas.drawColor(0xFFF3F4F6.toInt())
+            outCanvas.drawBitmap(rawBitmap, 0f, 0f, paint)
+            outCanvas.restoreToCount(save)
+        } else {
+            outCanvas.drawBitmap(rawBitmap, 0f, 0f, paint)
+        }
         return output
     }
 
-    val opaqueRatio = opaqueSamples.toFloat() / totalSamples.coerceAtLeast(1)
-    val contentW = (maxX - minX + 1).coerceAtLeast(1)
-    val contentH = (maxY - minY + 1).coerceAtLeast(1)
+    val srcRect = Rect(
+        metrics.minX,
+        metrics.minY,
+        (metrics.maxX + 1).coerceAtMost(rawBitmap.width),
+        (metrics.maxY + 1).coerceAtMost(rawBitmap.height)
+    )
 
-    if (opaqueRatio >= 0.84f && contentW >= sizePx * 0.86f && contentH >= sizePx * 0.86f) {
-        // Already full-bleed square icon: clip directly into the chosen shape
-        val srcRect = Rect(minX, minY, (maxX + 1).coerceAtMost(sizePx), (maxY + 1).coerceAtMost(sizePx))
-        val dstRect = Rect(0, 0, sizePx, sizePx)
-        outCanvas.drawBitmap(rawBitmap, srcRect, dstRect, paint)
-    } else {
-        // Irregular/transparent legacy icon: place cleanly centered onto a contrasting adaptive plate
-        val avgR = sumR / opaqueSamples
-        val avgG = sumG / opaqueSamples
-        val avgB = sumB / opaqueSamples
-        val luminance = (0.299 * avgR + 0.587 * avgG + 0.114 * avgB) / 255.0
-        val plateColor = if (luminance < 0.56) 0xFFF4F6FA.toInt() else 0xFF1E293B.toInt()
-        outCanvas.drawColor(plateColor)
+    if (reshapeLegacy) {
+        val maskPath = createIconMaskPath(iconShape, sizePx.toFloat())
+        val save = outCanvas.save()
+        outCanvas.clipPath(maskPath)
 
-        val targetBox = (sizePx * 0.68f)
-        val scale = minOf(targetBox / contentW.toFloat(), targetBox / contentH.toFloat())
-        val dstW = (contentW * scale).roundToInt().coerceAtLeast(1)
-        val dstH = (contentH * scale).roundToInt().coerceAtLeast(1)
-        val dstLeft = (sizePx - dstW) / 2
-        val dstTop = (sizePx - dstH) / 2
+        val isSquareFullBleed = metrics.aspectRatio >= 0.88f && metrics.bboxFillRatio >= 0.88f
+        val isSolidBadge = metrics.aspectRatio >= 0.88f && metrics.bboxFillRatio >= 0.68f
 
-        val srcRect = Rect(minX, minY, (maxX + 1).coerceAtMost(sizePx), (maxY + 1).coerceAtMost(sizePx))
-        val dstRect = Rect(dstLeft, dstTop, dstLeft + dstW, dstTop + dstH)
-        outCanvas.drawBitmap(rawBitmap, srcRect, dstRect, paint)
+        when {
+            isSquareFullBleed -> {
+                // Full-bleed square/near-square artwork: trim padding & clip edge-to-edge into mask
+                outCanvas.drawBitmap(rawBitmap, srcRect, Rect(0, 0, sizePx, sizePx), paint)
+            }
+            isSolidBadge && iconShape == IconShapeOption.CIRCLE && metrics.bboxFillRatio >= 0.74f -> {
+                // Solid circular/rounded badge inside a circle mask: seamless edge fill + edge-to-edge fit
+                val bgFill = metrics.perimeterColor
+                    ?: if (metrics.avgLuminance < 0.56) 0xFFF5F7FB.toInt() else 0xFF1E293B.toInt()
+                outCanvas.drawColor(bgFill)
+                outCanvas.drawBitmap(rawBitmap, srcRect, Rect(0, 0, sizePx, sizePx), paint)
+            }
+            isSolidBadge && metrics.perimeterColor != null -> {
+                // Solid rounded/circular badge with uniform colored edge: extend its own color to fill mask corners cleanly
+                outCanvas.drawColor(metrics.perimeterColor)
+                val targetBox = sizePx * 0.90f
+                val scale = minOf(targetBox / metrics.contentW.toFloat(), targetBox / metrics.contentH.toFloat())
+                val dstW = (metrics.contentW * scale).roundToInt().coerceAtLeast(1)
+                val dstH = (metrics.contentH * scale).roundToInt().coerceAtLeast(1)
+                val dstLeft = (sizePx - dstW) / 2
+                val dstTop = (sizePx - dstH) / 2
+                outCanvas.drawBitmap(rawBitmap, srcRect, Rect(dstLeft, dstTop, dstLeft + dstW, dstTop + dstH), paint)
+            }
+            else -> {
+                // Irregular / freeform silhouette: contrasting adaptive plate + visual-weight normalized glyph scale
+                val plateColor = if (metrics.avgLuminance < 0.56) 0xFFF5F7FB.toInt() else 0xFF1E293B.toInt()
+                outCanvas.drawColor(plateColor)
+                val weightFraction = if (normalizeSize) {
+                    (0.77f - 0.15f * metrics.bboxFillRatio.coerceIn(0.20f, 0.90f))
+                } else {
+                    0.68f
+                }
+                val targetBox = sizePx * weightFraction
+                val scale = minOf(targetBox / metrics.contentW.toFloat(), targetBox / metrics.contentH.toFloat())
+                val dstW = (metrics.contentW * scale).roundToInt().coerceAtLeast(1)
+                val dstH = (metrics.contentH * scale).roundToInt().coerceAtLeast(1)
+                val dstLeft = (sizePx - dstW) / 2
+                val dstTop = (sizePx - dstH) / 2
+                outCanvas.drawBitmap(rawBitmap, srcRect, Rect(dstLeft, dstTop, dstLeft + dstW, dstTop + dstH), paint)
+            }
+        }
+
+        outCanvas.restoreToCount(save)
+        return output
     }
 
-    outCanvas.restoreToCount(save)
-    rawBitmap.recycle()
+    // Optical visual-size normalization without forcing a background plate (Launcher3-style area balancing)
+    val shapeTargetArea = when (iconShape) {
+        IconShapeOption.CIRCLE -> 0.785f
+        IconShapeOption.TEARDROP -> 0.83f
+        IconShapeOption.SQUIRCLE, IconShapeOption.ROUNDED_SQUARE, IconShapeOption.SYSTEM -> 0.86f
+        IconShapeOption.SQUARE -> 0.94f
+    }
+    val maxDim = maxOf(metrics.contentW, metrics.contentH).coerceAtLeast(1).toFloat()
+    val actualAreaRatio = (metrics.bboxFillRatio * (metrics.contentW.toFloat() * metrics.contentH.toFloat()) / (maxDim * maxDim))
+        .coerceIn(0.28f, 1.0f)
+    val opticalFraction = sqrt(shapeTargetArea / actualAreaRatio).coerceIn(0.84f, 0.98f)
+    val targetBox = sizePx * opticalFraction
+    val scale = minOf(targetBox / metrics.contentW.toFloat(), targetBox / metrics.contentH.toFloat())
+    val dstW = (metrics.contentW * scale).roundToInt().coerceIn(1, sizePx)
+    val dstH = (metrics.contentH * scale).roundToInt().coerceIn(1, sizePx)
+    val dstLeft = (sizePx - dstW) / 2
+    val dstTop = (sizePx - dstH) / 2
+    outCanvas.drawBitmap(rawBitmap, srcRect, Rect(dstLeft, dstTop, dstLeft + dstW, dstTop + dstH), paint)
     return output
 }
 

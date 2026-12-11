@@ -62,6 +62,7 @@ import com.anu.launcher.data.WeatherRepository
 import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.toImageBitmap
+import com.anu.launcher.data.toShapedIconBitmap
 import com.anu.launcher.model.ActiveDrag
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppShortcutItem
@@ -75,6 +76,7 @@ import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
+import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedKeys
@@ -1973,12 +1975,14 @@ private fun LauncherDataEffects(
     LaunchedEffect(
         ui.refreshTrigger,
         launcherState.settings.iconShape,
-        launcherState.settings.reshapeLegacyIcons
+        launcherState.settings.reshapeLegacyIcons,
+        launcherState.settings.normalizeIconSizes
     ) {
         val loadedApps = AppRepository.loadLaunchableApps(
             context = context,
             iconShape = launcherState.settings.iconShape,
-            reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons
+            reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
+            normalizeIconSizes = launcherState.settings.normalizeIconSizes
         )
         ui.allApps = loadedApps
         stateHolder.reconcileInstalledApps(loadedApps)
@@ -1988,13 +1992,15 @@ private fun LauncherDataEffects(
         ui.refreshTrigger,
         launcherState.pinnedShortcuts,
         launcherState.settings.iconShape,
-        launcherState.settings.reshapeLegacyIcons
+        launcherState.settings.reshapeLegacyIcons,
+        launcherState.settings.normalizeIconSizes
     ) {
         ui.shortcutIcons = AppRepository.loadPinnedShortcutIcons(
             context = context,
             shortcuts = launcherState.pinnedShortcuts,
             iconShape = launcherState.settings.iconShape,
-            reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons
+            reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
+            normalizeIconSizes = launcherState.settings.normalizeIconSizes
         )
     }
 
@@ -2016,6 +2022,7 @@ private fun LauncherDataEffects(
         ui.drawerSearchQuery,
         launcherState.settings.iconShape,
         launcherState.settings.reshapeLegacyIcons,
+        launcherState.settings.normalizeIconSizes,
         ui.refreshTrigger,
         resumeTick
     ) {
@@ -2029,7 +2036,8 @@ private fun LauncherDataEffects(
             context = context,
             query = q,
             iconShape = launcherState.settings.iconShape,
-            reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons
+            reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
+            normalizeIconSizes = launcherState.settings.normalizeIconSizes
         )
     }
 
@@ -2062,8 +2070,20 @@ private fun LauncherDataEffects(
         } else {
             ui.hasShortcutPermission = AppRepository.hasShortcutPermission(context)
             val (shortcuts, createShortcuts, widgets) = withContext(Dispatchers.IO) {
-                val sc = AppRepository.loadAppShortcuts(context, target.app)
-                val createSc = loadCreateShortcutsForPackage(context, target.app.packageName)
+                val sc = AppRepository.loadAppShortcuts(
+                    context = context,
+                    app = target.app,
+                    iconShape = launcherState.settings.iconShape,
+                    reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
+                    normalizeIconSizes = launcherState.settings.normalizeIconSizes
+                )
+                val createSc = loadCreateShortcutsForPackage(
+                    context = context,
+                    packageName = target.app.packageName,
+                    iconShape = launcherState.settings.iconShape,
+                    reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
+                    normalizeIconSizes = launcherState.settings.normalizeIconSizes
+                )
                 val w = loadWidgetsForPackage(context, appWidgetManager, target.app.packageName)
                 Triple(sc, createSc, w)
             }
@@ -2087,8 +2107,18 @@ private fun LauncherDataEffects(
         if (ui.shortcutPickerDestination != null) {
             ui.isLoadingShortcuts = true
             ui.shortcutPickerHasHostPerm = AppRepository.hasShortcutPermission(context)
-            ui.availableAppShortcuts = AppRepository.loadAllAvailableAppShortcuts(context)
-            ui.availableCreateShortcuts = AppRepository.loadCreateShortcutActivities(context)
+            ui.availableAppShortcuts = AppRepository.loadAllAvailableAppShortcuts(
+                context = context,
+                iconShape = launcherState.settings.iconShape,
+                reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
+                normalizeIconSizes = launcherState.settings.normalizeIconSizes
+            )
+            ui.availableCreateShortcuts = AppRepository.loadCreateShortcutActivities(
+                context = context,
+                iconShape = launcherState.settings.iconShape,
+                reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
+                normalizeIconSizes = launcherState.settings.normalizeIconSizes
+            )
             ui.isLoadingShortcuts = false
         }
     }
@@ -2166,7 +2196,10 @@ private fun loadWidgetsForPackage(
 
 private fun loadCreateShortcutsForPackage(
     context: Context,
-    packageName: String
+    packageName: String,
+    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    reshapeLegacyIcons: Boolean = false,
+    normalizeIconSizes: Boolean = true
 ): List<CreateShortcutActivityItem> {
     if (packageName.isBlank()) return emptyList()
     val pm = context.packageManager
@@ -2180,7 +2213,14 @@ private fun loadCreateShortcutsForPackage(
         val actInfo = ri.activityInfo ?: return@mapNotNull null
         if (!actInfo.exported) return@mapNotNull null
         val label = runCatching { ri.loadLabel(pm).toString().trim() }.getOrDefault("").ifEmpty { appName }
-        val icon = runCatching { ri.loadIcon(pm).toImageBitmap(96) }.getOrNull()
+        val icon = runCatching {
+            ri.loadIcon(pm).toShapedIconBitmap(
+                sizePx = 96,
+                iconShape = iconShape,
+                reshapeLegacy = reshapeLegacyIcons,
+                normalizeSize = normalizeIconSizes
+            )
+        }.getOrNull()
         CreateShortcutActivityItem(
             label = label,
             appName = appName,

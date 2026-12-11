@@ -849,6 +849,10 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(iconShape = shape)) }
     }
 
+    fun setNormalizeIconSizes(normalize: Boolean) {
+        update { it.copy(settings = it.settings.copy(normalizeIconSizes = normalize)) }
+    }
+
     fun setReshapeLegacyIcons(reshape: Boolean) {
         update { it.copy(settings = it.settings.copy(reshapeLegacyIcons = reshape)) }
     }

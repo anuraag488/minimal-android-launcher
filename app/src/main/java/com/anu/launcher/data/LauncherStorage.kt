@@ -368,7 +368,8 @@ class LauncherStorage(context: Context) {
                     ?: IconAppearanceConfig.DEFAULT_SIZE_PERCENT
                 ).coerceIn(IconAppearanceConfig.MIN_SIZE_PERCENT, IconAppearanceConfig.MAX_SIZE_PERCENT),
             iconShape = IconShapeOption.fromStorageKey(settingsObj?.optString("iconShape")),
-            reshapeLegacyIcons = settingsObj?.optBoolean("reshapeLegacyIcons", false) ?: false,
+            normalizeIconSizes = settingsObj?.optBoolean("normalizeIconSizes", true) ?: true,
+            reshapeLegacyIcons = settingsObj?.optBoolean("reshapeLegacyIcons", true) ?: true,
             removeWidgetPadding = settingsObj?.optBoolean("removeWidgetPadding", false) ?: false,
             transparentStatusBar = settingsObj?.optBoolean("transparentStatusBar", true) ?: true,
             transparentNavigationBar = settingsObj?.optBoolean("transparentNavigationBar", true) ?: true,
@@ -1109,6 +1110,7 @@ class LauncherStorage(context: Context) {
             put("recentSearchCornerRadiusDp", state.settings.recentSearchCornerRadiusDp)
             put("iconSizePercent", state.settings.iconSizePercent)
             put("iconShape", state.settings.iconShape.storageKey)
+            put("normalizeIconSizes", state.settings.normalizeIconSizes)
             put("reshapeLegacyIcons", state.settings.reshapeLegacyIcons)
             put("removeWidgetPadding", state.settings.removeWidgetPadding)
             put("transparentStatusBar", state.settings.transparentStatusBar)

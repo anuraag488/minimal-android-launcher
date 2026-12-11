@@ -236,6 +236,7 @@ fun BuiltInAppDrawerCard(
         widgetSearchQuery,
         state.settings.iconShape,
         state.settings.reshapeLegacyIcons,
+        state.settings.normalizeIconSizes,
         refreshKey
     ) {
         val q = widgetSearchQuery.trim()
@@ -248,7 +249,8 @@ fun BuiltInAppDrawerCard(
             context = context,
             query = q,
             iconShape = state.settings.iconShape,
-            reshapeLegacyIcons = state.settings.reshapeLegacyIcons
+            reshapeLegacyIcons = state.settings.reshapeLegacyIcons,
+            normalizeIconSizes = state.settings.normalizeIconSizes
         )
     }
 

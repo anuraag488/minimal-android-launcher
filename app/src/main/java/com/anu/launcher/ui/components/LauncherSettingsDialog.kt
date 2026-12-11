@@ -146,6 +146,7 @@ fun LauncherSettingsDialog(
     onResetMostUsedHistory: () -> Unit,
     onIconSizePercentChange: (Int) -> Unit,
     onIconShapeChange: (IconShapeOption) -> Unit,
+    onToggleNormalizeIconSizes: (Boolean) -> Unit = {},
     onToggleReshapeLegacyIcons: (Boolean) -> Unit,
     onToggleRemoveWidgetPadding: (Boolean) -> Unit,
     onToggleTransparentStatusBar: (Boolean) -> Unit,
@@ -269,8 +270,11 @@ fun LauncherSettingsDialog(
 
     val spacingSummary = "Side ${settings.homeHorizontalMarginDp}dp • Vert ${settings.homeVerticalMarginDp}dp • Pad ${settings.iconTilePaddingDp}dp"
 
-    val iconsSummary = "${settings.iconSizePercent}% • ${settings.iconShape.label}" +
-        if (settings.reshapeLegacyIcons) " • Legacy reshaped" else ""
+    val iconsSummary = buildString {
+        append("${settings.iconSizePercent}% • ${settings.iconShape.label}")
+        if (settings.normalizeIconSizes) append(" • Normalized")
+        if (settings.reshapeLegacyIcons) append(" • Legacy reshaped")
+    }
 
     val includedTypes = buildList {
         if (settings.mostUsedIncludeApps) add("Apps")
@@ -1542,8 +1546,17 @@ fun LauncherSettingsDialog(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         SettingToggleRow(
+                            title = "Normalize icon sizes",
+                            subtitle = "Balance visual size across adaptive apps, padded icons, legacy icons, shortcuts, and folders",
+                            checked = settings.normalizeIconSizes,
+                            onCheckedChange = onToggleNormalizeIconSizes
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
                             title = "Reshape legacy icons",
-                            subtitle = "Place older non-adaptive icons onto a matching shaped plate for a uniform look",
+                            subtitle = "Clip or place older non-adaptive icons onto a matching shaped plate so every icon shares the same shape",
                             checked = settings.reshapeLegacyIcons,
                             onCheckedChange = onToggleReshapeLegacyIcons
                         )
