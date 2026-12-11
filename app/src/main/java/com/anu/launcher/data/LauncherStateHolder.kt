@@ -966,7 +966,8 @@ class LauncherStateHolder(
                     items = page.items.map { item ->
                         if (item is HomeItem.Widget && item.id == itemId) {
                             val currentlyRemoved = item.removePadding ?: defaultZero
-                            item.copy(removePadding = !currentlyRemoved)
+                            val nextRemove = !currentlyRemoved
+                            item.copy(removePadding = if (nextRemove == defaultZero) null else nextRemove)
                         } else {
                             item
                         }
@@ -984,7 +985,8 @@ class LauncherStateHolder(
             val nextWidgets = folder.widgets.map { fw ->
                 if (fw.id == folderWidgetId) {
                     val currentlyRemoved = fw.removePadding ?: defaultZero
-                    fw.copy(removePadding = !currentlyRemoved)
+                    val nextRemove = !currentlyRemoved
+                    fw.copy(removePadding = if (nextRemove == defaultZero) null else nextRemove)
                 } else {
                     fw
                 }

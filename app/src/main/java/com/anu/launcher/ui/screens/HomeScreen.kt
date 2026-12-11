@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -94,6 +95,7 @@ import com.anu.launcher.ui.components.GridWidgetCard
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
@@ -119,6 +121,8 @@ fun HomeScreen(
     dragPositionY: Float? = null,
     onRegisterGridBounds: (pageIndex: Int, rect: Rect) -> Unit,
     onRegisterPageScrollY: (pageIndex: Int, scrollY: Float) -> Unit = { _, _ -> },
+    onRegisterPageScrollController: (pageId: String, isScrolled: () -> Boolean, scrollToTop: () -> Unit) -> Unit = { _, _, _ -> },
+    onUnregisterPageScrollController: (pageId: String) -> Unit = {},
     onRegisterTileBounds: (pageIndex: Int, itemId: String, rect: Rect) -> Unit,
     onUnregisterTileBounds: (pageIndex: Int, itemId: String) -> Unit,
     onDoubleTapEmptySpace: () -> Unit,
@@ -286,6 +290,7 @@ fun HomeScreen(
                         )
                 ) {
                     val pageScrollState = key(page.id) { rememberScrollState() }
+                    val pageScope = rememberCoroutineScope()
                     val viewportHolder = remember(page.id) { HomeViewportBoundsHolder() }
                     val pageSwipeThresholdPx = with(density) { 48.dp.toPx() }
                     val edgeScrollZonePx = with(density) { 64.dp.toPx() }
@@ -299,6 +304,20 @@ fun HomeScreen(
                     }
                     DisposableEffect(pageIndex) {
                         onDispose { onRegisterPageScrollY(pageIndex, 0f) }
+                    }
+                    DisposableEffect(page.id, page.verticalScrollEnabled, pageScrollState, pageScope) {
+                        if (page.verticalScrollEnabled) {
+                            onRegisterPageScrollController(
+                                page.id,
+                                { pageScrollState.value > 0 },
+                                { pageScope.launch { pageScrollState.animateScrollTo(0) } }
+                            )
+                        } else {
+                            onUnregisterPageScrollController(page.id)
+                        }
+                        onDispose {
+                            onUnregisterPageScrollController(page.id)
+                        }
                     }
 
                     LaunchedEffect(
@@ -548,7 +567,7 @@ fun HomeScreen(
                                                 isResizing = isWidgetResizing,
                                                 paddingDp = when (item.removePadding) {
                                                     true -> 0
-                                                    false -> state.settings.widgetPaddingDp.coerceAtLeast(LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP)
+                                                    false -> state.settings.widgetPaddingDp.takeIf { it > 0 } ?: LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
                                                     null -> state.settings.widgetPaddingDp
                                                 },
                                                 hasFolders = hasFolders,

@@ -301,7 +301,9 @@ fun AppDrawerOverlay(
     onEmbeddedSwipeDownAtTop: (() -> Unit)? = null,
     onEmbeddedSwipeUpAtBottom: (() -> Unit)? = null,
     onSearchFocusChange: ((Boolean) -> Unit)? = null,
-    onExternalAzPadOverlayChange: ((ActiveAzPadOverlayState?) -> Unit)? = null
+    onExternalAzPadOverlayChange: ((ActiveAzPadOverlayState?) -> Unit)? = null,
+    onRegisterScrollController: ((isScrolled: () -> Boolean, scrollToTop: () -> Unit) -> Unit)? = null,
+    onUnregisterScrollController: (() -> Unit)? = null
 ) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
@@ -857,6 +859,15 @@ fun AppDrawerOverlay(
 
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
+    DisposableEffect(gridState, scope, onRegisterScrollController, onUnregisterScrollController) {
+        onRegisterScrollController?.invoke(
+            { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 },
+            { scope.launch { gridState.animateScrollToItem(0) } }
+        )
+        onDispose {
+            onUnregisterScrollController?.invoke()
+        }
+    }
     LaunchedEffect(scrollToTopTrigger) {
         if (scrollToTopTrigger > 0) {
             gridState.animateScrollToItem(0)

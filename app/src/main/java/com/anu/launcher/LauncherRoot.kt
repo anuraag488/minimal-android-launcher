@@ -224,6 +224,8 @@ internal class LauncherUiState {
     // updates NEVER trigger LauncherRoot/HomeScreen/AppDrawerOverlay recompositions.
     val pageGridBounds = HashMap<Int, Rect>()
     val pageScrollOffsetsPx = HashMap<Int, Float>()
+    val pageScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
+    val drawerWidgetScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
     val homeTileBounds = HashMap<String, Rect>()
     val drawerTileBounds = HashMap<String, Rect>()
     var drawerTopY: Float = 0f
@@ -696,11 +698,18 @@ internal fun LauncherRoot(
         ui.widgetShowHiddenItems.keys.toList().forEach { id ->
             if (id !in activeWidgetIds) ui.widgetShowHiddenItems.remove(id)
         }
+        ui.drawerWidgetScrollControllers.keys.toList().forEach { id ->
+            if (id !in activeWidgetIds) ui.drawerWidgetScrollControllers.remove(id)
+        }
+        val activePageIds = launcherState.pages.mapTo(HashSet()) { it.id }
+        ui.pageScrollControllers.keys.toList().forEach { pid ->
+            if (pid !in activePageIds) ui.pageScrollControllers.remove(pid)
+        }
     }
 
     BackHandler(enabled = true) {
-        val currentPageDrawerWidgets = launcherState.pages
-            .getOrNull(pagerState.currentPage)
+        val currentPage = launcherState.pages.getOrNull(pagerState.currentPage)
+        val currentPageDrawerWidgets = currentPage
             ?.items
             ?.filterIsInstance<HomeItem.AppDrawerWidget>()
             .orEmpty()
@@ -713,6 +722,16 @@ internal fun LauncherRoot(
         val activeHiddenWidgetId = currentPageDrawerWidgets.firstOrNull {
             ui.widgetShowHiddenItems[it.id] == true
         }?.id
+        val scrolledDrawerWidgetAction = currentPageDrawerWidgets.firstNotNullOfOrNull { widget ->
+            val controller = ui.drawerWidgetScrollControllers[widget.id]
+            if (controller != null && controller.first()) controller.second else null
+        }
+        val scrolledVerticalPageAction = currentPage
+            ?.takeIf { it.verticalScrollEnabled }
+            ?.let { page ->
+                val controller = ui.pageScrollControllers[page.id]
+                if (controller != null && controller.first()) controller.second else null
+            }
 
         when {
             ui.activeDrag != null -> {
@@ -751,7 +770,15 @@ internal fun LauncherRoot(
             activeHiddenWidgetId != null -> {
                 ui.widgetShowHiddenItems.remove(activeHiddenWidgetId)
             }
-            pagerState.currentPage != launcherState.safePrimaryPageIndex -> scope.launch { pagerState.animateScrollToPage(launcherState.safePrimaryPageIndex) }
+            scrolledDrawerWidgetAction != null -> {
+                scrolledDrawerWidgetAction()
+            }
+            scrolledVerticalPageAction != null -> {
+                scrolledVerticalPageAction()
+            }
+            pagerState.currentPage != launcherState.safePrimaryPageIndex -> scope.launch {
+                pagerState.animateScrollToPage(launcherState.safePrimaryPageIndex)
+            }
         }
     }
 
@@ -1225,6 +1252,12 @@ internal fun LauncherRoot(
         },
         onUpdateWidgetAzPadOverlay = { overlayState ->
             ui.activeWidgetAzPadOverlay = overlayState
+        },
+        onRegisterWidgetScrollController = { widgetId, isScrolled, scrollToTop ->
+            ui.drawerWidgetScrollControllers[widgetId] = isScrolled to scrollToTop
+        },
+        onUnregisterWidgetScrollController = { widgetId ->
+            ui.drawerWidgetScrollControllers.remove(widgetId)
         }
     )
 
@@ -1273,6 +1306,12 @@ internal fun LauncherRoot(
             dragPositionY = ui.activeDrag?.takeIf { it.isOverHomeCanvas }?.currentPosition?.y,
             onRegisterGridBounds = { pageIdx, rect -> ui.pageGridBounds[pageIdx] = rect },
             onRegisterPageScrollY = { pageIdx, scrollY -> ui.pageScrollOffsetsPx[pageIdx] = scrollY },
+            onRegisterPageScrollController = { pageId, isScrolled, scrollToTop ->
+                ui.pageScrollControllers[pageId] = isScrolled to scrollToTop
+            },
+            onUnregisterPageScrollController = { pageId ->
+                ui.pageScrollControllers.remove(pageId)
+            },
             onRegisterTileBounds = { pageIdx, itemId, rect -> ui.homeTileBounds["$pageIdx:$itemId"] = rect },
             onUnregisterTileBounds = { pageIdx, itemId -> ui.homeTileBounds.remove("$pageIdx:$itemId") },
             onDoubleTapEmptySpace = {

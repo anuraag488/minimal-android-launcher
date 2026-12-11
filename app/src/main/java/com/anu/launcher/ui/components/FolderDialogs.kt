@@ -1717,7 +1717,7 @@ fun FolderOpenOverlay(
                                             isEditing = editingWidgetId == fw.id,
                                             paddingDp = when (fw.removePadding) {
                                                 true -> 0
-                                                false -> defaultWidgetPaddingDp.coerceAtLeast(LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP)
+                                                false -> defaultWidgetPaddingDp.takeIf { it > 0 } ?: LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
                                                 null -> defaultWidgetPaddingDp
                                             },
                                             onLongPress = { editingWidgetId = fw.id },

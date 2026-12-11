@@ -124,7 +124,9 @@ class AppDrawerWidgetHostBridge(
     val onSwipeDownAtTop: (() -> Unit)? = null,
     val onSwipeUpAtBottom: (() -> Unit)? = null,
     val onWidgetSearchFocusChange: (widgetId: String, focused: Boolean) -> Unit = { _, _ -> },
-    val onUpdateWidgetAzPadOverlay: (ActiveAzPadOverlayState?) -> Unit = {}
+    val onUpdateWidgetAzPadOverlay: (ActiveAzPadOverlayState?) -> Unit = {},
+    val onRegisterWidgetScrollController: (widgetId: String, isScrolled: () -> Boolean, scrollToTop: () -> Unit) -> Unit = { _, _, _ -> },
+    val onUnregisterWidgetScrollController: (widgetId: String) -> Unit = {}
 )
 
 val LocalAppDrawerWidgetHostBridge = compositionLocalOf<AppDrawerWidgetHostBridge?> { null }
@@ -184,6 +186,7 @@ fun BuiltInAppDrawerCard(
         onDispose {
             bridge?.onWidgetSearchFocusChange?.invoke(item.id, false)
             bridge?.onUpdateWidgetAzPadOverlay?.invoke(null)
+            bridge?.onUnregisterWidgetScrollController?.invoke(item.id)
         }
     }
 
@@ -651,6 +654,12 @@ fun BuiltInAppDrawerCard(
                         } else {
                             bridge?.onUpdateWidgetAzPadOverlay?.invoke(null)
                         }
+                    },
+                    onRegisterScrollController = { isScrolled, scrollToTop ->
+                        bridge?.onRegisterWidgetScrollController?.invoke(item.id, isScrolled, scrollToTop)
+                    },
+                    onUnregisterScrollController = {
+                        bridge?.onUnregisterWidgetScrollController?.invoke(item.id)
                     }
                 )
             }
