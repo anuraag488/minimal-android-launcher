@@ -304,9 +304,9 @@ enum class DrawerAzPadPosition(
     val storageKey: String,
     val label: String
 ) {
-    BOTTOM_LEFT("bottom_left", "Bottom left"),
+    BOTTOM_LEFT("bottom_left", "Left"),
     BOTTOM_CENTER("bottom_center", "Center"),
-    BOTTOM_RIGHT("bottom_right", "Bottom right");
+    BOTTOM_RIGHT("bottom_right", "Right");
 
     companion object {
         fun fromStorageKey(key: String?): DrawerAzPadPosition {
@@ -1076,6 +1076,7 @@ data class HomePage(
 
 data class LauncherSettings(
     val showPageIndicator: Boolean = true,
+    val autoRemoveEmptyPages: Boolean = false,
     val homeHorizontalMarginDp: Int = LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP,
     val homeVerticalMarginDp: Int = LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP,
     val iconTilePaddingDp: Int = LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP,

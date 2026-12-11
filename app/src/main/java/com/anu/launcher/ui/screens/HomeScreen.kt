@@ -265,6 +265,7 @@ fun HomeScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
                 state = pagerState,
+                key = { index -> state.pages.getOrNull(index)?.id ?: index },
                 beyondViewportPageCount = if (isDragActive) state.pages.size.coerceAtLeast(1) else 1,
                 userScrollEnabled = state.pages.size > 1 && !isDragActive && resizingWidgetId == null,
                 modifier = Modifier
@@ -613,6 +614,7 @@ fun HomeScreen(
                                                         appKey = item.appKey,
                                                         sourcePageIndex = pageIndex
                                                     ),
+                                                    dragKey = item.id,
                                                     boundsKey = "$pageIndex:${item.id}",
                                                     isBeingDragged = draggedHomeItemId == item.id,
                                                     isMergeHighlighted = isHighlighted,
@@ -680,6 +682,7 @@ fun HomeScreen(
                                                         folderId = folder.id,
                                                         sourcePageIndex = pageIndex
                                                     ),
+                                                    dragKey = item.id,
                                                     boundsKey = "$pageIndex:${item.id}",
                                                     isBeingDragged = draggedHomeItemId == item.id,
                                                     isMergeHighlighted = isHighlighted,
@@ -862,6 +865,7 @@ fun HomeScreen(
                                                         shortcutId = sc.id,
                                                         sourcePageIndex = pageIndex
                                                     ),
+                                                    dragKey = item.id,
                                                     boundsKey = "$pageIndex:${item.id}",
                                                     isBeingDragged = draggedHomeItemId == item.id,
                                                     isMergeHighlighted = false,
@@ -911,6 +915,7 @@ fun HomeScreen(
                                                         lookupKey = contact.lookupKey,
                                                         sourcePageIndex = pageIndex
                                                     ),
+                                                    dragKey = item.id,
                                                     boundsKey = "$pageIndex:${item.id}",
                                                     isBeingDragged = draggedHomeItemId == item.id,
                                                     isMergeHighlighted = false,
@@ -1002,6 +1007,7 @@ private class HomeTilePositionHolder {
 @Composable
 private fun DraggableHomeTile(
     payload: DragPayload,
+    dragKey: String,
     boundsKey: String,
     isBeingDragged: Boolean,
     isMergeHighlighted: Boolean,
@@ -1017,17 +1023,16 @@ private fun DraggableHomeTile(
 ) {
     val haptic = LocalHapticFeedback.current
     val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
-    val posHolder = remember(boundsKey) { HomeTilePositionHolder() }
+    val posHolder = remember(dragKey) { HomeTilePositionHolder() }
     val latestPayload by rememberUpdatedState(payload)
     val latestStart by rememberUpdatedState(onStartDrag)
     val latestDelta by rememberUpdatedState(onDragDelta)
     val latestEnd by rememberUpdatedState(onEndDrag)
     val latestCancel by rememberUpdatedState(onCancelDrag)
-    val latestDispose by rememberUpdatedState(onDisposeBounds)
     val latestBoundsChanged by rememberUpdatedState(onBoundsChanged)
 
     DisposableEffect(boundsKey) {
-        onDispose { latestDispose() }
+        onDispose { onDisposeBounds() }
     }
 
     Column(
@@ -1054,7 +1059,7 @@ private fun DraggableHomeTile(
                 }
             )
             .clickable(onClick = onClick)
-            .pointerInput(boundsKey) {
+            .pointerInput(dragKey) {
                 var movedDistance = 0f
                 var lastRootPos = Offset.Zero
                 detectDragGesturesAfterLongPress(

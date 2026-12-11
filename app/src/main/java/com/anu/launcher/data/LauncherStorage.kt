@@ -156,6 +156,7 @@ class LauncherStorage(context: Context) {
         }
         val settings = LauncherSettings(
             showPageIndicator = settingsObj?.optBoolean("showPageIndicator", true) ?: true,
+            autoRemoveEmptyPages = settingsObj?.optBoolean("autoRemoveEmptyPages", false) ?: false,
             homeHorizontalMarginDp = (
                 settingsObj?.optInt("homeHorizontalMarginDp", LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP)
                     ?: LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP
@@ -1007,6 +1008,7 @@ class LauncherStorage(context: Context) {
 
         val settingsObj = JSONObject().apply {
             put("showPageIndicator", state.settings.showPageIndicator)
+            put("autoRemoveEmptyPages", state.settings.autoRemoveEmptyPages)
             put("homeHorizontalMarginDp", state.settings.homeHorizontalMarginDp)
             put("homeVerticalMarginDp", state.settings.homeVerticalMarginDp)
             put("iconTilePaddingDp", state.settings.iconTilePaddingDp)

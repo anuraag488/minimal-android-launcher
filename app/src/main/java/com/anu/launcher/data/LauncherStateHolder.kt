@@ -120,10 +120,42 @@ class LauncherStateHolder(
         runCatching { saveExecutor.shutdown() }
     }
 
-    private fun update(transform: (LauncherState) -> LauncherState) {
-        val next = pruneOrphanPinnedShortcuts(transform(state))
+    private fun update(
+        pruneEmptyPages: Boolean = false,
+        transform: (LauncherState) -> LauncherState
+    ) {
+        var next = pruneOrphanPinnedShortcuts(transform(state))
+        if (pruneEmptyPages && next.settings.autoRemoveEmptyPages) {
+            next = pruneEmptyPagesFromState(next)
+        }
         state = next
         enqueueSave(next)
+    }
+
+    private fun pruneEmptyPagesFromState(current: LauncherState): LauncherState {
+        if (current.pages.size <= 1) return current
+        if (current.pages.none { it.items.isEmpty() }) return current
+        val primaryId = current.pages.getOrNull(current.safePrimaryPageIndex)?.id
+        val nonEmpty = current.pages.filter { it.items.isNotEmpty() }
+        val keptPages = if (nonEmpty.isNotEmpty()) {
+            nonEmpty
+        } else {
+            listOf(current.pages[current.safePrimaryPageIndex])
+        }
+        if (keptPages.size == current.pages.size) return current
+        val nextPrimary = primaryId
+            ?.let { pid -> keptPages.indexOfFirst { it.id == pid }.takeIf { it >= 0 } }
+            ?: current.safePrimaryPageIndex.coerceIn(0, (keptPages.size - 1).coerceAtLeast(0))
+        return current.copy(
+            pages = keptPages,
+            primaryPageIndex = nextPrimary
+        )
+    }
+
+    fun pruneEmptyPagesIfEnabled() {
+        if (!state.settings.autoRemoveEmptyPages) return
+        if (state.pages.size <= 1 || state.pages.none { it.items.isEmpty() }) return
+        update(pruneEmptyPages = true) { it }
     }
 
     fun reloadFromStorage() {
@@ -470,6 +502,12 @@ class LauncherStateHolder(
 
     fun setShowPageIndicator(show: Boolean) {
         update { it.copy(settings = it.settings.copy(showPageIndicator = show)) }
+    }
+
+    fun setAutoRemoveEmptyPages(enabled: Boolean) {
+        update(pruneEmptyPages = enabled) {
+            it.copy(settings = it.settings.copy(autoRemoveEmptyPages = enabled))
+        }
     }
 
     fun setHomeHorizontalMarginDp(marginDp: Int) {
@@ -1489,7 +1527,7 @@ class LauncherStateHolder(
             appKeys = listOf(targetAppKey, draggedAppKey).distinct()
         )
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
-        update { current ->
+        update(pruneEmptyPages = draggedHomeItemId != null) { current ->
             val targetIdx = safePageIndex(current, targetPageIndex)
             val targetItem = current.pages[targetIdx].items.firstOrNull { it.id == targetHomeItemId }
             val col = targetItem?.col ?: 0
@@ -1561,7 +1599,7 @@ class LauncherStateHolder(
         } else {
             existing.copy(appKeys = existing.appKeys + appKey)
         }
-        update { current ->
+        update(pruneEmptyPages = draggedHomeItemId != null) { current ->
             val nextPages = if (draggedHomeItemId != null) {
                 current.pages.map { page ->
                     page.copy(items = page.items.filterNot { it.id == draggedHomeItemId })
@@ -1774,7 +1812,7 @@ class LauncherStateHolder(
         if (parentFolderId !in state.folders || childFolderId !in state.folders) return false
         if (state.isDescendantFolder(childFolderId, parentFolderId)) return false
 
-        update { current ->
+        update(pruneEmptyPages = draggedHomeItemId != null) { current ->
             var nextFolders = current.folders
             if (sourceParentFolderId != null && sourceParentFolderId != parentFolderId) {
                 nextFolders[sourceParentFolderId]?.let { srcParent ->
@@ -2108,7 +2146,7 @@ class LauncherStateHolder(
         toDelete.forEach { delId ->
             state.folders[delId]?.widgets?.forEach { safeDeleteWidgetId(it.appWidgetId) }
         }
-        update { current ->
+        update(pruneEmptyPages = true) { current ->
             val nextPages = current.pages.map { page ->
                 page.copy(items = page.items.filterNot { it is HomeItem.FolderRef && (it.folderId == folderId || it.folderId in toDelete) })
             }
@@ -2179,7 +2217,7 @@ class LauncherStateHolder(
         toDelete.forEach { delId ->
             state.folders[delId]?.widgets?.forEach { safeDeleteWidgetId(it.appWidgetId) }
         }
-        update { current ->
+        update(pruneEmptyPages = true) { current ->
             val nextPages = current.pages.map { page ->
                 page.copy(items = page.items.filterNot { it is HomeItem.FolderRef && it.folderId in toDelete })
             }
@@ -2297,7 +2335,7 @@ class LauncherStateHolder(
             removePadding = widget.removePadding
         )
 
-        update { current ->
+        update(pruneEmptyPages = true) { current ->
             val currentFolder = current.folders[targetFolderId] ?: return@update current
             val nextPages = current.pages.map { page ->
                 page.copy(items = page.items.filterNot { it.id == widgetItemId })
@@ -2418,7 +2456,7 @@ class LauncherStateHolder(
         }
 
         val movedItem = withPosition(item, finalRect)
-        update { current ->
+        update(pruneEmptyPages = true) { current ->
             val nextPages = current.pages.mapIndexed { idx, page ->
                 when {
                     sourcePageIndex == targetIdx && idx == targetIdx -> {
@@ -2604,7 +2642,7 @@ class LauncherStateHolder(
     ): Boolean {
         if (SmartFolders.isSmartFolder(folderId)) return false
         if (folderId !in state.folders || shortcutId !in state.pinnedShortcuts) return false
-        update { current ->
+        update(pruneEmptyPages = draggedHomeItemId != null) { current ->
             val folder = current.folders[folderId] ?: return@update current
             val nextIds = if (shortcutId in folder.shortcutIds) folder.shortcutIds else folder.shortcutIds + shortcutId
             val nextPages = if (draggedHomeItemId != null) {
@@ -2914,7 +2952,7 @@ class LauncherStateHolder(
         if (SmartFolders.isSmartFolder(folderId)) return false
         if (folderId !in state.folders || lookupKey !in state.cachedContacts) return false
         if (sourceFolderId != null && sourceFolderId == folderId) return false
-        update { current ->
+        update(pruneEmptyPages = draggedHomeItemId != null) { current ->
             var nextFolders = current.folders
             if (sourceFolderId != null && !SmartFolders.isSmartFolder(sourceFolderId)) {
                 val src = nextFolders[sourceFolderId]
@@ -3028,7 +3066,7 @@ class LauncherStateHolder(
             is HomeItem.FolderRef -> unlinkFolderFromHome(target.folderId)
             is HomeItem.Widget -> {
                 safeDeleteWidgetId(target.appWidgetId)
-                update { current ->
+                update(pruneEmptyPages = true) { current ->
                     val nextPages = current.pages.map { page ->
                         page.copy(items = page.items.filterNot { it.id == itemId })
                     }
@@ -3039,7 +3077,7 @@ class LauncherStateHolder(
             is HomeItem.NotificationCard,
             is HomeItem.AppDrawerWidget,
             is HomeItem.ContactRef -> {
-                update { current ->
+                update(pruneEmptyPages = true) { current ->
                     val nextPages = current.pages.map { page ->
                         page.copy(items = page.items.filterNot { it.id == itemId })
                     }
@@ -3047,7 +3085,7 @@ class LauncherStateHolder(
                 }
             }
             is HomeItem.PinnedShortcutRef -> {
-                update { current ->
+                update(pruneEmptyPages = true) { current ->
                     val nextPages = current.pages.map { page ->
                         page.copy(items = page.items.filterNot { it.id == itemId })
                     }

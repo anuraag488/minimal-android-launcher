@@ -808,19 +808,26 @@ internal fun LauncherRoot(
         }
     }
 
-    val latestPageCount by rememberUpdatedState(launcherState.pages.size)
+    val latestPages by rememberUpdatedState(launcherState.pages)
     LaunchedEffect(dragEdgeDirection) {
         if (dragEdgeDirection == 0) return@LaunchedEffect
         while (true) {
-            val current = pagerState.settledPage.coerceIn(0, (latestPageCount - 1).coerceAtLeast(0))
+            val pagesNow = latestPages
+            val pageCount = pagesNow.size.coerceAtLeast(1)
+            val current = pagerState.settledPage.coerceIn(0, pageCount - 1)
             val isCreatingNewPage = (dragEdgeDirection < 0 && current == 0) ||
-                (dragEdgeDirection > 0 && current >= latestPageCount - 1)
+                (dragEdgeDirection > 0 && current >= pageCount - 1)
+            if (isCreatingNewPage && pagesNow.getOrNull(current)?.items.isNullOrEmpty()) {
+                break
+            }
             delay(if (isCreatingNewPage) 1050L else 600L)
-            val liveCurrent = pagerState.settledPage.coerceIn(0, (latestPageCount - 1).coerceAtLeast(0))
+            val livePages = latestPages
+            val liveCount = livePages.size.coerceAtLeast(1)
+            val liveCurrent = pagerState.settledPage.coerceIn(0, liveCount - 1)
             if (dragEdgeDirection < 0) {
                 if (liveCurrent > 0) {
                     pagerState.animateScrollToPage(liveCurrent - 1)
-                } else if (latestPageCount < 8) {
+                } else if (liveCount < 8 && livePages.getOrNull(0)?.items?.isNotEmpty() == true) {
                     stateHolder.addHomePageAtLeft()
                     ui.activeDrag = ui.activeDrag?.let { active ->
                         val shifted = when (val p = active.payload) {
@@ -836,16 +843,20 @@ internal fun LauncherRoot(
                         active.copy(payload = shifted)
                     }
                     callbacks.onShowToast("Added page on left")
+                    // Let keyed HorizontalPager shift old Page 1 to index 1, then glide onto the new Page 0
+                    delay(16L)
                     pagerState.animateScrollToPage(0)
+                    break
                 } else {
                     break
                 }
             } else if (dragEdgeDirection > 0) {
-                if (liveCurrent < latestPageCount - 1) {
+                if (liveCurrent < liveCount - 1) {
                     pagerState.animateScrollToPage(liveCurrent + 1)
-                } else if (latestPageCount < 8) {
+                } else if (liveCount < 8 && livePages.getOrNull(liveCurrent)?.items?.isNotEmpty() == true) {
                     val newIdx = stateHolder.addHomePage()
                     pagerState.animateScrollToPage(newIdx)
+                    break
                 } else {
                     break
                 }
@@ -1239,7 +1250,10 @@ internal fun LauncherRoot(
         onCancelDrag = {
             val wasDragging = ui.activeDrag?.hasEnteredDragMode == true
             ui.activeDrag = null
-            if (wasDragging) ui.dismissImmediateOverlays()
+            if (wasDragging) {
+                ui.dismissImmediateOverlays()
+                stateHolder.pruneEmptyPagesIfEnabled()
+            }
         },
         onSwipeDownAtTop = homeSwipeDownCallback,
         onSwipeUpAtBottom = homeSwipeUpCallback,
@@ -1434,7 +1448,10 @@ internal fun LauncherRoot(
             onCancelHomeDrag = {
                 val wasDragging = ui.activeDrag?.hasEnteredDragMode == true
                 ui.activeDrag = null
-                if (wasDragging) ui.dismissImmediateOverlays()
+                if (wasDragging) {
+                    ui.dismissImmediateOverlays()
+                    stateHolder.pruneEmptyPagesIfEnabled()
+                }
             },
             onLongPressWidget = { widgetId ->
                 if (isEditLocked) {
@@ -1729,7 +1746,10 @@ internal fun LauncherRoot(
                 onCancelDrag = {
                     val wasDragging = ui.activeDrag?.hasEnteredDragMode == true
                     ui.activeDrag = null
-                    if (wasDragging) ui.dismissImmediateOverlays()
+                    if (wasDragging) {
+                        ui.dismissImmediateOverlays()
+                        stateHolder.pruneEmptyPagesIfEnabled()
+                    }
                 }
             )
         }
@@ -1771,7 +1791,8 @@ internal fun LauncherRoot(
         if (dragEdgeDirection != 0) {
             val canHopExisting = (dragEdgeDirection < 0 && currentPageIndex > 0) ||
                 (dragEdgeDirection > 0 && currentPageIndex < launcherState.pages.lastIndex)
-            val canCreateNew = !canHopExisting && launcherState.pages.size < 8
+            val currentPageHasItems = launcherState.pages.getOrNull(currentPageIndex)?.items?.isNotEmpty() == true
+            val canCreateNew = !canHopExisting && launcherState.pages.size < 8 && currentPageHasItems
             if (canHopExisting || canCreateNew) {
                 val edgeShape = if (dragEdgeDirection < 0) {
                     RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp)

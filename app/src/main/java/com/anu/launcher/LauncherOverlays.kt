@@ -1315,6 +1315,7 @@ internal fun LauncherDialogsHost(
             hasContactsPermission = hasContactsPermission,
             onDismiss = { ui.isSettingsOpen = false },
             onTogglePageIndicator = { stateHolder.setShowPageIndicator(it) },
+            onToggleAutoRemoveEmptyPages = { stateHolder.setAutoRemoveEmptyPages(it) },
             onHomeHorizontalMarginChange = { stateHolder.setHomeHorizontalMarginDp(it) },
             onHomeVerticalMarginChange = { stateHolder.setHomeVerticalMarginDp(it) },
             onIconTilePaddingChange = { stateHolder.setIconTilePaddingDp(it) },

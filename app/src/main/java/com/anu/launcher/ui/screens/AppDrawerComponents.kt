@@ -469,14 +469,16 @@ internal fun DrawerOverflowMenuButton(
     onOpenSettings: () -> Unit,
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
+    val btnSize = if (compact) 42.dp else 46.dp
     Box(modifier = modifier) {
         IconButton(
             onClick = { onOverflowExpandedChange(true) },
             modifier = Modifier
-                .size(46.dp)
+                .size(btnSize)
                 .clip(CircleShape)
                 .background(palette.cardSurfaceSubtle)
                 .border(1.dp, palette.borderSubtle, CircleShape)
@@ -868,123 +870,49 @@ internal fun DrawerBottomSearchPadBar(
         }
     }
 
+    val groupAlignment = when (padPosition) {
+        DrawerAzPadPosition.BOTTOM_LEFT -> Alignment.CenterStart
+        DrawerAzPadPosition.BOTTOM_CENTER -> Alignment.Center
+        DrawerAzPadPosition.BOTTOM_RIGHT -> Alignment.CenterEnd
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(top = if (compact) 2.dp else 4.dp, bottom = if (compact) 2.dp else 10.dp)
     ) {
-        when (padPosition) {
-            DrawerAzPadPosition.BOTTOM_LEFT -> {
-                Row(
-                    modifier = Modifier.align(Alignment.CenterStart),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SearchPadCircleButton()
-                    if (activeAzLetter != null && !isPadOpen) {
-                        ClearFilterPill()
-                    }
-                }
-                Row(
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    DrawerHiddenFilterButton(
-                        showHiddenItems = showHiddenItems,
-                        hiddenItemsCount = hiddenItemsCount,
-                        compact = compact,
-                        onClick = onToggleShowHiddenItems
-                    )
-                    DrawerOverflowMenuButton(
-                        overflowMenuExpanded = overflowMenuExpanded,
-                        onOverflowExpandedChange = onOverflowExpandedChange,
-                        onCreateDrawerFolder = onCreateDrawerFolder,
-                        isEditLocked = isEditLocked,
-                        hasReorderablePinnedItems = hasReorderablePinnedItems,
-                        onReorderPinnedItems = onReorderPinnedItems,
-                        onAddDrawerShortcut = onAddDrawerShortcut,
-                        onAddDrawerContact = onAddDrawerContact,
-                        onCreateContact = onCreateContact,
-                        onOpenSettings = onOpenSettings,
-                        onBackupLayout = onBackupLayout,
-                        onRestoreLayout = onRestoreLayout
-                    )
-                }
+        Row(
+            modifier = Modifier.align(groupAlignment),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (padPosition == DrawerAzPadPosition.BOTTOM_RIGHT && activeAzLetter != null && !isPadOpen) {
+                ClearFilterPill()
             }
-
-            DrawerAzPadPosition.BOTTOM_CENTER -> {
-                if (activeAzLetter != null && !isPadOpen) {
-                    Box(modifier = Modifier.align(Alignment.CenterStart)) {
-                        ClearFilterPill()
-                    }
-                }
-                SearchPadCircleButton(btnModifier = Modifier.align(Alignment.Center))
-                Row(
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    DrawerHiddenFilterButton(
-                        showHiddenItems = showHiddenItems,
-                        hiddenItemsCount = hiddenItemsCount,
-                        compact = compact,
-                        onClick = onToggleShowHiddenItems
-                    )
-                    DrawerOverflowMenuButton(
-                        overflowMenuExpanded = overflowMenuExpanded,
-                        onOverflowExpandedChange = onOverflowExpandedChange,
-                        onCreateDrawerFolder = onCreateDrawerFolder,
-                        isEditLocked = isEditLocked,
-                        hasReorderablePinnedItems = hasReorderablePinnedItems,
-                        onReorderPinnedItems = onReorderPinnedItems,
-                        onAddDrawerShortcut = onAddDrawerShortcut,
-                        onAddDrawerContact = onAddDrawerContact,
-                        onCreateContact = onCreateContact,
-                        onOpenSettings = onOpenSettings,
-                        onBackupLayout = onBackupLayout,
-                        onRestoreLayout = onRestoreLayout
-                    )
-                }
-            }
-
-            DrawerAzPadPosition.BOTTOM_RIGHT -> {
-                Row(
-                    modifier = Modifier.align(Alignment.CenterStart),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    DrawerHiddenFilterButton(
-                        showHiddenItems = showHiddenItems,
-                        hiddenItemsCount = hiddenItemsCount,
-                        compact = compact,
-                        onClick = onToggleShowHiddenItems
-                    )
-                    DrawerOverflowMenuButton(
-                        overflowMenuExpanded = overflowMenuExpanded,
-                        onOverflowExpandedChange = onOverflowExpandedChange,
-                        onCreateDrawerFolder = onCreateDrawerFolder,
-                        isEditLocked = isEditLocked,
-                        hasReorderablePinnedItems = hasReorderablePinnedItems,
-                        onReorderPinnedItems = onReorderPinnedItems,
-                        onAddDrawerShortcut = onAddDrawerShortcut,
-                        onAddDrawerContact = onAddDrawerContact,
-                        onCreateContact = onCreateContact,
-                        onOpenSettings = onOpenSettings,
-                        onBackupLayout = onBackupLayout,
-                        onRestoreLayout = onRestoreLayout
-                    )
-                }
-                Row(
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (activeAzLetter != null && !isPadOpen) {
-                        ClearFilterPill()
-                    }
-                    SearchPadCircleButton()
-                }
+            SearchPadCircleButton()
+            DrawerHiddenFilterButton(
+                showHiddenItems = showHiddenItems,
+                hiddenItemsCount = hiddenItemsCount,
+                compact = compact,
+                onClick = onToggleShowHiddenItems
+            )
+            DrawerOverflowMenuButton(
+                overflowMenuExpanded = overflowMenuExpanded,
+                onOverflowExpandedChange = onOverflowExpandedChange,
+                onCreateDrawerFolder = onCreateDrawerFolder,
+                isEditLocked = isEditLocked,
+                hasReorderablePinnedItems = hasReorderablePinnedItems,
+                onReorderPinnedItems = onReorderPinnedItems,
+                onAddDrawerShortcut = onAddDrawerShortcut,
+                onAddDrawerContact = onAddDrawerContact,
+                onCreateContact = onCreateContact,
+                onOpenSettings = onOpenSettings,
+                onBackupLayout = onBackupLayout,
+                onRestoreLayout = onRestoreLayout,
+                compact = compact
+            )
+            if (padPosition != DrawerAzPadPosition.BOTTOM_RIGHT && activeAzLetter != null && !isPadOpen) {
+                ClearFilterPill()
             }
         }
     }

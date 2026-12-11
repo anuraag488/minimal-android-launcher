@@ -62,7 +62,10 @@ internal fun handleLauncherDragEnd(
         drawerTileBounds = ui.drawerTileBounds
     )
 
-    if (finalHover == HoverTarget.BottomCancelZone) return
+    if (finalHover == HoverTarget.BottomCancelZone) {
+        stateHolder.pruneEmptyPagesIfEnabled()
+        return
+    }
 
     when (val payload = drag.payload) {
         is DragPayload.DrawerFolder -> {
@@ -824,6 +827,7 @@ internal fun handleLauncherDragEnd(
             }
         }
     }
+    stateHolder.pruneEmptyPagesIfEnabled()
 }
 
 internal fun computeHoverTarget(

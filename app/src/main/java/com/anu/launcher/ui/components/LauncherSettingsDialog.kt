@@ -109,6 +109,7 @@ fun LauncherSettingsDialog(
     hasContactsPermission: Boolean,
     onDismiss: () -> Unit,
     onTogglePageIndicator: (Boolean) -> Unit,
+    onToggleAutoRemoveEmptyPages: (Boolean) -> Unit = {},
     onHomeHorizontalMarginChange: (Int) -> Unit,
     onHomeVerticalMarginChange: (Int) -> Unit,
     onIconTilePaddingChange: (Int) -> Unit,
@@ -565,6 +566,15 @@ fun LauncherSettingsDialog(
                             onCheckedChange = onTogglePageIndicator
                         )
 
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(
+                            title = "Auto-remove empty pages",
+                            subtitle = "Automatically delete Home pages once all items are moved or removed from them",
+                            checked = settings.autoRemoveEmptyPages,
+                            onCheckedChange = onToggleAutoRemoveEmptyPages
+                        )
+
 
 
                         if (homePages.isNotEmpty()) {
@@ -714,12 +724,12 @@ fun LauncherSettingsDialog(
                         if (settings.drawerAzRailPosition == DrawerAzRailPosition.PAD) {
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "Pad button position",
+                                text = "Controls position (Search, Filter & Menu)",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = palette.textPrimary
                             )
                             Text(
-                                text = "Place the Search / A–Z pad button at the bottom-left, center, or bottom-right",
+                                text = "Keep Search / A–Z, Filter, and 3-dot menu buttons together on the left, center, or right",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.textMuted
                             )
