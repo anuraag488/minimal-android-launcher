@@ -461,10 +461,10 @@ fun AppDrawerOverlay(
 
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
-    DisposableEffect(gridState, scope, onRegisterScrollController, onUnregisterScrollController) {
+    DisposableEffect(gridState, scope, drawerCols, onRegisterScrollController, onUnregisterScrollController) {
         onRegisterScrollController?.invoke(
             { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 },
-            { scope.launch { gridState.animateScrollToItem(0) } }
+            { scope.launch { gridState.fastScrollToTop(drawerCols) } }
         )
         onDispose {
             onUnregisterScrollController?.invoke()
@@ -472,7 +472,7 @@ fun AppDrawerOverlay(
     }
     LaunchedEffect(scrollToTopTrigger) {
         if (scrollToTopTrigger > 0) {
-            gridState.animateScrollToItem(0)
+            gridState.fastScrollToTop(drawerCols)
         }
     }
     var prevAzLetter by remember { mutableStateOf(selectedAzLetter) }
@@ -2469,7 +2469,7 @@ private fun AppDrawerGridViewport(
                 gridState = gridState,
                 compact = isEmbeddedWidget,
                 onClick = {
-                    scope.launch { gridState.animateScrollToItem(0) }
+                    scope.launch { gridState.fastScrollToTop(drawerCols) }
                 },
                 modifier = Modifier
                     .align(scrollTopAlign)
@@ -4081,6 +4081,14 @@ private fun DrawerUnifiedTileCell(
             }
         }
     }
+}
+
+private suspend fun LazyGridState.fastScrollToTop(columns: Int) {
+    val jumpIndex = (columns.coerceAtLeast(1) * 2)
+    if (firstVisibleItemIndex > jumpIndex) {
+        scrollToItem(jumpIndex)
+    }
+    animateScrollToItem(0)
 }
 
 @Composable

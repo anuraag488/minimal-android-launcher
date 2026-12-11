@@ -75,6 +75,7 @@ import com.anu.launcher.ui.components.DrawerItemPickerDialog
 import com.anu.launcher.ui.components.DragFloatingPreview
 import com.anu.launcher.ui.components.FolderOpenOverlay
 import com.anu.launcher.ui.components.FolderOptionsOverlay
+import com.anu.launcher.ui.components.FolderPreviewIcon
 import com.anu.launcher.ui.components.FolderSettingsDialog
 import com.anu.launcher.ui.components.PickExistingFolderDialog
 import com.anu.launcher.ui.components.HomeBackgroundMenuDialog
@@ -491,8 +492,8 @@ internal fun LauncherInWindowOverlays(
                     }
                 },
                 onDeleteOrUnlinkClick = {
-                    ui.openFolderTarget = null
                     if (isLinked || isSmart) {
+                        ui.openFolderTarget = null
                         if (target.location == FolderLocation.HOME) {
                             stateHolder.unlinkFolderFromHome(folder.id)
                             callbacks.onShowToast("Removed '${folder.name}' from Home")
@@ -501,15 +502,12 @@ internal fun LauncherInWindowOverlays(
                             callbacks.onShowToast("Hidden '${folder.name}' from Drawer")
                         }
                     } else {
-                        stateHolder.deleteFolderEverywhere(folder.id)
-                        callbacks.onShowToast("Deleted '${folder.name}'")
+                        ui.pendingDeleteFolderId = folder.id
                     }
                 },
                 onDeleteEverywhereClick = if (!isSmart) {
                     {
-                        ui.openFolderTarget = null
-                        stateHolder.deleteFolderEverywhere(folder.id)
-                        callbacks.onShowToast("Deleted '${folder.name}'")
+                        ui.pendingDeleteFolderId = folder.id
                     }
                 } else {
                     null
@@ -752,11 +750,7 @@ internal fun LauncherInWindowOverlays(
                     }
                 },
                 onDeleteEverywhere = {
-                    stateHolder.deleteFolderEverywhere(folder.id)
-                    if (ui.openFolderStack.any { it.folderId == folder.id }) {
-                        ui.openFolderTarget = null
-                    }
-                    callbacks.onShowToast("Deleted '${folder.name}'")
+                    ui.pendingDeleteFolderId = folder.id
                 },
                 onResetMostUsed = if (isMostUsedSmart) {
                     {
@@ -1180,6 +1174,7 @@ internal fun LauncherDialogsHost(
     LauncherPinConfirmDialogsHost(
         ui = ui,
         stateHolder = stateHolder,
+        appsByKey = appsByKey,
         appIconByPackage = appIconByPackage,
         currentPageIndex = currentPageIndex,
         pendingSystemPinRequest = pendingSystemPinRequest,
@@ -1235,6 +1230,7 @@ internal fun LauncherDialogsHost(
 private fun LauncherPinConfirmDialogsHost(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
+    appsByKey: Map<String, AppInfo>,
     appIconByPackage: Map<String, ImageBitmap?>,
     currentPageIndex: Int,
     pendingSystemPinRequest: LauncherApps.PinItemRequest?,
@@ -1244,6 +1240,49 @@ private fun LauncherPinConfirmDialogsHost(
 ) {
     val context = LocalContext.current
     val launcherState = stateHolder.state
+
+    ui.pendingDeleteFolderId?.let { folderId ->
+        val folder = launcherState.folders[folderId]
+        if (folder == null) {
+            ui.pendingDeleteFolderId = null
+        } else {
+            val totalItems = folder.appKeys.size +
+                folder.shortcutIds.size +
+                folder.contactLookupKeys.size +
+                folder.childFolderIds.size +
+                folder.widgets.size
+            val itemLabelText = "$totalItems item${if (totalItems == 1) "" else "s"}"
+            ConfirmDeleteItemDialog(
+                title = "Delete folder?",
+                itemLabel = folder.name,
+                itemSubtitle = "Folder • $itemLabelText",
+                message = "Delete '${folder.name}' from App Drawer and Home? Apps inside will stay installed on your device.",
+                confirmLabel = "Delete",
+                previewIcon = {
+                    FolderPreviewIcon(
+                        folder = folder,
+                        appsByKey = appsByKey,
+                        isLinked = launcherState.isFolderLinked(folder.id),
+                        size = 40.dp,
+                        iconShape = launcherState.settings.iconShape,
+                        pinnedShortcuts = launcherState.pinnedShortcuts,
+                        shortcutIcons = ui.shortcutIcons,
+                        cachedContacts = launcherState.cachedContacts,
+                        cachedContactPhotos = ui.cachedContactPhotos,
+                        allFolders = launcherState.folders
+                    )
+                },
+                onDismiss = { ui.pendingDeleteFolderId = null },
+                onConfirm = {
+                    stateHolder.deleteFolderEverywhere(folder.id)
+                    if (ui.openFolderStack.any { it.folderId == folder.id }) {
+                        ui.openFolderTarget = null
+                    }
+                    callbacks.onShowToast("Deleted '${folder.name}'")
+                }
+            )
+        }
+    }
 
     ui.pendingDeleteShortcutId?.let { shortcutId ->
         val sc = launcherState.pinnedShortcuts[shortcutId]

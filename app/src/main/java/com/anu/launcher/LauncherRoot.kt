@@ -287,6 +287,7 @@ internal class LauncherUiState {
     var movingWidgetToFolderId by mutableStateOf<String?>(null)
     var shortcutMenuTarget by mutableStateOf<PinnedShortcutMenuTarget?>(null)
     var contactMenuTarget by mutableStateOf<ContactMenuTarget?>(null)
+    var pendingDeleteFolderId by mutableStateOf<String?>(null)
     var pendingDeleteShortcutId by mutableStateOf<String?>(null)
     var pendingDeleteContactLookupKey by mutableStateOf<String?>(null)
     var shortcutIcons by mutableStateOf<Map<String, ImageBitmap?>>(emptyMap())

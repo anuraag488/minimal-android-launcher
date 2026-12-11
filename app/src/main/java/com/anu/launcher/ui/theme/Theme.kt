@@ -566,14 +566,16 @@ private fun readWallpaperColors(context: Context): WallpaperColors? {
 private fun doesWallpaperSupportDarkText(wallpaperColors: WallpaperColors?): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 || wallpaperColors == null) return false
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        return (wallpaperColors.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0
+        val hints = wallpaperColors.colorHints
+        if ((hints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0) return true
+        if ((hints and WallpaperColors.HINT_SUPPORTS_DARK_THEME) != 0) return false
     }
     val argb = wallpaperColors.primaryColor.toArgb()
     val r = AndroidColor.red(argb)
     val g = AndroidColor.green(argb)
     val b = AndroidColor.blue(argb)
     val luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
-    return luminance > 0.72
+    return luminance > 0.65
 }
 
 val LocalWallpaperChangeTick = staticCompositionLocalOf { 0 }
@@ -648,7 +650,7 @@ fun MinimalLauncherTheme(
             WallpaperThemeVariant.DARK -> true
         }
         ThemeModeOption.TRANSPARENT -> when (wallpaperVariant) {
-            WallpaperThemeVariant.SYSTEM -> !wallpaperIsBright
+            WallpaperThemeVariant.SYSTEM -> systemDark
             WallpaperThemeVariant.LIGHT -> false
             WallpaperThemeVariant.DARK -> true
         }
@@ -658,7 +660,7 @@ fun MinimalLauncherTheme(
             when (wallpaperVariant) {
                 WallpaperThemeVariant.LIGHT -> true
                 WallpaperThemeVariant.DARK -> false
-                WallpaperThemeVariant.SYSTEM -> wallpaperIsBright
+                WallpaperThemeVariant.SYSTEM -> !isDark
             }
         } else {
             !isDark && wallpaperIsBright

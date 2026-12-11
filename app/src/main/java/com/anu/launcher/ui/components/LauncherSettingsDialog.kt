@@ -216,8 +216,7 @@ fun LauncherSettingsDialog(
             val srcShort = if (settings.wallpaperColorSource == WallpaperColorSource.DIRECT) "Direct" else "Material You"
             append(" (${settings.wallpaperThemeVariant.label}, $srcShort)")
         } else if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
-            val toneLabel = if (settings.wallpaperThemeVariant == WallpaperThemeVariant.SYSTEM) "Auto" else settings.wallpaperThemeVariant.label
-            append(" ($toneLabel)")
+            append(" (${settings.wallpaperThemeVariant.label})")
         }
         if (settings.themeAccent != ThemeAccentOption.AUTO) {
             append(" • ${settings.themeAccent.label}")
@@ -414,8 +413,13 @@ fun LauncherSettingsDialog(
                             Spacer(modifier = Modifier.height(6.dp))
                             WallpaperVariantPickerRow(
                                 selectedVariant = settings.wallpaperThemeVariant,
-                                systemLabel = "Auto",
                                 onSelectVariant = onWallpaperThemeVariantChange
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "System follows device Light / Dark mode, or pick Light / Dark translucent glass",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textHint
                             )
                         }
 
