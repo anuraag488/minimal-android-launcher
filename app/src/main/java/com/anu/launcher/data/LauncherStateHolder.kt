@@ -1465,11 +1465,24 @@ class LauncherStateHolder(
     // Folder Creation, Merging, Linking & Editing
     // -----------------------------------------------------------------------
 
-    fun createDrawerFolder(name: String, appKeys: List<String>): LauncherFolder {
+    fun createDrawerFolder(
+        name: String,
+        appKeys: List<String>,
+        shortcutIds: List<String> = emptyList(),
+        contactLookupKeys: List<String> = emptyList(),
+        childFolderIds: List<String> = emptyList()
+    ): LauncherFolder {
+        val newId = UUID.randomUUID().toString()
+        val validChildren = childFolderIds
+            .distinct()
+            .filter { cid -> cid != newId && !SmartFolders.isSmartFolder(cid) && cid in state.folders }
         val folder = LauncherFolder(
-            id = UUID.randomUUID().toString(),
+            id = newId,
             name = name.trim().ifEmpty { "Folder" },
-            appKeys = appKeys.distinct()
+            appKeys = appKeys.distinct(),
+            shortcutIds = shortcutIds.distinct().filter { it in state.pinnedShortcuts },
+            contactLookupKeys = contactLookupKeys.distinct().filter { it in state.cachedContacts },
+            childFolderIds = validChildren
         )
         update { current ->
             current.copy(
@@ -1484,16 +1497,29 @@ class LauncherStateHolder(
         name: String,
         appKeys: List<String>,
         pageIndex: Int,
-        preferredCell: GridCell? = null
+        preferredCell: GridCell? = null,
+        shortcutIds: List<String> = emptyList(),
+        contactLookupKeys: List<String> = emptyList(),
+        childFolderIds: List<String> = emptyList()
     ): LauncherFolder {
+        val newId = UUID.randomUUID().toString()
+        val validChildren = childFolderIds
+            .distinct()
+            .filter { cid -> cid != newId && !SmartFolders.isSmartFolder(cid) && cid in state.folders }
         val folder = LauncherFolder(
-            id = UUID.randomUUID().toString(),
+            id = newId,
             name = name.trim().ifEmpty { "Folder" },
-            appKeys = appKeys.distinct()
+            appKeys = appKeys.distinct(),
+            shortcutIds = shortcutIds.distinct().filter { it in state.pinnedShortcuts },
+            contactLookupKeys = contactLookupKeys.distinct().filter { it in state.cachedContacts },
+            childFolderIds = validChildren
         )
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
         update { current ->
-            val withFolder = current.copy(folders = current.folders + (folder.id to folder))
+            val withFolder = current.copy(
+                folders = current.folders + (folder.id to folder),
+                drawerFolderIds = if (folder.id in current.drawerFolderIds) current.drawerFolderIds else current.drawerFolderIds + folder.id
+            )
             placeItemWithOverflowPage(
                 current = withFolder,
                 targetPageIndex = pageIndex,
@@ -1569,6 +1595,7 @@ class LauncherStateHolder(
             }
             current.copy(
                 folders = current.folders + (folder.id to folder),
+                drawerFolderIds = if (folder.id in current.drawerFolderIds) current.drawerFolderIds else current.drawerFolderIds + folder.id,
                 pages = nextPages
             )
         }
@@ -1691,6 +1718,76 @@ class LauncherStateHolder(
         }
     }
 
+    fun updateFolderContents(
+        folderId: String,
+        appKeys: List<String>,
+        shortcutIds: List<String>,
+        contactLookupKeys: List<String>,
+        childFolderIds: List<String>
+    ) {
+        if (SmartFolders.isSmartFolder(folderId)) return
+        if (folderId !in state.folders) return
+        update { current ->
+            val cur = current.folders[folderId] ?: return@update current
+            val cleanApps = appKeys.distinct()
+            val cleanShortcuts = shortcutIds.distinct().filter { it in current.pinnedShortcuts }
+            val cleanContacts = contactLookupKeys.distinct().filter { it in current.cachedContacts }
+            val cleanChildren = childFolderIds
+                .distinct()
+                .filter { cid ->
+                    cid != folderId &&
+                        !SmartFolders.isSmartFolder(cid) &&
+                        cid in current.folders &&
+                        !current.isDescendantFolder(cid, folderId)
+                }
+            val validTokens = buildSet {
+                cleanApps.forEach { add(FolderItemOrderKeys.forApp(it)) }
+                cleanShortcuts.forEach { add(FolderItemOrderKeys.forShortcut(it)) }
+                cleanContacts.forEach { add(FolderItemOrderKeys.forContact(it)) }
+                cleanChildren.forEach { add(FolderItemOrderKeys.forFolder(it)) }
+            }
+            val nextCustomOrder = if (cur.customItemOrder.isNotEmpty()) {
+                cur.customItemOrder.filter { it in validTokens }
+            } else {
+                cur.customItemOrder
+            }
+            current.copy(
+                folders = current.folders + (
+                    folderId to cur.copy(
+                        appKeys = cleanApps,
+                        shortcutIds = cleanShortcuts,
+                        contactLookupKeys = cleanContacts,
+                        childFolderIds = cleanChildren,
+                        customItemOrder = nextCustomOrder
+                    )
+                )
+            )
+        }
+    }
+
+    fun addItemsToHomePage(
+        pageIndex: Int,
+        appKeys: List<String>,
+        shortcutIds: List<String>,
+        contactLookupKeys: List<String>,
+        folderIds: List<String>
+    ): Int {
+        var addedCount = 0
+        folderIds.distinct().forEach { fid ->
+            if (linkFolderToHome(fid, pageIndex)) addedCount++
+        }
+        appKeys.distinct().forEach { key ->
+            if (addAppToHome(key, pageIndex)) addedCount++
+        }
+        shortcutIds.distinct().forEach { sid ->
+            if (pinDrawerShortcutToHome(sid, pageIndex)) addedCount++
+        }
+        contactLookupKeys.distinct().forEach { lk ->
+            if (pinCachedContactToHome(lk, pageIndex)) addedCount++
+        }
+        return addedCount
+    }
+
     fun addAppToFolder(folderId: String, appKey: String) {
         dropAppIntoFolder(folderId = folderId, appKey = appKey, draggedHomeItemId = null)
     }
@@ -1771,14 +1868,30 @@ class LauncherStateHolder(
     fun createNestedFolder(
         parentFolderId: String,
         name: String,
-        appKeys: List<String>
+        appKeys: List<String>,
+        shortcutIds: List<String> = emptyList(),
+        contactLookupKeys: List<String> = emptyList(),
+        childFolderIds: List<String> = emptyList()
     ): LauncherFolder? {
         if (SmartFolders.isSmartFolder(parentFolderId)) return null
         if (parentFolderId !in state.folders) return null
+        val newId = UUID.randomUUID().toString()
+        val validChildren = childFolderIds
+            .distinct()
+            .filter { cid ->
+                cid != newId &&
+                    cid != parentFolderId &&
+                    !SmartFolders.isSmartFolder(cid) &&
+                    cid in state.folders &&
+                    !state.isDescendantFolder(cid, parentFolderId)
+            }
         val child = LauncherFolder(
-            id = UUID.randomUUID().toString(),
+            id = newId,
             name = name.trim().ifEmpty { "Folder" },
-            appKeys = appKeys.distinct()
+            appKeys = appKeys.distinct(),
+            shortcutIds = shortcutIds.distinct().filter { it in state.pinnedShortcuts },
+            contactLookupKeys = contactLookupKeys.distinct().filter { it in state.cachedContacts },
+            childFolderIds = validChildren
         )
         update { current ->
             val parent = current.folders[parentFolderId] ?: return@update current
@@ -2526,8 +2639,14 @@ class LauncherStateHolder(
     ) {
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
         update { current ->
+            val nextDrawer = if (shortcut.id in current.drawerShortcutIds) {
+                current.drawerShortcutIds
+            } else {
+                current.drawerShortcutIds + shortcut.id
+            }
             val withShortcut = current.copy(
-                pinnedShortcuts = current.pinnedShortcuts + (shortcut.id to shortcut)
+                pinnedShortcuts = current.pinnedShortcuts + (shortcut.id to shortcut),
+                drawerShortcutIds = nextDrawer
             )
             placeItemWithOverflowPage(
                 current = withShortcut,
@@ -2555,8 +2674,14 @@ class LauncherStateHolder(
         update { current ->
             val folder = current.folders[folderId] ?: return@update current
             val nextIds = if (shortcut.id in folder.shortcutIds) folder.shortcutIds else folder.shortcutIds + shortcut.id
+            val nextDrawer = if (shortcut.id in current.drawerShortcutIds) {
+                current.drawerShortcutIds
+            } else {
+                current.drawerShortcutIds + shortcut.id
+            }
             current.copy(
                 pinnedShortcuts = current.pinnedShortcuts + (shortcut.id to shortcut),
+                drawerShortcutIds = nextDrawer,
                 folders = current.folders + (folderId to folder.copy(shortcutIds = nextIds))
             )
         }
@@ -2843,8 +2968,14 @@ class LauncherStateHolder(
         if (alreadyOnPage) return false
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
         update { current ->
+            val nextDrawer = if (contact.lookupKey in current.drawerContactLookupKeys) {
+                current.drawerContactLookupKeys
+            } else {
+                current.drawerContactLookupKeys + contact.lookupKey
+            }
             val withContact = current.copy(
-                cachedContacts = current.cachedContacts + (contact.lookupKey to contact)
+                cachedContacts = current.cachedContacts + (contact.lookupKey to contact),
+                drawerContactLookupKeys = nextDrawer
             )
             placeItemWithOverflowPage(
                 current = withContact,
@@ -2886,8 +3017,14 @@ class LauncherStateHolder(
             } else {
                 folder.contactLookupKeys + contact.lookupKey
             }
+            val nextDrawer = if (contact.lookupKey in current.drawerContactLookupKeys) {
+                current.drawerContactLookupKeys
+            } else {
+                current.drawerContactLookupKeys + contact.lookupKey
+            }
             current.copy(
                 cachedContacts = current.cachedContacts + (contact.lookupKey to contact),
+                drawerContactLookupKeys = nextDrawer,
                 folders = current.folders + (folderId to folder.copy(contactLookupKeys = nextKeys))
             )
         }

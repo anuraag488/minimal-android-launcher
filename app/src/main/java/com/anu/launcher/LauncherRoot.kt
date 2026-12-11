@@ -232,6 +232,7 @@ internal class LauncherUiState {
     var lastTouchRootPos: Offset? = null
 
     var isHomeMenuOpen by mutableStateOf(false)
+    var isHomeAddItemPickerOpen by mutableStateOf(false)
     var isSettingsOpen by mutableStateOf(false)
     var isWeatherConfigOpen by mutableStateOf(false)
     var isNotificationRulesOpen by mutableStateOf(false)
@@ -252,7 +253,6 @@ internal class LauncherUiState {
     var pendingReorderFolderId by mutableStateOf<String?>(null)
     var creatingFolderLocation by mutableStateOf<FolderLocation?>(null)
     var creatingSubfolderParentId by mutableStateOf<String?>(null)
-    var addExistingSubfolderParentId by mutableStateOf<String?>(null)
     var movingFolderToParentId by mutableStateOf<String?>(null)
 
     fun pushNestedFolder(childFolderId: String) {

@@ -44,6 +44,7 @@ import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.FolderLocation
+import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LauncherFolder
@@ -61,7 +62,7 @@ import com.anu.launcher.ui.components.AppNotificationsPreviewDialog
 import com.anu.launcher.ui.components.ConfirmExternalPinDialog
 import com.anu.launcher.ui.components.ContactOptionsOverlay
 import com.anu.launcher.ui.components.ContactPickerDialog
-import com.anu.launcher.ui.components.CreateOrEditFolderAppsDialog
+import com.anu.launcher.ui.components.DrawerItemPickerDialog
 import com.anu.launcher.ui.components.DragFloatingPreview
 import com.anu.launcher.ui.components.FolderOpenOverlay
 import com.anu.launcher.ui.components.FolderOptionsOverlay
@@ -378,24 +379,9 @@ internal fun LauncherInWindowOverlays(
                 } else {
                     null
                 },
-                onAddExistingSubfolderClick = if (!isSmart) {
-                    { ui.addExistingSubfolderParentId = folder.id }
-                } else {
-                    null
-                },
                 onFolderSettingsClick = { ui.folderSettingsFolderId = folder.id },
                 onUpdateCustomOrder = { tokens -> stateHolder.updateFolderCustomOrder(folder.id, tokens) },
                 onAddWidgetClick = { ui.widgetPickerDestination = WidgetDestination.FolderTarget(folder.id) },
-                onAddShortcutClick = if (!isSmart) {
-                    { ui.shortcutPickerDestination = PinDestination.FolderTarget(folder.id) }
-                } else {
-                    null
-                },
-                onAddContactClick = if (!isSmart) {
-                    { ui.contactPickerDestination = PinDestination.FolderTarget(folder.id) }
-                } else {
-                    null
-                },
                 defaultWidgetPaddingDp = launcherState.settings.widgetPaddingDp,
                 onResizeFolderWidget = { fwId, deltaDp -> stateHolder.resizeFolderWidget(folder.id, fwId, deltaDp) },
                 onOpenFolderWidgetSettings = { appWidgetId -> callbacks.onOpenWidgetSettings(appWidgetId) },
@@ -663,8 +649,6 @@ internal fun LauncherInWindowOverlays(
                     null
                 },
                 onAddWidget = { ui.widgetPickerDestination = WidgetDestination.FolderTarget(folder.id) },
-                onAddShortcut = { ui.shortcutPickerDestination = PinDestination.FolderTarget(folder.id) },
-                onAddContact = { ui.contactPickerDestination = PinDestination.FolderTarget(folder.id) },
                 onRename = { ui.renameFolderId = folder.id },
                 onManageApps = { ui.manageAppsFolderId = folder.id },
                 onLinkToOther = {
@@ -1131,6 +1115,9 @@ internal fun LauncherDialogsHost(
     LauncherFolderManagementDialogsHost(
         ui = ui,
         stateHolder = stateHolder,
+        appsByKey = appsByKey,
+        appIconByPackage = appIconByPackage,
+        visibleNotifications = visibleNotifications,
         currentPageIndex = currentPageIndex,
         createFolderForPicker = createFolderForPicker,
         callbacks = callbacks
@@ -1328,22 +1315,9 @@ private fun LauncherHomeAndSettingsDialogsHost(
             isPrimaryPage = currentPageIndex == launcherState.safePrimaryPageIndex,
             isVerticalScrollEnabled = launcherState.pages.getOrNull(currentPageIndex)?.verticalScrollEnabled == true,
             isEditLocked = launcherState.settings.lockLayoutEditing,
-            hasMostUsedFolderOnHome = launcherState.isFolderOnHome(SmartFolders.MOST_USED_ID),
-            hasNotificationsFolderOnHome = launcherState.isFolderOnHome(SmartFolders.NOTIFICATIONS_ID),
             onDismiss = { ui.isHomeMenuOpen = false },
+            onAddItem = { ui.isHomeAddItemPickerOpen = true },
             onAddWidget = { ui.widgetPickerDestination = WidgetDestination.HomePageTarget(currentPageIndex) },
-            onAddShortcut = { ui.shortcutPickerDestination = PinDestination.HomePageTarget(currentPageIndex) },
-            onAddContact = { ui.contactPickerDestination = PinDestination.HomePageTarget(currentPageIndex) },
-            onAddMostUsedFolder = {
-                if (stateHolder.linkFolderToHome(SmartFolders.MOST_USED_ID, currentPageIndex)) {
-                    callbacks.onShowToast("Most Used folder added")
-                }
-            },
-            onAddNotificationsFolder = {
-                if (stateHolder.linkFolderToHome(SmartFolders.NOTIFICATIONS_ID, currentPageIndex)) {
-                    callbacks.onShowToast("Notifications folder added")
-                }
-            },
             onAddFolder = { ui.creatingFolderLocation = FolderLocation.HOME },
             onAddPageLeft = {
                 stateHolder.addHomePageAtLeft()
@@ -1718,11 +1692,87 @@ private fun LauncherNotificationDialogsHost(
 private fun LauncherFolderManagementDialogsHost(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
+    appsByKey: Map<String, AppInfo>,
+    appIconByPackage: Map<String, ImageBitmap?>,
+    visibleNotifications: List<ActiveNotificationItem>,
     currentPageIndex: Int,
     createFolderForPicker: (String, FolderLocation) -> LauncherFolder,
     callbacks: LauncherActivityCallbacks
 ) {
     val launcherState = stateHolder.state
+    val notifiedAppKeys = remember(visibleNotifications, ui.allApps) {
+        if (visibleNotifications.isEmpty()) {
+            emptyList()
+        } else {
+            val latestByPkg = HashMap<String, Long>()
+            visibleNotifications.forEach { n ->
+                val prev = latestByPkg[n.packageName] ?: 0L
+                if (n.postTime > prev) latestByPkg[n.packageName] = n.postTime
+            }
+            ui.allApps
+                .filter { it.packageName in latestByPkg }
+                .distinctBy { it.packageName }
+                .sortedWith(
+                    compareByDescending<AppInfo> { latestByPkg[it.packageName] ?: 0L }
+                        .thenBy { it.label.lowercase() }
+                )
+                .map { it.key }
+        }
+    }
+
+    if (ui.isHomeAddItemPickerOpen) {
+        val currentPageItems = launcherState.pages.getOrNull(currentPageIndex)?.items.orEmpty()
+        val pageAppKeys = remember(currentPageItems) {
+            currentPageItems.filterIsInstance<HomeItem.AppShortcut>().mapTo(HashSet()) { it.appKey }
+        }
+        val pageShortcutIds = remember(currentPageItems) {
+            currentPageItems.filterIsInstance<HomeItem.PinnedShortcutRef>().mapTo(HashSet()) { it.shortcutId }
+        }
+        val pageContactKeys = remember(currentPageItems) {
+            currentPageItems.filterIsInstance<HomeItem.ContactRef>().mapTo(HashSet()) { it.lookupKey }
+        }
+        val homeFolderIds = remember(launcherState.pages) {
+            launcherState.pages
+                .asSequence()
+                .flatMap { it.items.asSequence() }
+                .filterIsInstance<HomeItem.FolderRef>()
+                .mapTo(HashSet()) { it.folderId }
+        }
+        DrawerItemPickerDialog(
+            title = "Add to Page ${currentPageIndex + 1}",
+            launcherState = launcherState,
+            allApps = ui.allApps,
+            appsByKey = appsByKey,
+            appIconByPackage = appIconByPackage,
+            shortcutIcons = ui.shortcutIcons,
+            cachedContactPhotos = ui.cachedContactPhotos,
+            notifiedAppKeys = notifiedAppKeys,
+            initialName = null,
+            editingFolderId = null,
+            allowSmartFolders = true,
+            alreadyPlacedAppKeys = pageAppKeys,
+            alreadyPlacedShortcutIds = pageShortcutIds,
+            alreadyPlacedContactKeys = pageContactKeys,
+            alreadyPlacedFolderIds = homeFolderIds,
+            alreadyPlacedBadgeText = "On page",
+            requireNonEmptySelection = true,
+            confirmLabel = "Add",
+            onDismiss = { ui.isHomeAddItemPickerOpen = false },
+            onConfirm = { _, selection ->
+                ui.isHomeAddItemPickerOpen = false
+                val added = stateHolder.addItemsToHomePage(
+                    pageIndex = currentPageIndex,
+                    appKeys = selection.appKeys,
+                    shortcutIds = selection.shortcutIds,
+                    contactLookupKeys = selection.contactLookupKeys,
+                    folderIds = selection.folderIds
+                )
+                if (added > 0) {
+                    callbacks.onShowToast("Added $added item${if (added == 1) "" else "s"} to Page ${currentPageIndex + 1}")
+                }
+            }
+        )
+    }
 
     ui.movingWidgetToFolderId?.let { widgetItemId ->
         PickFolderForWidgetDialog(
@@ -1740,18 +1790,35 @@ private fun LauncherFolderManagementDialogsHost(
     }
 
     ui.creatingFolderLocation?.let { location ->
-        CreateOrEditFolderAppsDialog(
-            title = if (location == FolderLocation.DRAWER) "New Drawer Folder" else "New Home Folder",
-            initialName = "",
+        DrawerItemPickerDialog(
+            title = if (location == FolderLocation.DRAWER) "New Folder" else "New Home Folder",
+            launcherState = launcherState,
             allApps = ui.allApps,
-            initialSelectedKeys = emptySet(),
+            appsByKey = appsByKey,
+            appIconByPackage = appIconByPackage,
+            shortcutIcons = ui.shortcutIcons,
+            cachedContactPhotos = ui.cachedContactPhotos,
+            initialName = "",
             confirmLabel = "Create",
             onDismiss = { ui.creatingFolderLocation = null },
-            onConfirm = { name, selectedKeys ->
+            onConfirm = { name, selection ->
                 if (location == FolderLocation.DRAWER) {
-                    stateHolder.createDrawerFolder(name, selectedKeys)
+                    stateHolder.createDrawerFolder(
+                        name = name,
+                        appKeys = selection.appKeys,
+                        shortcutIds = selection.shortcutIds,
+                        contactLookupKeys = selection.contactLookupKeys,
+                        childFolderIds = selection.folderIds
+                    )
                 } else {
-                    stateHolder.createHomeFolder(name, selectedKeys, currentPageIndex)
+                    stateHolder.createHomeFolder(
+                        name = name,
+                        appKeys = selection.appKeys,
+                        pageIndex = currentPageIndex,
+                        shortcutIds = selection.shortcutIds,
+                        contactLookupKeys = selection.contactLookupKeys,
+                        childFolderIds = selection.folderIds
+                    )
                 }
                 ui.creatingFolderLocation = null
             }
@@ -1763,16 +1830,30 @@ private fun LauncherFolderManagementDialogsHost(
         if (folder == null) {
             ui.manageAppsFolderId = null
         } else {
-            CreateOrEditFolderAppsDialog(
-                title = "Apps in ${folder.name}",
-                initialName = null,
+            DrawerItemPickerDialog(
+                title = "Items in ${folder.name}",
+                launcherState = launcherState,
                 allApps = ui.allApps,
-                initialSelectedKeys = folder.appKeys.toSet(),
-                rememberedAppLabels = launcherState.rememberedAppLabels,
+                appsByKey = appsByKey,
+                appIconByPackage = appIconByPackage,
+                shortcutIcons = ui.shortcutIcons,
+                cachedContactPhotos = ui.cachedContactPhotos,
+                initialName = null,
+                editingFolderId = folder.id,
+                initialSelectedAppKeys = folder.appKeys.toSet(),
+                initialSelectedShortcutIds = folder.shortcutIds.toSet(),
+                initialSelectedContactKeys = folder.contactLookupKeys.toSet(),
+                initialSelectedFolderIds = folder.childFolderIds.toSet(),
                 confirmLabel = "Save",
                 onDismiss = { ui.manageAppsFolderId = null },
-                onConfirm = { _, selectedKeys ->
-                    stateHolder.updateFolderApps(folderId, selectedKeys)
+                onConfirm = { _, selection ->
+                    stateHolder.updateFolderContents(
+                        folderId = folderId,
+                        appKeys = selection.appKeys,
+                        shortcutIds = selection.shortcutIds,
+                        contactLookupKeys = selection.contactLookupKeys,
+                        childFolderIds = selection.folderIds
+                    )
                     ui.manageAppsFolderId = null
                 }
             )
@@ -1784,53 +1865,30 @@ private fun LauncherFolderManagementDialogsHost(
         if (parent == null) {
             ui.creatingSubfolderParentId = null
         } else {
-            CreateOrEditFolderAppsDialog(
+            DrawerItemPickerDialog(
                 title = "New Subfolder in ${parent.name}",
-                initialName = "",
+                launcherState = launcherState,
                 allApps = ui.allApps,
-                initialSelectedKeys = emptySet(),
+                appsByKey = appsByKey,
+                appIconByPackage = appIconByPackage,
+                shortcutIcons = ui.shortcutIcons,
+                cachedContactPhotos = ui.cachedContactPhotos,
+                initialName = "",
+                editingFolderId = parentId,
                 confirmLabel = "Create",
                 onDismiss = { ui.creatingSubfolderParentId = null },
-                onConfirm = { name, selectedKeys ->
-                    val created = stateHolder.createNestedFolder(parentId, name, selectedKeys)
+                onConfirm = { name, selection ->
+                    val created = stateHolder.createNestedFolder(
+                        parentFolderId = parentId,
+                        name = name,
+                        appKeys = selection.appKeys,
+                        shortcutIds = selection.shortcutIds,
+                        contactLookupKeys = selection.contactLookupKeys,
+                        childFolderIds = selection.folderIds
+                    )
                     ui.creatingSubfolderParentId = null
                     if (created != null) {
                         callbacks.onShowToast("Created '${created.name}' inside ${parent.name}")
-                    }
-                }
-            )
-        }
-    }
-
-    ui.addExistingSubfolderParentId?.let { parentId ->
-        val parent = launcherState.folders[parentId]
-        if (parent == null) {
-            ui.addExistingSubfolderParentId = null
-        } else {
-            val eligible = launcherState.folders.values
-                .filter { candidate ->
-                    candidate.id != parentId &&
-                        !SmartFolders.isSmartFolder(candidate.id) &&
-                        candidate.id !in parent.childFolderIds &&
-                        !launcherState.isDescendantFolder(candidate.id, parentId)
-                }
-                .sortedBy { it.name.lowercase() }
-            PickExistingFolderDialog(
-                title = "Add Folder to ${parent.name}",
-                subtitle = "Choose an existing folder to nest inside ${parent.name}",
-                folders = eligible,
-                emptyMessage = "No other folders can be nested here.",
-                onDismiss = { ui.addExistingSubfolderParentId = null },
-                onSelectFolder = { chosen ->
-                    val prevParent = launcherState.parentFolderIdOf(chosen.id)
-                    if (stateHolder.addExistingFolderToFolder(
-                            parentFolderId = parentId,
-                            childFolderId = chosen.id,
-                            sourceParentFolderId = prevParent,
-                            removeFromDrawer = prevParent == null && !launcherState.isFolderOnHome(chosen.id)
-                        )
-                    ) {
-                        callbacks.onShowToast("Nested '${chosen.name}' inside ${parent.name}")
                     }
                 }
             )

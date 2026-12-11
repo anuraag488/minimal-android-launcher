@@ -697,14 +697,9 @@ fun HomeBackgroundMenuDialog(
     isPrimaryPage: Boolean,
     isVerticalScrollEnabled: Boolean = false,
     isEditLocked: Boolean = false,
-    hasMostUsedFolderOnHome: Boolean,
-    hasNotificationsFolderOnHome: Boolean = false,
     onDismiss: () -> Unit,
+    onAddItem: () -> Unit,
     onAddWidget: () -> Unit,
-    onAddShortcut: () -> Unit,
-    onAddContact: () -> Unit,
-    onAddMostUsedFolder: () -> Unit,
-    onAddNotificationsFolder: () -> Unit = {},
     onAddFolder: () -> Unit,
     onAddPageLeft: () -> Unit,
     onAddPageRight: () -> Unit,
@@ -780,31 +775,15 @@ fun HomeBackgroundMenuDialog(
                 }
 
                 if (!isEditLocked) {
+                ActionMenuRow(R.drawable.ic_add, "Add item") {
+                    onDismiss()
+                    onAddItem()
+                }
                 ActionMenuRow(R.drawable.ic_widgets, "Add widget") {
                     onDismiss()
                     onAddWidget()
                 }
-                ActionMenuRow(R.drawable.ic_shortcut, stringResource(R.string.add_shortcut)) {
-                    onDismiss()
-                    onAddShortcut()
-                }
-                ActionMenuRow(R.drawable.ic_person, stringResource(R.string.add_contact)) {
-                    onDismiss()
-                    onAddContact()
-                }
-                if (!hasMostUsedFolderOnHome) {
-                    ActionMenuRow(R.drawable.ic_star, "Add Most Used folder") {
-                        onDismiss()
-                        onAddMostUsedFolder()
-                    }
-                }
-                if (!hasNotificationsFolderOnHome) {
-                    ActionMenuRow(R.drawable.ic_notifications, "Add Notifications folder") {
-                        onDismiss()
-                        onAddNotificationsFolder()
-                    }
-                }
-                ActionMenuRow(R.drawable.ic_folder_add, "Create Home folder") {
+                ActionMenuRow(R.drawable.ic_folder_add, "Create folder") {
                     onDismiss()
                     onAddFolder()
                 }

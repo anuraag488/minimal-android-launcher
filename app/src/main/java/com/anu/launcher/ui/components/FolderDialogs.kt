@@ -1271,7 +1271,7 @@ fun FolderOpenOverlay(
                                 }
                                 HorizontalDivider(color = palette.divider)
                                 DropdownMenuItem(
-                                    text = { Text("Add / manage apps") },
+                                    text = { Text("Add / manage items") },
                                     leadingIcon = {
                                         Icon(
                                             painter = painterResource(R.drawable.ic_add),
@@ -1597,7 +1597,7 @@ fun FolderOpenOverlay(
                             if (!isEditLocked) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     TextButton(onClick = onManageAppsClick) {
-                                        Text("Add apps to folder")
+                                        Text("Add items to folder")
                                     }
                                     if (onCreateSubfolderClick != null) {
                                         TextButton(onClick = onCreateSubfolderClick) {
@@ -2694,22 +2694,22 @@ fun FolderOptionsOverlay(
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
                         QuickIconAction(
-                            iconRes = R.drawable.ic_apps,
-                            label = "Apps",
+                            iconRes = R.drawable.ic_add,
+                            label = "Add items",
                             tint = palette.primary,
                             onClick = {
                                 onDismiss()
                                 onManageApps()
                             }
                         )
-                        if (onAddShortcut != null) {
+                        if (onCreateSubfolder != null) {
                             QuickIconAction(
-                                iconRes = R.drawable.ic_shortcut,
-                                label = "Shortcuts",
+                                iconRes = R.drawable.ic_folder_add,
+                                label = "Subfolder",
                                 tint = palette.tertiary,
                                 onClick = {
                                     onDismiss()
-                                    onAddShortcut()
+                                    onCreateSubfolder()
                                 }
                             )
                         }
@@ -2722,16 +2722,6 @@ fun FolderOptionsOverlay(
                                 onAddWidget()
                             }
                         )
-                        if (onAddContact != null) {
-                            QuickIconAction(
-                                iconRes = R.drawable.ic_person,
-                                label = "Contact",
-                                onClick = {
-                                    onDismiss()
-                                    onAddContact()
-                                }
-                            )
-                        }
                     }
                 }
 
