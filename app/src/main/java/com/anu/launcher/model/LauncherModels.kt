@@ -1437,17 +1437,62 @@ data class LauncherState(
         }
     }
 
-    fun folderAppsHiddenInDrawer(): Set<String> = buildSet {
+    fun folderItemsHiddenInDrawer(): HiddenFolderItemsInDrawer {
+        if (settings.hideFolderAppsMode == HideFolderAppsMode.OFF) {
+            return HiddenFolderItemsInDrawer()
+        }
+        val appKeys = LinkedHashSet<String>()
+        val shortcutIds = LinkedHashSet<String>()
+        val contactKeys = LinkedHashSet<String>()
+        val nestedFolderIds = LinkedHashSet<String>()
+
         when (settings.hideFolderAppsMode) {
             HideFolderAppsMode.OFF -> Unit
-            HideFolderAppsMode.DRAWER_FOLDERS -> drawerFolderIds
-                .forEach { addAll(collectFolderAppKeysRecursive(it)) }
-            HideFolderAppsMode.ALL_FOLDERS -> folders.values
-                .forEach { addAll(it.appKeys) }
+            HideFolderAppsMode.DRAWER_FOLDERS -> {
+                val visited = HashSet<String>()
+                val queue = ArrayDeque<String>()
+                drawerFolderIds.forEach { rootId ->
+                    if (visited.add(rootId)) queue.addLast(rootId)
+                }
+                while (queue.isNotEmpty()) {
+                    val curId = queue.removeFirst()
+                    val f = folders[curId] ?: continue
+                    appKeys.addAll(f.appKeys)
+                    shortcutIds.addAll(f.shortcutIds)
+                    contactKeys.addAll(f.contactLookupKeys)
+                    for (childId in f.childFolderIds) {
+                        nestedFolderIds.add(childId)
+                        if (visited.add(childId)) queue.addLast(childId)
+                    }
+                }
+            }
+            HideFolderAppsMode.ALL_FOLDERS -> {
+                folders.values.forEach { f ->
+                    appKeys.addAll(f.appKeys)
+                    shortcutIds.addAll(f.shortcutIds)
+                    contactKeys.addAll(f.contactLookupKeys)
+                    nestedFolderIds.addAll(f.childFolderIds)
+                }
+            }
         }
+        return HiddenFolderItemsInDrawer(
+            appKeys = appKeys,
+            shortcutIds = shortcutIds,
+            contactLookupKeys = contactKeys,
+            nestedFolderIds = nestedFolderIds
+        )
     }
 
+    fun folderAppsHiddenInDrawer(): Set<String> = folderItemsHiddenInDrawer().appKeys
+
 }
+
+data class HiddenFolderItemsInDrawer(
+    val appKeys: Set<String> = emptySet(),
+    val shortcutIds: Set<String> = emptySet(),
+    val contactLookupKeys: Set<String> = emptySet(),
+    val nestedFolderIds: Set<String> = emptySet()
+)
 
 data class WidgetProviderItem(
     val providerInfo: AppWidgetProviderInfo,

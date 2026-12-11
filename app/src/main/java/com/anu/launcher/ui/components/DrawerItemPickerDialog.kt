@@ -165,7 +165,7 @@ fun DrawerItemPickerDialog(
     var folderName by remember { mutableStateOf(initialName ?: "") }
     var search by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(DrawerPickerCategory.ALL) }
-    var hideFolderApps by remember {
+    var hideFolderItems by remember {
         mutableStateOf(launcherState.settings.hideFolderAppsMode != HideFolderAppsMode.OFF)
     }
     var showHidden by remember { mutableStateOf(false) }
@@ -222,14 +222,25 @@ fun DrawerItemPickerDialog(
         selectedApps.filter { it !in installedKeys }
     }
 
-    val appsInOtherFolders = remember(launcherState.folders, editingFolderId) {
-        buildSet {
-            launcherState.folders.values.forEach { folder ->
-                if (folder.id != editingFolderId) {
-                    addAll(folder.appKeys)
-                }
+    val itemsInOtherFolders = remember(launcherState.folders, editingFolderId) {
+        val apps = HashSet<String>()
+        val shortcuts = HashSet<String>()
+        val contacts = HashSet<String>()
+        val nestedFolders = HashSet<String>()
+        launcherState.folders.values.forEach { folder ->
+            if (folder.id != editingFolderId) {
+                apps.addAll(folder.appKeys)
+                shortcuts.addAll(folder.shortcutIds)
+                contacts.addAll(folder.contactLookupKeys)
+                nestedFolders.addAll(folder.childFolderIds)
             }
         }
+        com.anu.launcher.model.HiddenFolderItemsInDrawer(
+            appKeys = apps,
+            shortcutIds = shortcuts,
+            contactLookupKeys = contacts,
+            nestedFolderIds = nestedFolders
+        )
     }
 
     val appLabelByPkg = remember(allApps) {
@@ -371,9 +382,9 @@ fun DrawerItemPickerDialog(
 
     val visibilityFiltered = remember(
         allCatalogEntries,
-        hideFolderApps,
+        hideFolderItems,
         showHidden,
-        appsInOtherFolders,
+        itemsInOtherFolders,
         selectedApps,
         selectedShortcuts,
         selectedContacts,
@@ -389,8 +400,14 @@ fun DrawerItemPickerDialog(
             if (!showHidden && entry.isHiddenInDrawer && !isCurrentlySelected) {
                 return@filter false
             }
-            if (hideFolderApps && entry is DrawerPickerEntry.AppEntry && entry.app.key in appsInOtherFolders && !isCurrentlySelected) {
-                return@filter false
+            if (hideFolderItems && !isCurrentlySelected) {
+                val isInOtherFolder = when (entry) {
+                    is DrawerPickerEntry.AppEntry -> entry.app.key in itemsInOtherFolders.appKeys
+                    is DrawerPickerEntry.ShortcutEntry -> entry.shortcut.id in itemsInOtherFolders.shortcutIds
+                    is DrawerPickerEntry.ContactEntry -> entry.contact.lookupKey in itemsInOtherFolders.contactLookupKeys
+                    is DrawerPickerEntry.FolderEntry -> entry.folder.id in itemsInOtherFolders.nestedFolderIds
+                }
+                if (isInOtherFolder) return@filter false
             }
             true
         }
@@ -523,7 +540,7 @@ fun DrawerItemPickerDialog(
                 }
             }
 
-            // "Hide folder apps" & "Show hidden" toggle pills
+            // "Hide folder items" & "Show hidden" toggle pills
             Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier
@@ -533,10 +550,10 @@ fun DrawerItemPickerDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PickerToggleChip(
-                    label = "Hide folder apps",
+                    label = "Hide folder items",
                     iconRes = R.drawable.ic_folder,
-                    checked = hideFolderApps,
-                    onClick = { hideFolderApps = !hideFolderApps }
+                    checked = hideFolderItems,
+                    onClick = { hideFolderItems = !hideFolderItems }
                 )
                 PickerToggleChip(
                     label = if (hiddenEntriesCount > 0) "Show hidden ($hiddenEntriesCount)" else "Show hidden",

@@ -252,9 +252,9 @@ fun LauncherSettingsDialog(
         add(if (settings.showFolderSections) "Sections on" else "Unified grid")
         add(
             when (settings.hideFolderAppsMode) {
-                HideFolderAppsMode.OFF -> "Show all apps"
-                HideFolderAppsMode.DRAWER_FOLDERS -> "Hide drawer folder apps"
-                HideFolderAppsMode.ALL_FOLDERS -> "Hide all folder apps"
+                HideFolderAppsMode.OFF -> "Show all items"
+                HideFolderAppsMode.DRAWER_FOLDERS -> "Hide drawer folder items"
+                HideFolderAppsMode.ALL_FOLDERS -> "Hide all folder items"
             }
         )
     }.joinToString(" • ")
@@ -1191,12 +1191,12 @@ fun LauncherSettingsDialog(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Text(
-                            text = "Hide folder apps in App Drawer",
+                            text = "Hide folder items in App Drawer",
                             style = MaterialTheme.typography.titleSmall,
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Hide apps placed inside folders from the App Drawer grid (they remain searchable)",
+                            text = "Hide apps, shortcuts, contacts, and nested folders placed inside folders from the App Drawer grid (they remain searchable)",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textMuted
                         )
@@ -1237,7 +1237,7 @@ fun LauncherSettingsDialog(
                             Spacer(modifier = Modifier.height(8.dp))
                             SettingToggleRow(
                                 title = "Also hide in Drawer Most Used & Recent",
-                                subtitle = "Prevent hidden folder apps from appearing in the App Drawer's Most Used and Recently Searched rows",
+                                subtitle = "Prevent hidden folder items from appearing in the App Drawer's Most Used and Recently Searched rows",
                                 checked = settings.hideFolderAppsInDrawerHighlights,
                                 onCheckedChange = onToggleHideFolderAppsInDrawerHighlights
                             )

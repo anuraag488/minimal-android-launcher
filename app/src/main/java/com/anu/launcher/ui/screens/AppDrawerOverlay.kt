@@ -1043,23 +1043,41 @@ private fun rememberAppDrawerCatalogData(
     ) {
         if (state.settings.hideHomeAppsInDrawer) state.homeScreenAppKeys() else emptySet()
     }
-    val hiddenFolderAppsInDrawer = remember(
+    val hiddenFolderItemsInDrawer = remember(
         state.drawerFolderIds,
         state.folders,
         state.settings.hideFolderAppsMode
     ) {
-        state.folderAppsHiddenInDrawer()
+        state.folderItemsHiddenInDrawer()
     }
-    val hiddenAppsInDrawer = remember(hiddenHomeAppsInDrawer, hiddenFolderAppsInDrawer, manuallyHiddenAppKeys) {
+    val hiddenAppsInDrawer = remember(hiddenHomeAppsInDrawer, hiddenFolderItemsInDrawer, manuallyHiddenAppKeys) {
         buildSet {
             addAll(hiddenHomeAppsInDrawer)
-            addAll(hiddenFolderAppsInDrawer)
+            addAll(hiddenFolderItemsInDrawer.appKeys)
             addAll(manuallyHiddenAppKeys)
+        }
+    }
+    val hiddenShortcutsInDrawer = remember(hiddenFolderItemsInDrawer, manuallyHiddenShortcutIds) {
+        buildSet {
+            addAll(hiddenFolderItemsInDrawer.shortcutIds)
+            addAll(manuallyHiddenShortcutIds)
+        }
+    }
+    val hiddenContactsInDrawer = remember(hiddenFolderItemsInDrawer, manuallyHiddenContactKeys) {
+        buildSet {
+            addAll(hiddenFolderItemsInDrawer.contactLookupKeys)
+            addAll(manuallyHiddenContactKeys)
+        }
+    }
+    val hiddenFoldersInDrawer = remember(hiddenFolderItemsInDrawer, manuallyHiddenFolderIds) {
+        buildSet {
+            addAll(hiddenFolderItemsInDrawer.nestedFolderIds)
+            addAll(manuallyHiddenFolderIds)
         }
     }
     val hiddenAppsInHighlights = remember(
         hiddenHomeAppsInDrawer,
-        hiddenFolderAppsInDrawer,
+        hiddenFolderItemsInDrawer,
         manuallyHiddenAppKeys,
         state.settings.hideFolderAppsInDrawerHighlights
     ) {
@@ -1067,7 +1085,43 @@ private fun rememberAppDrawerCatalogData(
             addAll(manuallyHiddenAppKeys)
             addAll(hiddenHomeAppsInDrawer)
             if (state.settings.hideFolderAppsInDrawerHighlights) {
-                addAll(hiddenFolderAppsInDrawer)
+                addAll(hiddenFolderItemsInDrawer.appKeys)
+            }
+        }
+    }
+    val hiddenShortcutsInHighlights = remember(
+        hiddenFolderItemsInDrawer,
+        manuallyHiddenShortcutIds,
+        state.settings.hideFolderAppsInDrawerHighlights
+    ) {
+        buildSet {
+            addAll(manuallyHiddenShortcutIds)
+            if (state.settings.hideFolderAppsInDrawerHighlights) {
+                addAll(hiddenFolderItemsInDrawer.shortcutIds)
+            }
+        }
+    }
+    val hiddenContactsInHighlights = remember(
+        hiddenFolderItemsInDrawer,
+        manuallyHiddenContactKeys,
+        state.settings.hideFolderAppsInDrawerHighlights
+    ) {
+        buildSet {
+            addAll(manuallyHiddenContactKeys)
+            if (state.settings.hideFolderAppsInDrawerHighlights) {
+                addAll(hiddenFolderItemsInDrawer.contactLookupKeys)
+            }
+        }
+    }
+    val hiddenFoldersInHighlights = remember(
+        hiddenFolderItemsInDrawer,
+        manuallyHiddenFolderIds,
+        state.settings.hideFolderAppsInDrawerHighlights
+    ) {
+        buildSet {
+            addAll(manuallyHiddenFolderIds)
+            if (state.settings.hideFolderAppsInDrawerHighlights) {
+                addAll(hiddenFolderItemsInDrawer.nestedFolderIds)
             }
         }
     }
@@ -1129,11 +1183,11 @@ private fun rememberAppDrawerCatalogData(
         state.settings.mostUsedIncludeShortcuts,
         state.settings.mostUsedIncludeContacts,
         hiddenAppsInHighlights,
+        hiddenShortcutsInHighlights,
+        hiddenContactsInHighlights,
         pinnedDrawerAppKeySet,
         pinnedDrawerShortcutIdSet,
         notifiedDrawerAppKeys,
-        manuallyHiddenShortcutIds,
-        manuallyHiddenContactKeys,
         appsByKey,
         drawerCols,
         searchQuery,
@@ -1145,18 +1199,18 @@ private fun rememberAppDrawerCatalogData(
             val maxItems = drawerCols * MostUsedConfig.DRAWER_MAX_ROWS
             val eligibleAppKeys = appsByKey.keys - hiddenAppsInHighlights - pinnedDrawerAppKeySet - notifiedDrawerAppKeys
             state.topMostUsedEntries(
-                limit = maxItems + manuallyHiddenShortcutIds.size + pinnedDrawerShortcutIdSet.size + manuallyHiddenContactKeys.size,
+                limit = maxItems + hiddenShortcutsInHighlights.size + pinnedDrawerShortcutIdSet.size + hiddenContactsInHighlights.size,
                 availableAppKeys = eligibleAppKeys,
                 nowMillis = nowMillis
             ).mapNotNull { entry ->
                 when (entry) {
                     is MostUsedEntry.App -> appsByKey[entry.appKey]?.let { ResolvedMostUsedTile.AppTile(it) }
                     is MostUsedEntry.Shortcut -> {
-                        if (entry.shortcutId in manuallyHiddenShortcutIds || entry.shortcutId in pinnedDrawerShortcutIdSet) null
+                        if (entry.shortcutId in hiddenShortcutsInHighlights || entry.shortcutId in pinnedDrawerShortcutIdSet) null
                         else state.pinnedShortcuts[entry.shortcutId]?.let { ResolvedMostUsedTile.ShortcutTile(it) }
                     }
                     is MostUsedEntry.Contact -> {
-                        if (entry.contact.lookupKey in manuallyHiddenContactKeys) null
+                        if (entry.contact.lookupKey in hiddenContactsInHighlights) null
                         else ResolvedMostUsedTile.ContactTile(entry.contact)
                     }
                 }
@@ -1180,6 +1234,7 @@ private fun rememberAppDrawerCatalogData(
         state.cachedContacts,
         allNotifiedAppKeys,
         manuallyHiddenFolderIds,
+        hiddenFoldersInDrawer,
         appsByKey,
         searchQuery,
         nowMillis
@@ -1206,12 +1261,20 @@ private fun rememberAppDrawerCatalogData(
                     }
                 }
             }
-            state.drawerFolderIds
-                .filterNot { it in manuallyHiddenFolderIds }
-                .mapNotNull { state.folders[it] }
-                .filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
-                .sortedBy { it.name.lowercase() }
-                .forEach { add(it) }
+            if (q.isEmpty()) {
+                state.drawerFolderIds
+                    .filterNot { it in hiddenFoldersInDrawer }
+                    .mapNotNull { state.folders[it] }
+                    .sortedBy { it.name.lowercase() }
+                    .forEach { add(it) }
+            } else {
+                // Keep all non-manually-hidden folders (including nested subfolders) searchable
+                state.folders.values
+                    .filterNot { it.id in manuallyHiddenFolderIds }
+                    .filter { it.name.contains(q, ignoreCase = true) }
+                    .sortedBy { it.name.lowercase() }
+                    .forEach { add(it) }
+            }
         }
     }
 
@@ -1220,9 +1283,12 @@ private fun rememberAppDrawerCatalogData(
         allApps,
         appsByKey,
         hiddenAppsInDrawer,
+        hiddenShortcutsInDrawer,
+        hiddenContactsInDrawer,
         manuallyHiddenAppKeys,
         manuallyHiddenShortcutIds,
         manuallyHiddenContactKeys,
+        state.folders,
         state.drawerShortcutIds,
         state.pinnedShortcuts,
         state.drawerContactLookupKeys,
@@ -1232,11 +1298,11 @@ private fun rememberAppDrawerCatalogData(
         val q = searchQuery.trim()
         if (q.isEmpty()) {
             val shortcuts = state.drawerShortcutIds
-                .filterNot { it in manuallyHiddenShortcutIds }
+                .filterNot { it in hiddenShortcutsInDrawer }
                 .mapNotNull { state.pinnedShortcuts[it] }
                 .map { DrawerUnifiedTile.ShortcutTile(it) }
             val contacts = state.drawerContactLookupKeys
-                .filterNot { it in manuallyHiddenContactKeys }
+                .filterNot { it in hiddenContactsInDrawer }
                 .mapNotNull { state.cachedContacts[it] }
                 .map { DrawerUnifiedTile.ContactTile(it) }
             val apps = allApps
@@ -1271,7 +1337,11 @@ private fun rememberAppDrawerCatalogData(
                     }
                 }
 
-            state.drawerContactLookupKeys
+            val searchableContactKeys = LinkedHashSet<String>().apply {
+                addAll(state.drawerContactLookupKeys)
+                state.folders.values.forEach { addAll(it.contactLookupKeys) }
+            }
+            searchableContactKeys
                 .filterNot { it in manuallyHiddenContactKeys }
                 .mapNotNull { state.cachedContacts[it] }
                 .forEach { c ->
@@ -1317,9 +1387,9 @@ private fun rememberAppDrawerCatalogData(
         mostUsedTiles,
         notifiedDrawerAppKeys,
         hiddenAppsInHighlights,
-        manuallyHiddenFolderIds,
-        manuallyHiddenShortcutIds,
-        manuallyHiddenContactKeys,
+        hiddenShortcutsInHighlights,
+        hiddenContactsInHighlights,
+        hiddenFoldersInHighlights,
         appsByKey,
         isSearching,
         nowMillis
@@ -1342,11 +1412,11 @@ private fun rememberAppDrawerCatalogData(
                         else appsByKey[item.appKey]?.let { ResolvedRecentSearch.AppItem(item, it) }
                     }
                     is RecentSearchItem.Shortcut -> {
-                        if (item.shortcutId in pinnedDrawerShortcutIdSet || item.shortcutId in muShortcuts || item.shortcutId in manuallyHiddenShortcutIds) null
+                        if (item.shortcutId in pinnedDrawerShortcutIdSet || item.shortcutId in muShortcuts || item.shortcutId in hiddenShortcutsInHighlights) null
                         else state.pinnedShortcuts[item.shortcutId]?.let { ResolvedRecentSearch.ShortcutItem(item, it) }
                     }
                     is RecentSearchItem.Folder -> {
-                        if (item.folderId in shownFolderIds || item.folderId in manuallyHiddenFolderIds) null
+                        if (item.folderId in shownFolderIds || item.folderId in hiddenFoldersInHighlights) null
                         else state.resolveFolder(
                             folderId = item.folderId,
                             availableAppKeys = appsByKey.keys,
@@ -1357,7 +1427,7 @@ private fun rememberAppDrawerCatalogData(
                         }
                     }
                     is RecentSearchItem.Contact -> {
-                        if (item.lookupKey in muContacts || item.lookupKey in manuallyHiddenContactKeys) null
+                        if (item.lookupKey in muContacts || item.lookupKey in hiddenContactsInHighlights) null
                         else state.cachedContacts[item.lookupKey]?.let { ResolvedRecentSearch.ContactItem(item, it) }
                     }
                 }
