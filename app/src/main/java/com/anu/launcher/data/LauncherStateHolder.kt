@@ -55,6 +55,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import com.anu.launcher.model.MostUsedConfig
 
 data class RestoreSummary(
     val pageCount: Int,
@@ -731,6 +732,11 @@ class LauncherStateHolder(
 
     fun setMostUsedIncludeContacts(include: Boolean) {
         update { it.copy(settings = it.settings.copy(mostUsedIncludeContacts = include)) }
+    }
+
+    fun setMostUsedDrawerLimit(limit: Int) {
+        val sanitized = MostUsedConfig.sanitizeDrawerLimit(limit)
+        update { it.copy(settings = it.settings.copy(mostUsedDrawerLimit = sanitized)) }
     }
 
     fun setMostUsedFolderLimit(limit: Int) {

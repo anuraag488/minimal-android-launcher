@@ -64,6 +64,7 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import com.anu.launcher.model.MostUsedConfig
 
 enum class LauncherSettingsSection(val title: String) {
     THEME("Theme & System Bars"),
@@ -153,7 +154,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Normalize & reshape legacy icons", "uniform adaptive plate"),
 
     SettingsSearchEntry(LauncherSettingsSection.MOST_USED, "Include in Most Used", "apps shortcuts contacts"),
-    SettingsSearchEntry(LauncherSettingsSection.MOST_USED, "Most Used folder limit", "max items"),
+    SettingsSearchEntry(LauncherSettingsSection.MOST_USED, "Most Used drawer & folder limits", "max items limit drawer rows folder count auto"),
     SettingsSearchEntry(LauncherSettingsSection.MOST_USED, "Reset most-used history", "clear usage stats"),
 
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Show notifications in widget", "hub weather calendar only"),
@@ -363,7 +364,12 @@ fun LauncherSettingsDialog(
     }
     val mostUsedSummary = buildString {
         append(if (includedTypes.isEmpty()) "Nothing included" else includedTypes.joinToString(", "))
-        append(" • Limit ${settings.mostUsedFolderLimit}")
+        val drawerLimitLabel = if (settings.mostUsedDrawerLimit <= MostUsedConfig.DRAWER_LIMIT_AUTO) {
+            "Auto (${settings.drawerColumns * MostUsedConfig.DRAWER_MAX_ROWS})"
+        } else {
+            "${settings.mostUsedDrawerLimit}"
+        }
+        append(" • Drawer $drawerLimitLabel • Folder ${settings.mostUsedFolderLimit}")
     }
 
     val notifSummary = buildList {

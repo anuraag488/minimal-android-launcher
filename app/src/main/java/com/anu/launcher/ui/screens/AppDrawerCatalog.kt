@@ -548,6 +548,7 @@ internal fun rememberAppDrawerCatalogData(
         state.settings.mostUsedIncludeApps,
         state.settings.mostUsedIncludeShortcuts,
         state.settings.mostUsedIncludeContacts,
+        state.settings.mostUsedDrawerLimit,
         hiddenAppsInHighlights,
         hiddenShortcutsInHighlights,
         hiddenContactsInHighlights,
@@ -562,7 +563,7 @@ internal fun rememberAppDrawerCatalogData(
         if (!showMostUsedSection || searchQuery.isNotBlank()) {
             emptyList()
         } else {
-            val maxItems = drawerCols * MostUsedConfig.DRAWER_MAX_ROWS
+            val maxItems = MostUsedConfig.resolveDrawerLimit(state.settings.mostUsedDrawerLimit, drawerCols)
             val eligibleAppKeys = appsByKey.keys - hiddenAppsInHighlights - pinnedDrawerAppKeySet - notifiedDrawerAppKeys
             state.topMostUsedEntries(
                 limit = maxItems + hiddenShortcutsInHighlights.size + pinnedDrawerShortcutIdSet.size + hiddenContactsInHighlights.size,

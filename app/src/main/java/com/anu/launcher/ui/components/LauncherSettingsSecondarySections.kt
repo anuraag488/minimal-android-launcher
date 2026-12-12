@@ -43,6 +43,7 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.model.MostUsedConfig
 
 @Composable
 internal fun GesturesSettingsSection(
@@ -404,6 +405,22 @@ internal fun MostUsedSettingsSection(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
+
+        val autoDrawerCount = settings.drawerColumns * MostUsedConfig.DRAWER_MAX_ROWS
+        SettingSliderRow(
+            title = if (settings.mostUsedDrawerLimit == MostUsedConfig.DRAWER_LIMIT_AUTO) {
+                "App Drawer limit (Auto • $autoDrawerCount)"
+            } else {
+                "App Drawer limit"
+            },
+            subtitle = "Maximum items shown in the App Drawer Most Used section (0 = Auto 2 rows)",
+            value = settings.mostUsedDrawerLimit,
+            min = MostUsedConfig.MIN_DRAWER_LIMIT,
+            max = MostUsedConfig.MAX_DRAWER_LIMIT,
+            step = MostUsedConfig.DRAWER_LIMIT_STEP,
+            valueSuffix = if (settings.mostUsedDrawerLimit == MostUsedConfig.DRAWER_LIMIT_AUTO) " (Auto)" else " items",
+            onValueChange = { stateHolder.setMostUsedDrawerLimit(it) }
+        )
 
         SettingSliderRow(
             title = "Most Used folder limit",

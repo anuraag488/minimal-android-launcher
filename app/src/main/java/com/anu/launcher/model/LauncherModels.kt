@@ -39,6 +39,21 @@ object MostUsedConfig {
     const val HALF_LIFE_MILLIS = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0
     const val MIN_EFFECTIVE_SCORE = 0.001
     const val DRAWER_MAX_ROWS = 2
+    const val DRAWER_LIMIT_AUTO = 0
+    const val DEFAULT_DRAWER_LIMIT = DRAWER_LIMIT_AUTO
+    const val MIN_DRAWER_LIMIT = DRAWER_LIMIT_AUTO
+    const val MAX_DRAWER_LIMIT = 32
+    const val DRAWER_LIMIT_STEP = 1
+
+    fun sanitizeDrawerLimit(limit: Int): Int =
+        if (limit <= DRAWER_LIMIT_AUTO) DRAWER_LIMIT_AUTO else limit.coerceIn(1, MAX_DRAWER_LIMIT)
+
+    fun resolveDrawerLimit(configuredLimit: Int, drawerColumns: Int): Int =
+        if (configuredLimit <= DRAWER_LIMIT_AUTO) {
+            drawerColumns.coerceAtLeast(1) * DRAWER_MAX_ROWS
+        } else {
+            configuredLimit.coerceIn(1, MAX_DRAWER_LIMIT)
+        }
 }
 
 object MostUsedKeys {
@@ -1707,6 +1722,7 @@ data class LauncherSettings(
     val mostUsedIncludeApps: Boolean = true,
     val mostUsedIncludeShortcuts: Boolean = true,
     val mostUsedIncludeContacts: Boolean = true,
+    val mostUsedDrawerLimit: Int = MostUsedConfig.DEFAULT_DRAWER_LIMIT,
     val mostUsedFolderLimit: Int = SmartFolders.SMART_FOLDER_APP_LIMIT,
     val showRecentSearchesInDrawer: Boolean = true,
     val recentSearchIncludeApps: Boolean = true,

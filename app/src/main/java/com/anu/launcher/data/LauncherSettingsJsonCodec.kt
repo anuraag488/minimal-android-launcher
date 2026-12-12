@@ -34,6 +34,7 @@ import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.WeatherConfig
 import org.json.JSONArray
 import org.json.JSONObject
+import com.anu.launcher.model.MostUsedConfig
 
 
 internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettings {
@@ -331,6 +332,10 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         mostUsedIncludeApps = settingsObj?.optBoolean("mostUsedIncludeApps", true) ?: true,
         mostUsedIncludeShortcuts = settingsObj?.optBoolean("mostUsedIncludeShortcuts", true) ?: true,
         mostUsedIncludeContacts = settingsObj?.optBoolean("mostUsedIncludeContacts", true) ?: true,
+        mostUsedDrawerLimit = MostUsedConfig.sanitizeDrawerLimit(
+            settingsObj?.optInt("mostUsedDrawerLimit", MostUsedConfig.DEFAULT_DRAWER_LIMIT)
+                ?: MostUsedConfig.DEFAULT_DRAWER_LIMIT
+        ),
         mostUsedFolderLimit = (
             settingsObj?.optInt("mostUsedFolderLimit", SmartFolders.SMART_FOLDER_APP_LIMIT)
                 ?: SmartFolders.SMART_FOLDER_APP_LIMIT
@@ -523,6 +528,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("mostUsedIncludeApps", settings.mostUsedIncludeApps)
         put("mostUsedIncludeShortcuts", settings.mostUsedIncludeShortcuts)
         put("mostUsedIncludeContacts", settings.mostUsedIncludeContacts)
+        put("mostUsedDrawerLimit", settings.mostUsedDrawerLimit)
         put("mostUsedFolderLimit", settings.mostUsedFolderLimit)
         put("showRecentSearchesInDrawer", settings.showRecentSearchesInDrawer)
         put("recentSearchIncludeApps", settings.recentSearchIncludeApps)
