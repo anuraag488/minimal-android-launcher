@@ -406,6 +406,13 @@ fun BuiltInNotificationCard(
             notifications
         }
     }
+    val groupedSlots = remember(displayedNotifications, behavior.groupNotificationsByApp) {
+        if (!behavior.groupNotificationsByApp) {
+            displayedNotifications.map { NotificationDisplaySlot.Single(it) }
+        } else {
+            buildNotificationDisplaySlots(displayedNotifications)
+        }
+    }
     val truncatedCount = (notifications.size - displayedNotifications.size).coerceAtLeast(0)
 
     Box(modifier = outerSizeModifier) {
@@ -711,13 +718,6 @@ fun BuiltInNotificationCard(
                                 }
                             }
                             else -> {
-                                val groupedSlots = remember(displayedNotifications, behavior.groupNotificationsByApp) {
-                                    if (!behavior.groupNotificationsByApp) {
-                                        displayedNotifications.map { NotificationDisplaySlot.Single(it) }
-                                    } else {
-                                        buildNotificationDisplaySlots(displayedNotifications)
-                                    }
-                                }
                                 items(
                                     items = groupedSlots,
                                     key = { it.slotKey }
