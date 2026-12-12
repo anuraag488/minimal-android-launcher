@@ -632,6 +632,10 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(iconLabelSizeSp = clamped)) }
     }
 
+    fun setShowIconLabelBackground(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showIconLabelBackground = show)) }
+    }
+
     fun setIconShape(shape: IconShapeOption) {
         update { it.copy(settings = it.settings.copy(iconShape = shape)) }
     }

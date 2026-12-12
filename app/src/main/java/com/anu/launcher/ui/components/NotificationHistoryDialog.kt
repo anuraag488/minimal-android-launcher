@@ -65,6 +65,7 @@ fun NotificationHistoryDialog(
     appIconByPackage: Map<String, ImageBitmap?>,
     onDismiss: () -> Unit,
     onOpenAppPackage: (String) -> Unit,
+    onCreateRuleFromEntry: (NotificationHistoryEntry) -> Unit = {},
     onDeleteEntry: (String) -> Unit,
     onClearAll: () -> Unit,
     onCopiedToast: (String) -> Unit
@@ -367,9 +368,35 @@ fun NotificationHistoryDialog(
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(palette.primaryContainer.copy(alpha = 0.72f))
+                                        .clickable {
+                                            onDismiss()
+                                            onCreateRuleFromEntry(entry)
+                                        }
+                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_rule),
+                                        contentDescription = "Create rule",
+                                        tint = palette.onPrimaryContainer,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Create rule",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = palette.onPrimaryContainer
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
                                     onClick = {
                                         val payload = listOf(entry.title, entry.text)
@@ -398,6 +425,7 @@ fun NotificationHistoryDialog(
                                         tint = palette.danger,
                                         modifier = Modifier.size(15.dp)
                                     )
+                                }
                                 }
                             }
                         }
@@ -442,7 +470,7 @@ fun AllNotificationsSheetDialog(
     onClearAllClearable: () -> Unit,
     onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit,
     onOpenNotificationHistory: () -> Unit,
-    onOpenNotificationRules: () -> Unit
+    onOpenNotificationSettings: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     var confirmClear by remember { mutableStateOf(false) }
@@ -510,48 +538,16 @@ fun AllNotificationsSheetDialog(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (clearableCount > 0) {
-                        TextButton(
-                            onClick = {
-                                if (confirmClear) {
-                                    confirmClear = false
-                                    onClearAllClearable()
-                                } else {
-                                    confirmClear = true
-                                }
-                            }
-                        ) {
-                            Text(
-                                text = if (confirmClear) "Confirm?" else "Clear all",
-                                color = if (confirmClear) palette.danger else palette.primary,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
-                    }
                     IconButton(
                         onClick = {
                             confirmClear = false
-                            onOpenNotificationHistory()
+                            onOpenNotificationSettings()
                         },
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_history),
-                            contentDescription = "Notification history",
-                            tint = palette.primary,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            confirmClear = false
-                            onOpenNotificationRules()
-                        },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_rule),
-                            contentDescription = "Notification rules",
+                            painter = painterResource(R.drawable.ic_settings),
+                            contentDescription = stringResource(R.string.settings),
                             tint = palette.textSecondary,
                             modifier = Modifier.size(18.dp)
                         )
@@ -644,10 +640,52 @@ fun AllNotificationsSheetDialog(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(color = palette.divider)
+            Spacer(modifier = Modifier.height(4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = {
+                            confirmClear = false
+                            onOpenNotificationHistory()
+                        }
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_history),
+                            contentDescription = null,
+                            tint = palette.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "History",
+                            color = palette.primary,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                    if (clearableCount > 0) {
+                        TextButton(
+                            onClick = {
+                                if (confirmClear) {
+                                    confirmClear = false
+                                    onClearAllClearable()
+                                } else {
+                                    confirmClear = true
+                                }
+                            }
+                        ) {
+                            Text(
+                                text = if (confirmClear) "Confirm?" else "Clear all",
+                                color = if (confirmClear) palette.danger else palette.primary,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+                }
                 TextButton(onClick = onDismiss) {
                     Text(stringResource(R.string.done))
                 }

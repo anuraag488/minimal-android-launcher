@@ -271,6 +271,7 @@ internal fun IconsAppearanceSettingsSection(
     onToggle: () -> Unit,
     onIconSizePercentChange: (Int) -> Unit,
     onIconLabelSizeSpChange: (Int) -> Unit,
+    onToggleShowIconLabelBackground: (Boolean) -> Unit,
     onIconShapeChange: (IconShapeOption) -> Unit,
     onToggleNormalizeIconSizes: (Boolean) -> Unit,
     onToggleReshapeLegacyIcons: (Boolean) -> Unit
@@ -303,6 +304,15 @@ internal fun IconsAppearanceSettingsSection(
             step = IconAppearanceConfig.LABEL_SIZE_STEP_SP,
             valueSuffix = "sp",
             onValueChange = onIconLabelSizeSpChange
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        SettingToggleRow(
+            title = "Icon label background",
+            subtitle = "Show a subtle rounded backdrop behind app, folder, shortcut, and contact labels",
+            checked = settings.showIconLabelBackground,
+            onCheckedChange = onToggleShowIconLabelBackground
         )
 
         Spacer(modifier = Modifier.height(8.dp))

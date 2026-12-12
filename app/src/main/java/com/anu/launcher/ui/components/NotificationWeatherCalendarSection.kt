@@ -972,7 +972,6 @@ private fun CalendarSidePane(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape((cardCornerRadius * 0.55f).coerceIn(0.dp, 12.dp)))
-                                    .background(palette.cardSurfaceSubtle.copy(alpha = 0.65f))
                                     .clickable { onOpenEvent(event) }
                                     .padding(
                                         horizontal = if (compact) 6.dp else 8.dp,

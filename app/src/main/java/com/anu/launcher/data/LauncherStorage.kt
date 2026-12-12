@@ -392,6 +392,7 @@ class LauncherStorage(context: Context) {
                 settingsObj?.optInt("iconLabelSizeSp", IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP)
                     ?: IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP
                 ).coerceIn(IconAppearanceConfig.MIN_LABEL_SIZE_SP, IconAppearanceConfig.MAX_LABEL_SIZE_SP),
+            showIconLabelBackground = settingsObj?.optBoolean("showIconLabelBackground", false) ?: false,
             iconShape = IconShapeOption.fromStorageKey(settingsObj?.optString("iconShape")),
             normalizeIconSizes = settingsObj?.optBoolean("normalizeIconSizes", true) ?: true,
             reshapeLegacyIcons = settingsObj?.optBoolean("reshapeLegacyIcons", true) ?: true,
@@ -831,7 +832,8 @@ class LauncherStorage(context: Context) {
                             "snoozeDurationMinutes",
                             NotificationRuleDefaults.DEFAULT_SNOOZE_MINUTES
                         ).coerceIn(NotificationRuleDefaults.MIN_SNOOZE_MINUTES, NotificationRuleDefaults.MAX_SNOOZE_MINUTES),
-                        actionAutoDismiss = obj.optBoolean("actionAutoDismiss", false)
+                        actionAutoDismiss = obj.optBoolean("actionAutoDismiss", false),
+                        actionSkipHistory = obj.optBoolean("actionSkipHistory", false)
                     )
                 )
             }
@@ -1154,6 +1156,7 @@ class LauncherStorage(context: Context) {
             put("recentSearchCornerRadiusDp", state.settings.recentSearchCornerRadiusDp)
             put("iconSizePercent", state.settings.iconSizePercent)
             put("iconLabelSizeSp", state.settings.iconLabelSizeSp)
+            put("showIconLabelBackground", state.settings.showIconLabelBackground)
             put("iconShape", state.settings.iconShape.storageKey)
             put("normalizeIconSizes", state.settings.normalizeIconSizes)
             put("reshapeLegacyIcons", state.settings.reshapeLegacyIcons)
@@ -1421,6 +1424,7 @@ class LauncherStorage(context: Context) {
                 put("actionSnooze", rule.actionSnooze)
                 put("snoozeDurationMinutes", rule.snoozeDurationMinutes)
                 put("actionAutoDismiss", rule.actionAutoDismiss)
+                put("actionSkipHistory", rule.actionSkipHistory)
             }
             rulesArr.put(rObj)
         }

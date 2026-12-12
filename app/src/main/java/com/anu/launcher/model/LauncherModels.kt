@@ -739,7 +739,8 @@ data class NotificationRule(
     val autoTapActionQuery: String = "",
     val actionSnooze: Boolean = false,
     val snoozeDurationMinutes: Int = NotificationRuleDefaults.DEFAULT_SNOOZE_MINUTES,
-    val actionAutoDismiss: Boolean = false
+    val actionAutoDismiss: Boolean = false,
+    val actionSkipHistory: Boolean = false
 ) {
     val effectivePackageNames: List<String>
         get() = when {
@@ -770,7 +771,8 @@ data class NotificationRule(
             actionAutoCopyOtp ||
             (actionAutoTap && autoTapActionQuery.isNotBlank()) ||
             actionSnooze ||
-            actionAutoDismiss
+            actionAutoDismiss ||
+            actionSkipHistory
 }
 
 object CalendarWidgetConfig {
@@ -1233,6 +1235,7 @@ data class LauncherSettings(
     val recentSearchCornerRadiusDp: Int = RecentSearchConfig.DEFAULT_CORNER_RADIUS_DP,
     val iconSizePercent: Int = IconAppearanceConfig.DEFAULT_SIZE_PERCENT,
     val iconLabelSizeSp: Int = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP,
+    val showIconLabelBackground: Boolean = false,
     val iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     val normalizeIconSizes: Boolean = true,
     val reshapeLegacyIcons: Boolean = true,

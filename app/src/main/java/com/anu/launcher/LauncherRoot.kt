@@ -111,6 +111,7 @@ import com.anu.launcher.service.NotificationRuleEngine
 import com.anu.launcher.ui.components.AppDrawerWidgetHostBridge
 import com.anu.launcher.ui.components.LocalAppDrawerWidgetHostBridge
 import com.anu.launcher.ui.components.LocalIconLabelSizeSp
+import com.anu.launcher.ui.components.LocalShowIconLabelBackground
 import com.anu.launcher.ui.components.LocalLauncherFolders
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.ui.components.LocalIsLauncherStarted
@@ -122,7 +123,7 @@ import com.anu.launcher.ui.components.LocalWeatherDisplayOptions
 import com.anu.launcher.ui.components.NotificationCardBehaviorConfig
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.WeatherDisplayOptions
-import com.anu.launcher.ui.components.NotificationRuleEditorSeed
+import com.anu.launcher.ui.components.RuleEditorSheetSeed
 import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.ui.screens.AppDrawerOverlay
 import com.anu.launcher.ui.screens.DrawerAzPadOverlay
@@ -259,7 +260,7 @@ internal class LauncherUiState {
     var isSettingsOpen by mutableStateOf(false)
     var isWeatherConfigOpen by mutableStateOf(false)
     var isNotificationRulesOpen by mutableStateOf(false)
-    var notificationRuleEditorSeed by mutableStateOf<NotificationRuleEditorSeed?>(null)
+    var notificationRuleEditorSeed by mutableStateOf<RuleEditorSheetSeed?>(null)
     var appNotificationDialogTarget by mutableStateOf<AppInfo?>(null)
     var isAllNotificationsDialogOpen by mutableStateOf(false)
     var isNotificationHistoryOpen by mutableStateOf(false)
@@ -607,13 +608,35 @@ internal fun LauncherRoot(
     LaunchedEffect(
         activeNotifications,
         launcherState.settings.notificationHistoryEnabled,
-        launcherState.settings.notificationHistoryLimit
+        launcherState.settings.notificationHistoryLimit,
+        launcherState.settings.hideOngoingNotifications,
+        launcherState.notificationRules
     ) {
+        val nowMs = System.currentTimeMillis()
+        val skipHistoryRules = launcherState.notificationRules
+            .filter { it.enabled && it.actionSkipHistory }
+            .map { it.copy(actionPinToTop = true) }
+        val hideOngoing = launcherState.settings.hideOngoingNotifications
+        val historyEligible = activeNotifications.filter { notif ->
+            if (hideOngoing && (notif.isOngoing || !notif.isClearable)) {
+                return@filter false
+            }
+            if (skipHistoryRules.isNotEmpty()) {
+                val shouldSkip = NotificationRuleEngine.evaluateDisplay(
+                    notification = notif,
+                    rules = skipHistoryRules,
+                    nowMillis = nowMs
+                ).isPinned
+                if (shouldSkip) return@filter false
+            }
+            true
+        }
         NotificationHistoryStore.syncActiveNotifications(
             context = context,
-            activeItems = activeNotifications,
+            activeItems = historyEligible,
             enabled = launcherState.settings.notificationHistoryEnabled,
-            maxEntries = launcherState.settings.notificationHistoryLimit
+            maxEntries = launcherState.settings.notificationHistoryLimit,
+            allActiveKeys = activeNotifications.mapTo(HashSet()) { it.key }
         )
     }
     val visibleNotifications = remember(
@@ -1092,6 +1115,10 @@ internal fun LauncherRoot(
             onOpenAllNotifications = {
                 ui.openFolderTarget = null
                 ui.isAllNotificationsDialogOpen = true
+            },
+            onOpenSettings = {
+                ui.openFolderTarget = null
+                ui.isSettingsOpen = true
             }
         )
     }
@@ -1461,6 +1488,7 @@ internal fun LauncherRoot(
         LocalNotificationCardBehavior provides notificationCardBehavior,
         LocalNotificationBadgesByPackage provides notificationBadgesByPackage,
         LocalIconLabelSizeSp provides launcherState.settings.iconLabelSizeSp,
+        LocalShowIconLabelBackground provides launcherState.settings.showIconLabelBackground,
         LocalAppDrawerWidgetHostBridge provides appDrawerWidgetBridge,
         LocalIsLauncherStarted provides isActivityStarted,
         LocalWidgetThemeEpoch provides themeConfigTick
@@ -1701,7 +1729,7 @@ internal fun LauncherRoot(
             onSendDirectReply = callbacks.onSendDirectReply,
             onDismissNotification = { key -> NotificationHub.dismiss(key) },
             onCreateRuleFromNotification = { notif ->
-                ui.notificationRuleEditorSeed = NotificationRuleEditorSeed(fromNotification = notif)
+                ui.notificationRuleEditorSeed = RuleEditorSheetSeed(fromNotification = notif)
             },
             onClearAllClearableNotifications = { NotificationHub.clearAllClearable() },
             onClickFolderInWidget = { folder, anchor ->

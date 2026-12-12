@@ -116,6 +116,7 @@ fun LauncherSettingsDialog(
     onResetMostUsedHistory: () -> Unit,
     onIconSizePercentChange: (Int) -> Unit,
     onIconLabelSizeSpChange: (Int) -> Unit = {},
+    onToggleShowIconLabelBackground: (Boolean) -> Unit = {},
     onIconShapeChange: (IconShapeOption) -> Unit,
     onToggleNormalizeIconSizes: (Boolean) -> Unit = {},
     onToggleReshapeLegacyIcons: (Boolean) -> Unit,
@@ -484,6 +485,7 @@ fun LauncherSettingsDialog(
                         onToggle = { toggleSection(SettingsSectionId.ICONS) },
                         onIconSizePercentChange = onIconSizePercentChange,
                         onIconLabelSizeSpChange = onIconLabelSizeSpChange,
+                        onToggleShowIconLabelBackground = onToggleShowIconLabelBackground,
                         onIconShapeChange = onIconShapeChange,
                         onToggleNormalizeIconSizes = onToggleNormalizeIconSizes,
                         onToggleReshapeLegacyIcons = onToggleReshapeLegacyIcons

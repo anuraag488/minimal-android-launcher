@@ -49,10 +49,10 @@ import com.anu.launcher.ui.components.LauncherBuiltinShortcutOption
 import com.anu.launcher.ui.components.LauncherBuiltinWidgetOption
 import com.anu.launcher.ui.components.LauncherSettingsDialog
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
-import com.anu.launcher.ui.components.NotificationRuleEditorDialog
-import com.anu.launcher.ui.components.NotificationRuleEditorSeed
+import com.anu.launcher.ui.components.NotificationRuleEditorSheetDialog
+import com.anu.launcher.ui.components.RuleEditorSheetSeed
 import com.anu.launcher.ui.components.NotificationHistoryDialog
-import com.anu.launcher.ui.components.NotificationRulesDialog
+import com.anu.launcher.ui.components.NotificationRulesSheetDialog
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.PickFolderForWidgetDialog
 import com.anu.launcher.ui.components.RenameFolderDialog
@@ -550,6 +550,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
             },
             onIconSizePercentChange = { stateHolder.setIconSizePercent(it) },
             onIconLabelSizeSpChange = { stateHolder.setIconLabelSizeSp(it) },
+            onToggleShowIconLabelBackground = { stateHolder.setShowIconLabelBackground(it) },
             onIconShapeChange = { stateHolder.setIconShape(it) },
             onToggleNormalizeIconSizes = { stateHolder.setNormalizeIconSizes(it) },
             onToggleReshapeLegacyIcons = { stateHolder.setReshapeLegacyIcons(it) },
@@ -753,7 +754,7 @@ private fun LauncherNotificationDialogsHost(
             },
             onCreateRuleFromNotification = { notif ->
                 ui.appNotificationDialogTarget = null
-                ui.notificationRuleEditorSeed = NotificationRuleEditorSeed(fromNotification = notif)
+                ui.notificationRuleEditorSeed = RuleEditorSheetSeed(fromNotification = notif)
             }
         )
     }
@@ -797,16 +798,17 @@ private fun LauncherNotificationDialogsHost(
             onClearAllClearable = { NotificationHub.clearAllClearable() },
             onCreateRuleFromNotification = { notif ->
                 ui.isAllNotificationsDialogOpen = false
-                ui.notificationRuleEditorSeed = NotificationRuleEditorSeed(fromNotification = notif)
+                ui.notificationRuleEditorSeed = RuleEditorSheetSeed(fromNotification = notif)
             },
             onOpenNotificationHistory = {
                 NotificationUiRuntimeStore.markNotificationsSeen(visibleNotifications)
                 ui.isAllNotificationsDialogOpen = false
                 ui.isNotificationHistoryOpen = true
             },
-            onOpenNotificationRules = {
+            onOpenNotificationSettings = {
+                NotificationUiRuntimeStore.markNotificationsSeen(visibleNotifications)
                 ui.isAllNotificationsDialogOpen = false
-                ui.isNotificationRulesOpen = true
+                ui.isSettingsOpen = true
             }
         )
     }
@@ -833,6 +835,10 @@ private fun LauncherNotificationDialogsHost(
                     }
                 }
             },
+            onCreateRuleFromEntry = { entry ->
+                ui.isNotificationHistoryOpen = false
+                ui.notificationRuleEditorSeed = RuleEditorSheetSeed(fromHistoryEntry = entry)
+            },
             onDeleteEntry = { entryId ->
                 NotificationHistoryStore.deleteEntry(context, entryId)
             },
@@ -845,14 +851,14 @@ private fun LauncherNotificationDialogsHost(
     }
 
     if (ui.isNotificationRulesOpen) {
-        NotificationRulesDialog(
+        NotificationRulesSheetDialog(
             rules = launcherState.notificationRules,
             onDismiss = { ui.isNotificationRulesOpen = false },
             onCreateRule = {
-                ui.notificationRuleEditorSeed = NotificationRuleEditorSeed()
+                ui.notificationRuleEditorSeed = RuleEditorSheetSeed()
             },
             onEditRule = { rule ->
-                ui.notificationRuleEditorSeed = NotificationRuleEditorSeed(existingRule = rule)
+                ui.notificationRuleEditorSeed = RuleEditorSheetSeed(existingRule = rule)
             },
             onToggleRule = { ruleId, enabled ->
                 stateHolder.toggleNotificationRuleEnabled(ruleId, enabled)
@@ -865,7 +871,7 @@ private fun LauncherNotificationDialogsHost(
     }
 
     ui.notificationRuleEditorSeed?.let { seed ->
-        NotificationRuleEditorDialog(
+        NotificationRuleEditorSheetDialog(
             seed = seed,
             allApps = ui.allApps,
             onDismiss = { ui.notificationRuleEditorSeed = null },

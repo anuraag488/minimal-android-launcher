@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
@@ -61,6 +62,7 @@ data class NotificationBadgeInfo(
 
 val LocalNotificationBadgesByPackage = compositionLocalOf<Map<String, NotificationBadgeInfo>> { emptyMap() }
 val LocalIconLabelSizeSp = compositionLocalOf { IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP }
+val LocalShowIconLabelBackground = compositionLocalOf { false }
 
 private val UnseenNotificationBadgeGreen = Color(0xFF16A34A)
 
@@ -866,6 +868,7 @@ fun GridTileLabel(
     onWallpaper: Boolean = false
 ) {
     val palette = LocalLauncherPalette.current
+    val showLabelBg = LocalShowIconLabelBackground.current
     val labelSizeSp = LocalIconLabelSizeSp.current.coerceIn(
         IconAppearanceConfig.MIN_LABEL_SIZE_SP,
         IconAppearanceConfig.MAX_LABEL_SIZE_SP
@@ -874,7 +877,7 @@ fun GridTileLabel(
         fontSize = labelSizeSp.sp,
         lineHeight = (labelSizeSp + 3).sp
     )
-    val labelStyle = if (onWallpaper) {
+    val labelStyle = if (onWallpaper && !showLabelBg) {
         baseStyle.copy(
             shadow = Shadow(
                 color = palette.homeTextShadow,
@@ -885,15 +888,46 @@ fun GridTileLabel(
     } else {
         baseStyle
     }
-    Text(
-        text = text,
-        style = labelStyle,
-        color = if (onWallpaper) palette.homeTextPrimary else palette.textPrimary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth()
-    )
+    val textColor = if (onWallpaper) palette.homeTextPrimary else palette.textPrimary
+    if (showLabelBg) {
+        val bgColor = if (onWallpaper) {
+            if (palette.homeUsesDarkText) Color.White.copy(alpha = 0.64f) else Color.Black.copy(alpha = 0.48f)
+        } else {
+            palette.cardSurfaceElevated.copy(alpha = 0.78f)
+        }
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .wrapContentWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(bgColor)
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = text,
+                    style = labelStyle,
+                    color = textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    } else {
+        Text(
+            text = text,
+            style = labelStyle,
+            color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }
 
 @Composable

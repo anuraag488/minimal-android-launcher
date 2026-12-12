@@ -20,23 +20,71 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.anu.launcher.R
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
 
+private class LauncherMenuPositionProvider(
+    private val preferAbove: Boolean,
+    private val extraOffset: IntOffset,
+    private val marginPx: Int,
+    private val gapPx: Int
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize
+    ): IntOffset {
+        val anchorCenterX = (anchorBounds.left + anchorBounds.right) / 2
+        val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx)
+        val x = (anchorCenterX - popupContentSize.width / 2 + extraOffset.x)
+            .coerceIn(marginPx, maxX)
+
+        val aboveY = anchorBounds.top - popupContentSize.height - gapPx + extraOffset.y
+        val belowY = anchorBounds.bottom + gapPx + extraOffset.y
+        val maxY = (windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx)
+
+        val y = if (preferAbove) {
+            if (aboveY >= marginPx) {
+                aboveY
+            } else if (belowY + popupContentSize.height <= windowSize.height - marginPx) {
+                belowY
+            } else {
+                aboveY.coerceIn(marginPx, maxY)
+            }
+        } else {
+            if (belowY + popupContentSize.height <= windowSize.height - marginPx) {
+                belowY
+            } else if (aboveY >= marginPx) {
+                aboveY
+            } else {
+                belowY.coerceIn(marginPx, maxY)
+            }
+        }
+        return IntOffset(x, y)
+    }
+}
+
 /**
  * Theme-aware popup menu that matches Dark, AMOLED, Light, Wallpaper, and Transparent Frosted Glass
- * themes cleanly without falling back to opaque default Material 3 DropdownMenu surfaces.
+ * themes cleanly and positions itself right above/below its anchor button without drifting left.
  */
 @Composable
 fun LauncherPopupMenu(
@@ -48,11 +96,24 @@ fun LauncherPopupMenu(
 ) {
     if (!expanded) return
     val palette = LocalLauncherPalette.current
+    val density = LocalDensity.current
     val shape = RoundedCornerShape(18.dp)
+    val preferAbove = alignment == Alignment.BottomStart ||
+        alignment == Alignment.BottomCenter ||
+        alignment == Alignment.BottomEnd
+    val marginPx = with(density) { 12.dp.roundToPx() }
+    val gapPx = with(density) { 6.dp.roundToPx() }
+    val positionProvider = remember(preferAbove, offset, marginPx, gapPx) {
+        LauncherMenuPositionProvider(
+            preferAbove = preferAbove,
+            extraOffset = offset,
+            marginPx = marginPx,
+            gapPx = gapPx
+        )
+    }
 
     Popup(
-        alignment = alignment,
-        offset = offset,
+        popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true)
     ) {

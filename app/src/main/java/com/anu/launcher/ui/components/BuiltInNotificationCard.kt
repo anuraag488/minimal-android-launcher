@@ -205,7 +205,8 @@ data class NotificationCardBehaviorConfig(
     val maxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
     val autoCollapseWhenEmpty: Boolean = false,
     val onOpenNotificationHistory: (() -> Unit)? = null,
-    val onOpenAllNotifications: (() -> Unit)? = null
+    val onOpenAllNotifications: (() -> Unit)? = null,
+    val onOpenSettings: (() -> Unit)? = null
 )
 
 val LocalNotificationCardBehavior = compositionLocalOf { NotificationCardBehaviorConfig() }
@@ -495,6 +496,7 @@ fun BuiltInNotificationCard(
                         onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
                         badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
                         onOpenHistory = behavior.onOpenNotificationHistory,
+                        onOpenSettings = behavior.onOpenSettings,
                         onClearAll = onClearAllClearable,
                         onLongPress = onLongPressCard
                     )
@@ -558,6 +560,7 @@ fun BuiltInNotificationCard(
                                     onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
                                     badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
                                     onOpenHistory = behavior.onOpenNotificationHistory,
+                                    onOpenSettings = behavior.onOpenSettings,
                                     onClearAll = onClearAllClearable,
                                     onLongPress = onLongPressCard
                                 )
@@ -782,6 +785,7 @@ private fun NotificationsSectionHeader(
     onToggleExpanded: () -> Unit,
     badgeCornerRadius: Dp = 10.dp,
     onOpenHistory: (() -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
     onClearAll: () -> Unit,
     onLongPress: () -> Unit
 ) {
@@ -855,6 +859,20 @@ private fun NotificationsSectionHeader(
                     Icon(
                         painter = painterResource(R.drawable.ic_history),
                         contentDescription = "Notification history",
+                        tint = palette.textMuted,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(2.dp))
+            }
+            if (onOpenSettings != null) {
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_settings),
+                        contentDescription = stringResource(R.string.settings),
                         tint = palette.textMuted,
                         modifier = Modifier.size(15.dp)
                     )

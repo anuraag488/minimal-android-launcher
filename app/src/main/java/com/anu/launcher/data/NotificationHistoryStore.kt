@@ -69,7 +69,8 @@ object NotificationHistoryStore {
         context: Context,
         activeItems: List<ActiveNotificationItem>,
         enabled: Boolean,
-        maxEntries: Int = NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT
+        maxEntries: Int = NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT,
+        allActiveKeys: Set<String> = activeItems.mapTo(HashSet()) { it.key }
     ) {
         val appCtx = context.applicationContext
         ensureLoaded(appCtx)
@@ -80,7 +81,7 @@ object NotificationHistoryStore {
             NotificationWidgetConfig.MAX_HISTORY_LIMIT
         )
         val nowMs = System.currentTimeMillis()
-        val activeKeys = activeItems.mapTo(HashSet()) { it.key }
+        val activeKeys = allActiveKeys
 
         synchronized(lock) {
             val current = _entries.value.toMutableList()

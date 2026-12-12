@@ -96,6 +96,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
+import androidx.compose.ui.layout.layout
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.Spring
 
 internal class EmbeddedSwipeUpTracker {
     var startedAtBottom: Boolean = false
@@ -312,8 +318,9 @@ fun AppDrawerOverlay(
     )
     val isCompactDrawer = drawerHeightPercent < 100
     val baseSheetFraction = (drawerHeightPercent / 100f).coerceIn(0.45f, 1f)
-    var expandedSheetFraction by remember(drawerHeightPercent) { mutableFloatStateOf(baseSheetFraction) }
-    var viewportHeightPx by remember { mutableFloatStateOf(0f) }
+    val sheetFractionState = remember(drawerHeightPercent) { mutableFloatStateOf(baseSheetFraction) }
+    val sheetSettleJobHolder = remember { arrayOfNulls<Job>(1) }
+    val viewportHeightPxHolder = remember { FloatArray(1) }
 
     val swipeCloseTracker = remember { DrawerSwipeCloseTracker() }
     val swipeUpTracker = remember { EmbeddedSwipeUpTracker() }
@@ -338,9 +345,29 @@ fun AppDrawerOverlay(
         keyboardController = keyboardController,
         canExpandSheetOnScroll = !isEmbeddedWidget && isCompactDrawer,
         baseSheetFraction = baseSheetFraction,
-        getSheetFraction = { expandedSheetFraction },
-        onSheetFractionChange = { expandedSheetFraction = it },
-        getViewportHeightPx = { viewportHeightPx }
+        getSheetFraction = { sheetFractionState.floatValue },
+        onSheetFractionSnap = { nextFrac ->
+            sheetSettleJobHolder[0]?.cancel()
+            sheetSettleJobHolder[0] = null
+            sheetFractionState.floatValue = nextFrac
+        },
+        onSheetFractionSettle = { targetFrac, initialVelFracPerSec ->
+            sheetSettleJobHolder[0]?.cancel()
+            sheetSettleJobHolder[0] = scope.launch {
+                animate(
+                    initialValue = sheetFractionState.floatValue,
+                    targetValue = targetFrac,
+                    initialVelocity = initialVelFracPerSec,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) { value, _ ->
+                    sheetFractionState.floatValue = value.coerceIn(baseSheetFraction, 1f)
+                }
+            }
+        },
+        getViewportHeightPx = { viewportHeightPxHolder[0] }
     )
     val isBottomSearch = state.settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM
     val azRailPosition = state.settings.drawerAzRailPosition
@@ -460,14 +487,11 @@ fun AppDrawerOverlay(
             .fillMaxSize()
             .alpha(if (!isEmbeddedWidget && isDraggingOverHome) 0f else 1f)
     ) {
-        val fullViewportHeight = maxHeight
-        viewportHeightPx = with(density) { fullViewportHeight.toPx() }
-        val effectiveSheetFraction = if (!isEmbeddedWidget && isCompactDrawer) {
-            expandedSheetFraction.coerceIn(baseSheetFraction, 1f)
-        } else {
-            drawerHeightPercent / 100f
+        val isSheetFullyExpanded by remember(sheetFractionState, isCompactDrawer, isEmbeddedWidget) {
+            derivedStateOf {
+                isEmbeddedWidget || !isCompactDrawer || sheetFractionState.floatValue >= 0.992f
+            }
         }
-        val targetSheetHeight = fullViewportHeight * effectiveSheetFraction
 
         if (!isEmbeddedWidget && isCompactDrawer) {
             Box(
@@ -495,7 +519,7 @@ fun AppDrawerOverlay(
                         .imePadding()
                 )
         ) {
-            val sheetShape = if (!isEmbeddedWidget && isCompactDrawer && effectiveSheetFraction < 0.995f) {
+            val sheetShape = if (!isSheetFullyExpanded) {
                 RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
             } else {
                 RoundedCornerShape(0.dp)
@@ -509,13 +533,26 @@ fun AppDrawerOverlay(
                         when {
                             isEmbeddedWidget -> Modifier.fillMaxSize()
                             isCompactDrawer -> Modifier
-                                .height(targetSheetHeight)
+                                .layout { measurable, constraints ->
+                                    val maxH = constraints.maxHeight
+                                    if (maxH > 0) {
+                                        viewportHeightPxHolder[0] = maxH.toFloat()
+                                    }
+                                    val frac = sheetFractionState.floatValue.coerceIn(baseSheetFraction, 1f)
+                                    val targetH = (maxH * frac).roundToInt().coerceIn(1, maxH.coerceAtLeast(1))
+                                    val placeable = measurable.measure(
+                                        constraints.copy(minHeight = targetH, maxHeight = targetH)
+                                    )
+                                    layout(placeable.width, placeable.height) {
+                                        placeable.place(0, 0)
+                                    }
+                                }
                                 .frostedGlassSurface(
                                     palette = palette,
                                     shape = sheetShape,
                                     surfaceColor = palette.drawerBackground,
-                                    borderWidth = 1.dp,
-                                    elevatedSheen = true
+                                    borderWidth = if (isSheetFullyExpanded) 0.dp else 1.dp,
+                                    elevatedSheen = !isSheetFullyExpanded
                                 )
                             else -> Modifier
                                 .fillMaxSize()
@@ -767,7 +804,8 @@ private fun rememberDrawerBoundarySwipeConnection(
     canExpandSheetOnScroll: Boolean = false,
     baseSheetFraction: Float = 1f,
     getSheetFraction: () -> Float = { 1f },
-    onSheetFractionChange: (Float) -> Unit = {},
+    onSheetFractionSnap: (Float) -> Unit = {},
+    onSheetFractionSettle: (targetFraction: Float, initialVelocityFracPerSec: Float) -> Unit = { _, _ -> },
     getViewportHeightPx: () -> Float = { 0f }
 ): NestedScrollConnection {
     val swipeDownToCloseConnection = remember(
@@ -805,25 +843,25 @@ private fun rememberDrawerBoundarySwipeConnection(
                     val vpH = getViewportHeightPx()
                     if (vpH > 1f) {
                         val curFrac = getSheetFraction()
-                        if (available.y < 0f && curFrac < 1f) {
+                        if (available.y < 0f && curFrac < 0.999f) {
                             val neededPx = (1f - curFrac) * vpH
                             val consumeUp = minOf(-available.y, neededPx)
                             val nextFrac = (curFrac + consumeUp / vpH).coerceIn(baseSheetFraction, 1f)
-                            onSheetFractionChange(nextFrac)
+                            onSheetFractionSnap(nextFrac)
                             swipeCloseTracker.gestureMovedUp = true
                             swipeCloseTracker.accumulatedDownPx = 0f
                             return Offset(0f, -consumeUp)
                         } else if (
                             available.y > 0f &&
-                            curFrac > baseSheetFraction &&
+                            curFrac > baseSheetFraction + 0.001f &&
                             gridState.firstVisibleItemIndex == 0 &&
                             gridState.firstVisibleItemScrollOffset == 0
                         ) {
                             val shrinkablePx = (curFrac - baseSheetFraction) * vpH
                             val consumeDown = minOf(available.y, shrinkablePx)
                             val nextFrac = (curFrac - consumeDown / vpH).coerceIn(baseSheetFraction, 1f)
-                            onSheetFractionChange(nextFrac)
-                            swipeCloseTracker.accumulatedDownPx = 0f
+                            onSheetFractionSnap(nextFrac)
+                            swipeCloseTracker.invalidate()
                             return Offset(0f, consumeDown)
                         }
                     }
@@ -901,6 +939,29 @@ private fun rememberDrawerBoundarySwipeConnection(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
+                if (canExpandSheetOnScroll && !isAnyDragActive) {
+                    val vpH = getViewportHeightPx()
+                    val curFrac = getSheetFraction()
+                    if (vpH > 1f && curFrac > baseSheetFraction + 0.002f && curFrac < 0.998f) {
+                        val midFrac = baseSheetFraction + (1f - baseSheetFraction) * 0.35f
+                        val expand = when {
+                            available.y < -180f -> true
+                            available.y > 180f -> false
+                            else -> curFrac >= midFrac
+                        }
+                        val target = if (expand) 1f else baseSheetFraction
+                        val velFrac = (-available.y / vpH).coerceIn(-6f, 6f)
+                        onSheetFractionSettle(target, velFrac)
+                        swipeCloseTracker.invalidate()
+                        return Velocity(0f, available.y)
+                    } else if (vpH > 1f && curFrac <= baseSheetFraction + 0.002f && available.y < -600f) {
+                        val velFrac = (-available.y / vpH).coerceIn(-6f, 6f)
+                        onSheetFractionSettle(1f, velFrac)
+                        swipeCloseTracker.gestureMovedUp = true
+                        swipeCloseTracker.accumulatedDownPx = 0f
+                        return Velocity(0f, available.y * 0.5f)
+                    }
+                }
                 if (available.y <= 0f) {
                     swipeCloseTracker.gestureMovedUp = true
                     swipeCloseTracker.accumulatedDownPx = 0f
