@@ -205,6 +205,7 @@ data class NotificationCardBehaviorConfig(
     val maxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
     val autoCollapseWhenEmpty: Boolean = false,
     val onOpenNotificationHistory: (() -> Unit)? = null,
+    val onOpenNotificationRules: (() -> Unit)? = null,
     val onOpenAllNotifications: (() -> Unit)? = null,
     val onOpenSettings: (() -> Unit)? = null
 )
@@ -496,15 +497,21 @@ fun BuiltInNotificationCard(
                         onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
                         badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
                         onOpenHistory = behavior.onOpenNotificationHistory,
+                        onOpenRules = behavior.onOpenNotificationRules,
                         onOpenSettings = behavior.onOpenSettings,
                         onClearAll = onClearAllClearable,
                         onLongPress = onLongPressCard
                     )
-                    if (notificationsExpanded) {
+                    if (effectiveExpanded) {
                         Spacer(modifier = Modifier.height(6.dp))
                     }
                 }
 
+                val useStickyNotifHeader = !pinNotifHeaderAboveList && showHeaderRow
+                val hasLazyListItems = (hasTopSections && !pinWeatherCalendar) ||
+                    useStickyNotifHeader ||
+                    effectiveExpanded
+                if (hasLazyListItems) {
                 val listModifier = if (useDynamicSizing) {
                     Modifier
                         .fillMaxWidth()
@@ -515,7 +522,6 @@ fun BuiltInNotificationCard(
                         .weight(1f)
                 }
                 val notifListState = rememberLazyListState()
-                val useStickyNotifHeader = !pinNotifHeaderAboveList && showHeaderRow
                 val itemSpacingPx = with(LocalDensity.current) { itemSpacingDp.toPx() }
 
                 LazyColumn(
@@ -560,6 +566,7 @@ fun BuiltInNotificationCard(
                                     onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
                                     badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
                                     onOpenHistory = behavior.onOpenNotificationHistory,
+                                    onOpenRules = behavior.onOpenNotificationRules,
                                     onOpenSettings = behavior.onOpenSettings,
                                     onClearAll = onClearAllClearable,
                                     onLongPress = onLongPressCard
@@ -675,6 +682,7 @@ fun BuiltInNotificationCard(
                         }
                     }
                 }
+                }
             }
 
             menuNotification?.let { selected ->
@@ -785,6 +793,7 @@ private fun NotificationsSectionHeader(
     onToggleExpanded: () -> Unit,
     badgeCornerRadius: Dp = 10.dp,
     onOpenHistory: (() -> Unit)? = null,
+    onOpenRules: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
     onClearAll: () -> Unit,
     onLongPress: () -> Unit
@@ -865,6 +874,20 @@ private fun NotificationsSectionHeader(
                 }
                 Spacer(modifier = Modifier.width(2.dp))
             }
+            if (onOpenRules != null) {
+                IconButton(
+                    onClick = onOpenRules,
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_filter_list),
+                        contentDescription = "Notification filters & rules",
+                        tint = palette.textMuted,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(2.dp))
+            }
             if (onOpenSettings != null) {
                 IconButton(
                     onClick = onOpenSettings,
@@ -872,7 +895,7 @@ private fun NotificationsSectionHeader(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_settings),
-                        contentDescription = stringResource(R.string.settings),
+                        contentDescription = "Notification settings",
                         tint = palette.textMuted,
                         modifier = Modifier.size(15.dp)
                     )

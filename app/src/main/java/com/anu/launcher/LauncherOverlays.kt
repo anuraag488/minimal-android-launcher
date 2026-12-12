@@ -62,6 +62,7 @@ import com.anu.launcher.ui.components.FolderOpenOverlay
 import com.anu.launcher.ui.components.FolderOptionsOverlay
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.PinnedShortcutOptionsOverlay
+import com.anu.launcher.ui.components.LauncherSettingsSection
 import com.anu.launcher.ui.components.WidgetOptionsOverlay
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.widget.LauncherAppWidgetHost
@@ -1208,7 +1209,7 @@ internal fun LauncherInWindowOverlays(
                         anchorRect = anchor,
                         onDismiss = { ui.widgetMenuTargetId = null },
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
-                        onWidgetSettings = { ui.isSettingsOpen = true },
+                        onWidgetSettings = { ui.openSettings(LauncherSettingsSection.NOTIFICATIONS) },
                         widgetSettingsLabel = "Notification & card settings",
                         onNotificationHistory = { ui.isNotificationHistoryOpen = true },
                         isWeatherCalendarVisible = wcVisible,
@@ -1235,7 +1236,7 @@ internal fun LauncherInWindowOverlays(
                         anchorRect = anchor,
                         onDismiss = { ui.widgetMenuTargetId = null },
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
-                        onWidgetSettings = { ui.isSettingsOpen = true },
+                        onWidgetSettings = { ui.openSettings(LauncherSettingsSection.APP_DRAWER) },
                         widgetSettingsLabel = "App Drawer settings",
                         onRemove = {
                             if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null

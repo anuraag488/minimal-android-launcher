@@ -480,8 +480,20 @@ fun HomeScreen(
                                     (target.col + target.colSpan) > card.col
                                 if (target.row >= cardBottomRow && horizOverlaps) {
                                     val measuredPx = measuredNotifHeightsPx[card.id]?.toFloat() ?: 0f
-                                    val nominalPx = subCellHeightPx * card.rowSpan
-                                    val extra = (measuredPx - nominalPx).coerceAtLeast(0f)
+                                    // Find the closest item below this card in overlapping columns so empty grid gap
+                                    // between the card and widgets below absorbs collapsed height without pushing!
+                                    val firstRowBelow = page.items
+                                        .asSequence()
+                                        .filter { other ->
+                                            other.id != card.id &&
+                                                other.row >= cardBottomRow &&
+                                                other.col < (card.col + card.colSpan) &&
+                                                (other.col + other.colSpan) > card.col
+                                        }
+                                        .minOfOrNull { it.row }
+                                        ?: cardBottomRow
+                                    val availableBeforePushPx = subCellHeightPx * (firstRowBelow - card.row)
+                                    val extra = (measuredPx - availableBeforePushPx).coerceAtLeast(0f)
                                     if (extra > totalExtraPx) totalExtraPx = extra
                                 }
                             }
@@ -509,7 +521,12 @@ fun HomeScreen(
                             label = "home_push_canvas"
                         )
                         val canvasHeightDp = baseCanvasHeightDp + animatedExtraCanvasDp
-                        val effectiveVerticalScroll = page.verticalScrollEnabled || animatedExtraCanvasDp > 1.dp
+                        val effectiveVerticalScroll = page.verticalScrollEnabled || animatedExtraCanvasDp > 2.dp
+                        LaunchedEffect(effectiveVerticalScroll) {
+                            if (!effectiveVerticalScroll && pageScrollState.value > 0) {
+                                pageScrollState.scrollTo(0)
+                            }
+                        }
                         val baseIconSize = (minOf(cellWidthDp, cellHeightDp) * 0.64f).coerceIn(32.dp, 60.dp)
                         val maxSafeIconSize = minOf(
                             cellWidthDp - (tilePadding * 2),

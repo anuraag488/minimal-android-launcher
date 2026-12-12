@@ -141,14 +141,14 @@ fun AppIconImage(
             NotificationCountBadge(
                 count = badgeInfo.count,
                 hasUnseen = badgeInfo.hasUnseen,
-                modifier = Modifier.align(Alignment.TopEnd)
+                modifier = Modifier.align(Alignment.TopStart)
             )
         }
         if (isPinnedBadge) {
             val palette = LocalLauncherPalette.current
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
+                    .align(Alignment.BottomStart)
                     .size(17.dp)
                     .clip(CircleShape)
                     .background(palette.primary)
@@ -370,7 +370,7 @@ fun FolderPreviewIcon(
             NotificationCountBadge(
                 count = folderBadgeInfo.count,
                 hasUnseen = folderBadgeInfo.hasUnseen,
-                modifier = Modifier.align(if (isLinked) Alignment.TopStart else Alignment.TopEnd)
+                modifier = Modifier.align(Alignment.TopStart)
             )
         }
 
@@ -602,10 +602,10 @@ fun PinnedShortcutIcon(
             }
         }
 
-        // Small badge so pinned shortcuts are clearly distinguishable; shifts bottom-left when pinned so pin badge shares bottom-right with apps
+        // Small badge so pinned shortcuts are clearly distinguishable at bottom-right while pin badge sits at bottom-left
         Box(
             modifier = Modifier
-                .align(if (isPinnedBadge) Alignment.BottomStart else Alignment.BottomEnd)
+                .align(Alignment.BottomEnd)
                 .size(badgeSize)
                 .clip(CircleShape)
                 .background(cornerBadgeBg)
@@ -632,7 +632,7 @@ fun PinnedShortcutIcon(
         }
 
         if (isPinnedBadge) {
-            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.BottomEnd))
+            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.BottomStart))
         }
     }
 }
@@ -773,7 +773,7 @@ fun LockScreenShortcutIcon(
             )
         }
         if (isPinnedBadge) {
-            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.BottomEnd))
+            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.BottomStart))
         }
     }
 }
@@ -816,11 +816,11 @@ fun AllNotificationsShortcutIcon(
             NotificationCountBadge(
                 count = totalCount,
                 hasUnseen = anyUnseen,
-                modifier = Modifier.align(Alignment.TopEnd)
+                modifier = Modifier.align(Alignment.TopStart)
             )
         }
         if (isPinnedBadge) {
-            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.BottomEnd))
+            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.BottomStart))
         }
     }
 }
@@ -857,7 +857,7 @@ fun NotificationHistoryShortcutIcon(
             )
         }
         if (isPinnedBadge) {
-            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.BottomEnd))
+            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.BottomStart))
         }
     }
 }

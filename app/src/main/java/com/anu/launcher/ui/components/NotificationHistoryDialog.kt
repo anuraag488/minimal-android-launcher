@@ -470,6 +470,7 @@ fun AllNotificationsSheetDialog(
     onClearAllClearable: () -> Unit,
     onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit,
     onOpenNotificationHistory: () -> Unit,
+    onOpenNotificationRules: () -> Unit,
     onOpenNotificationSettings: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -541,13 +542,27 @@ fun AllNotificationsSheetDialog(
                     IconButton(
                         onClick = {
                             confirmClear = false
+                            onOpenNotificationRules()
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_filter_list),
+                            contentDescription = "Notification filters & rules",
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            confirmClear = false
                             onOpenNotificationSettings()
                         },
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_settings),
-                            contentDescription = stringResource(R.string.settings),
+                            contentDescription = "Notification settings",
                             tint = palette.textSecondary,
                             modifier = Modifier.size(18.dp)
                         )

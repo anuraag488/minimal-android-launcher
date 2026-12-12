@@ -110,6 +110,7 @@ import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.NotificationRuleEngine
 import com.anu.launcher.ui.components.AppDrawerWidgetHostBridge
 import com.anu.launcher.ui.components.LocalAppDrawerWidgetHostBridge
+import com.anu.launcher.ui.components.LauncherSettingsSection
 import com.anu.launcher.ui.components.LocalIconLabelSizeSp
 import com.anu.launcher.ui.components.LocalShowIconLabelBackground
 import com.anu.launcher.ui.components.LocalLauncherFolders
@@ -258,6 +259,12 @@ internal class LauncherUiState {
         pickerAutoSelectToken = nextTick to token
     }
     var isSettingsOpen by mutableStateOf(false)
+    var initialSettingsSection by mutableStateOf<LauncherSettingsSection?>(null)
+
+    fun openSettings(section: LauncherSettingsSection? = null) {
+        initialSettingsSection = section
+        isSettingsOpen = true
+    }
     var isWeatherConfigOpen by mutableStateOf(false)
     var isNotificationRulesOpen by mutableStateOf(false)
     var notificationRuleEditorSeed by mutableStateOf<RuleEditorSheetSeed?>(null)
@@ -1112,13 +1119,17 @@ internal fun LauncherRoot(
                 ui.openFolderTarget = null
                 ui.isNotificationHistoryOpen = true
             },
+            onOpenNotificationRules = {
+                ui.openFolderTarget = null
+                ui.isNotificationRulesOpen = true
+            },
             onOpenAllNotifications = {
                 ui.openFolderTarget = null
                 ui.isAllNotificationsDialogOpen = true
             },
             onOpenSettings = {
                 ui.openFolderTarget = null
-                ui.isSettingsOpen = true
+                ui.openSettings(LauncherSettingsSection.NOTIFICATIONS)
             }
         )
     }

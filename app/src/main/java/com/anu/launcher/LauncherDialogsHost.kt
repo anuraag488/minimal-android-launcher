@@ -48,6 +48,7 @@ import com.anu.launcher.service.LegacyShortcutRequest
 import com.anu.launcher.ui.components.LauncherBuiltinShortcutOption
 import com.anu.launcher.ui.components.LauncherBuiltinWidgetOption
 import com.anu.launcher.ui.components.LauncherSettingsDialog
+import com.anu.launcher.ui.components.LauncherSettingsSection
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.NotificationRuleEditorSheetDialog
 import com.anu.launcher.ui.components.RuleEditorSheetSeed
@@ -489,11 +490,15 @@ private fun LauncherHomeAndSettingsDialogsHost(
     if (ui.isSettingsOpen) {
         LauncherSettingsDialog(
             settings = launcherState.settings,
+            initialExpandedSection = ui.initialSettingsSection,
             notificationRuleCount = launcherState.notificationRules.count { it.enabled },
             hasNotificationAccess = hasNotificationAccess,
             hasLockAccessibility = hasLockAccessibility,
             hasContactsPermission = hasContactsPermission,
-            onDismiss = { ui.isSettingsOpen = false },
+            onDismiss = {
+                ui.isSettingsOpen = false
+                ui.initialSettingsSection = null
+            },
             onTogglePageIndicator = { stateHolder.setShowPageIndicator(it) },
             onToggleAutoRemoveEmptyPages = { stateHolder.setAutoRemoveEmptyPages(it) },
             onHomeHorizontalMarginChange = { stateHolder.setHomeHorizontalMarginDp(it) },
@@ -805,10 +810,15 @@ private fun LauncherNotificationDialogsHost(
                 ui.isAllNotificationsDialogOpen = false
                 ui.isNotificationHistoryOpen = true
             },
+            onOpenNotificationRules = {
+                NotificationUiRuntimeStore.markNotificationsSeen(visibleNotifications)
+                ui.isAllNotificationsDialogOpen = false
+                ui.isNotificationRulesOpen = true
+            },
             onOpenNotificationSettings = {
                 NotificationUiRuntimeStore.markNotificationsSeen(visibleNotifications)
                 ui.isAllNotificationsDialogOpen = false
-                ui.isSettingsOpen = true
+                ui.openSettings(LauncherSettingsSection.NOTIFICATIONS)
             }
         )
     }

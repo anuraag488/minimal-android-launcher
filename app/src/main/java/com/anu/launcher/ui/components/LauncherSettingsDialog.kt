@@ -22,6 +22,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,7 +61,7 @@ import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.RecentSearchStyleOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 
-private enum class SettingsSectionId {
+enum class LauncherSettingsSection {
     THEME,
     GRID,
     APP_DRAWER,
@@ -73,6 +77,7 @@ private enum class SettingsSectionId {
 @Composable
 fun LauncherSettingsDialog(
     settings: LauncherSettings,
+    initialExpandedSection: LauncherSettingsSection? = null,
     notificationRuleCount: Int = 0,
     hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
@@ -189,10 +194,26 @@ fun LauncherSettingsDialog(
     onRestartLauncher: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    var expandedSections by remember { mutableStateOf<Set<SettingsSectionId>>(emptySet()) }
-    val allExpanded = expandedSections.size == SettingsSectionId.entries.size
+    var expandedSections by remember(initialExpandedSection) {
+        mutableStateOf(
+            if (initialExpandedSection != null) setOf(initialExpandedSection) else emptySet()
+        )
+    }
+    val allExpanded = expandedSections.size == LauncherSettingsSection.entries.size
+    val settingsScrollState = rememberScrollState()
+    val sectionOffsetsY = remember { HashMap<LauncherSettingsSection, Int>() }
 
-    fun toggleSection(id: SettingsSectionId) {
+    LaunchedEffect(initialExpandedSection) {
+        val target = initialExpandedSection ?: return@LaunchedEffect
+        // Wait for layout pass to record section Y positions before scrolling cleanly to the target
+        kotlinx.coroutines.delay(40L)
+        val y = sectionOffsetsY[target]
+        if (y != null && y > 0) {
+            settingsScrollState.animateScrollTo(y)
+        }
+    }
+
+    fun toggleSection(id: LauncherSettingsSection) {
         expandedSections = if (id in expandedSections) {
             expandedSections - id
         } else {
@@ -336,7 +357,7 @@ fun LauncherSettingsDialog(
                             expandedSections = if (allExpanded) {
                                 emptySet()
                             } else {
-                                SettingsSectionId.entries.toSet()
+                                LauncherSettingsSection.entries.toSet()
                             }
                         },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
@@ -368,15 +389,15 @@ fun LauncherSettingsDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(settingsScrollState)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ThemeAndSystemBarsSettingsSection(
                         settings = settings,
                         summary = themeSummary,
-                        expanded = SettingsSectionId.THEME in expandedSections,
-                        onToggle = { toggleSection(SettingsSectionId.THEME) },
+                        expanded = LauncherSettingsSection.THEME in expandedSections,
+                        onToggle = { toggleSection(LauncherSettingsSection.THEME) },
                         onThemeModeChange = onThemeModeChange,
                         onWallpaperThemeVariantChange = onWallpaperThemeVariantChange,
                         onWallpaperColorSourceChange = onWallpaperColorSourceChange,
@@ -393,8 +414,8 @@ fun LauncherSettingsDialog(
                         homePages = homePages,
                         primaryPageIndex = primaryPageIndex,
                         summary = gridSummary,
-                        expanded = SettingsSectionId.GRID in expandedSections,
-                        onToggle = { toggleSection(SettingsSectionId.GRID) },
+                        expanded = LauncherSettingsSection.GRID in expandedSections,
+                        onToggle = { toggleSection(LauncherSettingsSection.GRID) },
                         onHomeGridSizeChange = onHomeGridSizeChange,
                         onToggleLockLayoutEditing = onToggleLockLayoutEditing,
                         onToggleSubGridPositioning = onToggleSubGridPositioning,
@@ -403,12 +424,17 @@ fun LauncherSettingsDialog(
                         onTogglePageVerticalScroll = onTogglePageVerticalScroll
                     )
 
+                    Box(
+                        modifier = Modifier.onGloballyPositioned { coords ->
+                            sectionOffsetsY[LauncherSettingsSection.APP_DRAWER] = coords.positionInParent().y.roundToInt()
+                        }
+                    ) {
                     AppDrawerSettingsSection(
                         settings = settings,
                         pinnedDrawerItemCount = pinnedDrawerItemCount,
                         summary = appDrawerSummary,
-                        expanded = SettingsSectionId.APP_DRAWER in expandedSections,
-                        onToggle = { toggleSection(SettingsSectionId.APP_DRAWER) },
+                        expanded = LauncherSettingsSection.APP_DRAWER in expandedSections,
+                        onToggle = { toggleSection(LauncherSettingsSection.APP_DRAWER) },
                         onDismiss = onDismiss,
                         onDrawerColumnsChange = onDrawerColumnsChange,
                         onDrawerHeightPercentChange = onDrawerHeightPercentChange,
@@ -436,12 +462,13 @@ fun LauncherSettingsDialog(
                         onRecentSearchCornerRadiusChange = onRecentSearchCornerRadiusChange,
                         onClearRecentSearches = onClearRecentSearches
                     )
+                    }
 
                     FoldersSettingsSection(
                         settings = settings,
                         summary = foldersSummary,
-                        expanded = SettingsSectionId.FOLDERS in expandedSections,
-                        onToggle = { toggleSection(SettingsSectionId.FOLDERS) },
+                        expanded = LauncherSettingsSection.FOLDERS in expandedSections,
+                        onToggle = { toggleSection(LauncherSettingsSection.FOLDERS) },
                         onFolderColumnsChange = onFolderColumnsChange,
                         onFolderRowsChange = onFolderRowsChange,
                         onFolderSortModeChange = onFolderSortModeChange,
@@ -455,8 +482,8 @@ fun LauncherSettingsDialog(
                         settings = settings,
                         hasLockAccessibility = hasLockAccessibility,
                         summary = gesturesSummary,
-                        expanded = SettingsSectionId.GESTURES in expandedSections,
-                        onToggle = { toggleSection(SettingsSectionId.GESTURES) },
+                        expanded = LauncherSettingsSection.GESTURES in expandedSections,
+                        onToggle = { toggleSection(LauncherSettingsSection.GESTURES) },
                         onDismiss = onDismiss,
                         onDoubleTapHomeActionChange = onDoubleTapHomeActionChange,
                         onSwipeUpHomeActionChange = onSwipeUpHomeActionChange,
@@ -469,8 +496,8 @@ fun LauncherSettingsDialog(
                     SpacingSettingsSection(
                         settings = settings,
                         summary = spacingSummary,
-                        expanded = SettingsSectionId.SPACING in expandedSections,
-                        onToggle = { toggleSection(SettingsSectionId.SPACING) },
+                        expanded = LauncherSettingsSection.SPACING in expandedSections,
+                        onToggle = { toggleSection(LauncherSettingsSection.SPACING) },
                         onHomeHorizontalMarginChange = onHomeHorizontalMarginChange,
                         onHomeVerticalMarginChange = onHomeVerticalMarginChange,
                         onIconTilePaddingChange = onIconTilePaddingChange,
@@ -481,8 +508,8 @@ fun LauncherSettingsDialog(
                     IconsAppearanceSettingsSection(
                         settings = settings,
                         summary = iconsSummary,
-                        expanded = SettingsSectionId.ICONS in expandedSections,
-                        onToggle = { toggleSection(SettingsSectionId.ICONS) },
+                        expanded = LauncherSettingsSection.ICONS in expandedSections,
+                        onToggle = { toggleSection(LauncherSettingsSection.ICONS) },
                         onIconSizePercentChange = onIconSizePercentChange,
                         onIconLabelSizeSpChange = onIconLabelSizeSpChange,
                         onToggleShowIconLabelBackground = onToggleShowIconLabelBackground,
@@ -494,8 +521,8 @@ fun LauncherSettingsDialog(
                     MostUsedSettingsSection(
                         settings = settings,
                         summary = mostUsedSummary,
-                        expanded = SettingsSectionId.MOST_USED in expandedSections,
-                        onToggle = { toggleSection(SettingsSectionId.MOST_USED) },
+                        expanded = LauncherSettingsSection.MOST_USED in expandedSections,
+                        onToggle = { toggleSection(LauncherSettingsSection.MOST_USED) },
                         onToggleMostUsedIncludeApps = onToggleMostUsedIncludeApps,
                         onToggleMostUsedIncludeShortcuts = onToggleMostUsedIncludeShortcuts,
                         onToggleMostUsedIncludeContacts = onToggleMostUsedIncludeContacts,
@@ -503,12 +530,17 @@ fun LauncherSettingsDialog(
                         onResetMostUsedHistory = onResetMostUsedHistory
                     )
 
+                    Box(
+                        modifier = Modifier.onGloballyPositioned { coords ->
+                            sectionOffsetsY[LauncherSettingsSection.NOTIFICATIONS] = coords.positionInParent().y.roundToInt()
+                        }
+                    ) {
                     NotificationsWeatherCalendarSettingsSection(
                         settings = settings,
                         notificationRuleCount = notificationRuleCount,
                         summary = notifSummary,
-                        expanded = SettingsSectionId.NOTIFICATIONS in expandedSections,
-                        onToggle = { toggleSection(SettingsSectionId.NOTIFICATIONS) },
+                        expanded = LauncherSettingsSection.NOTIFICATIONS in expandedSections,
+                        onToggle = { toggleSection(LauncherSettingsSection.NOTIFICATIONS) },
                         onDismiss = onDismiss,
                         onToggleShowNotificationsInCard = onToggleShowNotificationsInCard,
                         onToggleShowWeatherCalendarCard = onToggleShowWeatherCalendarCard,
@@ -539,6 +571,7 @@ fun LauncherSettingsDialog(
                         onToggleShowCalendarInNotificationCard = onToggleShowCalendarInNotificationCard,
                         onCalendarEventCountChange = onCalendarEventCountChange
                     )
+                    }
 
                     SystemPermissionsSettingsSection(
                         hasNotificationAccess = hasNotificationAccess,
@@ -547,8 +580,8 @@ fun LauncherSettingsDialog(
                         hasSavedCrashLog = hasSavedCrashLog,
                         hasSavedErrorLog = hasSavedErrorLog,
                         summary = systemSummary,
-                        expanded = SettingsSectionId.SYSTEM in expandedSections,
-                        onToggle = { toggleSection(SettingsSectionId.SYSTEM) },
+                        expanded = LauncherSettingsSection.SYSTEM in expandedSections,
+                        onToggle = { toggleSection(LauncherSettingsSection.SYSTEM) },
                         onDismiss = onDismiss,
                         onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,
                         onOpenAccessibilitySettings = onOpenAccessibilitySettings,
