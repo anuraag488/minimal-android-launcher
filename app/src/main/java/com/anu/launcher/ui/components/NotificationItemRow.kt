@@ -703,19 +703,29 @@ internal fun SwipeableNotificationRow(
                 val bigPic = notification.bigPicture
                 if (bigPic != null && bigPic.width > 0 && bigPic.height > 0) {
                     val picShape = RoundedCornerShape((cardCornerRadius * 0.72f).coerceAtLeast(0.dp))
-                    val naturalAspect = (bigPic.width.toFloat() / bigPic.height.toFloat()).coerceIn(0.85f, 2.5f)
+                    val aspect = (bigPic.width.toFloat() / bigPic.height.toFloat()).coerceIn(0.35f, 4.0f)
                     Spacer(modifier = Modifier.height(6.dp))
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    BoxWithConstraints {
                         val safeWidth = if (maxWidth.value.isFinite()) maxWidth else 280.dp
-                        val baseHeightDp = (safeWidth / naturalAspect).coerceIn(96.dp, 210.dp)
-                        val targetHeightDp = (baseHeightDp * bigPictureScale).coerceIn(40.dp, 360.dp)
+                        val fitBaseHeight = (safeWidth / aspect).coerceAtMost(210.dp)
+                        val fitBaseWidth = (fitBaseHeight * aspect).coerceAtMost(safeWidth)
+                        val desiredWidth = fitBaseWidth * bigPictureScale
+                        val desiredHeight = fitBaseHeight * bigPictureScale
+                        val (finalWidth, finalHeight, scaleMode) = if (desiredWidth <= safeWidth) {
+                            val clampedH = desiredHeight.coerceIn(36.dp, 360.dp)
+                            val clampedW = (clampedH * aspect).coerceAtMost(safeWidth)
+                            Triple(clampedW, clampedH, ContentScale.Fit)
+                        } else {
+                            val clampedH = desiredHeight.coerceIn(36.dp, 360.dp)
+                            Triple(safeWidth, clampedH, ContentScale.Crop)
+                        }
                         Image(
                             bitmap = bigPic,
                             contentDescription = notification.bigPictureDescription ?: notification.title,
-                            contentScale = ContentScale.Crop,
+                            contentScale = scaleMode,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(targetHeightDp)
+                                .width(finalWidth)
+                                .height(finalHeight)
                                 .clip(picShape)
                                 .border(0.75.dp, palette.borderSubtle, picShape)
                         )
@@ -1603,17 +1613,33 @@ private fun MessageBubbleBody(
     Column(
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start
     ) {
-        if (message.attachmentPreview != null) {
-            val attachHeightDp = (104f * chatPhotoScale).coerceIn(36f, 240f).dp
-            Image(
-                bitmap = message.attachmentPreview,
-                contentDescription = message.attachmentLabel ?: "Attachment",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(attachHeightDp)
-                    .clip(attachShape)
-            )
+        val attachPreview = message.attachmentPreview
+        if (attachPreview != null && attachPreview.width > 0 && attachPreview.height > 0) {
+            val attachAspect = (attachPreview.width.toFloat() / attachPreview.height.toFloat()).coerceIn(0.35f, 4.0f)
+            BoxWithConstraints {
+                val safeBubbleW = if (maxWidth.value.isFinite()) maxWidth else 220.dp
+                val baseH = (safeBubbleW / attachAspect).coerceAtMost(128.dp)
+                val baseW = (baseH * attachAspect).coerceAtMost(safeBubbleW)
+                val desiredW = baseW * chatPhotoScale
+                val desiredH = baseH * chatPhotoScale
+                val (finalW, finalH, scaleMode) = if (desiredW <= safeBubbleW) {
+                    val clampedH = desiredH.coerceIn(32.dp, 240.dp)
+                    val clampedW = (clampedH * attachAspect).coerceAtMost(safeBubbleW)
+                    Triple(clampedW, clampedH, ContentScale.Fit)
+                } else {
+                    val clampedH = desiredH.coerceIn(32.dp, 240.dp)
+                    Triple(safeBubbleW, clampedH, ContentScale.Crop)
+                }
+                Image(
+                    bitmap = attachPreview,
+                    contentDescription = message.attachmentLabel ?: "Attachment",
+                    contentScale = scaleMode,
+                    modifier = Modifier
+                        .width(finalW)
+                        .height(finalH)
+                        .clip(attachShape)
+                )
+            }
             if (message.text.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(4.dp))
             }
