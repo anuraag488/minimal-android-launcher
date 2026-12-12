@@ -379,6 +379,18 @@ class LauncherStateHolder(
         }
     }
 
+    fun setShowNotificationSnoozeButton(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showNotificationSnoozeButton = show)) }
+    }
+
+    fun setNotificationControlButtonScalePercent(percent: Int) {
+        val clamped = percent.coerceIn(
+            NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT
+        )
+        update { it.copy(settings = it.settings.copy(notificationControlButtonScalePercent = clamped)) }
+    }
+
     fun setNotificationCornerRadiusDp(radiusDp: Int) {
         val clamped = radiusDp.coerceIn(
             NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,

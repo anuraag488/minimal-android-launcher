@@ -240,6 +240,14 @@ private fun SwipeableNotificationRowContent(
             NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
         ) / 100f
         )
+    val controlButtonScale = behavior.controlButtonScalePercent.coerceIn(
+        NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
+        NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT
+    ) / 100f
+    val controlBtnSizeDp = (32f * controlButtonScale).coerceIn(20f, 44f).dp
+    val controlBtnIconDp = (18f * controlButtonScale).coerceIn(11f, 25f).dp
+    val controlBtnGapDp = (8f * controlButtonScale).coerceIn(5f, 10f).dp
+    val showSnoozeIconButton = behavior.showSnoozeButton
     val headerLabelStyle = MaterialTheme.typography.labelSmall.scaledBy(headerTextScale)
     val titleTextStyle = MaterialTheme.typography.labelLarge.scaledBy(titleTextScale)
     val bodyTextStyle = MaterialTheme.typography.bodySmall.scaledBy(bodyTextScale)
@@ -443,12 +451,18 @@ private fun SwipeableNotificationRowContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (showCloseButton && notification.isClearable && closeButtonOnLeft) {
-                    NotificationDismissIconButton(onClick = onDismiss)
-                    if (canSnooze) {
-                        Spacer(modifier = Modifier.width(8.dp))
+                    NotificationDismissIconButton(
+                        buttonSize = controlBtnSizeDp,
+                        iconSize = controlBtnIconDp,
+                        onClick = onDismiss
+                    )
+                    if (canSnooze && showSnoozeIconButton) {
+                        Spacer(modifier = Modifier.width(controlBtnGapDp))
                         NotificationSnoozeIconButton(
                             expanded = snoozeMenuExpanded,
                             defaultMinutes = defaultSnoozeMinutes,
+                            buttonSize = controlBtnSizeDp,
+                            iconSize = controlBtnIconDp,
                             onExpandedChange = { snoozeMenuExpanded = it },
                             onSelectMinutes = { mins ->
                                 snoozeMenuExpanded = false
@@ -456,7 +470,7 @@ private fun SwipeableNotificationRowContent(
                             }
                         )
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(controlBtnGapDp))
                 }
 
                 if (notification.conversationAvatar != null) {
@@ -623,20 +637,26 @@ private fun SwipeableNotificationRowContent(
                 }
 
                 if (showCloseButton && notification.isClearable && !closeButtonOnLeft) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    if (canSnooze) {
+                    Spacer(modifier = Modifier.width(controlBtnGapDp))
+                    if (canSnooze && showSnoozeIconButton) {
                         NotificationSnoozeIconButton(
                             expanded = snoozeMenuExpanded,
                             defaultMinutes = defaultSnoozeMinutes,
+                            buttonSize = controlBtnSizeDp,
+                            iconSize = controlBtnIconDp,
                             onExpandedChange = { snoozeMenuExpanded = it },
                             onSelectMinutes = { mins ->
                                 snoozeMenuExpanded = false
                                 onSnooze(mins)
                             }
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(controlBtnGapDp))
                     }
-                    NotificationDismissIconButton(onClick = onDismiss)
+                    NotificationDismissIconButton(
+                        buttonSize = controlBtnSizeDp,
+                        iconSize = controlBtnIconDp,
+                        onClick = onDismiss
+                    )
                 }
             }
 
@@ -1209,12 +1229,14 @@ private fun NotificationProgressSection(
 
 @Composable
 private fun NotificationDismissIconButton(
+    buttonSize: Dp = 32.dp,
+    iconSize: Dp = 18.dp,
     onClick: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     Box(
         modifier = Modifier
-            .size(32.dp)
+            .size(buttonSize)
             .clip(CircleShape)
             .background(palette.danger.copy(alpha = if (palette.isDark) 0.18f else 0.12f))
             .clickable(onClickLabel = "Dismiss notification", onClick = onClick),
@@ -1224,7 +1246,7 @@ private fun NotificationDismissIconButton(
             painter = painterResource(R.drawable.ic_close),
             contentDescription = "Cancel notification",
             tint = palette.danger,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(iconSize)
         )
     }
 }
@@ -1233,6 +1255,8 @@ private fun NotificationDismissIconButton(
 private fun NotificationSnoozeIconButton(
     expanded: Boolean,
     defaultMinutes: Int,
+    buttonSize: Dp = 32.dp,
+    iconSize: Dp = 18.dp,
     onExpandedChange: (Boolean) -> Unit,
     onSelectMinutes: (Int) -> Unit
 ) {
@@ -1243,7 +1267,7 @@ private fun NotificationSnoozeIconButton(
     Box {
         Box(
             modifier = Modifier
-                .size(32.dp)
+                .size(buttonSize)
                 .clip(CircleShape)
                 .background(palette.warningContainer.copy(alpha = if (palette.isDark) 0.72f else 0.85f))
                 .clickable(onClickLabel = "Snooze notification") { onExpandedChange(true) },
@@ -1253,7 +1277,7 @@ private fun NotificationSnoozeIconButton(
                 painter = painterResource(R.drawable.ic_snooze),
                 contentDescription = "Snooze notification",
                 tint = palette.warning,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(iconSize)
             )
         }
         DropdownMenu(

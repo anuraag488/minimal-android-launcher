@@ -349,6 +349,8 @@ internal fun NotificationAppearanceLivePreviewCard(
             thumbScalePercent = settings.notificationThumbScalePercent,
             bigPictureScalePercent = settings.notificationBigPictureScalePercent,
             chatPhotoScalePercent = settings.notificationChatPhotoScalePercent,
+            showSnoozeButton = settings.showNotificationSnoozeButton,
+            controlButtonScalePercent = settings.notificationControlButtonScalePercent,
             itemSpacingDp = settings.notificationItemSpacingDp,
             cardPaddingDp = settings.notificationCardPaddingDp,
             showCardHeader = settings.showNotificationCardHeader,
@@ -657,6 +659,27 @@ internal fun NotificationAppearanceControls(
                 )
             }
         }
+    }
+
+    if (settings.showNotificationCloseButton) {
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingToggleRow(
+            title = "Show snooze button",
+            subtitle = "Display the quick snooze clock button beside the Dismiss × button",
+            checked = settings.showNotificationSnoozeButton,
+            onCheckedChange = { stateHolder.setShowNotificationSnoozeButton(it) }
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        SettingSliderRow(
+            title = "Close & snooze button size",
+            subtitle = "Scale the Dismiss × and Snooze circular buttons on notification cards",
+            value = settings.notificationControlButtonScalePercent,
+            min = NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
+            max = NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT,
+            step = NotificationWidgetConfig.CONTROL_BUTTON_SCALE_STEP_PERCENT,
+            valueSuffix = "%",
+            onValueChange = { stateHolder.setNotificationControlButtonScalePercent(it) }
+        )
     }
 
     Spacer(modifier = Modifier.height(10.dp))

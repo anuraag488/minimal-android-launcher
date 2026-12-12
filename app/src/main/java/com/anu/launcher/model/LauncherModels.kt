@@ -821,6 +821,11 @@ object NotificationWidgetConfig {
     const val MIN_APP_ICON_SCALE_PERCENT = 60
     const val MAX_APP_ICON_SCALE_PERCENT = 160
 
+    const val DEFAULT_CONTROL_BUTTON_SCALE_PERCENT = 100
+    const val MIN_CONTROL_BUTTON_SCALE_PERCENT = 60
+    const val MAX_CONTROL_BUTTON_SCALE_PERCENT = 140
+    const val CONTROL_BUTTON_SCALE_STEP_PERCENT = 5
+
     const val DEFAULT_ITEM_SPACING_DP = 6
     const val MIN_ITEM_SPACING_DP = 2
     const val MAX_ITEM_SPACING_DP = 14
@@ -1644,7 +1649,9 @@ data class LauncherSettings(
     val notificationSwipeRightAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
     val notificationSnoozeMinutes: Int = NotificationWidgetConfig.DEFAULT_SNOOZE_MINUTES,
     val showNotificationCloseButton: Boolean = true,
+    val showNotificationSnoozeButton: Boolean = true,
     val notificationCloseButtonOnLeft: Boolean = false,
+    val notificationControlButtonScalePercent: Int = NotificationWidgetConfig.DEFAULT_CONTROL_BUTTON_SCALE_PERCENT,
     val notificationCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     val notificationTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_TEXT_SCALE_PERCENT,
     val notificationHeaderTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,

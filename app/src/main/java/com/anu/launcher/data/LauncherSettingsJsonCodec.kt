@@ -190,7 +190,15 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
                 ?: NotificationWidgetConfig.DEFAULT_SNOOZE_MINUTES
             ).coerceIn(NotificationWidgetConfig.MIN_SNOOZE_MINUTES, NotificationWidgetConfig.MAX_SNOOZE_MINUTES),
         showNotificationCloseButton = settingsObj?.optBoolean("showNotificationCloseButton", true) ?: true,
+        showNotificationSnoozeButton = settingsObj?.optBoolean("showNotificationSnoozeButton", true) ?: true,
         notificationCloseButtonOnLeft = settingsObj?.optBoolean("notificationCloseButtonOnLeft", false) ?: false,
+        notificationControlButtonScalePercent = (
+            settingsObj?.optInt("notificationControlButtonScalePercent", NotificationWidgetConfig.DEFAULT_CONTROL_BUTTON_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_CONTROL_BUTTON_SCALE_PERCENT
+            ).coerceIn(
+                NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
+                NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT
+            ),
         notificationCornerRadiusDp = (
             settingsObj?.optInt("notificationCornerRadiusDp", NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP)
                 ?: NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP
@@ -446,7 +454,9 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("notificationSwipeRightAction", settings.notificationSwipeRightAction.storageKey)
         put("notificationSnoozeMinutes", settings.notificationSnoozeMinutes)
         put("showNotificationCloseButton", settings.showNotificationCloseButton)
+        put("showNotificationSnoozeButton", settings.showNotificationSnoozeButton)
         put("notificationCloseButtonOnLeft", settings.notificationCloseButtonOnLeft)
+        put("notificationControlButtonScalePercent", settings.notificationControlButtonScalePercent)
         put("notificationCornerRadiusDp", settings.notificationCornerRadiusDp)
         put("notificationTextScalePercent", settings.notificationTextScalePercent)
         put("notificationHeaderTextScalePercent", settings.notificationHeaderTextScalePercent)

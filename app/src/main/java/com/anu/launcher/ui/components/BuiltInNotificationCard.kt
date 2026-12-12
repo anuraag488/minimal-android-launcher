@@ -386,6 +386,8 @@ data class NotificationCardBehaviorConfig(
     val thumbScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
     val bigPictureScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
     val chatPhotoScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
+    val showSnoozeButton: Boolean = true,
+    val controlButtonScalePercent: Int = NotificationWidgetConfig.DEFAULT_CONTROL_BUTTON_SCALE_PERCENT,
     val itemSpacingDp: Int = NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP,
     val cardPaddingDp: Int = NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP,
     val showCardHeader: Boolean = true,
@@ -1693,16 +1695,20 @@ private fun GroupedAppNotificationCard(
                     )
                 }
             }
-            if (clearableKeys.isNotEmpty()) {
+            if (showCloseButton && clearableKeys.isNotEmpty()) {
+                val groupCloseScale = behavior.controlButtonScalePercent.coerceIn(
+                    NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
+                    NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT
+                ) / 100f
                 IconButton(
                     onClick = { clearableKeys.forEach(onDismissNotification) },
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size((26f * groupCloseScale).coerceIn(18f, 38f).dp)
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_close),
                         contentDescription = "Clear $appName notifications",
                         tint = palette.textMuted,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size((15f * groupCloseScale).coerceIn(11f, 22f).dp)
                     )
                 }
             }
