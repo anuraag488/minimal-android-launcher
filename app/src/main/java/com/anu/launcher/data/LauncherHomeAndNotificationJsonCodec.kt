@@ -11,6 +11,7 @@ import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.NotificationCardContainerConfig
 import com.anu.launcher.model.NotificationCardContainerSource
+import com.anu.launcher.model.NotificationCardContainerSortMode
 import com.anu.launcher.model.NotificationCardContainerStyle
 import com.anu.launcher.model.NotificationCardItemContainer
 import com.anu.launcher.model.NotificationCardSearchPosition
@@ -486,6 +487,16 @@ internal fun parseNotificationCardContainersJson(arr: JSONArray?): List<Notifica
                                 if (tok.isNotBlank()) add(tok)
                             }
                         }
+                    }.distinct(),
+                    sortMode = NotificationCardContainerSortMode.fromStorageKey(obj.optString("sortMode")),
+                    customItemOrder = buildList {
+                        val ordArr = obj.optJSONArray("customItemOrder")
+                        if (ordArr != null) {
+                            for (j in 0 until ordArr.length()) {
+                                val tok = ordArr.optString(j)
+                                if (tok.isNotBlank()) add(tok)
+                            }
+                        }
                     }.distinct()
                 )
             )
@@ -508,6 +519,12 @@ internal fun notificationCardContainersToJson(containers: List<NotificationCardI
             put("showHeader", container.showHeader)
             if (container.manualItemTokens.isNotEmpty()) {
                 put("manualItemTokens", JSONArray(container.manualItemTokens))
+            }
+            if (container.sortMode != NotificationCardContainerSortMode.SOURCE_ORDER) {
+                put("sortMode", container.sortMode.storageKey)
+            }
+            if (container.customItemOrder.isNotEmpty()) {
+                put("customItemOrder", JSONArray(container.customItemOrder))
             }
         }
         containersArr.put(cObj)

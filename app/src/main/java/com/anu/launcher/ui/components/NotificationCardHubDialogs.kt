@@ -52,6 +52,7 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.NotificationCardContainerConfig
 import com.anu.launcher.model.NotificationCardContainerSource
+import com.anu.launcher.model.NotificationCardContainerSortMode
 import com.anu.launcher.model.NotificationCardContainerStyle
 import com.anu.launcher.model.NotificationCardItemContainer
 import com.anu.launcher.model.NotificationCardSearchPosition
@@ -241,8 +242,13 @@ fun NotificationCardContainersSheetDialog(
                                         NotificationCardContainerStyle.CHIPS -> "Chips"
                                     }
                                     val maxDesc = if (container.maxItems == 0) "All" else "Max ${container.maxItems}"
+                                    val sortDesc = if (container.sortMode != NotificationCardContainerSortMode.SOURCE_ORDER) {
+                                        " • ${container.sortMode.label}"
+                                    } else {
+                                        ""
+                                    }
                                     Text(
-                                        text = "$sourcesDesc • $styleDesc • $maxDesc",
+                                        text = "$sourcesDesc • $styleDesc$sortDesc • $maxDesc",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = palette.textMuted,
                                         maxLines = 2,
@@ -385,7 +391,12 @@ fun NotificationCardContainerEditorDialog(
     }
     var showHeader by remember(existing) { mutableStateOf(existing?.showHeader ?: true) }
     var manualTokens by remember(existing) { mutableStateOf(existing?.manualItemTokens ?: emptyList()) }
+    var sortMode by remember(existing) {
+        mutableStateOf(existing?.sortMode ?: NotificationCardContainerSortMode.SOURCE_ORDER)
+    }
+    var customItemOrder by remember(existing) { mutableStateOf(existing?.customItemOrder ?: emptyList()) }
     var manualSearch by remember { mutableStateOf("") }
+    val notifiedAppKeys = LocalNotifiedAppKeys.current
 
     val resolvedTitle = title.trim().ifEmpty {
         selectedSources.joinToString(" & ") { it.label }.ifEmpty { "Quick Items" }
@@ -478,6 +489,74 @@ fun NotificationCardContainerEditorDialog(
                     }
                 }
 
+                if (selectedSources.size >= 2 && sortMode == NotificationCardContainerSortMode.SOURCE_ORDER) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.cardSurfaceSubtle)
+                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Source order",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary
+                        )
+                        selectedSources.forEachIndexed { idx, src ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${idx + 1}. ${src.label}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        if (idx > 0) {
+                                            val mut = selectedSources.toMutableList()
+                                            mut.add(idx - 1, mut.removeAt(idx))
+                                            selectedSources = mut
+                                        }
+                                    },
+                                    enabled = idx > 0,
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_arrow_up),
+                                        contentDescription = "Move source up",
+                                        tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (idx < selectedSources.lastIndex) {
+                                            val mut = selectedSources.toMutableList()
+                                            mut.add(idx + 1, mut.removeAt(idx))
+                                            selectedSources = mut
+                                        }
+                                    },
+                                    enabled = idx < selectedSources.lastIndex,
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_arrow_down),
+                                        contentDescription = "Move source down",
+                                        tint = if (idx < selectedSources.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (NotificationCardContainerSource.MANUAL in selectedSources) {
                     val manualCandidates = remember(launcherState, allApps) {
                         buildList<Triple<String, String, String>> {
@@ -528,6 +607,102 @@ fun NotificationCardContainerEditorDialog(
                             if (manualTokens.isNotEmpty()) {
                                 TextButton(onClick = { manualTokens = emptyList() }) {
                                     Text("Clear", color = palette.danger, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        if (manualTokens.isNotEmpty()) {
+                            val labelByToken = remember(manualCandidates) {
+                                manualCandidates.associate { it.first to it.second }
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 150.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(palette.cardSurfaceElevated)
+                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(10.dp))
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                manualTokens.forEachIndexed { idx, tok ->
+                                    val lbl = labelByToken[tok] ?: tok.substringAfter(':')
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${idx + 1}.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.primary,
+                                            modifier = Modifier.width(22.dp)
+                                        )
+                                        ContainerTokenSmallIcon(
+                                            token = tok,
+                                            launcherState = launcherState,
+                                            appsByKey = appsByKey,
+                                            appIconByPackage = appIconByPackage,
+                                            shortcutIcons = shortcutIcons,
+                                            cachedContactPhotos = cachedContactPhotos
+                                        )
+                                        Text(
+                                            text = lbl,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        IconButton(
+                                            onClick = {
+                                                if (idx > 0) {
+                                                    val mut = manualTokens.toMutableList()
+                                                    mut.add(idx - 1, mut.removeAt(idx))
+                                                    manualTokens = mut
+                                                }
+                                            },
+                                            enabled = idx > 0,
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_arrow_up),
+                                                contentDescription = "Move up",
+                                                tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                if (idx < manualTokens.lastIndex) {
+                                                    val mut = manualTokens.toMutableList()
+                                                    mut.add(idx + 1, mut.removeAt(idx))
+                                                    manualTokens = mut
+                                                }
+                                            },
+                                            enabled = idx < manualTokens.lastIndex,
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_arrow_down),
+                                                contentDescription = "Move down",
+                                                tint = if (idx < manualTokens.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { manualTokens = manualTokens - tok },
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_close),
+                                                contentDescription = "Remove",
+                                                tint = palette.textMuted,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -611,6 +786,199 @@ fun NotificationCardContainerEditorDialog(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = palette.textMuted
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Item sort order",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.primary
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    NotificationCardContainerSortMode.entries.forEach { mode ->
+                        val isSel = mode == sortMode
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (isSel) palette.primaryContainer else palette.cardSurfaceSubtle)
+                                .border(
+                                    width = if (isSel) 1.5.dp else 1.dp,
+                                    color = if (isSel) palette.primary else palette.borderSubtle,
+                                    shape = RoundedCornerShape(999.dp)
+                                )
+                                .clickable { sortMode = mode }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSel) palette.onPrimaryContainer else palette.textSecondary
+                            )
+                        }
+                    }
+                }
+
+                if (sortMode == NotificationCardContainerSortMode.CUSTOM) {
+                    val previewBridge = remember(
+                        launcherState,
+                        allApps,
+                        appsByKey,
+                        appIconByPackage,
+                        shortcutIcons,
+                        cachedContactPhotos,
+                        notifiedAppKeys
+                    ) {
+                        NotificationCardQuickHubBridge(
+                            launcherState = launcherState,
+                            allApps = allApps,
+                            appsByKey = appsByKey,
+                            appIconByPackage = appIconByPackage,
+                            shortcutIcons = shortcutIcons,
+                            cachedContactPhotos = cachedContactPhotos,
+                            notifiedAppKeys = notifiedAppKeys
+                        )
+                    }
+                    val customPreviewItems = remember(
+                        selectedSources,
+                        manualTokens,
+                        customItemOrder,
+                        maxItems,
+                        previewBridge
+                    ) {
+                        resolveQuickHubItems(
+                            container = NotificationCardItemContainer(
+                                id = existing?.id ?: "preview",
+                                title = resolvedTitle,
+                                sources = selectedSources,
+                                maxItems = maxItems,
+                                manualItemTokens = manualTokens,
+                                sortMode = NotificationCardContainerSortMode.CUSTOM,
+                                customItemOrder = customItemOrder
+                            ),
+                            bridge = previewBridge,
+                            applyMaxLimit = false
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.cardSurfaceSubtle)
+                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Custom order (${customPreviewItems.size} items)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary
+                            )
+                            if (customPreviewItems.size >= 2) {
+                                TextButton(
+                                    onClick = {
+                                        customItemOrder = customPreviewItems
+                                            .sortedBy { it.label.lowercase() }
+                                            .map { it.uniqueKey }
+                                    }
+                                ) {
+                                    Text("Sort A–Z", color = palette.primary, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        if (customPreviewItems.isEmpty()) {
+                            Text(
+                                text = "No items currently available from the selected sources.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 200.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                customPreviewItems.forEachIndexed { idx, tile ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${idx + 1}.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.primary,
+                                            modifier = Modifier.width(24.dp)
+                                        )
+                                        ContainerTokenSmallIcon(
+                                            token = tile.uniqueKey,
+                                            launcherState = launcherState,
+                                            appsByKey = appsByKey,
+                                            appIconByPackage = appIconByPackage,
+                                            shortcutIcons = shortcutIcons,
+                                            cachedContactPhotos = cachedContactPhotos
+                                        )
+                                        Text(
+                                            text = tile.label,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        IconButton(
+                                            onClick = {
+                                                if (idx > 0) {
+                                                    val orderedKeys = customPreviewItems.map { it.uniqueKey }.toMutableList()
+                                                    orderedKeys.add(idx - 1, orderedKeys.removeAt(idx))
+                                                    customItemOrder = orderedKeys
+                                                }
+                                            },
+                                            enabled = idx > 0,
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_arrow_up),
+                                                contentDescription = "Move up",
+                                                tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                if (idx < customPreviewItems.lastIndex) {
+                                                    val orderedKeys = customPreviewItems.map { it.uniqueKey }.toMutableList()
+                                                    orderedKeys.add(idx + 1, orderedKeys.removeAt(idx))
+                                                    customItemOrder = orderedKeys
+                                                }
+                                            },
+                                            enabled = idx < customPreviewItems.lastIndex,
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_arrow_down),
+                                                contentDescription = "Move down",
+                                                tint = if (idx < customPreviewItems.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -710,7 +1078,9 @@ fun NotificationCardContainerEditorDialog(
                                 columns = columns,
                                 maxItems = maxItems,
                                 showHeader = showHeader,
-                                manualItemTokens = manualTokens
+                                manualItemTokens = manualTokens,
+                                sortMode = sortMode,
+                                customItemOrder = customItemOrder
                             )
                         )
                     }
@@ -1079,6 +1449,54 @@ private fun HubTriStateRow(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ContainerTokenSmallIcon(
+    token: String,
+    launcherState: LauncherState,
+    appsByKey: Map<String, AppInfo>,
+    appIconByPackage: Map<String, ImageBitmap?>,
+    shortcutIcons: Map<String, ImageBitmap?>,
+    cachedContactPhotos: Map<String, ImageBitmap?>
+) {
+    val iconShape = launcherState.settings.iconShape
+    when {
+        token.startsWith("app:") -> appsByKey[token.removePrefix("app:")]?.let { app ->
+            AppIconImage(app = app, size = 20.dp, iconShape = iconShape)
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+        token.startsWith("shortcut:") -> launcherState.pinnedShortcuts[token.removePrefix("shortcut:")]?.let { sc ->
+            PinnedShortcutIcon(
+                shortcut = sc,
+                icon = shortcutIcons[sc.id],
+                parentAppIcon = appIconByPackage[sc.packageName],
+                size = 20.dp,
+                iconShape = iconShape
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+        token.startsWith("contact:") -> launcherState.cachedContacts[token.removePrefix("contact:")]?.let { c ->
+            ContactAvatarIcon(
+                displayName = c.displayName,
+                photo = cachedContactPhotos[c.lookupKey],
+                size = 20.dp,
+                iconShape = iconShape,
+                showBadge = false
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+        token.startsWith("folder:") -> launcherState.folders[token.removePrefix("folder:")]?.let { f ->
+            FolderPreviewIcon(
+                folder = f,
+                appsByKey = appsByKey,
+                isLinked = false,
+                size = 20.dp,
+                iconShape = iconShape
+            )
+            Spacer(modifier = Modifier.width(8.dp))
         }
     }
 }

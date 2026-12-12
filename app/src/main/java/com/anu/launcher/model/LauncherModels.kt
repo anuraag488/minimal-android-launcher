@@ -752,6 +752,23 @@ enum class NotificationCardContainerStyle(
     }
 }
 
+enum class NotificationCardContainerSortMode(
+    val storageKey: String,
+    val label: String
+) {
+    SOURCE_ORDER("source", "Default"),
+    NAME_ASC("name_asc", "A–Z"),
+    NAME_DESC("name_desc", "Z–A"),
+    MOST_USED("most_used", "Most Used"),
+    CUSTOM("custom", "Custom");
+
+    companion object {
+        fun fromStorageKey(key: String?): NotificationCardContainerSortMode {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SOURCE_ORDER
+        }
+    }
+}
+
 enum class NotificationCardSearchPosition(
     val storageKey: String,
     val label: String
@@ -786,7 +803,9 @@ data class NotificationCardItemContainer(
     val columns: Int = NotificationCardContainerConfig.DEFAULT_COLUMNS,
     val maxItems: Int = NotificationCardContainerConfig.DEFAULT_MAX_ITEMS,
     val showHeader: Boolean = true,
-    val manualItemTokens: List<String> = emptyList()
+    val manualItemTokens: List<String> = emptyList(),
+    val sortMode: NotificationCardContainerSortMode = NotificationCardContainerSortMode.SOURCE_ORDER,
+    val customItemOrder: List<String> = emptyList()
 )
 
 object NotificationRuleDefaults {

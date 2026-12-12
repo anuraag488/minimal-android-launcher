@@ -70,6 +70,8 @@ import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedEntry
 import com.anu.launcher.model.NotificationCardContainerConfig
 import com.anu.launcher.model.NotificationCardContainerSource
+import com.anu.launcher.model.MostUsedKeys
+import com.anu.launcher.model.NotificationCardContainerSortMode
 import com.anu.launcher.model.NotificationCardContainerStyle
 import com.anu.launcher.model.NotificationCardItemContainer
 import com.anu.launcher.model.NotificationCardSearchPosition
@@ -158,17 +160,19 @@ internal sealed interface QuickHubTileItem {
 
 internal fun resolveQuickHubItems(
     container: NotificationCardItemContainer,
-    bridge: NotificationCardQuickHubBridge
+    bridge: NotificationCardQuickHubBridge,
+    applyMaxLimit: Boolean = true
 ): List<QuickHubTileItem> {
     val state = bridge.launcherState
     val appsByKey = bridge.appsByKey
     val seen = HashSet<String>()
     val result = mutableListOf<QuickHubTileItem>()
+    val needsFullCollectBeforeLimit = container.sortMode != NotificationCardContainerSortMode.SOURCE_ORDER || !applyMaxLimit
 
     fun tryAdd(tile: QuickHubTileItem): Boolean {
         if (!seen.add(tile.uniqueKey)) return false
         result.add(tile)
-        return container.maxItems > 0 && result.size >= container.maxItems
+        return !needsFullCollectBeforeLimit && container.maxItems > 0 && result.size >= container.maxItems
     }
 
     val notifiedAppKeys: List<String> = if (bridge.notifiedAppKeys.isNotEmpty() || bridge.notifications.isEmpty()) {
@@ -178,7 +182,7 @@ internal fun resolveQuickHubItems(
     }
 
     for (source in container.sources) {
-        if (container.maxItems > 0 && result.size >= container.maxItems) break
+        if (!needsFullCollectBeforeLimit && container.maxItems > 0 && result.size >= container.maxItems) break
         when (source) {
             NotificationCardContainerSource.PINNED -> {
                 for (token in state.orderedPinnedDrawerItemTokens()) {
@@ -194,7 +198,11 @@ internal fun resolveQuickHubItems(
             }
 
             NotificationCardContainerSource.MOST_USED -> {
-                val limit = if (container.maxItems > 0) container.maxItems + 12 else 24
+                val limit = when {
+                    container.sources.size == 1 && container.maxItems > 0 -> container.maxItems
+                    container.maxItems > 0 -> (container.maxItems + 12).coerceAtMost(30)
+                    else -> 24
+                }
                 val entries = state.topMostUsedEntries(
                     limit = limit,
                     availableAppKeys = appsByKey.keys
@@ -299,7 +307,69 @@ internal fun resolveQuickHubItems(
             }
         }
     }
-    return result
+
+    val sorted: List<QuickHubTileItem> = when (container.sortMode) {
+        NotificationCardContainerSortMode.SOURCE_ORDER -> result
+        NotificationCardContainerSortMode.NAME_ASC -> result.sortedBy { it.label.lowercase() }
+        NotificationCardContainerSortMode.NAME_DESC -> result.sortedByDescending { it.label.lowercase() }
+        NotificationCardContainerSortMode.MOST_USED -> {
+            val nowMs = System.currentTimeMillis()
+            result.sortedWith(
+                compareByDescending<QuickHubTileItem> { tile ->
+                    quickHubTileUsageScore(tile, state, nowMs)
+                }.thenBy { it.label.lowercase() }
+            )
+        }
+        NotificationCardContainerSortMode.CUSTOM -> {
+            if (container.customItemOrder.isEmpty()) {
+                result
+            } else {
+                val orderIndex = HashMap<String, Int>(container.customItemOrder.size)
+                container.customItemOrder.forEachIndexed { idx, key ->
+                    orderIndex.putIfAbsent(key, idx)
+                }
+                result.withIndex()
+                    .sortedWith(
+                        compareBy<IndexedValue<QuickHubTileItem>> {
+                            orderIndex[it.value.uniqueKey] ?: Int.MAX_VALUE
+                        }.thenBy { it.index }
+                    )
+                    .map { it.value }
+            }
+        }
+    }
+
+    return if (applyMaxLimit && container.maxItems > 0 && sorted.size > container.maxItems) {
+        sorted.take(container.maxItems)
+    } else {
+        sorted
+    }
+}
+
+private fun quickHubTileUsageScore(
+    tile: QuickHubTileItem,
+    state: LauncherState,
+    nowMs: Long
+): Double = when (tile) {
+    is QuickHubTileItem.AppTile -> state.appUsageStats[tile.app.key]?.effectiveScore(nowMs) ?: 0.0
+    is QuickHubTileItem.ShortcutTile -> state.appUsageStats[MostUsedKeys.forShortcut(tile.shortcut.id)]?.effectiveScore(nowMs) ?: 0.0
+    is QuickHubTileItem.ContactTile -> state.appUsageStats[MostUsedKeys.forContact(tile.contact.lookupKey)]?.effectiveScore(nowMs) ?: 0.0
+    is QuickHubTileItem.FolderTile -> {
+        var best = 0.0
+        tile.folder.appKeys.forEach { ak ->
+            val s = state.appUsageStats[ak]?.effectiveScore(nowMs) ?: 0.0
+            if (s > best) best = s
+        }
+        tile.folder.shortcutIds.forEach { sid ->
+            val s = state.appUsageStats[MostUsedKeys.forShortcut(sid)]?.effectiveScore(nowMs) ?: 0.0
+            if (s > best) best = s
+        }
+        tile.folder.contactLookupKeys.forEach { lk ->
+            val s = state.appUsageStats[MostUsedKeys.forContact(lk)]?.effectiveScore(nowMs) ?: 0.0
+            if (s > best) best = s
+        }
+        best
+    }
 }
 
 internal fun buildNotificationCardAzPadRows(

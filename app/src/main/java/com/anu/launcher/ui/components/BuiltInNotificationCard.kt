@@ -91,6 +91,9 @@ import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.DisposableEffect
 import kotlin.math.roundToInt
 import kotlin.math.abs
 import androidx.compose.ui.unit.Velocity
@@ -373,7 +376,9 @@ data class NotificationCardBehaviorConfig(
     val onOpenNotificationHistory: (() -> Unit)? = null,
     val onOpenNotificationRules: (() -> Unit)? = null,
     val onOpenAllNotifications: (() -> Unit)? = null,
-    val onOpenSettings: (() -> Unit)? = null
+    val onOpenSettings: (() -> Unit)? = null,
+    val onRegisterScrollController: ((cardId: String, isScrolled: () -> Boolean, scrollToTop: () -> Unit) -> Unit)? = null,
+    val onUnregisterScrollController: ((cardId: String) -> Unit)? = null
 )
 
 val LocalNotificationCardBehavior = compositionLocalOf { NotificationCardBehaviorConfig() }
@@ -686,6 +691,23 @@ fun BuiltInNotificationCard(
                         .weight(1f)
                 }
                 val notifListState = rememberLazyListState()
+                val notifListScope = rememberCoroutineScope()
+                DisposableEffect(
+                    item.id,
+                    notifListState,
+                    notifListScope,
+                    behavior.onRegisterScrollController,
+                    behavior.onUnregisterScrollController
+                ) {
+                    behavior.onRegisterScrollController?.invoke(
+                        item.id,
+                        { notifListState.firstVisibleItemIndex > 0 || notifListState.firstVisibleItemScrollOffset > 0 },
+                        { notifListScope.launch { notifListState.animateScrollToItem(0) } }
+                    )
+                    onDispose {
+                        behavior.onUnregisterScrollController?.invoke(item.id)
+                    }
+                }
                 val notifListTracker = remember { NotifHubBoundarySwipeTracker() }
                 val notifListBoundarySwipe = rememberNotifHubBoundarySwipeConnection(
                     tracker = notifListTracker,

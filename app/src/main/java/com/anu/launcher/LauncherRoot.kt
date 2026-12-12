@@ -360,6 +360,14 @@ internal fun LauncherRoot(
         ui.drawerWidgetScrollControllers.keys.toList().forEach { id ->
             if (id !in activeWidgetIds) ui.drawerWidgetScrollControllers.remove(id)
         }
+        val activeNotifCardIds = launcherState.pages
+            .asSequence()
+            .flatMap { it.items.asSequence() }
+            .filterIsInstance<HomeItem.NotificationCard>()
+            .mapTo(HashSet()) { it.id }
+        ui.notifCardScrollControllers.keys.toList().forEach { id ->
+            if (id !in activeNotifCardIds) ui.notifCardScrollControllers.remove(id)
+        }
         val activePageIds = launcherState.pages.mapTo(HashSet()) { it.id }
         ui.pageScrollControllers.keys.toList().forEach { pid ->
             if (pid !in activePageIds) ui.pageScrollControllers.remove(pid)
@@ -382,10 +390,20 @@ internal fun LauncherRoot(
             val m = ui.widgetFilterModes[it.id]
             m != null && m != DrawerFilterMode.ALL
         }?.id
+        val scrolledFullDrawerAction = ui.fullDrawerScrollController
+            ?.takeIf { ui.isDrawerOpen && it.first() }
+            ?.second
         val scrolledDrawerWidgetAction = currentPageDrawerWidgets.firstNotNullOfOrNull { widget ->
             val controller = ui.drawerWidgetScrollControllers[widget.id]
             if (controller != null && controller.first()) controller.second else null
         }
+        val scrolledNotifCardAction = currentPage
+            ?.items
+            ?.filterIsInstance<HomeItem.NotificationCard>()
+            ?.firstNotNullOfOrNull { card ->
+                val controller = ui.notifCardScrollControllers[card.id]
+                if (controller != null && controller.first()) controller.second else null
+            }
         val scrolledVerticalPageAction = currentPage
             ?.takeIf { it.verticalScrollEnabled }
             ?.let { page ->
@@ -415,6 +433,9 @@ internal fun LauncherRoot(
                 launcherState.settings.drawerSortMode != DrawerSortMode.SMART -> {
                 stateHolder.setDrawerSortMode(DrawerSortMode.SMART)
             }
+            scrolledFullDrawerAction != null -> {
+                scrolledFullDrawerAction()
+            }
             ui.isDrawerOpen -> {
                 ui.drawerAutoFocusSearch = false
                 ui.isDrawerOpen = false
@@ -443,6 +464,9 @@ internal fun LauncherRoot(
             }
             scrolledDrawerWidgetAction != null -> {
                 scrolledDrawerWidgetAction()
+            }
+            scrolledNotifCardAction != null -> {
+                scrolledNotifCardAction()
             }
             scrolledVerticalPageAction != null -> {
                 scrolledVerticalPageAction()
@@ -727,6 +751,12 @@ internal fun LauncherRoot(
             onOpenSettings = {
                 ui.openFolderTarget = null
                 ui.openSettings(LauncherSettingsSection.NOTIFICATIONS)
+            },
+            onRegisterScrollController = { cardId, isScrolled, scrollToTop ->
+                ui.notifCardScrollControllers[cardId] = isScrolled to scrollToTop
+            },
+            onUnregisterScrollController = { cardId ->
+                ui.notifCardScrollControllers.remove(cardId)
             }
         )
     }
@@ -1763,6 +1793,12 @@ internal fun LauncherRoot(
                         ui.dismissImmediateOverlays()
                         stateHolder.pruneEmptyPagesIfEnabled()
                     }
+                },
+                onRegisterScrollController = { isScrolled, scrollToTop ->
+                    ui.fullDrawerScrollController = isScrolled to scrollToTop
+                },
+                onUnregisterScrollController = {
+                    ui.fullDrawerScrollController = null
                 }
             )
         }

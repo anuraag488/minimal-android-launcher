@@ -145,6 +145,8 @@ internal class LauncherUiState {
     val pageScrollOffsetsPx = HashMap<Int, Float>()
     val pageScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
     val drawerWidgetScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
+    val notifCardScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
+    var fullDrawerScrollController: Pair<() -> Boolean, () -> Unit>? = null
     val homeTileBounds = HashMap<String, Rect>()
     val drawerTileBounds = HashMap<String, Rect>()
     val topPagePillBounds = HashMap<String, Rect>()
