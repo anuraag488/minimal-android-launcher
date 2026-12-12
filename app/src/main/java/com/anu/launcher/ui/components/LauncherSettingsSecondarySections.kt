@@ -26,15 +26,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import com.anu.launcher.R
+import com.anu.launcher.data.LauncherStateHolder
+import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.model.CalendarWidgetConfig
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.IconAppearanceConfig
-import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LayoutSpacingConfig
-import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.NotificationCardSearchPosition
-import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.WeatherConfig
@@ -42,19 +42,15 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 
 @Composable
 internal fun GesturesSettingsSection(
-    settings: LauncherSettings,
+    stateHolder: LauncherStateHolder,
+    uiCallbacks: LauncherSettingsUiCallbacks,
     hasLockAccessibility: Boolean,
     summary: String,
     expanded: Boolean,
     onToggle: () -> Unit,
-    onDismiss: () -> Unit,
-    onDoubleTapHomeActionChange: (HomeGestureAction) -> Unit,
-    onSwipeUpHomeActionChange: (HomeGestureAction) -> Unit,
-    onSwipeDownHomeActionChange: (HomeGestureAction) -> Unit,
-    onToggleDrawerSwipeDownToClose: (Boolean) -> Unit,
-    onResetGestures: () -> Unit,
-    onOpenAccessibilitySettings: () -> Unit
+    onDismiss: () -> Unit
 ) {
+    val settings = stateHolder.state.settings
     val palette = LocalLauncherPalette.current
     val usesLockGesture = settings.doubleTapHomeAction == HomeGestureAction.LOCK_SCREEN ||
         settings.swipeUpHomeAction == HomeGestureAction.LOCK_SCREEN ||
@@ -82,7 +78,7 @@ internal fun GesturesSettingsSection(
                 HomeGestureAction.OPEN_SETTINGS,
                 HomeGestureAction.NONE
             ),
-            onSelectAction = onDoubleTapHomeActionChange
+            onSelectAction = { stateHolder.setDoubleTapHomeAction(it) }
         )
 
         if (usesLockGesture) {
@@ -99,7 +95,7 @@ internal fun GesturesSettingsSection(
                     )
                     .clickable {
                         onDismiss()
-                        onOpenAccessibilitySettings()
+                        uiCallbacks.onOpenAccessibilitySettings()
                     }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -137,7 +133,7 @@ internal fun GesturesSettingsSection(
                 HomeGestureAction.OPEN_SETTINGS,
                 HomeGestureAction.NONE
             ),
-            onSelectAction = onSwipeUpHomeActionChange
+            onSelectAction = { stateHolder.setSwipeUpHomeAction(it) }
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -153,7 +149,7 @@ internal fun GesturesSettingsSection(
                 HomeGestureAction.OPEN_SETTINGS,
                 HomeGestureAction.NONE
             ),
-            onSelectAction = onSwipeDownHomeActionChange
+            onSelectAction = { stateHolder.setSwipeDownHomeAction(it) }
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -164,7 +160,7 @@ internal fun GesturesSettingsSection(
             title = "Swipe down to close App Drawer",
             subtitle = "Pull down from the top handle or top of the app grid to close the App Drawer",
             checked = settings.drawerSwipeDownToClose,
-            onCheckedChange = onToggleDrawerSwipeDownToClose
+            onCheckedChange = { stateHolder.setDrawerSwipeDownToClose(it) }
         )
 
         if (isCustomGestures) {
@@ -173,7 +169,10 @@ internal fun GesturesSettingsSection(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                TextButton(onClick = onResetGestures) {
+                TextButton(onClick = {
+                    stateHolder.resetGesturesToDefaults()
+                    uiCallbacks.onShowToast("Gestures reset to defaults")
+                }) {
                     Text("Reset gestures to defaults", color = palette.primary)
                 }
             }
@@ -183,16 +182,13 @@ internal fun GesturesSettingsSection(
 
 @Composable
 internal fun SpacingSettingsSection(
-    settings: LauncherSettings,
+    stateHolder: LauncherStateHolder,
+    uiCallbacks: LauncherSettingsUiCallbacks,
     summary: String,
     expanded: Boolean,
-    onToggle: () -> Unit,
-    onHomeHorizontalMarginChange: (Int) -> Unit,
-    onHomeVerticalMarginChange: (Int) -> Unit,
-    onIconTilePaddingChange: (Int) -> Unit,
-    onWidgetPaddingChange: (Int) -> Unit,
-    onResetLayoutSpacing: () -> Unit
+    onToggle: () -> Unit
 ) {
+    val settings = stateHolder.state.settings
     val palette = LocalLauncherPalette.current
     val isCustomSpacing = settings.homeHorizontalMarginDp != LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP ||
         settings.homeVerticalMarginDp != LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP ||
@@ -214,7 +210,7 @@ internal fun SpacingSettingsSection(
             max = LayoutSpacingConfig.MAX_HOME_HORIZONTAL_MARGIN_DP,
             step = 2,
             valueSuffix = "dp",
-            onValueChange = onHomeHorizontalMarginChange
+            onValueChange = { stateHolder.setHomeHorizontalMarginDp(it) }
         )
 
         SettingSliderRow(
@@ -225,7 +221,7 @@ internal fun SpacingSettingsSection(
             max = LayoutSpacingConfig.MAX_HOME_VERTICAL_MARGIN_DP,
             step = 2,
             valueSuffix = "dp",
-            onValueChange = onHomeVerticalMarginChange
+            onValueChange = { stateHolder.setHomeVerticalMarginDp(it) }
         )
 
         SettingSliderRow(
@@ -236,7 +232,7 @@ internal fun SpacingSettingsSection(
             max = LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP,
             step = 1,
             valueSuffix = "dp",
-            onValueChange = onIconTilePaddingChange
+            onValueChange = { stateHolder.setIconTilePaddingDp(it) }
         )
 
         SettingSliderRow(
@@ -247,7 +243,7 @@ internal fun SpacingSettingsSection(
             max = LayoutSpacingConfig.MAX_WIDGET_PADDING_DP,
             step = 1,
             valueSuffix = "dp",
-            onValueChange = onWidgetPaddingChange
+            onValueChange = { stateHolder.setWidgetPaddingDp(it) }
         )
 
         if (isCustomSpacing) {
@@ -256,7 +252,10 @@ internal fun SpacingSettingsSection(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                TextButton(onClick = onResetLayoutSpacing) {
+                TextButton(onClick = {
+                    stateHolder.resetLayoutSpacing()
+                    uiCallbacks.onShowToast("Margins & padding reset to defaults")
+                }) {
                     Text("Reset spacing to defaults", color = palette.primary)
                 }
             }
@@ -266,17 +265,12 @@ internal fun SpacingSettingsSection(
 
 @Composable
 internal fun IconsAppearanceSettingsSection(
-    settings: LauncherSettings,
+    stateHolder: LauncherStateHolder,
     summary: String,
     expanded: Boolean,
-    onToggle: () -> Unit,
-    onIconSizePercentChange: (Int) -> Unit,
-    onIconLabelSizeSpChange: (Int) -> Unit,
-    onToggleShowIconLabelBackground: (Boolean) -> Unit,
-    onIconShapeChange: (IconShapeOption) -> Unit,
-    onToggleNormalizeIconSizes: (Boolean) -> Unit,
-    onToggleReshapeLegacyIcons: (Boolean) -> Unit
+    onToggle: () -> Unit
 ) {
+    val settings = stateHolder.state.settings
     val palette = LocalLauncherPalette.current
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_apps,
@@ -293,7 +287,7 @@ internal fun IconsAppearanceSettingsSection(
             max = IconAppearanceConfig.MAX_SIZE_PERCENT,
             step = IconAppearanceConfig.SIZE_STEP_PERCENT,
             valueSuffix = "%",
-            onValueChange = onIconSizePercentChange
+            onValueChange = { stateHolder.setIconSizePercent(it) }
         )
 
         SettingSliderRow(
@@ -304,7 +298,7 @@ internal fun IconsAppearanceSettingsSection(
             max = IconAppearanceConfig.MAX_LABEL_SIZE_SP,
             step = IconAppearanceConfig.LABEL_SIZE_STEP_SP,
             valueSuffix = "sp",
-            onValueChange = onIconLabelSizeSpChange
+            onValueChange = { stateHolder.setIconLabelSizeSp(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -313,7 +307,7 @@ internal fun IconsAppearanceSettingsSection(
             title = "Icon label background",
             subtitle = "Show a subtle rounded backdrop behind app, folder, shortcut, and contact labels",
             checked = settings.showIconLabelBackground,
-            onCheckedChange = onToggleShowIconLabelBackground
+            onCheckedChange = { stateHolder.setShowIconLabelBackground(it) }
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -327,7 +321,7 @@ internal fun IconsAppearanceSettingsSection(
 
         IconShapePickerGrid(
             selectedShape = settings.iconShape,
-            onSelectShape = onIconShapeChange
+            onSelectShape = { stateHolder.setIconShape(it) }
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -336,7 +330,7 @@ internal fun IconsAppearanceSettingsSection(
             title = "Normalize icon sizes",
             subtitle = "Balance visual size across adaptive apps, padded icons, legacy icons, shortcuts, and folders",
             checked = settings.normalizeIconSizes,
-            onCheckedChange = onToggleNormalizeIconSizes
+            onCheckedChange = { stateHolder.setNormalizeIconSizes(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -345,23 +339,20 @@ internal fun IconsAppearanceSettingsSection(
             title = "Reshape legacy icons",
             subtitle = "Clip or place older non-adaptive icons onto a matching shaped plate so every icon shares the same shape",
             checked = settings.reshapeLegacyIcons,
-            onCheckedChange = onToggleReshapeLegacyIcons
+            onCheckedChange = { stateHolder.setReshapeLegacyIcons(it) }
         )
     }
 }
 
 @Composable
 internal fun MostUsedSettingsSection(
-    settings: LauncherSettings,
+    stateHolder: LauncherStateHolder,
+    uiCallbacks: LauncherSettingsUiCallbacks,
     summary: String,
     expanded: Boolean,
-    onToggle: () -> Unit,
-    onToggleMostUsedIncludeApps: (Boolean) -> Unit,
-    onToggleMostUsedIncludeShortcuts: (Boolean) -> Unit,
-    onToggleMostUsedIncludeContacts: (Boolean) -> Unit,
-    onMostUsedFolderLimitChange: (Int) -> Unit,
-    onResetMostUsedHistory: () -> Unit
+    onToggle: () -> Unit
 ) {
+    val settings = stateHolder.state.settings
     val palette = LocalLauncherPalette.current
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_star,
@@ -389,21 +380,21 @@ internal fun MostUsedSettingsSection(
                 label = "Apps",
                 iconRes = R.drawable.ic_apps,
                 selected = settings.mostUsedIncludeApps,
-                onClick = { onToggleMostUsedIncludeApps(!settings.mostUsedIncludeApps) },
+                onClick = { stateHolder.setMostUsedIncludeApps(!settings.mostUsedIncludeApps) },
                 modifier = Modifier.weight(1f)
             )
             SettingsFilterChip(
                 label = "Shortcuts",
                 iconRes = R.drawable.ic_shortcut,
                 selected = settings.mostUsedIncludeShortcuts,
-                onClick = { onToggleMostUsedIncludeShortcuts(!settings.mostUsedIncludeShortcuts) },
+                onClick = { stateHolder.setMostUsedIncludeShortcuts(!settings.mostUsedIncludeShortcuts) },
                 modifier = Modifier.weight(1f)
             )
             SettingsFilterChip(
                 label = "Contacts",
                 iconRes = R.drawable.ic_person,
                 selected = settings.mostUsedIncludeContacts,
-                onClick = { onToggleMostUsedIncludeContacts(!settings.mostUsedIncludeContacts) },
+                onClick = { stateHolder.setMostUsedIncludeContacts(!settings.mostUsedIncludeContacts) },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -418,7 +409,7 @@ internal fun MostUsedSettingsSection(
             max = SmartFolders.MAX_FOLDER_LIMIT,
             step = SmartFolders.FOLDER_LIMIT_STEP,
             valueSuffix = " items",
-            onValueChange = onMostUsedFolderLimitChange
+            onValueChange = { stateHolder.setMostUsedFolderLimit(it) }
         )
 
         Spacer(modifier = Modifier.height(4.dp))
@@ -430,53 +421,27 @@ internal fun MostUsedSettingsSection(
             label = "Reset most-used history",
             tint = palette.danger
         ) {
-            onResetMostUsedHistory()
+            stateHolder.clearAppLaunchCounts()
+            uiCallbacks.onShowToast("Most-used history cleared")
         }
     }
 }
 
 @Composable
 internal fun NotificationsWeatherCalendarSettingsSection(
-    settings: LauncherSettings,
-    notificationRuleCount: Int,
-    notificationCardContainerCount: Int,
+    stateHolder: LauncherStateHolder,
+    uiCallbacks: LauncherSettingsUiCallbacks,
     summary: String,
     expanded: Boolean,
     onToggle: () -> Unit,
-    onDismiss: () -> Unit,
-    onToggleShowNotificationsInCard: (Boolean) -> Unit,
-    onToggleShowWeatherCalendarCard: (Boolean) -> Unit,
-    onTogglePinWeatherCalendarInCard: (Boolean) -> Unit,
-    onToggleShowNotificationBadges: (Boolean) -> Unit,
-    onToggleOpenNotificationDialogOnAppTap: (Boolean) -> Unit,
-    onToggleHideOngoingNotifications: (Boolean) -> Unit,
-    onToggleNotificationDynamicHeight: (Boolean) -> Unit,
-    onToggleNotificationPushContentBelow: (Boolean) -> Unit,
-    onNotificationMaxHeightChange: (Int) -> Unit,
-    onNotificationSwipeLeftActionChange: (NotificationSwipeAction) -> Unit,
-    onNotificationSwipeRightActionChange: (NotificationSwipeAction) -> Unit,
-    onNotificationSnoozeMinutesChange: (Int) -> Unit,
-    onSetNotificationCloseButtonMode: (show: Boolean, onLeft: Boolean) -> Unit,
-    onNotificationCornerRadiusChange: (Int) -> Unit,
-    onNotificationTextScaleChange: (Int) -> Unit,
-    onNotificationItemSpacingChange: (Int) -> Unit,
-    onNotificationCardPaddingChange: (Int) -> Unit,
-    onToggleShowNotificationCardHeader: (Boolean) -> Unit,
-    onNotificationMaxVisibleCountChange: (Int) -> Unit,
-    onToggleAutoCollapseEmptyNotifications: (Boolean) -> Unit,
-    onToggleGroupNotificationsByApp: (Boolean) -> Unit,
-    onToggleNotificationHistoryEnabled: (Boolean) -> Unit,
-    onNotificationHistoryLimitChange: (Int) -> Unit,
-    onOpenNotificationHistory: () -> Unit,
-    onOpenNotificationRules: () -> Unit,
-    onOpenNotificationCardContainers: () -> Unit,
-    onNotificationCardSearchPositionChange: (NotificationCardSearchPosition) -> Unit,
-    onToggleShowWeatherInNotificationCard: (Boolean) -> Unit,
-    onConfigureWeatherClick: () -> Unit,
-    onToggleShowCalendarInNotificationCard: (Boolean) -> Unit,
-    onCalendarEventCountChange: (Int) -> Unit
+    onDismiss: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val context = LocalContext.current
+    val launcherState = stateHolder.state
+    val settings = launcherState.settings
+    val notificationRuleCount = launcherState.notificationRules.count { it.enabled }
+    val notificationCardContainerCount = launcherState.notificationCardContainers.count { it.enabled }
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_notifications,
         title = "Notifications, Weather & Calendar",
@@ -488,7 +453,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             title = "Show notifications in widget",
             subtitle = "Turn off to use the hub for Weather, Calendar & Quick Item Containers only",
             checked = settings.showNotificationsInNotificationCard,
-            onCheckedChange = onToggleShowNotificationsInCard
+            onCheckedChange = { stateHolder.setShowNotificationsInNotificationCard(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -497,7 +462,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             title = "Show Weather & Calendar card",
             subtitle = "Turn off to hide the top Weather & Calendar card while keeping your Weather/Calendar preferences",
             checked = settings.showWeatherCalendarCard,
-            onCheckedChange = onToggleShowWeatherCalendarCard
+            onCheckedChange = { stateHolder.setShowWeatherCalendarCard(it) }
         )
 
         if (settings.showWeatherCalendarCard && (settings.showWeatherInNotificationCard || settings.showCalendarInNotificationCard)) {
@@ -506,7 +471,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
                 title = "Pin Weather & Calendar at top",
                 subtitle = "Keep the Weather & Calendar header fixed while scrolling notifications or quick item containers",
                 checked = settings.pinWeatherCalendarInNotificationCard,
-                onCheckedChange = onTogglePinWeatherCalendarInCard
+                onCheckedChange = { stateHolder.setPinWeatherCalendarInNotificationCard(it) }
             )
         }
 
@@ -516,7 +481,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             title = "Show notification count badges",
             subtitle = "Show numeric counts on app & folder icons (obeys rules) and show notified apps in App Drawer",
             checked = settings.showNotificationBadges,
-            onCheckedChange = onToggleShowNotificationBadges
+            onCheckedChange = { stateHolder.setShowNotificationBadges(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -525,7 +490,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             title = "Show notification dialog on app tap",
             subtitle = "Tapping an app with active notifications opens its notifications with swipe actions & a Launch button",
             checked = settings.openNotificationDialogOnAppTap,
-            onCheckedChange = onToggleOpenNotificationDialogOnAppTap
+            onCheckedChange = { stateHolder.setOpenNotificationDialogOnAppTap(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -534,7 +499,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             title = "Hide ongoing & non-clearable notifications",
             subtitle = "Hide persistent & foreground items (media notifications always stay visible at the top)",
             checked = settings.hideOngoingNotifications,
-            onCheckedChange = onToggleHideOngoingNotifications
+            onCheckedChange = { stateHolder.setHideOngoingNotifications(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -543,7 +508,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             title = "Dynamic widget height",
             subtitle = "Auto-size the Notification widget to fit active items up to the max height below",
             checked = settings.notificationDynamicHeight,
-            onCheckedChange = onToggleNotificationDynamicHeight
+            onCheckedChange = { stateHolder.setNotificationDynamicHeight(it) }
         )
 
         if (settings.notificationDynamicHeight) {
@@ -555,14 +520,14 @@ internal fun NotificationsWeatherCalendarSettingsSection(
                 max = NotificationWidgetConfig.MAX_MAX_HEIGHT_DP,
                 step = NotificationWidgetConfig.HEIGHT_STEP_DP,
                 valueSuffix = "dp",
-                onChange = onNotificationMaxHeightChange
+                onChange = { stateHolder.setNotificationMaxHeightDp(it) }
             )
             Spacer(modifier = Modifier.height(6.dp))
             SettingToggleRow(
                 title = "Push content below down",
                 subtitle = "Dynamically shift icons and widgets below the Notification card downward as it expands",
                 checked = settings.notificationPushContentBelow,
-                onCheckedChange = onToggleNotificationPushContentBelow
+                onCheckedChange = { stateHolder.setNotificationPushContentBelow(it) }
             )
         }
 
@@ -576,7 +541,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
         Spacer(modifier = Modifier.height(6.dp))
         NotificationSwipeActionRow(
             selected = settings.notificationSwipeLeftAction,
-            onSelect = onNotificationSwipeLeftActionChange
+            onSelect = { stateHolder.setNotificationSwipeLeftAction(it) }
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -589,7 +554,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
         Spacer(modifier = Modifier.height(6.dp))
         NotificationSwipeActionRow(
             selected = settings.notificationSwipeRightAction,
-            onSelect = onNotificationSwipeRightActionChange
+            onSelect = { stateHolder.setNotificationSwipeRightAction(it) }
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -621,7 +586,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
                             color = if (isSelected) palette.primary else palette.borderSubtle,
                             shape = RoundedCornerShape(12.dp)
                         )
-                        .clickable { onNotificationSnoozeMinutesChange(mins) }
+                        .clickable { stateHolder.setNotificationSnoozeMinutes(mins) }
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -674,7 +639,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
                             color = if (isSelected) palette.primary else palette.borderSubtle,
                             shape = RoundedCornerShape(12.dp)
                         )
-                        .clickable { onSetNotificationCloseButtonMode(show, onLeft) }
+                        .clickable { stateHolder.setNotificationCloseButtonMode(show, onLeft) }
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -699,7 +664,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             max = NotificationWidgetConfig.MAX_CORNER_RADIUS_DP,
             step = NotificationWidgetConfig.CORNER_RADIUS_STEP_DP,
             valueSuffix = "dp",
-            onValueChange = onNotificationCornerRadiusChange
+            onValueChange = { stateHolder.setNotificationCornerRadiusDp(it) }
         )
 
         SettingSliderRow(
@@ -710,7 +675,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             max = NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT,
             step = NotificationWidgetConfig.TEXT_SCALE_STEP_PERCENT,
             valueSuffix = "%",
-            onValueChange = onNotificationTextScaleChange
+            onValueChange = { stateHolder.setNotificationTextScalePercent(it) }
         )
 
         SettingSliderRow(
@@ -721,7 +686,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             max = NotificationWidgetConfig.MAX_ITEM_SPACING_DP,
             step = NotificationWidgetConfig.ITEM_SPACING_STEP_DP,
             valueSuffix = "dp",
-            onValueChange = onNotificationItemSpacingChange
+            onValueChange = { stateHolder.setNotificationItemSpacingDp(it) }
         )
 
         SettingSliderRow(
@@ -732,7 +697,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             max = NotificationWidgetConfig.MAX_CARD_PADDING_DP,
             step = NotificationWidgetConfig.CARD_PADDING_STEP_DP,
             valueSuffix = "dp",
-            onValueChange = onNotificationCardPaddingChange
+            onValueChange = { stateHolder.setNotificationCardPaddingDp(it) }
         )
 
         SettingSliderRow(
@@ -743,7 +708,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             max = NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT,
             step = 1,
             valueSuffix = "",
-            onValueChange = onNotificationMaxVisibleCountChange
+            onValueChange = { stateHolder.setNotificationMaxVisibleCount(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -752,7 +717,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             title = "Show Notifications header bar",
             subtitle = "Display the Notifications (count), History, Clear all, and collapse toggle bar",
             checked = settings.showNotificationCardHeader,
-            onCheckedChange = onToggleShowNotificationCardHeader
+            onCheckedChange = { stateHolder.setShowNotificationCardHeader(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -761,7 +726,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             title = "Auto-collapse when empty",
             subtitle = "Hide the empty placeholder message when there are no active notifications",
             checked = settings.autoCollapseEmptyNotifications,
-            onCheckedChange = onToggleAutoCollapseEmptyNotifications
+            onCheckedChange = { stateHolder.setAutoCollapseEmptyNotifications(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -770,7 +735,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             title = "Group notifications by app",
             subtitle = "Combine multiple alerts from the same app into an expandable group card",
             checked = settings.groupNotificationsByApp,
-            onCheckedChange = onToggleGroupNotificationsByApp
+            onCheckedChange = { stateHolder.setGroupNotificationsByApp(it) }
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -781,7 +746,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             title = "Record notification history",
             subtitle = "Keep a local searchable log of received and dismissed notifications",
             checked = settings.notificationHistoryEnabled,
-            onCheckedChange = onToggleNotificationHistoryEnabled
+            onCheckedChange = { stateHolder.setNotificationHistoryEnabled(it) }
         )
 
         if (settings.notificationHistoryEnabled) {
@@ -793,7 +758,10 @@ internal fun NotificationsWeatherCalendarSettingsSection(
                 max = NotificationWidgetConfig.MAX_HISTORY_LIMIT,
                 step = NotificationWidgetConfig.HISTORY_LIMIT_STEP,
                 valueSuffix = "",
-                onValueChange = onNotificationHistoryLimitChange
+                onValueChange = { limit ->
+                    stateHolder.setNotificationHistoryLimit(limit)
+                    NotificationHistoryStore.trimToLimit(context, limit)
+                }
             )
         }
 
@@ -803,7 +771,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             tint = palette.primary
         ) {
             onDismiss()
-            onOpenNotificationHistory()
+            uiCallbacks.onOpenNotificationHistory()
         }
 
         ActionMenuRow(
@@ -816,7 +784,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             tint = palette.primary
         ) {
             onDismiss()
-            onOpenNotificationRules()
+            uiCallbacks.onOpenNotificationRules()
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -833,7 +801,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             tint = palette.primary
         ) {
             onDismiss()
-            onOpenNotificationCardContainers()
+            uiCallbacks.onOpenNotificationCardContainers()
         }
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -864,7 +832,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
                             color = if (isSelected) palette.primary else palette.borderSubtle,
                             shape = RoundedCornerShape(12.dp)
                         )
-                        .clickable { onNotificationCardSearchPositionChange(pos) }
+                        .clickable { stateHolder.setNotificationCardSearchPosition(pos) }
                         .padding(vertical = 8.dp, horizontal = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -892,7 +860,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             title = "Show weather (Google Weather API)",
             subtitle = "Display live temperature, feels-like & rain chance at the top of the Notification card",
             checked = settings.showWeatherInNotificationCard,
-            onCheckedChange = onToggleShowWeatherInNotificationCard
+            onCheckedChange = { stateHolder.setShowWeatherInNotificationCard(it) }
         )
 
         if (settings.showWeatherInNotificationCard) {
@@ -911,7 +879,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
                 tint = palette.primary
             ) {
                 onDismiss()
-                onConfigureWeatherClick()
+                uiCallbacks.onConfigureWeatherClick()
             }
         }
 
@@ -921,7 +889,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             title = "Show upcoming calendar events",
             subtitle = "Display your next upcoming calendar events inside the Notification card",
             checked = settings.showCalendarInNotificationCard,
-            onCheckedChange = onToggleShowCalendarInNotificationCard
+            onCheckedChange = { stateHolder.setShowCalendarInNotificationCard(it) }
         )
 
         if (settings.showCalendarInNotificationCard) {
@@ -931,7 +899,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
                 value = settings.calendarEventCount,
                 min = CalendarWidgetConfig.MIN_EVENT_COUNT,
                 max = CalendarWidgetConfig.MAX_EVENT_COUNT,
-                onChange = onCalendarEventCountChange
+                onChange = { stateHolder.setCalendarEventCount(it) }
             )
         }
     }
@@ -939,6 +907,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
 
 @Composable
 internal fun SystemPermissionsSettingsSection(
+    uiCallbacks: LauncherSettingsUiCallbacks,
     hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
     hasContactsPermission: Boolean,
@@ -948,16 +917,7 @@ internal fun SystemPermissionsSettingsSection(
     expanded: Boolean,
     onToggle: () -> Unit,
     onDismiss: () -> Unit,
-    onOpenNotificationAccessSettings: () -> Unit,
-    onOpenAccessibilitySettings: () -> Unit,
-    onRequestContactsPermission: () -> Unit,
-    onBackupLayout: () -> Unit,
-    onRestoreLayout: () -> Unit,
-    onExportDebugLogs: () -> Unit,
-    onExportErrorLogs: () -> Unit,
-    onClearSavedLogs: () -> Unit,
-    onOpenDefaultHomeSettings: () -> Unit,
-    onRestartLauncher: () -> Unit
+    onClearSavedLogs: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     CollapsibleSettingsSection(
@@ -976,7 +936,7 @@ internal fun SystemPermissionsSettingsSection(
             }
         ) {
             onDismiss()
-            onOpenNotificationAccessSettings()
+            uiCallbacks.onOpenNotificationAccessSettings()
         }
 
         ActionMenuRow(
@@ -988,7 +948,7 @@ internal fun SystemPermissionsSettingsSection(
             }
         ) {
             onDismiss()
-            onOpenAccessibilitySettings()
+            uiCallbacks.onOpenAccessibilitySettings()
         }
 
         ActionMenuRow(
@@ -1000,7 +960,7 @@ internal fun SystemPermissionsSettingsSection(
             }
         ) {
             onDismiss()
-            onRequestContactsPermission()
+            uiCallbacks.onRequestContactsPermission()
         }
 
         HorizontalDivider(
@@ -1013,7 +973,7 @@ internal fun SystemPermissionsSettingsSection(
             label = stringResource(R.string.backup_layout)
         ) {
             onDismiss()
-            onBackupLayout()
+            uiCallbacks.onBackupLayout()
         }
 
         ActionMenuRow(
@@ -1021,7 +981,7 @@ internal fun SystemPermissionsSettingsSection(
             label = stringResource(R.string.restore_layout)
         ) {
             onDismiss()
-            onRestoreLayout()
+            uiCallbacks.onRestoreLayout()
         }
 
         val logBadgeSuffix = when {
@@ -1037,7 +997,7 @@ internal fun SystemPermissionsSettingsSection(
             tint = if (hasSavedCrashLog) palette.warning else palette.textPrimary
         ) {
             onDismiss()
-            onExportDebugLogs()
+            uiCallbacks.onExportDebugLogs()
         }
 
         ActionMenuRow(
@@ -1046,7 +1006,7 @@ internal fun SystemPermissionsSettingsSection(
             tint = if (hasSavedCrashLog || hasSavedErrorLog) palette.warning else palette.textPrimary
         ) {
             onDismiss()
-            onExportErrorLogs()
+            uiCallbacks.onExportErrorLogs()
         }
 
         if (hasSavedCrashLog || hasSavedErrorLog) {
@@ -1074,7 +1034,7 @@ internal fun SystemPermissionsSettingsSection(
             label = "Default Home app settings"
         ) {
             onDismiss()
-            onOpenDefaultHomeSettings()
+            uiCallbacks.onOpenDefaultHomeSettings()
         }
 
         ActionMenuRow(
@@ -1082,7 +1042,7 @@ internal fun SystemPermissionsSettingsSection(
             label = "Restart launcher"
         ) {
             onDismiss()
-            onRestartLauncher()
+            uiCallbacks.onRestartLauncher()
         }
     }
 }

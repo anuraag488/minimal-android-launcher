@@ -66,6 +66,7 @@ import com.anu.launcher.ui.components.LauncherBuiltinShortcutOption
 import com.anu.launcher.ui.components.LauncherBuiltinWidgetOption
 import com.anu.launcher.ui.components.LauncherSettingsDialog
 import com.anu.launcher.ui.components.LauncherSettingsSection
+import com.anu.launcher.ui.components.LauncherSettingsUiCallbacks
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.NotificationRuleEditorSheetDialog
 import com.anu.launcher.ui.components.RuleEditorSheetSeed
@@ -574,158 +575,37 @@ private fun LauncherHomeAndSettingsDialogsHost(
     }
 
     if (ui.isSettingsOpen) {
+        val settingsUiCallbacks = remember(ui, callbacks) {
+            LauncherSettingsUiCallbacks(
+                onOpenReorderPinnedItems = { ui.isReorderPinnedDrawerOpen = true },
+                onOpenNotificationHistory = { ui.isNotificationHistoryOpen = true },
+                onOpenNotificationRules = { ui.isNotificationRulesOpen = true },
+                onOpenNotificationCardContainers = { ui.isNotificationContainersOpen = true },
+                onConfigureWeatherClick = { ui.isWeatherConfigOpen = true },
+                onOpenNotificationAccessSettings = callbacks.onOpenNotificationAccessSettings,
+                onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
+                onRequestContactsPermission = callbacks.onRequestContactsPermission,
+                onBackupLayout = callbacks.onBackupLayout,
+                onRestoreLayout = callbacks.onRestoreLayout,
+                onExportDebugLogs = callbacks.onExportDebugLogs,
+                onExportErrorLogs = callbacks.onExportErrorLogs,
+                onClearCrashLog = callbacks.onClearCrashLog,
+                onOpenDefaultHomeSettings = callbacks.onOpenDefaultHomeSettings,
+                onRestartLauncher = callbacks.onRestartLauncher,
+                onShowToast = callbacks.onShowToast
+            )
+        }
         LauncherSettingsDialog(
-            settings = launcherState.settings,
+            stateHolder = stateHolder,
             initialExpandedSection = ui.initialSettingsSection,
-            notificationRuleCount = launcherState.notificationRules.count { it.enabled },
-            notificationCardContainerCount = launcherState.notificationCardContainers.count { it.enabled },
             hasNotificationAccess = hasNotificationAccess,
             hasLockAccessibility = hasLockAccessibility,
             hasContactsPermission = hasContactsPermission,
+            uiCallbacks = settingsUiCallbacks,
             onDismiss = {
                 ui.isSettingsOpen = false
                 ui.initialSettingsSection = null
-            },
-            onTogglePageIndicator = { stateHolder.setShowPageIndicator(it) },
-            onToggleAutoRemoveEmptyPages = { stateHolder.setAutoRemoveEmptyPages(it) },
-            onHomeHorizontalMarginChange = { stateHolder.setHomeHorizontalMarginDp(it) },
-            onHomeVerticalMarginChange = { stateHolder.setHomeVerticalMarginDp(it) },
-            onIconTilePaddingChange = { stateHolder.setIconTilePaddingDp(it) },
-            onWidgetPaddingChange = { stateHolder.setWidgetPaddingDp(it) },
-            onResetLayoutSpacing = {
-                stateHolder.resetLayoutSpacing()
-                callbacks.onShowToast("Margins & padding reset to defaults")
-            },
-            onHideFolderAppsModeChange = { stateHolder.setHideFolderAppsMode(it) },
-            onToggleHideHomeAppsInDrawer = { stateHolder.setHideHomeAppsInDrawer(it) },
-            onToggleHideFolderAppsInDrawerHighlights = { stateHolder.setHideFolderAppsInDrawerHighlights(it) },
-            onToggleShowFolderSections = { stateHolder.setShowFolderSections(it) },
-            onFolderColumnsChange = { stateHolder.setFolderColumns(it) },
-            onFolderRowsChange = { stateHolder.setFolderRows(it) },
-            onFolderSortModeChange = { stateHolder.setFolderSortMode(it) },
-            onToggleSubGridPositioning = { stateHolder.setSubGridPositioning(it) },
-            onToggleLockLayoutEditing = { locked ->
-                stateHolder.setLockLayoutEditing(locked)
-                callbacks.onShowToast(
-                    if (locked) "Layout editing locked"
-                    else "Layout editing unlocked"
-                )
-            },
-            onToggleShowMostUsedFolderInDrawer = { stateHolder.setShowMostUsedFolderInDrawer(it) },
-            onToggleShowNotificationsFolderInDrawer = { stateHolder.setShowNotificationsFolderInDrawer(it) },
-            onToggleShowDrawerSections = { stateHolder.setShowDrawerSections(it) },
-            onReorderDrawerSections = { order -> stateHolder.setDrawerSectionOrder(order) },
-            onToggleDrawerSectionVisibility = { section -> stateHolder.toggleDrawerSectionVisibility(section) },
-            onResetDrawerSectionOrder = {
-                stateHolder.resetDrawerSectionOrder()
-                callbacks.onShowToast("Drawer sections reset to default")
-            },
-            onToggleShowMostUsedFolderSections = { stateHolder.setShowMostUsedFolderSections(it) },
-            onToggleMostUsedIncludeApps = { stateHolder.setMostUsedIncludeApps(it) },
-            onToggleMostUsedIncludeShortcuts = { stateHolder.setMostUsedIncludeShortcuts(it) },
-            onToggleMostUsedIncludeContacts = { stateHolder.setMostUsedIncludeContacts(it) },
-            onMostUsedFolderLimitChange = { stateHolder.setMostUsedFolderLimit(it) },
-            onToggleRecentSearchIncludeApps = { stateHolder.setRecentSearchIncludeApps(it) },
-            onToggleRecentSearchIncludeShortcuts = { stateHolder.setRecentSearchIncludeShortcuts(it) },
-            onToggleRecentSearchIncludeContacts = { stateHolder.setRecentSearchIncludeContacts(it) },
-            onToggleRecentSearchIncludeFolders = { stateHolder.setRecentSearchIncludeFolders(it) },
-            onRecentSearchLimitChange = { stateHolder.setRecentSearchLimit(it) },
-            onRecentSearchStyleChange = { stateHolder.setRecentSearchStyle(it) },
-            onRecentSearchCornerRadiusChange = { stateHolder.setRecentSearchCornerRadiusDp(it) },
-            onClearRecentSearches = {
-                stateHolder.clearRecentSearchItems()
-                callbacks.onShowToast("Recent searches cleared")
-            },
-            onResetMostUsedHistory = {
-                stateHolder.clearAppLaunchCounts()
-                callbacks.onShowToast("Most-used history cleared")
-            },
-            onIconSizePercentChange = { stateHolder.setIconSizePercent(it) },
-            onIconLabelSizeSpChange = { stateHolder.setIconLabelSizeSp(it) },
-            onToggleShowIconLabelBackground = { stateHolder.setShowIconLabelBackground(it) },
-            onIconShapeChange = { stateHolder.setIconShape(it) },
-            onToggleNormalizeIconSizes = { stateHolder.setNormalizeIconSizes(it) },
-            onToggleReshapeLegacyIcons = { stateHolder.setReshapeLegacyIcons(it) },
-            onToggleTransparentStatusBar = { stateHolder.setTransparentStatusBar(it) },
-            onToggleTransparentNavigationBar = { stateHolder.setTransparentNavigationBar(it) },
-            onThemeModeChange = { stateHolder.setThemeMode(it) },
-            onWallpaperThemeVariantChange = { stateHolder.setWallpaperThemeVariant(it) },
-            onWallpaperColorSourceChange = { stateHolder.setWallpaperColorSource(it) },
-            onThemeAccentChange = { stateHolder.setThemeAccent(it) },
-            onSurfaceOpacityChange = { stateHolder.setSurfaceOpacityPercent(it) },
-            onGlassBlurRadiusChange = { stateHolder.setGlassBlurRadiusDp(it) },
-            onToggleShowWidgetBorders = { stateHolder.setShowWidgetBorders(it) },
-            onToggleShowNotificationsInCard = { stateHolder.setShowNotificationsInNotificationCard(it) },
-            onToggleShowWeatherCalendarCard = { stateHolder.setShowWeatherCalendarCard(it) },
-            onTogglePinWeatherCalendarInCard = { stateHolder.setPinWeatherCalendarInNotificationCard(it) },
-            onToggleShowNotificationBadges = { stateHolder.setShowNotificationBadges(it) },
-            onToggleOpenNotificationDialogOnAppTap = { stateHolder.setOpenNotificationDialogOnAppTap(it) },
-            onToggleHideOngoingNotifications = { stateHolder.setHideOngoingNotifications(it) },
-            onToggleNotificationDynamicHeight = { stateHolder.setNotificationDynamicHeight(it) },
-            onToggleNotificationPushContentBelow = { stateHolder.setNotificationPushContentBelow(it) },
-            onNotificationMaxHeightChange = { stateHolder.setNotificationMaxHeightDp(it) },
-            onNotificationSwipeLeftActionChange = { stateHolder.setNotificationSwipeLeftAction(it) },
-            onNotificationSwipeRightActionChange = { stateHolder.setNotificationSwipeRightAction(it) },
-            onNotificationSnoozeMinutesChange = { stateHolder.setNotificationSnoozeMinutes(it) },
-            onSetNotificationCloseButtonMode = { show, onLeft ->
-                stateHolder.setNotificationCloseButtonMode(show, onLeft)
-            },
-            onNotificationCornerRadiusChange = { stateHolder.setNotificationCornerRadiusDp(it) },
-            onNotificationTextScaleChange = { stateHolder.setNotificationTextScalePercent(it) },
-            onNotificationItemSpacingChange = { stateHolder.setNotificationItemSpacingDp(it) },
-            onNotificationCardPaddingChange = { stateHolder.setNotificationCardPaddingDp(it) },
-            onToggleShowNotificationCardHeader = { stateHolder.setShowNotificationCardHeader(it) },
-            onNotificationMaxVisibleCountChange = { stateHolder.setNotificationMaxVisibleCount(it) },
-            onToggleAutoCollapseEmptyNotifications = { stateHolder.setAutoCollapseEmptyNotifications(it) },
-            onToggleGroupNotificationsByApp = { stateHolder.setGroupNotificationsByApp(it) },
-            onToggleNotificationHistoryEnabled = { stateHolder.setNotificationHistoryEnabled(it) },
-            onNotificationHistoryLimitChange = { limit ->
-                stateHolder.setNotificationHistoryLimit(limit)
-                NotificationHistoryStore.trimToLimit(context, limit)
-            },
-            onOpenNotificationHistory = { ui.isNotificationHistoryOpen = true },
-            onOpenNotificationRules = { ui.isNotificationRulesOpen = true },
-            onOpenNotificationCardContainers = { ui.isNotificationContainersOpen = true },
-            onNotificationCardSearchPositionChange = { pos -> stateHolder.setNotificationCardSearchPosition(pos) },
-            onToggleShowWeatherInNotificationCard = { stateHolder.setShowWeatherInNotificationCard(it) },
-            onConfigureWeatherClick = { ui.isWeatherConfigOpen = true },
-            onToggleShowCalendarInNotificationCard = { stateHolder.setShowCalendarInNotificationCard(it) },
-            onCalendarEventCountChange = { stateHolder.setCalendarEventCount(it) },
-            homePages = launcherState.pages,
-            primaryPageIndex = launcherState.safePrimaryPageIndex,
-            onTogglePageVerticalScroll = { idx, enabled -> stateHolder.setPageVerticalScrollEnabled(idx, enabled) },
-            onHomeGridSizeChange = { cols, rows -> stateHolder.setHomeGridSize(cols, rows) },
-            onDrawerColumnsChange = { cols -> stateHolder.setDrawerColumns(cols) },
-            onDrawerHeightPercentChange = { pct -> stateHolder.setDrawerHeightPercent(pct) },
-            onToggleDrawerScrollToExpandHeight = { enabled -> stateHolder.setDrawerScrollToExpandHeight(enabled) },
-            onDrawerScrollModeChange = { mode -> stateHolder.setDrawerScrollMode(mode) },
-            onDrawerSearchBarPositionChange = { pos -> stateHolder.setDrawerSearchBarPosition(pos) },
-            onDrawerAzRailPositionChange = { pos -> stateHolder.setDrawerAzRailPosition(pos) },
-            onDrawerAzPadPositionChange = { pos -> stateHolder.setDrawerAzPadPosition(pos) },
-            onDrawerAzPadWidthPercentChange = { pct -> stateHolder.setDrawerAzPadWidthPercent(pct) },
-            onToggleDrawerAzPadDimBackground = { dim -> stateHolder.setDrawerAzPadDimBackground(dim) },
-            onDrawerScrollTopPositionChange = { pos -> stateHolder.setDrawerScrollTopPosition(pos) },
-            onToggleResetDrawerSortOnBack = { stateHolder.setResetDrawerSortOnBack(it) },
-            pinnedDrawerItemCount = launcherState.orderedPinnedDrawerItemTokens().size,
-            onOpenReorderPinnedItems = { ui.isReorderPinnedDrawerOpen = true },
-            onDoubleTapHomeActionChange = { action -> stateHolder.setDoubleTapHomeAction(action) },
-            onSwipeUpHomeActionChange = { action -> stateHolder.setSwipeUpHomeAction(action) },
-            onSwipeDownHomeActionChange = { action -> stateHolder.setSwipeDownHomeAction(action) },
-            onToggleDrawerSwipeDownToClose = { enabled -> stateHolder.setDrawerSwipeDownToClose(enabled) },
-            onResetGestures = {
-                stateHolder.resetGesturesToDefaults()
-                callbacks.onShowToast("Gestures reset to defaults")
-            },
-            onOpenNotificationAccessSettings = callbacks.onOpenNotificationAccessSettings,
-            onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
-            onRequestContactsPermission = callbacks.onRequestContactsPermission,
-            onBackupLayout = callbacks.onBackupLayout,
-            onRestoreLayout = callbacks.onRestoreLayout,
-            onExportDebugLogs = callbacks.onExportDebugLogs,
-            onExportErrorLogs = callbacks.onExportErrorLogs,
-            onClearCrashLog = callbacks.onClearCrashLog,
-            onOpenDefaultHomeSettings = callbacks.onOpenDefaultHomeSettings,
-            onRestartLauncher = callbacks.onRestartLauncher
+            }
         )
     }
 

@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
+import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.DrawerAzPadPosition
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
@@ -56,33 +57,21 @@ import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.HideFolderAppsMode
 import com.anu.launcher.model.HomeGridConfig
-import com.anu.launcher.model.HomePage
-import com.anu.launcher.model.LauncherSettings
-import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
-import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.RecentSearchConfig
 import com.anu.launcher.model.RecentSearchStyleOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 
 @Composable
 internal fun ThemeAndSystemBarsSettingsSection(
-    settings: LauncherSettings,
+    stateHolder: LauncherStateHolder,
     summary: String,
     expanded: Boolean,
-    onToggle: () -> Unit,
-    onThemeModeChange: (ThemeModeOption) -> Unit,
-    onWallpaperThemeVariantChange: (WallpaperThemeVariant) -> Unit,
-    onWallpaperColorSourceChange: (WallpaperColorSource) -> Unit,
-    onThemeAccentChange: (ThemeAccentOption) -> Unit,
-    onSurfaceOpacityChange: (Int) -> Unit,
-    onGlassBlurRadiusChange: (Int) -> Unit,
-    onToggleShowWidgetBorders: (Boolean) -> Unit,
-    onToggleTransparentStatusBar: (Boolean) -> Unit,
-    onToggleTransparentNavigationBar: (Boolean) -> Unit
+    onToggle: () -> Unit
 ) {
+    val settings = stateHolder.state.settings
     val palette = LocalLauncherPalette.current
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_wallpaper,
@@ -100,7 +89,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
 
         ThemeModePickerRow(
             selectedMode = settings.themeMode,
-            onSelectMode = onThemeModeChange
+            onSelectMode = { stateHolder.setThemeMode(it) }
         )
 
         if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
@@ -113,7 +102,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
             Spacer(modifier = Modifier.height(6.dp))
             WallpaperVariantPickerRow(
                 selectedVariant = settings.wallpaperThemeVariant,
-                onSelectVariant = onWallpaperThemeVariantChange
+                onSelectVariant = { stateHolder.setWallpaperThemeVariant(it) }
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -135,7 +124,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
                 max = ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP,
                 step = ThemeAppearanceConfig.GLASS_BLUR_STEP_DP,
                 valueSuffix = "dp",
-                onValueChange = onGlassBlurRadiusChange
+                onValueChange = { stateHolder.setGlassBlurRadiusDp(it) }
             )
 
             if (palette.extractedWallpaperColors.isNotEmpty()) {
@@ -156,7 +145,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
             Spacer(modifier = Modifier.height(6.dp))
             WallpaperVariantPickerRow(
                 selectedVariant = settings.wallpaperThemeVariant,
-                onSelectVariant = onWallpaperThemeVariantChange
+                onSelectVariant = { stateHolder.setWallpaperThemeVariant(it) }
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -169,7 +158,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
             WallpaperColorSourcePickerRow(
                 selectedSource = settings.wallpaperColorSource,
                 supportsMaterialYou = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                onSelectSource = onWallpaperColorSourceChange
+                onSelectSource = { stateHolder.setWallpaperColorSource(it) }
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -198,7 +187,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
         ThemeAccentPickerRow(
             selectedAccent = settings.themeAccent,
             isDark = palette.isDark,
-            onSelectAccent = onThemeAccentChange
+            onSelectAccent = { stateHolder.setThemeAccent(it) }
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -214,7 +203,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
             max = ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT,
             step = ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT,
             valueSuffix = "%",
-            onValueChange = onSurfaceOpacityChange
+            onValueChange = { stateHolder.setSurfaceOpacityPercent(it) }
         )
 
         Spacer(modifier = Modifier.height(4.dp))
@@ -226,7 +215,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
                 "Display subtle outlines around the Notification and App Drawer widgets"
             },
             checked = settings.showWidgetBorders,
-            onCheckedChange = onToggleShowWidgetBorders
+            onCheckedChange = { stateHolder.setShowWidgetBorders(it) }
         )
 
 
@@ -236,7 +225,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
             title = "Transparent status bar",
             subtitle = "Show wallpaper behind the top status bar (turn off for a solid black bar)",
             checked = settings.transparentStatusBar,
-            onCheckedChange = onToggleTransparentStatusBar
+            onCheckedChange = { stateHolder.setTransparentStatusBar(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -245,26 +234,23 @@ internal fun ThemeAndSystemBarsSettingsSection(
             title = "Transparent navigation bar",
             subtitle = "Show wallpaper behind the bottom navigation bar (turn off for a solid black bar)",
             checked = settings.transparentNavigationBar,
-            onCheckedChange = onToggleTransparentNavigationBar
+            onCheckedChange = { stateHolder.setTransparentNavigationBar(it) }
         )
     }
 }
 
 @Composable
 internal fun HomeGridSettingsSection(
-    settings: LauncherSettings,
-    homePages: List<HomePage>,
-    primaryPageIndex: Int,
+    stateHolder: LauncherStateHolder,
+    uiCallbacks: LauncherSettingsUiCallbacks,
     summary: String,
     expanded: Boolean,
-    onToggle: () -> Unit,
-    onHomeGridSizeChange: (columns: Int, rows: Int) -> Unit,
-    onToggleLockLayoutEditing: (Boolean) -> Unit,
-    onToggleSubGridPositioning: (Boolean) -> Unit,
-    onTogglePageIndicator: (Boolean) -> Unit,
-    onToggleAutoRemoveEmptyPages: (Boolean) -> Unit,
-    onTogglePageVerticalScroll: (pageIndex: Int, enabled: Boolean) -> Unit
+    onToggle: () -> Unit
 ) {
+    val launcherState = stateHolder.state
+    val settings = launcherState.settings
+    val homePages = launcherState.pages
+    val primaryPageIndex = launcherState.safePrimaryPageIndex
     val palette = LocalLauncherPalette.current
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_home,
@@ -278,14 +264,14 @@ internal fun HomeGridSettingsSection(
             value = settings.homeColumns,
             min = HomeGridConfig.MIN_COLUMNS,
             max = HomeGridConfig.MAX_COLUMNS,
-            onChange = { newCols -> onHomeGridSizeChange(newCols, settings.homeRows) }
+            onChange = { newCols -> stateHolder.setHomeGridSize(newCols, settings.homeRows) }
         )
         GridStepperRow(
             title = "Home rows",
             value = settings.homeRows,
             min = HomeGridConfig.MIN_ROWS,
             max = HomeGridConfig.MAX_ROWS,
-            onChange = { newRows -> onHomeGridSizeChange(settings.homeColumns, newRows) }
+            onChange = { newRows -> stateHolder.setHomeGridSize(settings.homeColumns, newRows) }
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -294,7 +280,10 @@ internal fun HomeGridSettingsSection(
             title = "Lock layout editing",
             subtitle = "Prevent moving, resizing, adding, or removing items on Home, Drawer & Folders (external apps can still request shortcuts & widgets)",
             checked = settings.lockLayoutEditing,
-            onCheckedChange = onToggleLockLayoutEditing
+            onCheckedChange = { locked ->
+                stateHolder.setLockLayoutEditing(locked)
+                uiCallbacks.onShowToast(if (locked) "Layout editing locked" else "Layout editing unlocked")
+            }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -303,7 +292,7 @@ internal fun HomeGridSettingsSection(
             title = "Sub-grid positioning (0.5 cell)",
             subtitle = "Place icons & folders on half-cell steps; widgets always support 0.5-cell sub-grid resizing",
             checked = settings.subGridPositioning,
-            onCheckedChange = onToggleSubGridPositioning
+            onCheckedChange = { stateHolder.setSubGridPositioning(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -312,7 +301,7 @@ internal fun HomeGridSettingsSection(
             title = "Show page indicator",
             subtitle = "Display page indicator dots at the bottom of multi-page Home screens",
             checked = settings.showPageIndicator,
-            onCheckedChange = onTogglePageIndicator
+            onCheckedChange = { stateHolder.setShowPageIndicator(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -321,7 +310,7 @@ internal fun HomeGridSettingsSection(
             title = "Auto-remove empty pages",
             subtitle = "Automatically delete Home pages once all items are moved or removed from them",
             checked = settings.autoRemoveEmptyPages,
-            onCheckedChange = onToggleAutoRemoveEmptyPages
+            onCheckedChange = { stateHolder.setAutoRemoveEmptyPages(it) }
         )
 
 
@@ -348,7 +337,7 @@ internal fun HomeGridSettingsSection(
                         title = "Page ${idx + 1}$mainTag",
                         subtitle = if (page.verticalScrollEnabled) "Scrolls vertically" else "Fixed single screen",
                         checked = page.verticalScrollEnabled,
-                        onCheckedChange = { enabled -> onTogglePageVerticalScroll(idx, enabled) }
+                        onCheckedChange = { enabled -> stateHolder.setPageVerticalScrollEnabled(idx, enabled) }
                     )
                 }
             }
@@ -358,40 +347,16 @@ internal fun HomeGridSettingsSection(
 
 @Composable
 internal fun AppDrawerSettingsSection(
-    settings: LauncherSettings,
-    pinnedDrawerItemCount: Int,
+    stateHolder: LauncherStateHolder,
+    uiCallbacks: LauncherSettingsUiCallbacks,
     summary: String,
     expanded: Boolean,
     onToggle: () -> Unit,
-    onDismiss: () -> Unit,
-    onDrawerColumnsChange: (Int) -> Unit,
-    onDrawerHeightPercentChange: (Int) -> Unit,
-    onToggleDrawerScrollToExpandHeight: (Boolean) -> Unit,
-    onDrawerScrollModeChange: (DrawerScrollMode) -> Unit,
-    onDrawerSearchBarPositionChange: (DrawerSearchBarPosition) -> Unit,
-    onDrawerAzRailPositionChange: (DrawerAzRailPosition) -> Unit,
-    onDrawerAzPadPositionChange: (DrawerAzPadPosition) -> Unit,
-    onDrawerAzPadWidthPercentChange: (Int) -> Unit,
-    onToggleDrawerAzPadDimBackground: (Boolean) -> Unit,
-    onDrawerScrollTopPositionChange: (DrawerScrollTopPosition) -> Unit,
-    onToggleResetDrawerSortOnBack: (Boolean) -> Unit,
-    onToggleHideHomeAppsInDrawer: (Boolean) -> Unit,
-    onToggleShowDrawerSections: (Boolean) -> Unit,
-    onReorderDrawerSections: (List<DrawerSectionOption>) -> Unit,
-    onToggleDrawerSectionVisibility: (DrawerSectionOption) -> Unit,
-    onResetDrawerSectionOrder: () -> Unit,
-    onOpenReorderPinnedItems: (() -> Unit)?,
-    onToggleShowMostUsedFolderInDrawer: (Boolean) -> Unit,
-    onToggleShowNotificationsFolderInDrawer: (Boolean) -> Unit,
-    onToggleRecentSearchIncludeApps: (Boolean) -> Unit,
-    onToggleRecentSearchIncludeShortcuts: (Boolean) -> Unit,
-    onToggleRecentSearchIncludeContacts: (Boolean) -> Unit,
-    onToggleRecentSearchIncludeFolders: (Boolean) -> Unit,
-    onRecentSearchLimitChange: (Int) -> Unit,
-    onRecentSearchStyleChange: (RecentSearchStyleOption) -> Unit,
-    onRecentSearchCornerRadiusChange: (Int) -> Unit,
-    onClearRecentSearches: () -> Unit
+    onDismiss: () -> Unit
 ) {
+    val launcherState = stateHolder.state
+    val settings = launcherState.settings
+    val pinnedDrawerItemCount = launcherState.orderedPinnedDrawerItemTokens().size
     val palette = LocalLauncherPalette.current
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_apps,
@@ -405,7 +370,7 @@ internal fun AppDrawerSettingsSection(
             value = settings.drawerColumns,
             min = HomeGridConfig.MIN_DRAWER_COLUMNS,
             max = HomeGridConfig.MAX_DRAWER_COLUMNS,
-            onChange = onDrawerColumnsChange
+            onChange = { stateHolder.setDrawerColumns(it) }
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -418,7 +383,7 @@ internal fun AppDrawerSettingsSection(
             max = DrawerLayoutConfig.MAX_HEIGHT_PERCENT,
             step = DrawerLayoutConfig.HEIGHT_STEP_PERCENT,
             valueSuffix = "%",
-            onValueChange = onDrawerHeightPercentChange
+            onValueChange = { stateHolder.setDrawerHeightPercent(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -431,7 +396,7 @@ internal fun AppDrawerSettingsSection(
                 "Applies when App Drawer height is set below 100%"
             },
             checked = settings.drawerScrollToExpandHeight,
-            onCheckedChange = onToggleDrawerScrollToExpandHeight
+            onCheckedChange = { stateHolder.setDrawerScrollToExpandHeight(it) }
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -462,7 +427,7 @@ internal fun AppDrawerSettingsSection(
                             color = if (isSelected) palette.primary else palette.borderSubtle,
                             shape = RoundedCornerShape(12.dp)
                         )
-                        .clickable { onDrawerScrollModeChange(mode) }
+                        .clickable { stateHolder.setDrawerScrollMode(mode) }
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -505,7 +470,7 @@ internal fun AppDrawerSettingsSection(
                             color = if (isSelected) palette.primary else palette.borderSubtle,
                             shape = RoundedCornerShape(12.dp)
                         )
-                        .clickable { onDrawerSearchBarPositionChange(pos) }
+                        .clickable { stateHolder.setDrawerSearchBarPosition(pos) }
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -548,7 +513,7 @@ internal fun AppDrawerSettingsSection(
                             color = if (isSelected) palette.primary else palette.borderSubtle,
                             shape = RoundedCornerShape(12.dp)
                         )
-                        .clickable { onDrawerAzRailPositionChange(pos) }
+                        .clickable { stateHolder.setDrawerAzRailPosition(pos) }
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -592,7 +557,7 @@ internal fun AppDrawerSettingsSection(
                                 color = if (isSelected) palette.primary else palette.borderSubtle,
                                 shape = RoundedCornerShape(12.dp)
                             )
-                            .clickable { onDrawerAzPadPositionChange(padPos) }
+                            .clickable { stateHolder.setDrawerAzPadPosition(padPos) }
                             .padding(vertical = 8.dp, horizontal = 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -617,7 +582,7 @@ internal fun AppDrawerSettingsSection(
                 max = DrawerLayoutConfig.MAX_AZ_PAD_WIDTH_PERCENT,
                 step = DrawerLayoutConfig.AZ_PAD_WIDTH_STEP_PERCENT,
                 valueSuffix = "%",
-                onValueChange = onDrawerAzPadWidthPercentChange
+                onValueChange = { stateHolder.setDrawerAzPadWidthPercent(it) }
             )
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -625,7 +590,7 @@ internal fun AppDrawerSettingsSection(
                 title = "Dim background when pad opens",
                 subtitle = "Darken the backdrop behind the floating A–Z pad while sliding over letters",
                 checked = settings.drawerAzPadDimBackground,
-                onCheckedChange = onToggleDrawerAzPadDimBackground
+                onCheckedChange = { stateHolder.setDrawerAzPadDimBackground(it) }
             )
         }
 
@@ -660,7 +625,7 @@ internal fun AppDrawerSettingsSection(
                             color = if (isSelected) palette.primary else palette.borderSubtle,
                             shape = RoundedCornerShape(12.dp)
                         )
-                        .clickable { onDrawerScrollTopPositionChange(topPos) }
+                        .clickable { stateHolder.setDrawerScrollTopPosition(topPos) }
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -685,7 +650,7 @@ internal fun AppDrawerSettingsSection(
             title = "Reset sort to Smart on Back",
             subtitle = "Pressing Back while sorted by Name, Installed, or Updated returns to Smart sort",
             checked = settings.resetDrawerSortOnBack,
-            onCheckedChange = onToggleResetDrawerSortOnBack
+            onCheckedChange = { stateHolder.setResetDrawerSortOnBack(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -694,7 +659,7 @@ internal fun AppDrawerSettingsSection(
             title = "Hide Home screen apps",
             subtitle = "Hide apps placed on Home pages (and Home folders) from App Drawer, Most Used, and Recent Searches (they remain searchable)",
             checked = settings.hideHomeAppsInDrawer,
-            onCheckedChange = onToggleHideHomeAppsInDrawer
+            onCheckedChange = { stateHolder.setHideHomeAppsInDrawer(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -703,7 +668,7 @@ internal fun AppDrawerSettingsSection(
             title = "Show sections in App Drawer",
             subtitle = "Separate Pinned, Folders, Notifications, Most Used, Recently Searched, and Other Apps with headers and dividers",
             checked = settings.showDrawerSections,
-            onCheckedChange = onToggleShowDrawerSections
+            onCheckedChange = { stateHolder.setShowDrawerSections(it) }
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -732,7 +697,10 @@ internal fun AppDrawerSettingsSection(
             }
             if (isCustomSectionConfig) {
                 TextButton(
-                    onClick = onResetDrawerSectionOrder,
+                    onClick = {
+                        stateHolder.resetDrawerSectionOrder()
+                        uiCallbacks.onShowToast("Drawer sections reset to default")
+                    },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                 ) {
                     Text("Reset", style = MaterialTheme.typography.labelMedium, color = palette.primary)
@@ -745,7 +713,7 @@ internal fun AppDrawerSettingsSection(
         var draggingSection by remember { mutableStateOf<DrawerSectionOption?>(null) }
         var dragOffsetY by remember { mutableFloatStateOf(0f) }
         var sectionRowHeightPx by remember { mutableIntStateOf(0) }
-        val latestOnReorderSections by rememberUpdatedState(onReorderDrawerSections)
+        val latestOnReorderSections by rememberUpdatedState<(List<DrawerSectionOption>) -> Unit>({ stateHolder.setDrawerSectionOrder(it) })
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             localOrder.forEachIndexed { idx, section ->
@@ -861,7 +829,7 @@ internal fun AppDrawerSettingsSection(
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(
-                        onClick = { onToggleDrawerSectionVisibility(section) },
+                        onClick = { stateHolder.toggleDrawerSectionVisibility(section) },
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
@@ -875,7 +843,7 @@ internal fun AppDrawerSettingsSection(
             }
         }
 
-        if (pinnedDrawerItemCount >= 2 && onOpenReorderPinnedItems != null) {
+        if (pinnedDrawerItemCount >= 2) {
             Spacer(modifier = Modifier.height(8.dp))
             ActionMenuRow(
                 iconRes = R.drawable.ic_drag_handle,
@@ -883,7 +851,7 @@ internal fun AppDrawerSettingsSection(
                 tint = palette.primary
             ) {
                 onDismiss()
-                onOpenReorderPinnedItems()
+                uiCallbacks.onOpenReorderPinnedItems()
             }
         }
 
@@ -893,7 +861,7 @@ internal fun AppDrawerSettingsSection(
             title = "Show Most Used folder in Drawer",
             subtitle = "Display an auto-updated Most Used smart folder (can also be pinned to Home)",
             checked = settings.showMostUsedFolderInDrawer,
-            onCheckedChange = onToggleShowMostUsedFolderInDrawer
+            onCheckedChange = { stateHolder.setShowMostUsedFolderInDrawer(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -902,7 +870,7 @@ internal fun AppDrawerSettingsSection(
             title = "Show Notifications folder in Drawer",
             subtitle = "Display a live Notifications smart folder containing apps with active notifications (can also be pinned to Home)",
             checked = settings.showNotificationsFolderInDrawer,
-            onCheckedChange = onToggleShowNotificationsFolderInDrawer
+            onCheckedChange = { stateHolder.setShowNotificationsFolderInDrawer(it) }
         )
 
         if (settings.isDrawerSectionVisible(DrawerSectionOption.RECENT_SEARCHES)) {
@@ -926,14 +894,14 @@ internal fun AppDrawerSettingsSection(
                     label = "Apps",
                     iconRes = R.drawable.ic_apps,
                     selected = settings.recentSearchIncludeApps,
-                    onClick = { onToggleRecentSearchIncludeApps(!settings.recentSearchIncludeApps) },
+                    onClick = { stateHolder.setRecentSearchIncludeApps(!settings.recentSearchIncludeApps) },
                     modifier = Modifier.weight(1f)
                 )
                 SettingsFilterChip(
                     label = "Shortcuts",
                     iconRes = R.drawable.ic_shortcut,
                     selected = settings.recentSearchIncludeShortcuts,
-                    onClick = { onToggleRecentSearchIncludeShortcuts(!settings.recentSearchIncludeShortcuts) },
+                    onClick = { stateHolder.setRecentSearchIncludeShortcuts(!settings.recentSearchIncludeShortcuts) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -946,14 +914,14 @@ internal fun AppDrawerSettingsSection(
                     label = "Contacts",
                     iconRes = R.drawable.ic_person,
                     selected = settings.recentSearchIncludeContacts,
-                    onClick = { onToggleRecentSearchIncludeContacts(!settings.recentSearchIncludeContacts) },
+                    onClick = { stateHolder.setRecentSearchIncludeContacts(!settings.recentSearchIncludeContacts) },
                     modifier = Modifier.weight(1f)
                 )
                 SettingsFilterChip(
                     label = "Folders",
                     iconRes = R.drawable.ic_folder,
                     selected = settings.recentSearchIncludeFolders,
-                    onClick = { onToggleRecentSearchIncludeFolders(!settings.recentSearchIncludeFolders) },
+                    onClick = { stateHolder.setRecentSearchIncludeFolders(!settings.recentSearchIncludeFolders) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -967,7 +935,7 @@ internal fun AppDrawerSettingsSection(
                 max = RecentSearchConfig.MAX_LIMIT,
                 step = RecentSearchConfig.LIMIT_STEP,
                 valueSuffix = " items",
-                onValueChange = onRecentSearchLimitChange
+                onValueChange = { stateHolder.setRecentSearchLimit(it) }
             )
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -998,7 +966,7 @@ internal fun AppDrawerSettingsSection(
                                 color = if (isSelected) palette.primary else palette.borderSubtle,
                                 shape = RoundedCornerShape(12.dp)
                             )
-                            .clickable { onRecentSearchStyleChange(option) }
+                            .clickable { stateHolder.setRecentSearchStyle(option) }
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1022,7 +990,7 @@ internal fun AppDrawerSettingsSection(
                 max = RecentSearchConfig.MAX_CORNER_RADIUS_DP,
                 step = RecentSearchConfig.CORNER_RADIUS_STEP_DP,
                 valueSuffix = "dp",
-                onValueChange = onRecentSearchCornerRadiusChange
+                onValueChange = { stateHolder.setRecentSearchCornerRadiusDp(it) }
             )
         }
 
@@ -1035,25 +1003,20 @@ internal fun AppDrawerSettingsSection(
             label = "Clear recent searches",
             tint = palette.textSecondary
         ) {
-            onClearRecentSearches()
+            stateHolder.clearRecentSearchItems()
+            uiCallbacks.onShowToast("Recent searches cleared")
         }
     }
 }
 
 @Composable
 internal fun FoldersSettingsSection(
-    settings: LauncherSettings,
+    stateHolder: LauncherStateHolder,
     summary: String,
     expanded: Boolean,
-    onToggle: () -> Unit,
-    onFolderColumnsChange: (Int) -> Unit,
-    onFolderRowsChange: (Int) -> Unit,
-    onFolderSortModeChange: (FolderSortMode) -> Unit,
-    onToggleShowFolderSections: (Boolean) -> Unit,
-    onToggleShowMostUsedFolderSections: (Boolean) -> Unit,
-    onHideFolderAppsModeChange: (HideFolderAppsMode) -> Unit,
-    onToggleHideFolderAppsInDrawerHighlights: (Boolean) -> Unit
+    onToggle: () -> Unit
 ) {
+    val settings = stateHolder.state.settings
     val palette = LocalLauncherPalette.current
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_folder,
@@ -1069,12 +1032,12 @@ internal fun FoldersSettingsSection(
             max = FolderGridConfig.MAX_COLUMNS,
             displayValue = FolderGridConfig.formatColumnsValue(settings.folderColumns),
             onDecrease = {
-                onFolderColumnsChange(FolderGridConfig.stepColumns(settings.folderColumns, -1))
+                stateHolder.setFolderColumns(FolderGridConfig.stepColumns(settings.folderColumns, -1))
             },
             onIncrease = {
-                onFolderColumnsChange(FolderGridConfig.stepColumns(settings.folderColumns, +1))
+                stateHolder.setFolderColumns(FolderGridConfig.stepColumns(settings.folderColumns, +1))
             },
-            onChange = onFolderColumnsChange
+            onChange = { stateHolder.setFolderColumns(it) }
         )
         Text(
             text = "0 = Auto (matches App Drawer columns)",
@@ -1091,12 +1054,12 @@ internal fun FoldersSettingsSection(
             max = FolderGridConfig.MAX_ROWS,
             displayValue = FolderGridConfig.formatRowsValue(settings.folderRows),
             onDecrease = {
-                onFolderRowsChange(FolderGridConfig.stepRows(settings.folderRows, -1))
+                stateHolder.setFolderRows(FolderGridConfig.stepRows(settings.folderRows, -1))
             },
             onIncrease = {
-                onFolderRowsChange(FolderGridConfig.stepRows(settings.folderRows, +1))
+                stateHolder.setFolderRows(FolderGridConfig.stepRows(settings.folderRows, +1))
             },
-            onChange = onFolderRowsChange
+            onChange = { stateHolder.setFolderRows(it) }
         )
         Text(
             text = "0 = Auto (fits up to screen height); otherwise scrolls vertically",
@@ -1133,7 +1096,7 @@ internal fun FoldersSettingsSection(
                             color = if (isSelected) palette.primary else palette.borderSubtle,
                             shape = RoundedCornerShape(12.dp)
                         )
-                        .clickable { onFolderSortModeChange(mode) }
+                        .clickable { stateHolder.setFolderSortMode(mode) }
                         .padding(vertical = 8.dp, horizontal = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1157,7 +1120,7 @@ internal fun FoldersSettingsSection(
             title = "Show sections in folders",
             subtitle = "Separate Widgets, Folders, Apps, Shortcuts, and Contacts with headers and dividers inside folders",
             checked = settings.showFolderSections,
-            onCheckedChange = onToggleShowFolderSections
+            onCheckedChange = { stateHolder.setShowFolderSections(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -1166,7 +1129,7 @@ internal fun FoldersSettingsSection(
             title = "Show sections in Most Used folder",
             subtitle = "Group Most Used folder items into Apps, Shortcuts, and Contacts sections",
             checked = settings.showMostUsedFolderSections,
-            onCheckedChange = onToggleShowMostUsedFolderSections
+            onCheckedChange = { stateHolder.setShowMostUsedFolderSections(it) }
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -1200,7 +1163,7 @@ internal fun FoldersSettingsSection(
                             color = if (isSelected) palette.primary else palette.borderSubtle,
                             shape = RoundedCornerShape(12.dp)
                         )
-                        .clickable { onHideFolderAppsModeChange(mode) }
+                        .clickable { stateHolder.setHideFolderAppsMode(mode) }
                         .padding(vertical = 8.dp, horizontal = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1222,7 +1185,7 @@ internal fun FoldersSettingsSection(
                 title = "Also hide in Drawer Most Used & Recent",
                 subtitle = "Prevent hidden folder items from appearing in the App Drawer's Most Used and Recently Searched rows",
                 checked = settings.hideFolderAppsInDrawerHighlights,
-                onCheckedChange = onToggleHideFolderAppsInDrawerHighlights
+                onCheckedChange = { stateHolder.setHideFolderAppsInDrawerHighlights(it) }
             )
         }
     }
