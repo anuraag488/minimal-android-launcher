@@ -54,6 +54,7 @@ import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherSettings
+import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeModeOption
@@ -80,6 +81,7 @@ fun LauncherSettingsDialog(
     settings: LauncherSettings,
     initialExpandedSection: LauncherSettingsSection? = null,
     notificationRuleCount: Int = 0,
+    notificationCardContainerCount: Int = 0,
     hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
     hasContactsPermission: Boolean,
@@ -159,6 +161,8 @@ fun LauncherSettingsDialog(
     onNotificationHistoryLimitChange: (Int) -> Unit = {},
     onOpenNotificationHistory: () -> Unit = {},
     onOpenNotificationRules: () -> Unit,
+    onOpenNotificationCardContainers: () -> Unit = {},
+    onNotificationCardSearchPositionChange: (NotificationCardSearchPosition) -> Unit = {},
     onToggleShowWeatherInNotificationCard: (Boolean) -> Unit,
     onConfigureWeatherClick: () -> Unit,
     onToggleShowCalendarInNotificationCard: (Boolean) -> Unit,
@@ -546,6 +550,7 @@ fun LauncherSettingsDialog(
                     NotificationsWeatherCalendarSettingsSection(
                         settings = settings,
                         notificationRuleCount = notificationRuleCount,
+                        notificationCardContainerCount = notificationCardContainerCount,
                         summary = notifSummary,
                         expanded = LauncherSettingsSection.NOTIFICATIONS in expandedSections,
                         onToggle = { toggleSection(LauncherSettingsSection.NOTIFICATIONS) },
@@ -574,6 +579,8 @@ fun LauncherSettingsDialog(
                         onNotificationHistoryLimitChange = onNotificationHistoryLimitChange,
                         onOpenNotificationHistory = onOpenNotificationHistory,
                         onOpenNotificationRules = onOpenNotificationRules,
+                        onOpenNotificationCardContainers = onOpenNotificationCardContainers,
+                        onNotificationCardSearchPositionChange = onNotificationCardSearchPositionChange,
                         onToggleShowWeatherInNotificationCard = onToggleShowWeatherInNotificationCard,
                         onConfigureWeatherClick = onConfigureWeatherClick,
                         onToggleShowCalendarInNotificationCard = onToggleShowCalendarInNotificationCard,

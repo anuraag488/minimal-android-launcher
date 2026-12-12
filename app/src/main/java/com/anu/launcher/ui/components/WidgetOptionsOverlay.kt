@@ -30,9 +30,12 @@ fun WidgetOptionsOverlay(
     anchorRect: Rect?,
     isZeroPadding: Boolean? = null,
     onDismiss: () -> Unit,
+    openAppLabel: String? = null,
+    onOpenApp: (() -> Unit)? = null,
     onResizeAndMove: () -> Unit,
     onWidgetSettings: (() -> Unit)? = null,
     widgetSettingsLabel: String = "Widget settings",
+    onManageQuickContainers: (() -> Unit)? = null,
     onNotificationHistory: (() -> Unit)? = null,
     isWeatherCalendarVisible: Boolean = true,
     onToggleWeatherCalendarCard: (() -> Unit)? = null,
@@ -88,6 +91,17 @@ fun WidgetOptionsOverlay(
                 HorizontalDivider(color = palette.divider)
                 Spacer(modifier = Modifier.height(4.dp))
 
+                if (onOpenApp != null) {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_apps,
+                        label = openAppLabel ?: "Open app",
+                        tint = palette.textPrimary
+                    ) {
+                        onDismiss()
+                        onOpenApp()
+                    }
+                }
+
                 ActionMenuRow(
                     iconRes = R.drawable.ic_resize,
                     label = "Resize & move",
@@ -115,6 +129,17 @@ fun WidgetOptionsOverlay(
                     ) {
                         onDismiss()
                         onWidgetSettings()
+                    }
+                }
+
+                if (onManageQuickContainers != null) {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_apps,
+                        label = "Quick item containers",
+                        tint = palette.primary
+                    ) {
+                        onDismiss()
+                        onManageQuickContainers()
                     }
                 }
 

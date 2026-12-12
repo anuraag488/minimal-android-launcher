@@ -21,6 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import com.anu.launcher.ui.components.NotificationCardContainersSheetDialog
+import com.anu.launcher.ui.components.NotificationCardContainerEditorDialog
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -505,6 +509,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
             ui.pendingRemovePageIndex = null
         } else {
             val palette = LocalLauncherPalette.current
+            var removePageContents by remember(targetPageIdx) { mutableStateOf(false) }
             val widgetCount = page.items.count {
                 it is HomeItem.Widget || it is HomeItem.NotificationCard || it is HomeItem.AppDrawerWidget
             }
@@ -518,8 +523,15 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 title = "Remove Page ${targetPageIdx + 1}?",
                 itemLabel = "Page ${targetPageIdx + 1}",
                 itemSubtitle = contentSummary,
-                message = "This page contains $contentSummary. Removing it will move them to Page $destPageNumber.",
+                message = if (removePageContents) {
+                    "This page contains $contentSummary. All items and widgets on this page will be permanently removed from Home."
+                } else {
+                    "This page contains $contentSummary. Removing it will move them to Page $destPageNumber."
+                },
                 confirmLabel = "Remove",
+                checkboxLabel = "Remove page contents",
+                checkboxChecked = removePageContents,
+                onCheckboxCheckedChange = { removePageContents = it },
                 previewIcon = {
                     Box(
                         modifier = Modifier
@@ -538,9 +550,17 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 },
                 onDismiss = { ui.pendingRemovePageIndex = null },
                 onConfirm = {
-                    if (stateHolder.removeHomePage(targetPageIdx)) {
+                    if (removePageContents) {
+                        page.items.filterIsInstance<HomeItem.NotificationCard>().forEach { card ->
+                            NotificationUiRuntimeStore.clearCard(context, card.id)
+                        }
+                    }
+                    if (stateHolder.removeHomePage(targetPageIdx, removeContents = removePageContents)) {
                         scope.launch { pagerState.scrollToPage((targetPageIdx - 1).coerceAtLeast(0)) }
-                        callbacks.onShowToast("Removed Page ${targetPageIdx + 1}")
+                        callbacks.onShowToast(
+                            if (removePageContents) "Removed Page ${targetPageIdx + 1} and its contents"
+                            else "Removed Page ${targetPageIdx + 1}"
+                        )
                     }
                 }
             )
@@ -552,6 +572,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
             settings = launcherState.settings,
             initialExpandedSection = ui.initialSettingsSection,
             notificationRuleCount = launcherState.notificationRules.count { it.enabled },
+            notificationCardContainerCount = launcherState.notificationCardContainers.count { it.enabled },
             hasNotificationAccess = hasNotificationAccess,
             hasLockAccessibility = hasLockAccessibility,
             hasContactsPermission = hasContactsPermission,
@@ -657,6 +678,8 @@ private fun LauncherHomeAndSettingsDialogsHost(
             },
             onOpenNotificationHistory = { ui.isNotificationHistoryOpen = true },
             onOpenNotificationRules = { ui.isNotificationRulesOpen = true },
+            onOpenNotificationCardContainers = { ui.isNotificationContainersOpen = true },
+            onNotificationCardSearchPositionChange = { pos -> stateHolder.setNotificationCardSearchPosition(pos) },
             onToggleShowWeatherInNotificationCard = { stateHolder.setShowWeatherInNotificationCard(it) },
             onConfigureWeatherClick = { ui.isWeatherConfigOpen = true },
             onToggleShowCalendarInNotificationCard = { stateHolder.setShowCalendarInNotificationCard(it) },
@@ -951,6 +974,51 @@ private fun LauncherNotificationDialogsHost(
                 stateHolder.addOrUpdateNotificationRule(savedRule)
                 ui.notificationRuleEditorSeed = null
                 callbacks.onShowToast("Saved rule '${savedRule.name}'")
+            }
+        )
+    }
+
+    if (ui.isNotificationContainersOpen) {
+        NotificationCardContainersSheetDialog(
+            containers = launcherState.notificationCardContainers,
+            onDismiss = { ui.isNotificationContainersOpen = false },
+            onCreatePreset = { preset ->
+                stateHolder.addOrUpdateNotificationCardContainer(preset)
+                callbacks.onShowToast("Added '${preset.title}' container")
+            },
+            onCreateCustom = {
+                ui.editingNotificationContainer = null
+                ui.isCreatingNotificationContainer = true
+            },
+            onEditContainer = { container ->
+                ui.isCreatingNotificationContainer = false
+                ui.editingNotificationContainer = container
+            },
+            onToggleContainer = { id, enabled ->
+                stateHolder.toggleNotificationCardContainerEnabled(id, enabled)
+            },
+            onMoveContainer = { id, delta ->
+                stateHolder.moveNotificationCardContainer(id, delta)
+            },
+            onDeleteContainer = { id ->
+                stateHolder.deleteNotificationCardContainer(id)
+                callbacks.onShowToast("Container deleted")
+            }
+        )
+    }
+
+    if (ui.isCreatingNotificationContainer || ui.editingNotificationContainer != null) {
+        NotificationCardContainerEditorDialog(
+            existing = ui.editingNotificationContainer,
+            onDismiss = {
+                ui.isCreatingNotificationContainer = false
+                ui.editingNotificationContainer = null
+            },
+            onSave = { saved ->
+                stateHolder.addOrUpdateNotificationCardContainer(saved)
+                ui.isCreatingNotificationContainer = false
+                ui.editingNotificationContainer = null
+                callbacks.onShowToast("Saved '${saved.title}'")
             }
         )
     }

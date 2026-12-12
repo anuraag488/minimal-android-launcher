@@ -719,6 +719,73 @@ enum class NotificationCategoryFilter(
     }
 }
 
+enum class NotificationCardContainerSource(
+    val storageKey: String,
+    val label: String
+) {
+    PINNED("pinned", "Pinned"),
+    MOST_USED("most_used", "Most Used"),
+    RECENT_SEARCHES("recent_searches", "Recently Searched"),
+    FOLDERS("folders", "Folders"),
+    NOTIFICATIONS("notifications", "Notified Apps");
+
+    companion object {
+        fun fromStorageKeyOrNull(key: String?): NotificationCardContainerSource? {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
+        }
+    }
+}
+
+enum class NotificationCardContainerStyle(
+    val storageKey: String,
+    val label: String
+) {
+    GRID("grid", "Grid rows"),
+    CHIPS("chips", "Compact chips");
+
+    companion object {
+        fun fromStorageKey(key: String?): NotificationCardContainerStyle {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: GRID
+        }
+    }
+}
+
+enum class NotificationCardSearchPosition(
+    val storageKey: String,
+    val label: String
+) {
+    OFF("off", "Off"),
+    BOTTOM_LEFT("bottom_left", "Bottom left"),
+    BOTTOM_CENTER("bottom_center", "Bottom center"),
+    BOTTOM_RIGHT("bottom_right", "Bottom right");
+
+    companion object {
+        fun fromStorageKey(key: String?): NotificationCardSearchPosition {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: OFF
+        }
+    }
+}
+
+object NotificationCardContainerConfig {
+    const val MIN_COLUMNS = 3
+    const val MAX_COLUMNS = 7
+    const val DEFAULT_COLUMNS = 5
+    const val MIN_MAX_ITEMS = 0
+    const val MAX_MAX_ITEMS = 30
+    const val DEFAULT_MAX_ITEMS = 10
+}
+
+data class NotificationCardItemContainer(
+    val id: String,
+    val title: String,
+    val enabled: Boolean = true,
+    val sources: List<NotificationCardContainerSource> = listOf(NotificationCardContainerSource.PINNED),
+    val style: NotificationCardContainerStyle = NotificationCardContainerStyle.GRID,
+    val columns: Int = NotificationCardContainerConfig.DEFAULT_COLUMNS,
+    val maxItems: Int = NotificationCardContainerConfig.DEFAULT_MAX_ITEMS,
+    val showHeader: Boolean = true
+)
+
 object NotificationRuleDefaults {
     const val DEFAULT_HIGHLIGHT_COLOR_ARGB: Int = 0xFFF59E0B.toInt()
     const val DEFAULT_SNOOZE_MINUTES: Int = 15
@@ -1225,6 +1292,7 @@ data class LauncherSettings(
     val autoCollapseEmptyNotifications: Boolean = false,
     val notificationHistoryEnabled: Boolean = true,
     val notificationHistoryLimit: Int = NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT,
+    val notificationCardSearchPosition: NotificationCardSearchPosition = NotificationCardSearchPosition.OFF,
     val showMostUsedAppsInDrawer: Boolean = true,
     val showMostUsedFolderInDrawer: Boolean = true,
     val showNotificationsFolderInDrawer: Boolean = true,
@@ -1309,7 +1377,8 @@ data class LauncherState(
     val cachedContacts: Map<String, CachedContact> = emptyMap(),
     val rememberedAppLabels: Map<String, String> = emptyMap(),
     val recentSearchItems: List<RecentSearchItem> = emptyList(),
-    val notificationRules: List<NotificationRule> = emptyList()
+    val notificationRules: List<NotificationRule> = emptyList(),
+    val notificationCardContainers: List<NotificationCardItemContainer> = emptyList()
 ) {
     val subColumns: Int get() = settings.subColumns
     val subRows: Int get() = settings.subRows

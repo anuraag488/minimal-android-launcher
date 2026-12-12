@@ -77,6 +77,7 @@ import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LayoutSpacingConfig
+import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
@@ -270,6 +271,12 @@ fun BuiltInNotificationCard(
 ) {
     val palette = LocalLauncherPalette.current
     val behavior = LocalNotificationCardBehavior.current
+    val quickHub = LocalNotificationCardQuickHubBridge.current
+    val activeQuickContainers = remember(quickHub.containers) {
+        quickHub.containers.filter { it.enabled }
+    }
+    val hasFloatingSearch = quickHub.searchPosition != NotificationCardSearchPosition.OFF && !isResizing
+    val floatingBottomPad = if (hasFloatingSearch) 54.dp else 4.dp
     val showFrostedFrame = palette.isTransparentTheme && behavior.showWidgetBorders
     val showWidgetBorder = behavior.showWidgetBorders &&
         !palette.isTransparentTheme &&
@@ -379,7 +386,7 @@ fun BuiltInNotificationCard(
                 (pinWeatherCalendar || !hasTopSections)
 
             if (!showNotificationsSection) {
-                if (hasTopSections) {
+                if (hasTopSections || activeQuickContainers.isNotEmpty()) {
                     val topOnlyScrollState = rememberScrollState()
                     val swipeThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
                     val latestSwipeUp by rememberUpdatedState(behavior.onSwipeUpHome)
@@ -431,23 +438,35 @@ fun BuiltInNotificationCard(
                                 state = topOnlyScrollState,
                                 enabled = !isResizing && topOnlyScrollState.maxValue > 0
                             )
+                            .padding(bottom = if (hasFloatingSearch) 50.dp else 0.dp),
+                        verticalArrangement = Arrangement.spacedBy(itemSpacingDp)
                     ) {
-                        WeatherCalendarCombinedCard(
-                            showWeather = showWeather,
-                            weatherState = weatherState,
-                            showCalendar = showCalendar,
-                            hasCalendarPermission = hasCalendarPermission,
-                            upcomingEvents = upcomingEvents,
-                            onRefreshWeather = onRefreshWeather,
-                            onConfigureWeather = onConfigureWeather,
-                            onRequestLocationPermission = onRequestLocationPermission,
-                            onOpenWeatherDetails = onOpenWeatherDetails,
-                            onRequestCalendarPermission = onRequestCalendarPermission,
-                            onOpenCalendarEvent = onOpenCalendarEvent,
-                            onOpenCalendarApp = onOpenCalendarApp,
-                            cardCornerRadius = innerRadius,
-                            onLongPress = onLongPressCard
-                        )
+                        if (hasTopSections) {
+                            WeatherCalendarCombinedCard(
+                                showWeather = showWeather,
+                                weatherState = weatherState,
+                                showCalendar = showCalendar,
+                                hasCalendarPermission = hasCalendarPermission,
+                                upcomingEvents = upcomingEvents,
+                                onRefreshWeather = onRefreshWeather,
+                                onConfigureWeather = onConfigureWeather,
+                                onRequestLocationPermission = onRequestLocationPermission,
+                                onOpenWeatherDetails = onOpenWeatherDetails,
+                                onRequestCalendarPermission = onRequestCalendarPermission,
+                                onOpenCalendarEvent = onOpenCalendarEvent,
+                                onOpenCalendarApp = onOpenCalendarApp,
+                                cardCornerRadius = innerRadius,
+                                onLongPress = onLongPressCard
+                            )
+                        }
+                        activeQuickContainers.forEach { container ->
+                            NotificationCardQuickContainerCard(
+                                container = container,
+                                bridge = quickHub,
+                                cardCornerRadius = innerRadius,
+                                onLongPressCard = onLongPressCard
+                            )
+                        }
                     }
                 } else {
                     Box(
@@ -501,7 +520,7 @@ fun BuiltInNotificationCard(
                         onClearAll = onClearAllClearable,
                         onLongPress = onLongPressCard
                     )
-                    if (effectiveExpanded) {
+                    if (effectiveExpanded || activeQuickContainers.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(6.dp))
                     }
                 }
@@ -509,7 +528,8 @@ fun BuiltInNotificationCard(
                 val useStickyNotifHeader = !pinNotifHeaderAboveList && showHeaderRow
                 val hasLazyListItems = (hasTopSections && !pinWeatherCalendar) ||
                     useStickyNotifHeader ||
-                    effectiveExpanded
+                    effectiveExpanded ||
+                    activeQuickContainers.isNotEmpty()
                 if (hasLazyListItems) {
                 val listModifier = if (useDynamicSizing) {
                     Modifier
@@ -527,7 +547,7 @@ fun BuiltInNotificationCard(
                     state = notifListState,
                     modifier = listModifier,
                     verticalArrangement = Arrangement.spacedBy(itemSpacingDp),
-                    contentPadding = PaddingValues(bottom = 4.dp)
+                    contentPadding = PaddingValues(bottom = floatingBottomPad)
                 ) {
                     if (hasTopSections && !pinWeatherCalendar) {
                         item(key = "weather_calendar_combined") {
@@ -680,7 +700,23 @@ fun BuiltInNotificationCard(
                             }
                         }
                     }
+
+                    if (activeQuickContainers.isNotEmpty()) {
+                        items(
+                            items = activeQuickContainers,
+                            key = { "quick_container_${it.id}" }
+                        ) { container ->
+                            NotificationCardQuickContainerCard(
+                                container = container,
+                                bridge = quickHub,
+                                cardCornerRadius = innerRadius,
+                                onLongPressCard = onLongPressCard
+                            )
+                        }
+                    }
                 }
+                } else if (hasFloatingSearch) {
+                    Spacer(modifier = Modifier.height(50.dp))
                 }
             }
 
@@ -709,6 +745,23 @@ fun BuiltInNotificationCard(
             }
         }
 
+        }
+
+        if (hasFloatingSearch) {
+            val searchAlign = when (quickHub.searchPosition) {
+                NotificationCardSearchPosition.BOTTOM_LEFT -> Alignment.BottomStart
+                NotificationCardSearchPosition.BOTTOM_CENTER -> Alignment.BottomCenter
+                NotificationCardSearchPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
+                NotificationCardSearchPosition.OFF -> Alignment.BottomEnd
+            }
+            NotificationCardFloatingSearchCluster(
+                bridge = quickHub,
+                position = quickHub.searchPosition,
+                onWidgetOptionsClick = onLongPressCard,
+                modifier = Modifier
+                    .align(searchAlign)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+            )
         }
 
         // Pure Option 2 resize overlay: drag anywhere inside to move, drag 8 border handles to resize, tap ✓ or outside to finish

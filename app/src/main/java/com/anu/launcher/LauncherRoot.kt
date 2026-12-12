@@ -114,10 +114,15 @@ import com.anu.launcher.ui.components.LauncherSettingsSection
 import com.anu.launcher.ui.components.LocalIconLabelSizeSp
 import com.anu.launcher.ui.components.LocalShowIconLabelBackground
 import com.anu.launcher.ui.components.LocalLauncherFolders
+import com.anu.launcher.model.NotificationCardItemContainer
+import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.ui.components.LocalIsLauncherStarted
 import com.anu.launcher.ui.components.LocalWidgetThemeEpoch
 import com.anu.launcher.ui.components.LocalNotificationCardBehavior
+import com.anu.launcher.ui.components.LocalNotificationCardQuickHubBridge
+import com.anu.launcher.ui.components.NotificationCardQuickHubBridge
+import com.anu.launcher.ui.components.buildNotificationCardAzPadRows
 import com.anu.launcher.ui.components.LocalNotificationBadgesByPackage
 import com.anu.launcher.ui.components.NotificationBadgeInfo
 import com.anu.launcher.ui.components.LocalWeatherDisplayOptions
@@ -268,6 +273,9 @@ internal class LauncherUiState {
     var isWeatherConfigOpen by mutableStateOf(false)
     var isNotificationRulesOpen by mutableStateOf(false)
     var notificationRuleEditorSeed by mutableStateOf<RuleEditorSheetSeed?>(null)
+    var isNotificationContainersOpen by mutableStateOf(false)
+    var editingNotificationContainer by mutableStateOf<NotificationCardItemContainer?>(null)
+    var isCreatingNotificationContainer by mutableStateOf(false)
     var appNotificationDialogTarget by mutableStateOf<AppInfo?>(null)
     var isAllNotificationsDialogOpen by mutableStateOf(false)
     var isNotificationHistoryOpen by mutableStateOf(false)
@@ -1453,6 +1461,9 @@ internal fun LauncherRoot(
         ui.isWeatherConfigOpen ||
         ui.isNotificationRulesOpen ||
         ui.notificationRuleEditorSeed != null ||
+        ui.isNotificationContainersOpen ||
+        ui.editingNotificationContainer != null ||
+        ui.isCreatingNotificationContainer ||
         ui.appNotificationDialogTarget != null ||
         ui.isAllNotificationsDialogOpen ||
         ui.isNotificationHistoryOpen ||
@@ -1495,10 +1506,160 @@ internal fun LauncherRoot(
         callbacks.onUpdateWindowBackdropBlur(targetWindowBlurPx)
     }
 
+    val notifCardAzPadRows = remember(
+        launcherState.settings.notificationCardSearchPosition,
+        ui.allApps,
+        launcherState.drawerFolderIds,
+        launcherState.drawerShortcutIds,
+        launcherState.drawerContactLookupKeys
+    ) {
+        if (launcherState.settings.notificationCardSearchPosition == NotificationCardSearchPosition.OFF) {
+            emptyList()
+        } else {
+            buildNotificationCardAzPadRows(launcherState, ui.allApps)
+        }
+    }
+
+    val notificationCardQuickHubBridge = remember(
+        launcherState,
+        ui.allApps,
+        appsByKey,
+        appIconByPackage,
+        ui.shortcutIcons,
+        ui.cachedContactPhotos,
+        visibleNotifications,
+        notifCardAzPadRows
+    ) {
+        val addedCount = launcherState.drawerShortcutIds.size + launcherState.drawerContactLookupKeys.size
+        val hiddenCount = launcherState.hiddenDrawerItemKeys.size
+        NotificationCardQuickHubBridge(
+            launcherState = launcherState,
+            allApps = ui.allApps,
+            appsByKey = appsByKey,
+            appIconByPackage = appIconByPackage,
+            shortcutIcons = ui.shortcutIcons,
+            cachedContactPhotos = ui.cachedContactPhotos,
+            notifications = visibleNotifications,
+            searchPosition = launcherState.settings.notificationCardSearchPosition,
+            containers = launcherState.notificationCardContainers,
+            azPadRows = notifCardAzPadRows,
+            foldersCount = launcherState.drawerFolderIds.size,
+            addedItemsCount = addedCount,
+            hiddenItemsCount = hiddenCount,
+            hasReorderablePinnedItems = launcherState.orderedPinnedDrawerItemTokens().size >= 2,
+            onLaunchApp = { app -> latestLaunchOrPreviewApp(app) },
+            onLongPressApp = { app, anchor ->
+                ui.appMenuTarget = AppMenuTarget(
+                    app = app,
+                    homeItemId = null,
+                    isInDrawer = true,
+                    anchorRect = anchor
+                )
+            },
+            onLaunchShortcut = { sc ->
+                stateHolder.recordShortcutLaunch(sc.id)
+                when {
+                    LauncherBuiltinShortcuts.isLockScreen(sc) -> callbacks.onLockScreen()
+                    LauncherBuiltinShortcuts.isAllNotifications(sc) -> {
+                        ui.openFolderTarget = null
+                        ui.isAllNotificationsDialogOpen = true
+                    }
+                    LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
+                        ui.openFolderTarget = null
+                        ui.isNotificationHistoryOpen = true
+                    }
+                    else -> callbacks.onLaunchPinnedShortcut(sc)
+                }
+            },
+            onLongPressShortcut = { sc, anchor ->
+                val inDrawer = stateHolder.state.isShortcutInDrawer(sc.id)
+                ui.shortcutMenuTarget = PinnedShortcutMenuTarget(
+                    shortcutId = sc.id,
+                    homeItemId = null,
+                    folderId = null,
+                    isInDrawer = inDrawer,
+                    isMostUsedOnly = !inDrawer,
+                    anchorRect = anchor
+                )
+            },
+            onOpenContact = { contact ->
+                stateHolder.recordContactInteraction(contact)
+                callbacks.onOpenContact(contact)
+            },
+            onLongPressContact = { contact, anchor ->
+                val live = stateHolder.state
+                val inDrawer = live.isContactInDrawer(contact.lookupKey)
+                ui.contactMenuTarget = ContactMenuTarget(
+                    contact = contact,
+                    isInDrawer = inDrawer,
+                    isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in live.appUsageStats),
+                    anchorRect = anchor
+                )
+            },
+            onOpenFolder = { folder, anchor ->
+                ui.openFolderTarget = FolderContextTarget(
+                    folderId = folder.id,
+                    location = FolderLocation.DRAWER,
+                    anchorRect = anchor,
+                    touchPosition = ui.lastTouchRootPos
+                )
+            },
+            onLongPressFolder = { folder, anchor ->
+                ui.folderOptionsTarget = FolderContextTarget(
+                    folderId = folder.id,
+                    location = FolderLocation.DRAWER,
+                    anchorRect = anchor
+                )
+            },
+            onOpenDrawerSearch = {
+                ui.resizingWidgetId = null
+                ui.drawerSearchQuery = ""
+                ui.drawerAzFilterLetter = null
+                ui.drawerFilterMode = DrawerFilterMode.ALL
+                ui.drawerAutoFocusSearch = true
+                ui.isDrawerOpen = true
+            },
+            onOpenDrawerWithAzLetter = { letter ->
+                ui.resizingWidgetId = null
+                ui.drawerSearchQuery = ""
+                ui.drawerFilterMode = DrawerFilterMode.ALL
+                ui.drawerAzFilterLetter = letter
+                ui.drawerAutoFocusSearch = false
+                ui.isDrawerOpen = true
+            },
+            onUpdateAzPadOverlay = { overlay ->
+                ui.activeWidgetAzPadOverlay = overlay
+            },
+            onSelectSortModeAndOpenDrawer = { mode ->
+                stateHolder.setDrawerSortMode(mode)
+                ui.resizingWidgetId = null
+                ui.drawerAutoFocusSearch = false
+                ui.isDrawerOpen = true
+            },
+            onSelectFilterModeAndOpenDrawer = { mode ->
+                ui.resizingWidgetId = null
+                ui.drawerAzFilterLetter = null
+                ui.drawerFilterMode = mode
+                ui.drawerAutoFocusSearch = false
+                ui.isDrawerOpen = true
+            },
+            onCreateDrawerFolder = { ui.creatingFolderLocation = FolderLocation.DRAWER },
+            onReorderPinnedItems = { ui.isReorderPinnedDrawerOpen = true },
+            onAddDrawerShortcut = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
+            onAddDrawerContact = { ui.contactPickerDestination = PinDestination.DrawerTarget },
+            onCreateContact = { callbacks.onRequestCreateContact(null) },
+            onOpenSettings = { ui.openSettings(LauncherSettingsSection.NOTIFICATIONS) },
+            onBackupLayout = callbacks.onBackupLayout,
+            onRestoreLayout = callbacks.onRestoreLayout,
+            onManageContainers = { ui.isNotificationContainersOpen = true }
+        )
+    }
+
     CompositionLocalProvider(
         LocalWeatherDisplayOptions provides weatherDisplayOptions,
         LocalLauncherFolders provides launcherState.folders,
         LocalNotificationCardBehavior provides notificationCardBehavior,
+        LocalNotificationCardQuickHubBridge provides notificationCardQuickHubBridge,
         LocalNotificationBadgesByPackage provides notificationBadgesByPackage,
         LocalIconLabelSizeSp provides launcherState.settings.iconLabelSizeSp,
         LocalShowIconLabelBackground provides launcherState.settings.showIconLabelBackground,

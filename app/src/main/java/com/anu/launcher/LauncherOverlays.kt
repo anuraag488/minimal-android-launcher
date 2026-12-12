@@ -1170,12 +1170,50 @@ internal fun LauncherInWindowOverlays(
                         false -> launcherState.settings.widgetPaddingDp.takeIf { it > 0 } ?: 4
                         null -> launcherState.settings.widgetPaddingDp
                     }
+                    val widgetPkg = info?.provider?.packageName
+                        ?: item.providerComponent?.substringBefore('/')?.takeIf { it.isNotBlank() }
+                    val parentWidgetApp = remember(widgetPkg, appsByKey) {
+                        widgetPkg?.let { pkg -> appsByKey.values.firstOrNull { it.packageName == pkg } }
+                    }
+                    val fallbackWidgetLaunchIntent = remember(widgetPkg, parentWidgetApp) {
+                        if (parentWidgetApp == null && !widgetPkg.isNullOrBlank()) {
+                            runCatching { context.packageManager.getLaunchIntentForPackage(widgetPkg) }.getOrNull()
+                        } else {
+                            null
+                        }
+                    }
+                    val openWidgetAppLabel = remember(parentWidgetApp, fallbackWidgetLaunchIntent, widgetPkg) {
+                        when {
+                            parentWidgetApp != null -> "Open ${parentWidgetApp.label}"
+                            fallbackWidgetLaunchIntent != null && !widgetPkg.isNullOrBlank() -> runCatching {
+                                val pm = context.packageManager
+                                val appLabel = pm.getApplicationLabel(pm.getApplicationInfo(widgetPkg, 0)).toString()
+                                "Open $appLabel"
+                            }.getOrDefault("Open app")
+                            else -> null
+                        }
+                    }
                     WidgetOptionsOverlay(
                         title = label,
                         spanSubtitle = spanSub,
                         anchorRect = anchor,
                         isZeroPadding = effectivePad == 0,
                         onDismiss = { ui.widgetMenuTargetId = null },
+                        openAppLabel = openWidgetAppLabel,
+                        onOpenApp = when {
+                            parentWidgetApp != null -> {
+                                {
+                                    stateHolder.recordAppLaunch(parentWidgetApp.key)
+                                    callbacks.onLaunchApp(parentWidgetApp)
+                                }
+                            }
+                            fallbackWidgetLaunchIntent != null -> {
+                                {
+                                    runCatching { context.startActivity(fallbackWidgetLaunchIntent) }
+                                }
+                            }
+                            else -> null
+                        },
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
                         onWidgetSettings = if (hasConfigure) {
                             { callbacks.onOpenWidgetSettings(item.appWidgetId) }
@@ -1211,6 +1249,7 @@ internal fun LauncherInWindowOverlays(
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
                         onWidgetSettings = { ui.openSettings(LauncherSettingsSection.NOTIFICATIONS) },
                         widgetSettingsLabel = "Notification & card settings",
+                        onManageQuickContainers = { ui.isNotificationContainersOpen = true },
                         onNotificationHistory = { ui.isNotificationHistoryOpen = true },
                         isWeatherCalendarVisible = wcVisible,
                         onToggleWeatherCalendarCard = {

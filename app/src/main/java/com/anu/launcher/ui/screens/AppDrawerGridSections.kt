@@ -61,6 +61,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.anu.launcher.ui.components.LocalShowIconLabelBackground
+import com.anu.launcher.ui.components.LocalIconLabelSizeSp
+import com.anu.launcher.model.IconAppearanceConfig
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.clipToBounds
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AvailableAppShortcutItem
@@ -112,6 +118,7 @@ internal class DrawerGridRenderEnv(
     val cachedContactPhotos: Map<String, ImageBitmap?>,
     val drawerCols: Int,
     val drawerIconSize: Dp,
+    val drawerTileHeight: Dp,
     val drawerTilePadding: Dp,
     val drawerLabelGap: Dp,
     val iconShape: IconShapeOption,
@@ -246,12 +253,39 @@ internal fun AppDrawerGridViewport(
                     .weight(1f)
                     .fillMaxHeight()
             ) {
+                val density = LocalDensity.current
                 val drawerColWidth = ((maxWidth - drawerHorizontalSpacing * (drawerCols - 1)) / drawerCols)
                     .coerceAtLeast(36.dp)
                 val maxSafeDrawerIconSize = (drawerColWidth - (drawerTilePadding * 2)).coerceAtLeast(28.dp)
                 val baseDrawerIconSize = if (drawerCols >= 6) 42.dp else if (drawerCols == 5) 48.dp else 54.dp
                 val drawerIconSize = (baseDrawerIconSize * (state.settings.iconSizePercent / 100f))
                     .coerceIn(28.dp, minOf(92.dp, maxSafeDrawerIconSize))
+                val labelSizeSp = LocalIconLabelSizeSp.current.coerceIn(
+                    IconAppearanceConfig.MIN_LABEL_SIZE_SP,
+                    IconAppearanceConfig.MAX_LABEL_SIZE_SP
+                )
+                val showLabelBg = LocalShowIconLabelBackground.current
+                val labelHeightDp = with(density) { (labelSizeSp + 3).sp.toDp() } + if (showLabelBg) 4.dp else 2.dp
+                val exactTileHeightDp = drawerIconSize + drawerLabelGap + labelHeightDp + (drawerTilePadding * 2)
+                val baseVerticalSpacing = (drawerTilePadding * 1.5f + 6.dp).coerceIn(4.dp, 26.dp)
+                val useWholeRowViewport = !catalog.isSearching
+                val gridTopPad = 4.dp
+                val gridBottomPad = if (useWholeRowViewport) 4.dp else if (isEmbeddedWidget) 6.dp else if (isBottomSearch) 12.dp else 24.dp
+                val availRowsHeightDp = (maxHeight - gridTopPad - gridBottomPad).coerceAtLeast(exactTileHeightDp)
+                val rowsPerPage = ((availRowsHeightDp + baseVerticalSpacing) / (exactTileHeightDp + baseVerticalSpacing))
+                    .toInt()
+                    .coerceAtLeast(1)
+                val leftoverHeightDp = (availRowsHeightDp - (exactTileHeightDp * rowsPerPage + baseVerticalSpacing * (rowsPerPage - 1)))
+                    .coerceAtLeast(0.dp)
+                val effectiveRowSpacing = if (useWholeRowViewport && rowsPerPage > 1) {
+                    baseVerticalSpacing + minOf(leftoverHeightDp / (rowsPerPage - 1), 10.dp)
+                } else {
+                    baseVerticalSpacing
+                }
+                val exactViewportHeightDp = (
+                    gridTopPad + exactTileHeightDp * rowsPerPage + effectiveRowSpacing * (rowsPerPage - 1) + gridBottomPad
+                    ).coerceAtMost(maxHeight)
+                val exactRowPitchPx = with(density) { (exactTileHeightDp + effectiveRowSpacing).toPx() }
 
                 val renderEnv = DrawerGridRenderEnv(
                     palette = palette,
@@ -266,6 +300,7 @@ internal fun AppDrawerGridViewport(
                     cachedContactPhotos = cachedContactPhotos,
                     drawerCols = drawerCols,
                     drawerIconSize = drawerIconSize,
+                    drawerTileHeight = exactTileHeightDp,
                     drawerTilePadding = drawerTilePadding,
                     drawerLabelGap = drawerLabelGap,
                     iconShape = iconShape,
@@ -305,15 +340,29 @@ internal fun AppDrawerGridViewport(
 
                 val drawerFlingBehavior = rememberDrawerGridFlingBehavior(
                     gridState = gridState,
-                    scrollMode = state.settings.drawerScrollMode
+                    scrollMode = state.settings.drawerScrollMode,
+                    exactRowPitchPx = exactRowPitchPx,
+                    rowsPerPage = rowsPerPage
                 )
 
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
                 LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Fixed(drawerCols),
                     flingBehavior = drawerFlingBehavior,
-                    modifier = Modifier
-                        .fillMaxSize()
+                    modifier = (
+                        if (useWholeRowViewport) {
+                            Modifier
+                                .fillMaxWidth()
+                                .height(exactViewportHeightDp)
+                                .clipToBounds()
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+                        )
                         .pointerInput(gridState, swipeCloseTracker, swipeUpTracker) {
                             awaitEachGesture {
                                 awaitFirstDown(
@@ -332,8 +381,8 @@ internal fun AppDrawerGridViewport(
                             }
                         }
                         .nestedScroll(swipeDownToCloseConnection),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = if (isEmbeddedWidget) 6.dp else if (isBottomSearch) 12.dp else 24.dp),
-                    verticalArrangement = Arrangement.spacedBy((drawerTilePadding * 1.5f + 6.dp).coerceIn(4.dp, 26.dp)),
+                    contentPadding = PaddingValues(top = gridTopPad, bottom = gridBottomPad),
+                    verticalArrangement = Arrangement.spacedBy(effectiveRowSpacing),
                     horizontalArrangement = Arrangement.spacedBy(drawerHorizontalSpacing)
                 ) {
                     when {
@@ -367,6 +416,7 @@ internal fun AppDrawerGridViewport(
                             drawerSearchExtraSections(renderEnv, catalog, showContactsPermissionBanner)
                         }
                     }
+                }
                 }
             }
 
@@ -531,6 +581,7 @@ private fun LazyGridScope.drawerHiddenItemsSection(
                         isBeingDragged = false,
                         isMergeHighlighted = false,
                         tilePadding = drawerTilePadding,
+                tileHeight = drawerTileHeight,
                         boundsKey = "hidden_folder:${folder.id}",
                         onBoundsChanged = { rect ->
                             onRegisterDrawerBounds("hidden_folder:${folder.id}", rect)
@@ -581,6 +632,7 @@ private fun LazyGridScope.drawerHiddenItemsSection(
                     draggedContactLookupKey = draggedContactLookupKey,
                     hoverTarget = hoverTarget,
                     drawerIconSize = drawerIconSize,
+                    drawerTileHeight = drawerTileHeight,
                     drawerTilePadding = drawerTilePadding,
                     drawerLabelGap = drawerLabelGap,
                     iconShape = iconShape,
@@ -699,6 +751,7 @@ private fun LazyGridScope.drawerFilteredFoldersSection(
                     isBeingDragged = false,
                     isMergeHighlighted = hoverTarget is HoverTarget.DrawerFolder && hoverTarget.folderId == folder.id,
                     tilePadding = drawerTilePadding,
+                tileHeight = drawerTileHeight,
                     boundsKey = "folder:${folder.id}",
                     onBoundsChanged = { rect ->
                         onRegisterDrawerBounds("folder:${folder.id}", rect)
@@ -832,6 +885,7 @@ private fun LazyGridScope.drawerFilteredAddedSection(
                     draggedContactLookupKey = draggedContactLookupKey,
                     hoverTarget = hoverTarget,
                     drawerIconSize = drawerIconSize,
+                    drawerTileHeight = drawerTileHeight,
                     drawerTilePadding = drawerTilePadding,
                     drawerLabelGap = drawerLabelGap,
                     iconShape = iconShape,
@@ -927,6 +981,7 @@ private fun LazyGridScope.drawerSortedFlatSection(
                 draggedContactLookupKey = draggedContactLookupKey,
                 hoverTarget = hoverTarget,
                 drawerIconSize = drawerIconSize,
+                drawerTileHeight = drawerTileHeight,
                 drawerTilePadding = drawerTilePadding,
                 drawerLabelGap = drawerLabelGap,
                 iconShape = iconShape,
@@ -1047,6 +1102,7 @@ private fun LazyGridScope.drawerAzFilterSection(
                     draggedContactLookupKey = draggedContactLookupKey,
                     hoverTarget = hoverTarget,
                     drawerIconSize = drawerIconSize,
+                    drawerTileHeight = drawerTileHeight,
                     drawerTilePadding = drawerTilePadding,
                     drawerLabelGap = drawerLabelGap,
                     iconShape = iconShape,
@@ -1105,6 +1161,7 @@ private fun LazyGridScope.drawerAzFilterSection(
                     draggedContactLookupKey = draggedContactLookupKey,
                     hoverTarget = hoverTarget,
                     drawerIconSize = drawerIconSize,
+                    drawerTileHeight = drawerTileHeight,
                     drawerTilePadding = drawerTilePadding,
                     drawerLabelGap = drawerLabelGap,
                     iconShape = iconShape,
@@ -1168,6 +1225,7 @@ private fun LazyGridScope.drawerPinnedSection(
                         isBeingDragged = draggedAppKey == app.key,
                         isMergeHighlighted = isHighlighted,
                         tilePadding = drawerTilePadding,
+                tileHeight = drawerTileHeight,
                         boundsKey = "pinned_app:${app.key}",
                         onBoundsChanged = { rect ->
                             onRegisterDrawerBounds("pinned_app:${app.key}", rect)
@@ -1204,6 +1262,7 @@ private fun LazyGridScope.drawerPinnedSection(
                         isBeingDragged = draggedShortcutId == sc.id,
                         isMergeHighlighted = false,
                         tilePadding = drawerTilePadding,
+                tileHeight = drawerTileHeight,
                         boundsKey = "pinned_sc:${sc.id}",
                         onBoundsChanged = { rect ->
                             onRegisterDrawerBounds("pinned_sc:${sc.id}", rect)
@@ -1274,6 +1333,7 @@ private fun LazyGridScope.drawerFoldersSection(
                 isBeingDragged = false,
                 isMergeHighlighted = isHighlighted,
                 tilePadding = drawerTilePadding,
+                tileHeight = drawerTileHeight,
                 boundsKey = "folder:${folder.id}",
                 onBoundsChanged = { rect ->
                     onRegisterDrawerBounds("folder:${folder.id}", rect)
@@ -1346,6 +1406,7 @@ private fun LazyGridScope.drawerNotificationsSection(
                 isBeingDragged = draggedAppKey == app.key,
                 isMergeHighlighted = isHighlighted,
                 tilePadding = drawerTilePadding,
+                tileHeight = drawerTileHeight,
                 boundsKey = "notified_app:${app.key}",
                 onBoundsChanged = { rect ->
                     onRegisterDrawerBounds("notified_app:${app.key}", rect)
@@ -1421,6 +1482,7 @@ private fun LazyGridScope.drawerMostUsedSection(
                         isBeingDragged = draggedAppKey == app.key,
                         isMergeHighlighted = isHighlighted,
                         tilePadding = drawerTilePadding,
+                tileHeight = drawerTileHeight,
                         boundsKey = "app:${app.key}",
                         onBoundsChanged = { rect ->
                             onRegisterDrawerBounds("app:${app.key}", rect)
@@ -1451,6 +1513,7 @@ private fun LazyGridScope.drawerMostUsedSection(
                         isBeingDragged = draggedShortcutId == sc.id,
                         isMergeHighlighted = false,
                         tilePadding = drawerTilePadding,
+                tileHeight = drawerTileHeight,
                         boundsKey = "most_used_sc:${sc.id}",
                         onBoundsChanged = { rect ->
                             onRegisterDrawerBounds("most_used_sc:${sc.id}", rect)
@@ -1486,6 +1549,7 @@ private fun LazyGridScope.drawerMostUsedSection(
                         isBeingDragged = draggedContactLookupKey == contact.lookupKey,
                         isMergeHighlighted = false,
                         tilePadding = drawerTilePadding,
+                tileHeight = drawerTileHeight,
                         boundsKey = "most_used_contact:${contact.lookupKey}",
                         onBoundsChanged = { rect ->
                             onRegisterDrawerBounds("most_used_contact:${contact.lookupKey}", rect)
@@ -1583,6 +1647,7 @@ private fun LazyGridScope.drawerRecentSearchesSection(
                             isBeingDragged = draggedAppKey == app.key,
                             isMergeHighlighted = isHighlighted,
                             tilePadding = drawerTilePadding,
+                tileHeight = drawerTileHeight,
                             boundsKey = "recent_app:${app.key}",
                             onBoundsChanged = { rect ->
                                 onRegisterDrawerBounds("recent_app:${app.key}", rect)
@@ -1613,6 +1678,7 @@ private fun LazyGridScope.drawerRecentSearchesSection(
                             isBeingDragged = draggedShortcutId == sc.id,
                             isMergeHighlighted = false,
                             tilePadding = drawerTilePadding,
+                tileHeight = drawerTileHeight,
                             boundsKey = "recent_sc:${sc.id}",
                             onBoundsChanged = { rect ->
                                 onRegisterDrawerBounds("recent_sc:${sc.id}", rect)
@@ -1650,6 +1716,7 @@ private fun LazyGridScope.drawerRecentSearchesSection(
                             isBeingDragged = false,
                             isMergeHighlighted = isHighlighted,
                             tilePadding = drawerTilePadding,
+                tileHeight = drawerTileHeight,
                             boundsKey = "recent_folder:${folder.id}",
                             onBoundsChanged = { rect ->
                                 onRegisterDrawerBounds("recent_folder:${folder.id}", rect)
@@ -1690,6 +1757,7 @@ private fun LazyGridScope.drawerRecentSearchesSection(
                             isBeingDragged = draggedContactLookupKey == contact.lookupKey,
                             isMergeHighlighted = false,
                             tilePadding = drawerTilePadding,
+                tileHeight = drawerTileHeight,
                             boundsKey = "recent_contact:${contact.lookupKey}",
                             onBoundsChanged = { rect ->
                                 onRegisterDrawerBounds("recent_contact:${contact.lookupKey}", rect)
@@ -1857,6 +1925,7 @@ private fun LazyGridScope.drawerOtherAppsSection(
                 draggedContactLookupKey = draggedContactLookupKey,
                 hoverTarget = hoverTarget,
                 drawerIconSize = drawerIconSize,
+                drawerTileHeight = drawerTileHeight,
                 drawerTilePadding = drawerTilePadding,
                 drawerLabelGap = drawerLabelGap,
                 iconShape = iconShape,
@@ -2049,6 +2118,7 @@ private fun DrawerUnifiedTileCell(
     draggedContactLookupKey: String?,
     hoverTarget: HoverTarget?,
     drawerIconSize: Dp,
+    drawerTileHeight: Dp,
     drawerTilePadding: Dp,
     drawerLabelGap: Dp,
     iconShape: IconShapeOption,
@@ -2071,6 +2141,7 @@ private fun DrawerUnifiedTileCell(
                 isBeingDragged = draggedShortcutId == sc.id,
                 isMergeHighlighted = false,
                 tilePadding = drawerTilePadding,
+                tileHeight = drawerTileHeight,
                 boundsKey = "shortcut:${sc.id}",
                 onBoundsChanged = { rect -> onRegisterDrawerBounds("shortcut:${sc.id}", rect) },
                 onDisposeBounds = { onUnregisterDrawerBounds("shortcut:${sc.id}") },
@@ -2099,6 +2170,7 @@ private fun DrawerUnifiedTileCell(
                 isBeingDragged = draggedContactLookupKey == contact.lookupKey,
                 isMergeHighlighted = false,
                 tilePadding = drawerTilePadding,
+                tileHeight = drawerTileHeight,
                 boundsKey = "contact:${contact.lookupKey}",
                 onBoundsChanged = { rect -> onRegisterDrawerBounds("contact:${contact.lookupKey}", rect) },
                 onDisposeBounds = { onUnregisterDrawerBounds("contact:${contact.lookupKey}") },
@@ -2127,6 +2199,7 @@ private fun DrawerUnifiedTileCell(
                 isBeingDragged = draggedAppKey == app.key,
                 isMergeHighlighted = isHighlighted,
                 tilePadding = drawerTilePadding,
+                tileHeight = drawerTileHeight,
                 boundsKey = "app:${app.key}",
                 onBoundsChanged = { rect -> onRegisterDrawerBounds("app:${app.key}", rect) },
                 onDisposeBounds = { onUnregisterDrawerBounds("app:${app.key}") },
@@ -2147,14 +2220,16 @@ private fun DrawerUnifiedTileCell(
 @Composable
 private fun rememberDrawerGridFlingBehavior(
     gridState: LazyGridState,
-    scrollMode: DrawerScrollMode
+    scrollMode: DrawerScrollMode,
+    exactRowPitchPx: Float,
+    rowsPerPage: Int
 ): FlingBehavior {
     val defaultFling = ScrollableDefaults.flingBehavior()
     if (scrollMode == DrawerScrollMode.CONTINUOUS) {
         return defaultFling
     }
     val decaySpec = rememberSplineBasedDecay<Float>()
-    return remember(gridState, scrollMode, decaySpec) {
+    return remember(gridState, scrollMode, decaySpec, exactRowPitchPx, rowsPerPage) {
         object : FlingBehavior {
             private suspend fun ScrollScope.animateScrollDelta(
                 deltaPx: Float,
@@ -2202,12 +2277,11 @@ private fun rememberDrawerGridFlingBehavior(
             }
 
             private fun nearestRowSnapDelta(directionHint: Float): Float {
-                val layoutInfo = gridState.layoutInfo
-                val vpStart = layoutInfo.viewportStartOffset
                 val rows = distinctRowTops()
                 if (rows.isEmpty()) return 0f
 
-                val candidates = rows.map { (top, _) -> (top - vpStart).toFloat() }
+                // In LazyGridLayoutInfo, item.offset.y == 0 aligns the row cleanly with beforeContentPadding
+                val candidates = rows.map { (top, _) -> top.toFloat() }
                 if (directionHint > 120f) {
                     val forward = candidates.firstOrNull { it > 2f }
                     if (forward != null) return forward
@@ -2273,34 +2347,29 @@ private fun rememberDrawerGridFlingBehavior(
                     }
 
                     DrawerScrollMode.PAGED -> {
-                        val layoutInfo = gridState.layoutInfo
-                        val vpStart = layoutInfo.viewportStartOffset
-                        val vpEnd = layoutInfo.viewportEndOffset
-                        val vpHeight = (vpEnd - vpStart).toFloat().coerceAtLeast(1f)
                         val rows = distinctRowTops()
                         if (rows.isEmpty()) return 0f
 
-                        val rowPitch = estimateRowPitch(rows)
-                        val rowsPerPage = (vpHeight / rowPitch).toInt().coerceAtLeast(1)
-                        val pageStridePx = (rowsPerPage * rowPitch).coerceAtMost(vpHeight)
+                        val rowPitch = if (exactRowPitchPx > 16f) exactRowPitchPx else estimateRowPitch(rows)
+                        val strideRows = rowsPerPage.coerceAtLeast(1)
+                        val pageStridePx = strideRows * rowPitch
 
                         val targetDelta = when {
-                            initialVelocity > 160f -> {
-                                // Advance so the first partially/fully off-bottom row lands cleanly at top
-                                val nextPageTop = rows.firstOrNull { (top, height) ->
-                                    top > vpStart + 4 && (top + height) > vpEnd - 2
-                                }?.first
-                                if (nextPageTop != null) {
-                                    (nextPageTop - vpStart).toFloat()
+                            initialVelocity > 150f -> {
+                                val nextPageTop = rows.getOrNull(strideRows)?.first
+                                if (nextPageTop != null && nextPageTop > 2) {
+                                    nextPageTop.toFloat()
                                 } else {
-                                    pageStridePx
+                                    val baseAlign = nearestRowSnapDelta(0f)
+                                    baseAlign + pageStridePx
                                 }
                             }
-                            initialVelocity < -160f -> {
-                                -pageStridePx
+                            initialVelocity < -150f -> {
+                                val baseAlign = nearestRowSnapDelta(0f)
+                                baseAlign - pageStridePx
                             }
                             else -> {
-                                // Gentle drag release: snap cleanly to the nearest row boundary
+                                // Gentle drag release: snap cleanly to the nearest whole row
                                 nearestRowSnapDelta(initialVelocity)
                             }
                         }
@@ -2310,10 +2379,9 @@ private fun rememberDrawerGridFlingBehavior(
                             initialVelocity = initialVelocity.coerceIn(-2600f, 2600f)
                         )
 
-                        // After paging backward, align cleanly to the nearest row edge if not already at top
                         if (
-                            initialVelocity < -160f &&
-                            !(gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0)
+                            !(gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0) &&
+                            gridState.canScrollForward
                         ) {
                             val residual = nearestRowSnapDelta(0f)
                             if (abs(residual) > 1.5f) {

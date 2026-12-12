@@ -35,6 +35,8 @@ import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedKeys
+import com.anu.launcher.model.NotificationCardItemContainer
+import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
@@ -466,6 +468,52 @@ class LauncherStateHolder(
             current.copy(
                 notificationRules = current.notificationRules.filterNot { it.id == ruleId }
             )
+        }
+    }
+
+    fun setNotificationCardSearchPosition(position: NotificationCardSearchPosition) {
+        update { it.copy(settings = it.settings.copy(notificationCardSearchPosition = position)) }
+    }
+
+    fun addOrUpdateNotificationCardContainer(container: NotificationCardItemContainer) {
+        update { current ->
+            val exists = current.notificationCardContainers.any { it.id == container.id }
+            val next = if (exists) {
+                current.notificationCardContainers.map { if (it.id == container.id) container else it }
+            } else {
+                current.notificationCardContainers + container
+            }
+            current.copy(notificationCardContainers = next)
+        }
+    }
+
+    fun toggleNotificationCardContainerEnabled(containerId: String, enabled: Boolean) {
+        update { current ->
+            current.copy(
+                notificationCardContainers = current.notificationCardContainers.map {
+                    if (it.id == containerId) it.copy(enabled = enabled) else it
+                }
+            )
+        }
+    }
+
+    fun deleteNotificationCardContainer(containerId: String) {
+        update { current ->
+            current.copy(
+                notificationCardContainers = current.notificationCardContainers.filterNot { it.id == containerId }
+            )
+        }
+    }
+
+    fun moveNotificationCardContainer(containerId: String, delta: Int) {
+        update { current ->
+            val list = current.notificationCardContainers.toMutableList()
+            val idx = list.indexOfFirst { it.id == containerId }
+            val targetIdx = (idx + delta).coerceIn(0, list.lastIndex)
+            if (idx < 0 || idx == targetIdx) return@update current
+            val moved = list.removeAt(idx)
+            list.add(targetIdx, moved)
+            current.copy(notificationCardContainers = list)
         }
     }
 
@@ -1124,9 +1172,41 @@ class LauncherStateHolder(
         }
     }
 
-    fun removeHomePage(pageIndex: Int): Boolean {
+    fun removeHomePage(pageIndex: Int, removeContents: Boolean = false): Boolean {
         if (state.pages.size <= 1) return false
         if (pageIndex !in state.pages.indices) return false
+        val targetPageSnapshot = state.pages[pageIndex]
+        val foldersToDelete = if (removeContents) {
+            val otherPageFolderIds = state.pages
+                .filterIndexed { idx, _ -> idx != pageIndex }
+                .asSequence()
+                .flatMap { it.items.asSequence() }
+                .filterIsInstance<HomeItem.FolderRef>()
+                .mapTo(HashSet()) { it.folderId }
+            buildSet {
+                targetPageSnapshot.items
+                    .filterIsInstance<HomeItem.FolderRef>()
+                    .forEach { ref ->
+                        val fid = ref.folderId
+                        val keptElsewhere = fid in state.drawerFolderIds ||
+                            state.isFolderNestedInAnyParent(fid) ||
+                            fid in otherPageFolderIds
+                        if (!keptElsewhere && fid in state.folders) {
+                            addAll(collectExclusivelyOwnedSubtree(state, fid))
+                        }
+                    }
+            }
+        } else {
+            emptySet()
+        }
+        if (removeContents) {
+            targetPageSnapshot.items
+                .filterIsInstance<HomeItem.Widget>()
+                .forEach { safeDeleteWidgetId(it.appWidgetId) }
+            foldersToDelete.forEach { delId ->
+                state.folders[delId]?.widgets?.forEach { safeDeleteWidgetId(it.appWidgetId) }
+            }
+        }
         update { current ->
             val targetPage = current.pages[pageIndex]
             val fallbackIndex = if (pageIndex > 0) pageIndex - 1 else 1
@@ -1135,23 +1215,53 @@ class LauncherStateHolder(
                 pageIndex < current.safePrimaryPageIndex -> (current.safePrimaryPageIndex - 1).coerceAtLeast(0)
                 else -> current.safePrimaryPageIndex.coerceIn(0, (nextPages.size - 1).coerceAtLeast(0))
             }
-            var mergedState = current.copy(
-                pages = nextPages,
-                primaryPageIndex = nextPrimary
-            )
-            val destinationIndex = if (fallbackIndex > pageIndex) fallbackIndex - 1 else fallbackIndex
-            targetPage.items.forEach { item ->
-                mergedState = placeItemWithOverflowPage(
-                    current = mergedState,
-                    targetPageIndex = destinationIndex,
-                    colSpan = item.colSpan,
-                    rowSpan = item.rowSpan,
-                    preferred = GridCell(item.col, item.row)
-                ) { rect ->
-                    withPosition(item, rect)
+            if (removeContents) {
+                var cleaned = current.copy(
+                    pages = nextPages,
+                    primaryPageIndex = nextPrimary
+                )
+                if (foldersToDelete.isNotEmpty()) {
+                    val deletedFolderHiddenTokens = foldersToDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
+                    cleaned = cleaned.copy(
+                        folders = cleaned.folders - foldersToDelete,
+                        hiddenDrawerItemKeys = cleaned.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
+                        recentSearchItems = cleaned.recentSearchItems.filterNot {
+                            it is RecentSearchItem.Folder && it.folderId in foldersToDelete
+                        }
+                    )
                 }
+                val removedShortcutIds = targetPage.items
+                    .filterIsInstance<HomeItem.PinnedShortcutRef>()
+                    .map { it.shortcutId }
+                    .distinct()
+                if (removedShortcutIds.isNotEmpty()) {
+                    val orphanUsageKeys = removedShortcutIds
+                        .filter { sid -> !isShortcutPinnedAnywhere(cleaned, sid) }
+                        .map { MostUsedKeys.forShortcut(it) }
+                    if (orphanUsageKeys.isNotEmpty()) {
+                        cleaned = cleaned.copy(appUsageStats = cleaned.appUsageStats - orphanUsageKeys.toSet())
+                    }
+                }
+                cleaned
+            } else {
+                var mergedState = current.copy(
+                    pages = nextPages,
+                    primaryPageIndex = nextPrimary
+                )
+                val destinationIndex = if (fallbackIndex > pageIndex) fallbackIndex - 1 else fallbackIndex
+                targetPage.items.forEach { item ->
+                    mergedState = placeItemWithOverflowPage(
+                        current = mergedState,
+                        targetPageIndex = destinationIndex,
+                        colSpan = item.colSpan,
+                        rowSpan = item.rowSpan,
+                        preferred = GridCell(item.col, item.row)
+                    ) { rect ->
+                        withPosition(item, rect)
+                    }
+                }
+                mergedState
             }
-            mergedState
         }
         return true
     }

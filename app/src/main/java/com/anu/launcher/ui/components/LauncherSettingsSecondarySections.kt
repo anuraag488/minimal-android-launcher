@@ -33,6 +33,7 @@ import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherSettings
+import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartFolders
@@ -438,6 +439,7 @@ internal fun MostUsedSettingsSection(
 internal fun NotificationsWeatherCalendarSettingsSection(
     settings: LauncherSettings,
     notificationRuleCount: Int,
+    notificationCardContainerCount: Int,
     summary: String,
     expanded: Boolean,
     onToggle: () -> Unit,
@@ -466,6 +468,8 @@ internal fun NotificationsWeatherCalendarSettingsSection(
     onNotificationHistoryLimitChange: (Int) -> Unit,
     onOpenNotificationHistory: () -> Unit,
     onOpenNotificationRules: () -> Unit,
+    onOpenNotificationCardContainers: () -> Unit,
+    onNotificationCardSearchPositionChange: (NotificationCardSearchPosition) -> Unit,
     onToggleShowWeatherInNotificationCard: (Boolean) -> Unit,
     onConfigureWeatherClick: () -> Unit,
     onToggleShowCalendarInNotificationCard: (Boolean) -> Unit,
@@ -803,6 +807,71 @@ internal fun NotificationsWeatherCalendarSettingsSection(
         ) {
             onDismiss()
             onOpenNotificationRules()
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        HorizontalDivider(color = palette.divider)
+        Spacer(modifier = Modifier.height(8.dp))
+
+        ActionMenuRow(
+            iconRes = R.drawable.ic_apps,
+            label = if (notificationCardContainerCount > 0) {
+                "Quick item containers ($notificationCardContainerCount active)"
+            } else {
+                "Quick item containers (Pinned, Most Used, Folders)"
+            },
+            tint = palette.primary
+        ) {
+            onDismiss()
+            onOpenNotificationCardContainers()
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Floating Search button in widget",
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.textPrimary
+        )
+        Text(
+            text = "Tap to search, drag up for A–Z pad, or hold to reveal Sort, Filter & Menu",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            NotificationCardSearchPosition.entries.forEach { pos ->
+                val isSelected = pos == settings.notificationCardSearchPosition
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                        .border(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable { onNotificationCardSearchPositionChange(pos) }
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = when (pos) {
+                            NotificationCardSearchPosition.OFF -> "Off"
+                            NotificationCardSearchPosition.BOTTOM_LEFT -> "Left"
+                            NotificationCardSearchPosition.BOTTOM_CENTER -> "Center"
+                            NotificationCardSearchPosition.BOTTOM_RIGHT -> "Right"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                        maxLines = 1
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))

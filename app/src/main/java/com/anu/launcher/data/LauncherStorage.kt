@@ -31,6 +31,11 @@ import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.LauncherState
+import com.anu.launcher.model.NotificationCardContainerConfig
+import com.anu.launcher.model.NotificationCardContainerSource
+import com.anu.launcher.model.NotificationCardContainerStyle
+import com.anu.launcher.model.NotificationCardItemContainer
+import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationCategoryFilter
 import com.anu.launcher.model.NotificationFlagFilter
 import com.anu.launcher.model.NotificationRule
@@ -313,6 +318,9 @@ class LauncherStorage(context: Context) {
                 settingsObj?.optInt("notificationHistoryLimit", NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT)
                     ?: NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT
                 ).coerceIn(NotificationWidgetConfig.MIN_HISTORY_LIMIT, NotificationWidgetConfig.MAX_HISTORY_LIMIT),
+            notificationCardSearchPosition = NotificationCardSearchPosition.fromStorageKey(
+                settingsObj?.optString("notificationCardSearchPosition")
+            ),
             showMostUsedAppsInDrawer = DrawerSectionOption.MOST_USED !in parsedHiddenDrawerSections,
             showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
             showNotificationsFolderInDrawer = settingsObj?.optBoolean("showNotificationsFolderInDrawer", true) ?: true,
@@ -844,6 +852,37 @@ class LauncherStorage(context: Context) {
             }
         }
 
+        val notificationCardContainers = buildList {
+            val cArr = root.optJSONArray("notificationCardContainers") ?: JSONArray()
+            for (i in 0 until cArr.length()) {
+                val obj = cArr.optJSONObject(i) ?: continue
+                val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
+                val title = obj.optString("title").ifBlank { "Quick Items" }
+                val sourcesArr = obj.optJSONArray("sources")
+                val parsedSources = buildList {
+                    if (sourcesArr != null) {
+                        for (j in 0 until sourcesArr.length()) {
+                            NotificationCardContainerSource.fromStorageKeyOrNull(sourcesArr.optString(j))?.let { add(it) }
+                        }
+                    }
+                }.distinct().ifEmpty { listOf(NotificationCardContainerSource.PINNED) }
+                add(
+                    NotificationCardItemContainer(
+                        id = id,
+                        title = title,
+                        enabled = obj.optBoolean("enabled", true),
+                        sources = parsedSources,
+                        style = NotificationCardContainerStyle.fromStorageKey(obj.optString("style")),
+                        columns = obj.optInt("columns", NotificationCardContainerConfig.DEFAULT_COLUMNS)
+                            .coerceIn(NotificationCardContainerConfig.MIN_COLUMNS, NotificationCardContainerConfig.MAX_COLUMNS),
+                        maxItems = obj.optInt("maxItems", NotificationCardContainerConfig.DEFAULT_MAX_ITEMS)
+                            .coerceIn(NotificationCardContainerConfig.MIN_MAX_ITEMS, NotificationCardContainerConfig.MAX_MAX_ITEMS),
+                        showHeader = obj.optBoolean("showHeader", true)
+                    )
+                )
+            }
+        }
+
         val rememberedAppLabels = linkedMapOf<String, String>()
         val remObj = root.optJSONObject("rememberedAppLabels")
         if (remObj != null) {
@@ -874,7 +913,8 @@ class LauncherStorage(context: Context) {
             cachedContacts = contactsMap,
             rememberedAppLabels = rememberedAppLabels,
             recentSearchItems = recentSearchItems,
-            notificationRules = notificationRules
+            notificationRules = notificationRules,
+            notificationCardContainers = notificationCardContainers
         )
     }
 
@@ -1118,6 +1158,7 @@ class LauncherStorage(context: Context) {
             put("autoCollapseEmptyNotifications", state.settings.autoCollapseEmptyNotifications)
             put("notificationHistoryEnabled", state.settings.notificationHistoryEnabled)
             put("notificationHistoryLimit", state.settings.notificationHistoryLimit)
+            put("notificationCardSearchPosition", state.settings.notificationCardSearchPosition.storageKey)
             put("showMostUsedAppsInDrawer", state.settings.showMostUsedAppsInDrawer)
             put("showMostUsedFolderInDrawer", state.settings.showMostUsedFolderInDrawer)
             put("showNotificationsFolderInDrawer", state.settings.showNotificationsFolderInDrawer)
@@ -1436,6 +1477,22 @@ class LauncherStorage(context: Context) {
             rulesArr.put(rObj)
         }
         root.put("notificationRules", rulesArr)
+
+        val containersArr = JSONArray()
+        state.notificationCardContainers.forEach { container ->
+            val cObj = JSONObject().apply {
+                put("id", container.id)
+                put("title", container.title)
+                put("enabled", container.enabled)
+                put("sources", JSONArray(container.sources.map { it.storageKey }))
+                put("style", container.style.storageKey)
+                put("columns", container.columns)
+                put("maxItems", container.maxItems)
+                put("showHeader", container.showHeader)
+            }
+            containersArr.put(cObj)
+        }
+        root.put("notificationCardContainers", containersArr)
 
         return root
     }

@@ -1541,6 +1541,7 @@ internal fun DraggableDrawerTile(
     isBeingDragged: Boolean,
     isMergeHighlighted: Boolean,
     tilePadding: Dp = 4.dp,
+    tileHeight: Dp? = null,
     onBoundsChanged: (Rect) -> Unit,
     onDisposeBounds: () -> Unit,
     onClick: () -> Unit,
@@ -1568,6 +1569,7 @@ internal fun DraggableDrawerTile(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (tileHeight != null) Modifier.height(tileHeight) else Modifier)
             .alpha(if (isBeingDragged) 0.28f else 1f)
             .onGloballyPositioned { coords ->
                 posHolder.rootPosition = coords.positionInRoot()
@@ -1610,6 +1612,7 @@ internal fun DraggableDrawerTile(
                 )
             }
             .padding(tilePadding),
+        verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         content()

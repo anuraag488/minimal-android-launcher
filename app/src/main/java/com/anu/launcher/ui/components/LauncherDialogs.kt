@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -1899,6 +1900,9 @@ fun ConfirmDeleteItemDialog(
     itemSubtitle: String? = null,
     message: String,
     confirmLabel: String = "Delete",
+    checkboxLabel: String? = null,
+    checkboxChecked: Boolean = false,
+    onCheckboxCheckedChange: ((Boolean) -> Unit)? = null,
     previewIcon: @Composable () -> Unit,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
@@ -1990,7 +1994,29 @@ fun ConfirmDeleteItemDialog(
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.textSecondary
                     )
-                    Spacer(modifier = Modifier.height(18.dp))
+                    if (!checkboxLabel.isNullOrBlank() && onCheckboxCheckedChange != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onCheckboxCheckedChange(!checkboxChecked) }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = checkboxChecked,
+                                onCheckedChange = onCheckboxCheckedChange
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = checkboxLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textPrimary
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
