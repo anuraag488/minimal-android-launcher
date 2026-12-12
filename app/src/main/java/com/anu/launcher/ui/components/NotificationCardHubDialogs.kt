@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.AppSearchMatcher
+import com.anu.launcher.model.CompactChipConfig
 import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -240,7 +241,7 @@ fun NotificationCardContainersSheetDialog(
                                     val styleDesc = when (container.style) {
                                         NotificationCardContainerStyle.GRID -> "${container.columns} cols"
                                         NotificationCardContainerStyle.HORIZONTAL_ROW -> "Horizontal strip"
-                                        NotificationCardContainerStyle.CHIPS -> "Chips"
+                                        NotificationCardContainerStyle.CHIPS -> container.chipSizePercent?.let { "Chips ($it%)" } ?: "Chips"
                                     }
                                     val maxDesc = if (container.maxItems == 0) "All" else "Max ${container.maxItems}"
                                     val sortDesc = if (container.sortMode != NotificationCardContainerSortMode.SOURCE_ORDER) {
@@ -414,6 +415,7 @@ fun NotificationCardContainerEditorDialog(
     var excludeHomeApps by remember(existing) { mutableStateOf(existing?.excludeHomeApps ?: false) }
     var excludeFolderItems by remember(existing) { mutableStateOf(existing?.excludeFolderItems ?: false) }
     var excludedItemTokens by remember(existing) { mutableStateOf(existing?.excludedItemTokens ?: emptyList()) }
+    var chipSizePercent by remember(existing) { mutableStateOf(existing?.chipSizePercent) }
     var showExcludedItemsPicker by remember { mutableStateOf(false) }
     var excludeItemSearch by remember { mutableStateOf("") }
     var manualSearch by remember { mutableStateOf("") }
@@ -1321,6 +1323,39 @@ fun NotificationCardContainerEditorDialog(
                     )
                 }
 
+                if (style == NotificationCardContainerStyle.CHIPS) {
+                    val globalChipSize = launcherState.settings.compactChipSizePercent
+                    val effectiveChipSize = chipSizePercent ?: globalChipSize
+                    SettingSliderRow(
+                        title = "Compact chip size",
+                        subtitle = if (chipSizePercent == null) {
+                            "Using global chip size ($globalChipSize%)"
+                        } else {
+                            "Custom override for this container (global is $globalChipSize%)"
+                        },
+                        value = effectiveChipSize,
+                        min = CompactChipConfig.MIN_SIZE_PERCENT,
+                        max = CompactChipConfig.MAX_SIZE_PERCENT,
+                        step = CompactChipConfig.SIZE_STEP_PERCENT,
+                        valueSuffix = "%",
+                        onValueChange = { chipSizePercent = it }
+                    )
+                    if (chipSizePercent != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(onClick = { chipSizePercent = null }) {
+                                Text(
+                                    text = "Use global ($globalChipSize%)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.primary
+                                )
+                            }
+                        }
+                    }
+                }
+
                 GridStepperRow(
                     title = if (maxItems == 0) "Max items (All)" else "Max items",
                     value = maxItems,
@@ -1376,7 +1411,8 @@ fun NotificationCardContainerEditorDialog(
                                 excludedSources = excludedSources.filter { it !in selectedSources },
                                 excludeHomeApps = excludeHomeApps,
                                 excludeFolderItems = excludeFolderItems,
-                                excludedItemTokens = excludedItemTokens
+                                excludedItemTokens = excludedItemTokens,
+                                chipSizePercent = if (style == NotificationCardContainerStyle.CHIPS) chipSizePercent else null
                             )
                         )
                     }

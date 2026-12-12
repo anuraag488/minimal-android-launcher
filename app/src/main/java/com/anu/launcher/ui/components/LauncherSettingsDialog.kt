@@ -49,7 +49,9 @@ import com.anu.launcher.R
 import com.anu.launcher.data.DebugLogExporter
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.AppSearchMatcher
+import com.anu.launcher.model.CompactChipConfig
 import com.anu.launcher.model.DrawerAzRailPosition
+import com.anu.launcher.model.DrawerLayoutStyle
 import com.anu.launcher.model.DrawerScrollMode
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
@@ -117,6 +119,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.GRID, "Auto-remove empty pages", "delete blank page"),
     SettingsSearchEntry(LauncherSettingsSection.GRID, "Vertical scroll per page", "scrollable home page extra rows"),
 
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "App Drawer layout & compact chip size", "compact chips icon grid pill size scale"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer columns & height", "sheet height thumb reach"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Scroll to expand drawer height", "full screen expand"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer scroll behavior", "continuous snap row paged page scrolling"),
@@ -302,7 +305,14 @@ fun LauncherSettingsDialog(
     }
 
     val appDrawerSummary = buildString {
-        append("${settings.drawerColumns} cols")
+        if (settings.drawerLayoutStyle == DrawerLayoutStyle.COMPACT_CHIPS) {
+            append("Compact chips (${settings.compactChipSizePercent}%)")
+        } else {
+            append("${settings.drawerColumns} cols")
+            if (settings.compactChipSizePercent != CompactChipConfig.DEFAULT_SIZE_PERCENT) {
+                append(" • Chips ${settings.compactChipSizePercent}%")
+            }
+        }
         if (settings.drawerScrollMode != DrawerScrollMode.CONTINUOUS) {
             append(" • ${settings.drawerScrollMode.label}")
         }

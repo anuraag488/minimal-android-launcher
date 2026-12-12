@@ -9,6 +9,7 @@ import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherSettings
+import com.anu.launcher.model.CompactChipConfig
 import com.anu.launcher.model.NotificationCardContainerConfig
 import com.anu.launcher.model.NotificationCardContainerSource
 import com.anu.launcher.model.NotificationCardContainerSortMode
@@ -526,7 +527,14 @@ internal fun parseNotificationCardContainersJson(arr: JSONArray?): List<Notifica
                                 if (tok.isNotBlank()) add(tok)
                             }
                         }
-                    }.distinct()
+                    }.distinct(),
+                    chipSizePercent = if (obj.has("chipSizePercent") && !obj.isNull("chipSizePercent")) {
+                        CompactChipConfig.sanitizeSizePercent(
+                            obj.optInt("chipSizePercent", CompactChipConfig.DEFAULT_SIZE_PERCENT)
+                        )
+                    } else {
+                        null
+                    }
                 )
             )
         }
@@ -572,6 +580,9 @@ internal fun notificationCardContainersToJson(containers: List<NotificationCardI
             }
             if (container.excludedItemTokens.isNotEmpty()) {
                 put("excludedItemTokens", JSONArray(container.excludedItemTokens))
+            }
+            container.chipSizePercent?.let {
+                put("chipSizePercent", CompactChipConfig.sanitizeSizePercent(it))
             }
         }
         containersArr.put(cObj)

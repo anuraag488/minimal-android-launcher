@@ -3,7 +3,9 @@ package com.anu.launcher.data
 import com.anu.launcher.model.CalendarWidgetConfig
 import com.anu.launcher.model.DrawerAzPadPosition
 import com.anu.launcher.model.DrawerAzRailPosition
+import com.anu.launcher.model.CompactChipConfig
 import com.anu.launcher.model.DrawerLayoutConfig
+import com.anu.launcher.model.DrawerLayoutStyle
 import com.anu.launcher.model.DrawerScrollMode
 import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSortMode
@@ -111,6 +113,13 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         drawerColumns = (settingsObj?.optInt("drawerColumns", HomeGridConfig.DEFAULT_DRAWER_COLUMNS)
             ?: HomeGridConfig.DEFAULT_DRAWER_COLUMNS)
             .coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS),
+        drawerLayoutStyle = DrawerLayoutStyle.fromStorageKey(
+            settingsObj?.optString("drawerLayoutStyle")
+        ),
+        compactChipSizePercent = CompactChipConfig.sanitizeSizePercent(
+            settingsObj?.optInt("compactChipSizePercent", CompactChipConfig.DEFAULT_SIZE_PERCENT)
+                ?: CompactChipConfig.DEFAULT_SIZE_PERCENT
+        ),
         drawerHeightPercent = (
             settingsObj?.optInt("drawerHeightPercent", DrawerLayoutConfig.DEFAULT_HEIGHT_PERCENT)
                 ?: DrawerLayoutConfig.DEFAULT_HEIGHT_PERCENT
@@ -377,6 +386,8 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("homeColumns", settings.homeColumns)
         put("homeRows", settings.homeRows)
         put("drawerColumns", settings.drawerColumns)
+        put("drawerLayoutStyle", settings.drawerLayoutStyle.storageKey)
+        put("compactChipSizePercent", settings.compactChipSizePercent)
         put("drawerHeightPercent", settings.drawerHeightPercent)
         put("drawerScrollToExpandHeight", settings.drawerScrollToExpandHeight)
         put("drawerScrollMode", settings.drawerScrollMode.storageKey)

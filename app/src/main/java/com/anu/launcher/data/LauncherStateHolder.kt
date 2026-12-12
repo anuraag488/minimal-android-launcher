@@ -12,7 +12,9 @@ import com.anu.launcher.model.DrawerAzPadPosition
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerAzRailPosition
+import com.anu.launcher.model.CompactChipConfig
 import com.anu.launcher.model.DrawerLayoutConfig
+import com.anu.launcher.model.DrawerLayoutStyle
 import com.anu.launcher.model.DrawerScrollMode
 import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSortMode
@@ -961,6 +963,15 @@ class LauncherStateHolder(
     fun setDrawerColumns(columns: Int) {
         val clamped = columns.coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS)
         update { it.copy(settings = it.settings.copy(drawerColumns = clamped)) }
+    }
+
+    fun setDrawerLayoutStyle(style: DrawerLayoutStyle) {
+        update { it.copy(settings = it.settings.copy(drawerLayoutStyle = style)) }
+    }
+
+    fun setCompactChipSizePercent(percent: Int) {
+        val clamped = CompactChipConfig.sanitizeSizePercent(percent)
+        update { it.copy(settings = it.settings.copy(compactChipSizePercent = clamped)) }
     }
 
     fun setDrawerHeightPercent(percent: Int) {

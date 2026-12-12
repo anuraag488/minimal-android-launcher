@@ -48,7 +48,9 @@ import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.DrawerAzPadPosition
 import com.anu.launcher.model.DrawerAzRailPosition
+import com.anu.launcher.model.CompactChipConfig
 import com.anu.launcher.model.DrawerLayoutConfig
+import com.anu.launcher.model.DrawerLayoutStyle
 import com.anu.launcher.model.DrawerScrollMode
 import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSearchBarPosition
@@ -365,8 +367,65 @@ internal fun AppDrawerSettingsSection(
         expanded = expanded,
         onToggle = onToggle
     ) {
+        Text(
+            text = "App Drawer layout",
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.textPrimary
+        )
+        Text(
+            text = "Display the App Drawer as a classic icon grid or space-saving compact chips",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            DrawerLayoutStyle.entries.forEach { option ->
+                val isSelected = option == settings.drawerLayoutStyle
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                        .border(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable { stateHolder.setDrawerLayoutStyle(option) }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = option.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        SettingSliderRow(
+            title = "Compact chip size",
+            subtitle = "Scale compact chips across App Drawer, Recently Searched & Quick Containers",
+            value = settings.compactChipSizePercent,
+            min = CompactChipConfig.MIN_SIZE_PERCENT,
+            max = CompactChipConfig.MAX_SIZE_PERCENT,
+            step = CompactChipConfig.SIZE_STEP_PERCENT,
+            valueSuffix = "%",
+            onValueChange = { stateHolder.setCompactChipSizePercent(it) }
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
         GridStepperRow(
-            title = "Drawer columns",
+            title = if (settings.drawerLayoutStyle == DrawerLayoutStyle.COMPACT_CHIPS) "Drawer columns (Icon grid)" else "Drawer columns",
             value = settings.drawerColumns,
             min = HomeGridConfig.MIN_DRAWER_COLUMNS,
             max = HomeGridConfig.MAX_DRAWER_COLUMNS,

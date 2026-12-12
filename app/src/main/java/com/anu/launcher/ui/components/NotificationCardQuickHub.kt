@@ -58,9 +58,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.CachedContact
+import com.anu.launcher.model.CompactChipConfig
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerSortMode
@@ -638,14 +640,26 @@ internal fun NotificationCardQuickContainerCard(
                     }
                 }
             } else if (container.style == NotificationCardContainerStyle.CHIPS) {
-                val chipShape = RoundedCornerShape((cardCornerRadius * 0.75f).coerceAtLeast(8.dp))
+                val chipMetrics = remember(container.chipSizePercent, state.settings.compactChipSizePercent) {
+                    CompactChipConfig.metrics(container.chipSizePercent ?: state.settings.compactChipSizePercent)
+                }
+                val chipShape = RoundedCornerShape(
+                    minOf(cardCornerRadius, chipMetrics.cornerRadiusDp.dp).coerceAtLeast(8.dp)
+                )
+                val badgesByPackage = LocalNotificationBadgesByPackage.current
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
+                    verticalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp)
                 ) {
                     items.forEach { tile ->
                         var tileBounds by remember(tile.uniqueKey) { mutableStateOf<Rect?>(null) }
+                        val tileBadge = quickHubChipBadgeInfo(tile, bridge.appsByKey, badgesByPackage)
+                        val isTilePinned = when (tile) {
+                            is QuickHubTileItem.AppTile -> tile.isPinned
+                            is QuickHubTileItem.ShortcutTile -> tile.isPinned
+                            else -> false
+                        }
                         Row(
                             modifier = Modifier
                                 .onGloballyPositioned { tileBounds = it.boundsInRoot() }
@@ -659,24 +673,48 @@ internal fun NotificationCardQuickContainerCard(
                                         triggerQuickHubTileLongPress(tile, tileBounds, bridge)
                                     }
                                 )
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                                .padding(
+                                    start = chipMetrics.hPadStartDp.dp,
+                                    end = chipMetrics.hPadEndDp.dp,
+                                    top = chipMetrics.vPadDp.dp,
+                                    bottom = chipMetrics.vPadDp.dp
+                                ),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             QuickHubTileIcon(
                                 tile = tile,
-                                size = 20.dp,
+                                size = chipMetrics.iconSizeDp.dp,
                                 bridge = bridge,
                                 iconShape = iconShape,
                                 showBadges = false
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(chipMetrics.iconLabelGapDp.dp))
                             Text(
                                 text = tile.label,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = chipMetrics.textSizeSp.sp,
+                                    lineHeight = (chipMetrics.textSizeSp + 3f).sp
+                                ),
                                 color = palette.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (isTilePinned) {
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_pin),
+                                    contentDescription = "Pinned",
+                                    tint = palette.primary,
+                                    modifier = Modifier.size(chipMetrics.pinIconSizeDp.dp)
+                                )
+                            }
+                            if (tileBadge != null && tileBadge.count > 0) {
+                                Spacer(modifier = Modifier.width(5.dp))
+                                NotificationCountBadge(
+                                    count = tileBadge.count,
+                                    hasUnseen = tileBadge.hasUnseen
+                                )
+                            }
                         }
                     }
                 }
@@ -783,6 +821,30 @@ private fun QuickHubTileIcon(
             showNotificationBadge = showBadges
         )
     }
+}
+
+private fun quickHubChipBadgeInfo(
+    tile: QuickHubTileItem,
+    appsByKey: Map<String, AppInfo>,
+    badgesByPackage: Map<String, NotificationBadgeInfo>
+): NotificationBadgeInfo? = when (tile) {
+    is QuickHubTileItem.AppTile -> badgesByPackage[tile.app.packageName]
+    is QuickHubTileItem.FolderTile -> {
+        var total = 0
+        var anyUnseen = false
+        val seenPkgs = HashSet<String>()
+        tile.folder.appKeys.forEach { ak ->
+            val pkg = appsByKey[ak]?.packageName ?: return@forEach
+            if (seenPkgs.add(pkg)) {
+                badgesByPackage[pkg]?.let { info ->
+                    total += info.count
+                    if (info.hasUnseen) anyUnseen = true
+                }
+            }
+        }
+        if (total > 0) NotificationBadgeInfo(total, anyUnseen) else null
+    }
+    else -> null
 }
 
 private fun triggerQuickHubTileClick(

@@ -525,6 +525,65 @@ enum class DrawerScrollMode(
     }
 }
 
+enum class DrawerLayoutStyle(
+    val storageKey: String,
+    val label: String
+) {
+    ICON_GRID("icon_grid", "Icon grid"),
+    COMPACT_CHIPS("compact_chips", "Compact chips");
+
+    companion object {
+        fun fromStorageKey(key: String?): DrawerLayoutStyle {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: ICON_GRID
+        }
+    }
+}
+
+data class CompactChipMetrics(
+    val sizePercent: Int,
+    val iconSizeDp: Float,
+    val textSizeSp: Float,
+    val hPadStartDp: Float,
+    val hPadEndDp: Float,
+    val vPadDp: Float,
+    val iconLabelGapDp: Float,
+    val chipSpacingDp: Float,
+    val cornerRadiusDp: Float,
+    val pinIconSizeDp: Float,
+    val estimatedHeightDp: Float
+)
+
+object CompactChipConfig {
+    const val DEFAULT_SIZE_PERCENT = 100
+    const val MIN_SIZE_PERCENT = 75
+    const val MAX_SIZE_PERCENT = 150
+    const val SIZE_STEP_PERCENT = 5
+
+    fun sanitizeSizePercent(percent: Int): Int =
+        percent.coerceIn(MIN_SIZE_PERCENT, MAX_SIZE_PERCENT)
+
+    fun metrics(sizePercent: Int): CompactChipMetrics {
+        val safe = sanitizeSizePercent(sizePercent)
+        val scale = safe / 100f
+        val iconDp = 22f * scale
+        val textSp = 12f * scale
+        val vPadDp = 5f * scale
+        return CompactChipMetrics(
+            sizePercent = safe,
+            iconSizeDp = iconDp,
+            textSizeSp = textSp,
+            hPadStartDp = 7f * scale,
+            hPadEndDp = 10f * scale,
+            vPadDp = vPadDp,
+            iconLabelGapDp = 6f * scale,
+            chipSpacingDp = (6f * scale).coerceIn(4f, 10f),
+            cornerRadiusDp = (12f * scale).coerceIn(8f, 20f),
+            pinIconSizeDp = (11f * scale).coerceIn(9f, 16f),
+            estimatedHeightDp = maxOf(iconDp, textSp + 4f) + vPadDp * 2f + 2f
+        )
+    }
+}
+
 
 
 enum class DrawerSectionOption(
@@ -960,7 +1019,8 @@ data class NotificationCardItemContainer(
     val excludedSources: List<NotificationCardContainerSource> = emptyList(),
     val excludeHomeApps: Boolean = false,
     val excludeFolderItems: Boolean = false,
-    val excludedItemTokens: List<String> = emptyList()
+    val excludedItemTokens: List<String> = emptyList(),
+    val chipSizePercent: Int? = null
 ) {
     val hasAnyExclusion: Boolean
         get() = excludeShownAbove ||
@@ -1544,6 +1604,8 @@ data class LauncherSettings(
     val homeColumns: Int = HomeGridConfig.DEFAULT_COLUMNS,
     val homeRows: Int = HomeGridConfig.DEFAULT_ROWS,
     val drawerColumns: Int = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
+    val drawerLayoutStyle: DrawerLayoutStyle = DrawerLayoutStyle.ICON_GRID,
+    val compactChipSizePercent: Int = CompactChipConfig.DEFAULT_SIZE_PERCENT,
     val drawerHeightPercent: Int = DrawerLayoutConfig.DEFAULT_HEIGHT_PERCENT,
     val drawerScrollToExpandHeight: Boolean = true,
     val drawerScrollMode: DrawerScrollMode = DrawerScrollMode.CONTINUOUS,
