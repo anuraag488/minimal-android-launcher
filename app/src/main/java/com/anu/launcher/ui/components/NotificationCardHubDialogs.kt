@@ -241,7 +241,18 @@ fun NotificationCardContainersSheetDialog(
                                     val styleDesc = when (container.style) {
                                         NotificationCardContainerStyle.GRID -> "${container.columns} cols"
                                         NotificationCardContainerStyle.HORIZONTAL_ROW -> "Horizontal strip"
-                                        NotificationCardContainerStyle.CHIPS -> container.chipSizePercent?.let { "Chips ($it%)" } ?: "Chips"
+                                        NotificationCardContainerStyle.CHIPS -> buildString {
+                                            append("Chips")
+                                            val parts = buildList {
+                                                container.chipSizePercent?.let { add("$it%") }
+                                                if (container.chipColumns > CompactChipConfig.AUTO_COLUMNS) {
+                                                    add("${container.chipColumns} cols")
+                                                }
+                                            }
+                                            if (parts.isNotEmpty()) {
+                                                append(" (${parts.joinToString(" • ")})")
+                                            }
+                                        }
                                     }
                                     val maxDesc = if (container.maxItems == 0) "All" else "Max ${container.maxItems}"
                                     val sortDesc = if (container.sortMode != NotificationCardContainerSortMode.SOURCE_ORDER) {
@@ -416,6 +427,11 @@ fun NotificationCardContainerEditorDialog(
     var excludeFolderItems by remember(existing) { mutableStateOf(existing?.excludeFolderItems ?: false) }
     var excludedItemTokens by remember(existing) { mutableStateOf(existing?.excludedItemTokens ?: emptyList()) }
     var chipSizePercent by remember(existing) { mutableStateOf(existing?.chipSizePercent) }
+    var chipColumns by remember(existing) {
+        mutableIntStateOf(
+            CompactChipConfig.sanitizeColumns(existing?.chipColumns ?: CompactChipConfig.DEFAULT_COLUMNS)
+        )
+    }
     var showExcludedItemsPicker by remember { mutableStateOf(false) }
     var excludeItemSearch by remember { mutableStateOf("") }
     var manualSearch by remember { mutableStateOf("") }
@@ -1324,6 +1340,14 @@ fun NotificationCardContainerEditorDialog(
                 }
 
                 if (style == NotificationCardContainerStyle.CHIPS) {
+                    GridStepperRow(
+                        title = if (chipColumns == CompactChipConfig.AUTO_COLUMNS) "Chip columns (Auto)" else "Chip columns",
+                        value = chipColumns,
+                        min = CompactChipConfig.AUTO_COLUMNS,
+                        max = CompactChipConfig.MAX_COLUMNS,
+                        step = 1,
+                        onChange = { chipColumns = it }
+                    )
                     val globalChipSize = launcherState.settings.compactChipSizePercent
                     val effectiveChipSize = chipSizePercent ?: globalChipSize
                     SettingSliderRow(
@@ -1412,7 +1436,12 @@ fun NotificationCardContainerEditorDialog(
                                 excludeHomeApps = excludeHomeApps,
                                 excludeFolderItems = excludeFolderItems,
                                 excludedItemTokens = excludedItemTokens,
-                                chipSizePercent = if (style == NotificationCardContainerStyle.CHIPS) chipSizePercent else null
+                                chipSizePercent = if (style == NotificationCardContainerStyle.CHIPS) chipSizePercent else null,
+                                chipColumns = if (style == NotificationCardContainerStyle.CHIPS) {
+                                    CompactChipConfig.sanitizeColumns(chipColumns)
+                                } else {
+                                    CompactChipConfig.DEFAULT_COLUMNS
+                                }
                             )
                         )
                     }

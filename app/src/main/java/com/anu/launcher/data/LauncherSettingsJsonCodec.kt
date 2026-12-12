@@ -120,6 +120,10 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             settingsObj?.optInt("compactChipSizePercent", CompactChipConfig.DEFAULT_SIZE_PERCENT)
                 ?: CompactChipConfig.DEFAULT_SIZE_PERCENT
         ),
+        drawerCompactChipColumns = CompactChipConfig.sanitizeColumns(
+            settingsObj?.optInt("drawerCompactChipColumns", CompactChipConfig.DEFAULT_COLUMNS)
+                ?: CompactChipConfig.DEFAULT_COLUMNS
+        ),
         drawerHeightPercent = (
             settingsObj?.optInt("drawerHeightPercent", DrawerLayoutConfig.DEFAULT_HEIGHT_PERCENT)
                 ?: DrawerLayoutConfig.DEFAULT_HEIGHT_PERCENT
@@ -435,6 +439,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("drawerColumns", settings.drawerColumns)
         put("drawerLayoutStyle", settings.drawerLayoutStyle.storageKey)
         put("compactChipSizePercent", settings.compactChipSizePercent)
+        put("drawerCompactChipColumns", settings.drawerCompactChipColumns)
         put("drawerHeightPercent", settings.drawerHeightPercent)
         put("drawerScrollToExpandHeight", settings.drawerScrollToExpandHeight)
         put("drawerScrollMode", settings.drawerScrollMode.storageKey)

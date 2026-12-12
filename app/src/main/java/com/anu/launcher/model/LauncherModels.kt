@@ -559,8 +559,20 @@ object CompactChipConfig {
     const val MAX_SIZE_PERCENT = 150
     const val SIZE_STEP_PERCENT = 5
 
+    const val AUTO_COLUMNS = 0
+    const val DEFAULT_COLUMNS = AUTO_COLUMNS
+    const val MIN_COLUMNS = 1
+    const val MAX_COLUMNS = 5
+
     fun sanitizeSizePercent(percent: Int): Int =
         percent.coerceIn(MIN_SIZE_PERCENT, MAX_SIZE_PERCENT)
+
+    fun sanitizeColumns(columns: Int): Int =
+        if (columns <= AUTO_COLUMNS) AUTO_COLUMNS else columns.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+
+    fun formatColumnsLabel(columns: Int): String =
+        if (columns <= AUTO_COLUMNS) "Auto" else "$columns cols"
+
 
     fun metrics(sizePercent: Int): CompactChipMetrics {
         val safe = sanitizeSizePercent(sizePercent)
@@ -1042,7 +1054,8 @@ data class NotificationCardItemContainer(
     val excludeHomeApps: Boolean = false,
     val excludeFolderItems: Boolean = false,
     val excludedItemTokens: List<String> = emptyList(),
-    val chipSizePercent: Int? = null
+    val chipSizePercent: Int? = null,
+    val chipColumns: Int = CompactChipConfig.DEFAULT_COLUMNS
 ) {
     val hasAnyExclusion: Boolean
         get() = excludeShownAbove ||
@@ -1628,6 +1641,7 @@ data class LauncherSettings(
     val drawerColumns: Int = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
     val drawerLayoutStyle: DrawerLayoutStyle = DrawerLayoutStyle.ICON_GRID,
     val compactChipSizePercent: Int = CompactChipConfig.DEFAULT_SIZE_PERCENT,
+    val drawerCompactChipColumns: Int = CompactChipConfig.DEFAULT_COLUMNS,
     val drawerHeightPercent: Int = DrawerLayoutConfig.DEFAULT_HEIGHT_PERCENT,
     val drawerScrollToExpandHeight: Boolean = true,
     val drawerScrollMode: DrawerScrollMode = DrawerScrollMode.CONTINUOUS,

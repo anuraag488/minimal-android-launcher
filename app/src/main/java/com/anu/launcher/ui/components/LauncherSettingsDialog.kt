@@ -119,7 +119,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.GRID, "Auto-remove empty pages", "delete blank page"),
     SettingsSearchEntry(LauncherSettingsSection.GRID, "Vertical scroll per page", "scrollable home page extra rows"),
 
-    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "App Drawer layout & compact chip size", "compact chips icon grid pill size scale"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "App Drawer layout, compact chip size & columns", "compact chips icon grid pill size scale columns auto"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer columns & height", "sheet height thumb reach"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Scroll to expand drawer height", "full screen expand"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer scroll behavior", "continuous snap row paged page scrolling"),
@@ -307,7 +307,12 @@ fun LauncherSettingsDialog(
 
     val appDrawerSummary = buildString {
         if (settings.drawerLayoutStyle == DrawerLayoutStyle.COMPACT_CHIPS) {
-            append("Compact chips (${settings.compactChipSizePercent}%)")
+            val colsPart = if (settings.drawerCompactChipColumns > CompactChipConfig.AUTO_COLUMNS) {
+                " • ${settings.drawerCompactChipColumns} cols"
+            } else {
+                " • Auto"
+            }
+            append("Compact chips (${settings.compactChipSizePercent}%$colsPart)")
         } else {
             append("${settings.drawerColumns} cols")
             if (settings.compactChipSizePercent != CompactChipConfig.DEFAULT_SIZE_PERCENT) {

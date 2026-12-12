@@ -122,6 +122,9 @@ import com.anu.launcher.ui.theme.LauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.CompositionLocalProvider
+import com.anu.launcher.model.LauncherBuiltinShortcuts
+import com.anu.launcher.model.SmartFolders
 
 internal class DrawerGridRenderEnv(
     val palette: LauncherPalette,
@@ -140,6 +143,7 @@ internal class DrawerGridRenderEnv(
     val drawerTilePadding: Dp,
     val drawerLabelGap: Dp,
     val isCompactChipsMode: Boolean,
+    val drawerChipColumns: Int,
     val chipMetrics: CompactChipMetrics,
     val drawerWidthPx: Float,
     val drawerDensity: Float,
@@ -292,6 +296,7 @@ internal fun AppDrawerGridViewport(
                 val showLabelBg = LocalShowIconLabelBackground.current
                 val labelHeightDp = with(density) { (labelSizeSp + 3).sp.toDp() } + if (showLabelBg) 4.dp else 2.dp
                 val isCompactChipsMode = state.settings.drawerLayoutStyle == DrawerLayoutStyle.COMPACT_CHIPS
+                val drawerChipColumns = CompactChipConfig.sanitizeColumns(state.settings.drawerCompactChipColumns)
                 val chipMetrics = remember(state.settings.compactChipSizePercent) {
                     CompactChipConfig.metrics(state.settings.compactChipSizePercent)
                 }
@@ -348,6 +353,7 @@ internal fun AppDrawerGridViewport(
                     drawerTilePadding = drawerTilePadding,
                     drawerLabelGap = drawerLabelGap,
                     isCompactChipsMode = isCompactChipsMode,
+                    drawerChipColumns = drawerChipColumns,
                     chipMetrics = chipMetrics,
                     drawerWidthPx = drawerWidthPx,
                     drawerDensity = density.density,
@@ -1948,6 +1954,7 @@ private fun LazyGridScope.drawerRecentSearchesSection(
                         key = { "recent_${it.itemId}" }
                     ) { recent ->
                         val rectHolder = remember(recent.itemId) { DrawerRectHolder() }
+                        val recentBadge = drawerRecentSearchBadgeInfo(recent, state, appsByKey, notificationBadgesByPackage)
                         Row(
                             modifier = Modifier
                                 .onGloballyPositioned { rectHolder.rect = it.boundsInRoot() }
@@ -1978,45 +1985,49 @@ private fun LazyGridScope.drawerRecentSearchesSection(
                                 ),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            when (recent) {
-                                is ResolvedRecentSearch.AppItem -> {
-                                    AppIconImage(
-                                        app = recent.app,
-                                        size = chipMetrics.iconSizeDp.dp,
-                                        iconShape = iconShape
-                                    )
-                                }
-                                is ResolvedRecentSearch.ShortcutItem -> {
-                                    val parentIcon = appIconByPackage[recent.shortcut.packageName]
-                                    PinnedShortcutIcon(
-                                        shortcut = recent.shortcut,
-                                        icon = shortcutIcons[recent.shortcut.id],
-                                        parentAppIcon = parentIcon,
-                                        size = chipMetrics.iconSizeDp.dp,
-                                        iconShape = iconShape
-                                    )
-                                }
-                                is ResolvedRecentSearch.FolderItem -> {
-                                    FolderPreviewIcon(
-                                        folder = recent.folder,
-                                        appsByKey = appsByKey,
-                                        isLinked = state.isFolderLinked(recent.folder.id),
-                                        size = chipMetrics.iconSizeDp.dp,
-                                        iconShape = iconShape,
-                                        pinnedShortcuts = state.pinnedShortcuts,
-                                        shortcutIcons = shortcutIcons,
-                                        cachedContacts = state.cachedContacts,
-                                        cachedContactPhotos = cachedContactPhotos
-                                    )
-                                }
-                                is ResolvedRecentSearch.ContactItem -> {
-                                    ContactAvatarIcon(
-                                        displayName = recent.contact.displayName,
-                                        photo = cachedContactPhotos[recent.contact.lookupKey],
-                                        size = chipMetrics.iconSizeDp.dp,
-                                        iconShape = iconShape,
-                                        showBadge = false
-                                    )
+                            CompositionLocalProvider(LocalNotificationBadgesByPackage provides emptyMap()) {
+                                when (recent) {
+                                    is ResolvedRecentSearch.AppItem -> {
+                                        AppIconImage(
+                                            app = recent.app,
+                                            size = chipMetrics.iconSizeDp.dp,
+                                            iconShape = iconShape,
+                                            showNotificationBadge = false
+                                        )
+                                    }
+                                    is ResolvedRecentSearch.ShortcutItem -> {
+                                        val parentIcon = appIconByPackage[recent.shortcut.packageName]
+                                        PinnedShortcutIcon(
+                                            shortcut = recent.shortcut,
+                                            icon = shortcutIcons[recent.shortcut.id],
+                                            parentAppIcon = parentIcon,
+                                            size = chipMetrics.iconSizeDp.dp,
+                                            iconShape = iconShape
+                                        )
+                                    }
+                                    is ResolvedRecentSearch.FolderItem -> {
+                                        FolderPreviewIcon(
+                                            folder = recent.folder,
+                                            appsByKey = appsByKey,
+                                            isLinked = state.isFolderLinked(recent.folder.id),
+                                            size = chipMetrics.iconSizeDp.dp,
+                                            iconShape = iconShape,
+                                            pinnedShortcuts = state.pinnedShortcuts,
+                                            shortcutIcons = shortcutIcons,
+                                            cachedContacts = state.cachedContacts,
+                                            cachedContactPhotos = cachedContactPhotos,
+                                            showNotificationBadge = false
+                                        )
+                                    }
+                                    is ResolvedRecentSearch.ContactItem -> {
+                                        ContactAvatarIcon(
+                                            displayName = recent.contact.displayName,
+                                            photo = cachedContactPhotos[recent.contact.lookupKey],
+                                            size = chipMetrics.iconSizeDp.dp,
+                                            iconShape = iconShape,
+                                            showBadge = false
+                                        )
+                                    }
                                 }
                             }
                             Spacer(modifier = Modifier.width(chipMetrics.iconLabelGapDp.dp))
@@ -2027,6 +2038,13 @@ private fun LazyGridScope.drawerRecentSearchesSection(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (recentBadge != null && recentBadge.count > 0) {
+                                Spacer(modifier = Modifier.width(5.dp))
+                                NotificationCountBadge(
+                                    count = recentBadge.count,
+                                    hasUnseen = recentBadge.hasUnseen
+                                )
+                            }
                         }
                     }
                 }
@@ -2567,13 +2585,19 @@ private class DrawerChipPositionHolder {
 
 private fun drawerFolderBadgeInfo(
     folder: LauncherFolder,
+    state: LauncherState,
     appsByKey: Map<String, AppInfo>,
     badgesByPackage: Map<String, NotificationBadgeInfo>
 ): NotificationBadgeInfo? {
+    val allAppKeys = if (SmartFolders.isSmartFolder(folder.id)) {
+        folder.appKeys
+    } else {
+        state.collectFolderAppKeysRecursive(folder.id)
+    }
     var total = 0
     var anyUnseen = false
     val seenPkgs = HashSet<String>()
-    folder.appKeys.forEach { ak ->
+    allAppKeys.forEach { ak ->
         val pkg = appsByKey[ak]?.packageName ?: return@forEach
         if (seenPkgs.add(pkg)) {
             badgesByPackage[pkg]?.let { info ->
@@ -2585,6 +2609,32 @@ private fun drawerFolderBadgeInfo(
     return if (total > 0) NotificationBadgeInfo(total, anyUnseen) else null
 }
 
+private fun drawerShortcutBadgeInfo(
+    shortcut: PinnedShortcut,
+    badgesByPackage: Map<String, NotificationBadgeInfo>
+): NotificationBadgeInfo? {
+    if (!LauncherBuiltinShortcuts.isAllNotifications(shortcut)) return null
+    var total = 0
+    var anyUnseen = false
+    badgesByPackage.values.forEach { info ->
+        total += info.count
+        if (info.hasUnseen) anyUnseen = true
+    }
+    return if (total > 0) NotificationBadgeInfo(total, anyUnseen) else null
+}
+
+private fun drawerRecentSearchBadgeInfo(
+    recent: ResolvedRecentSearch,
+    state: LauncherState,
+    appsByKey: Map<String, AppInfo>,
+    badgesByPackage: Map<String, NotificationBadgeInfo>
+): NotificationBadgeInfo? = when (recent) {
+    is ResolvedRecentSearch.AppItem -> badgesByPackage[recent.app.packageName]
+    is ResolvedRecentSearch.ShortcutItem -> drawerShortcutBadgeInfo(recent.shortcut, badgesByPackage)
+    is ResolvedRecentSearch.FolderItem -> drawerFolderBadgeInfo(recent.folder, state, appsByKey, badgesByPackage)
+    is ResolvedRecentSearch.ContactItem -> null
+}
+
 private fun <T> packDrawerChipsIntoRows(
     items: List<T>,
     env: DrawerGridRenderEnv,
@@ -2592,6 +2642,9 @@ private fun <T> packDrawerChipsIntoRows(
     extraWidthDpOf: (T) -> Float = { 0f }
 ): List<List<T>> {
     if (items.isEmpty()) return emptyList()
+    if (env.drawerChipColumns > CompactChipConfig.AUTO_COLUMNS) {
+        return items.chunked(env.drawerChipColumns)
+    }
     val density = env.drawerDensity.coerceAtLeast(1f)
     val maxWidthPx = env.drawerWidthPx.coerceAtLeast(180f * density)
     val spacingPx = env.chipMetrics.chipSpacingDp * density
@@ -2647,6 +2700,8 @@ private fun DraggableDrawerChip(
     isTransparentSurface: Boolean,
     isPinnedBadge: Boolean = false,
     notificationBadge: NotificationBadgeInfo? = null,
+    fillLabelWeight: Boolean = false,
+    modifier: Modifier = Modifier,
     onBoundsChanged: (Rect) -> Unit,
     onDisposeBounds: () -> Unit,
     onClick: () -> Unit,
@@ -2673,8 +2728,8 @@ private fun DraggableDrawerChip(
     }
 
     Row(
-        modifier = Modifier
-            .widthIn(max = maxChipWidth)
+        modifier = modifier
+            .then(if (fillLabelWeight) Modifier else Modifier.widthIn(max = maxChipWidth))
             .alpha(if (isBeingDragged) 0.28f else 1f)
             .onGloballyPositioned { coords ->
                 posHolder.coords = coords
@@ -2740,7 +2795,9 @@ private fun DraggableDrawerChip(
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        iconContent()
+        CompositionLocalProvider(LocalNotificationBadgesByPackage provides emptyMap()) {
+            iconContent()
+        }
         Spacer(modifier = Modifier.width(chipMetrics.iconLabelGapDp.dp))
         Text(
             text = label,
@@ -2748,7 +2805,7 @@ private fun DraggableDrawerChip(
             color = palette.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
+            modifier = Modifier.weight(1f, fill = fillLabelWeight)
         )
         if (isPinnedBadge) {
             Spacer(modifier = Modifier.width(4.dp))
@@ -2788,12 +2845,14 @@ private fun LazyGridScope.drawerPinnedChipRows(
             val badgeExtra = when (tile) {
                 is ResolvedPinnedDrawerTile.AppTile ->
                     if ((env.notificationBadgesByPackage[tile.app.packageName]?.count ?: 0) > 0) 24f else 0f
-                is ResolvedPinnedDrawerTile.ShortcutTile -> 0f
+                is ResolvedPinnedDrawerTile.ShortcutTile ->
+                    if ((drawerShortcutBadgeInfo(tile.shortcut, env.notificationBadgesByPackage)?.count ?: 0) > 0) 24f else 0f
             }
             pinExtra + badgeExtra
         }
     )
     with(env) {
+        val isFixedCols = drawerChipColumns > CompactChipConfig.AUTO_COLUMNS
         val maxChipWidth = ((drawerWidthPx / drawerDensity) * 0.96f).coerceAtLeast(120f).dp
         items(
             items = rows.withIndex().toList(),
@@ -2806,6 +2865,7 @@ private fun LazyGridScope.drawerPinnedChipRows(
                 horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val cellModifier = if (isFixedCols) Modifier.weight(1f) else Modifier
                 rowTiles.forEach { tile ->
                     when (tile) {
                         is ResolvedPinnedDrawerTile.AppTile -> {
@@ -2822,6 +2882,8 @@ private fun LazyGridScope.drawerPinnedChipRows(
                                 isTransparentSurface = isTransparentDrawerSurface,
                                 isPinnedBadge = true,
                                 notificationBadge = notificationBadgesByPackage[app.packageName],
+                                fillLabelWeight = isFixedCols,
+                                modifier = cellModifier,
                                 onBoundsChanged = { rect -> onRegisterDrawerBounds("pinned_app:${app.key}", rect) },
                                 onDisposeBounds = { onUnregisterDrawerBounds("pinned_app:${app.key}") },
                                 onClick = {
@@ -2856,6 +2918,9 @@ private fun LazyGridScope.drawerPinnedChipRows(
                                 maxChipWidth = maxChipWidth,
                                 isTransparentSurface = isTransparentDrawerSurface,
                                 isPinnedBadge = true,
+                                notificationBadge = drawerShortcutBadgeInfo(sc, notificationBadgesByPackage),
+                                fillLabelWeight = isFixedCols,
+                                modifier = cellModifier,
                                 onBoundsChanged = { rect -> onRegisterDrawerBounds("pinned_sc:${sc.id}", rect) },
                                 onDisposeBounds = { onUnregisterDrawerBounds("pinned_sc:${sc.id}") },
                                 onClick = {
@@ -2879,6 +2944,11 @@ private fun LazyGridScope.drawerPinnedChipRows(
                         }
                     }
                 }
+                if (isFixedCols) {
+                    repeat(drawerChipColumns - rowTiles.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
             }
         }
     }
@@ -2895,10 +2965,11 @@ private fun LazyGridScope.drawerFolderChipRows(
         env = env,
         labelOf = { it.name },
         extraWidthDpOf = { folder ->
-            if ((drawerFolderBadgeInfo(folder, env.appsByKey, env.notificationBadgesByPackage)?.count ?: 0) > 0) 24f else 0f
+            if ((drawerFolderBadgeInfo(folder, env.state, env.appsByKey, env.notificationBadgesByPackage)?.count ?: 0) > 0) 24f else 0f
         }
     )
     with(env) {
+        val isFixedCols = drawerChipColumns > CompactChipConfig.AUTO_COLUMNS
         val maxChipWidth = ((drawerWidthPx / drawerDensity) * 0.96f).coerceAtLeast(120f).dp
         items(
             items = rows.withIndex().toList(),
@@ -2911,6 +2982,7 @@ private fun LazyGridScope.drawerFolderChipRows(
                 horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val cellModifier = if (isFixedCols) Modifier.weight(1f) else Modifier
                 rowFolders.forEach { folder ->
                     val bKey = "$boundsPrefix${folder.id}"
                     DraggableDrawerChip(
@@ -2923,7 +2995,9 @@ private fun LazyGridScope.drawerFolderChipRows(
                         textStyle = chipTextStyle,
                         maxChipWidth = maxChipWidth,
                         isTransparentSurface = isTransparentDrawerSurface,
-                        notificationBadge = drawerFolderBadgeInfo(folder, appsByKey, notificationBadgesByPackage),
+                        notificationBadge = drawerFolderBadgeInfo(folder, state, appsByKey, notificationBadgesByPackage),
+                        fillLabelWeight = isFixedCols,
+                        modifier = cellModifier,
                         onBoundsChanged = { rect -> onRegisterDrawerBounds(bKey, rect) },
                         onDisposeBounds = { onUnregisterDrawerBounds(bKey) },
                         onClick = {
@@ -2949,6 +3023,11 @@ private fun LazyGridScope.drawerFolderChipRows(
                         )
                     }
                 }
+                if (isFixedCols) {
+                    repeat(drawerChipColumns - rowFolders.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
             }
         }
     }
@@ -2968,6 +3047,7 @@ private fun LazyGridScope.drawerNotifiedAppChipRows(
         }
     )
     with(env) {
+        val isFixedCols = drawerChipColumns > CompactChipConfig.AUTO_COLUMNS
         val maxChipWidth = ((drawerWidthPx / drawerDensity) * 0.96f).coerceAtLeast(120f).dp
         items(
             items = rows.withIndex().toList(),
@@ -2980,6 +3060,7 @@ private fun LazyGridScope.drawerNotifiedAppChipRows(
                 horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val cellModifier = if (isFixedCols) Modifier.weight(1f) else Modifier
                 rowApps.forEach { app ->
                     DraggableDrawerChip(
                         payload = DragPayload.DrawerApp(app.key),
@@ -2992,6 +3073,8 @@ private fun LazyGridScope.drawerNotifiedAppChipRows(
                         maxChipWidth = maxChipWidth,
                         isTransparentSurface = isTransparentDrawerSurface,
                         notificationBadge = notificationBadgesByPackage[app.packageName],
+                        fillLabelWeight = isFixedCols,
+                        modifier = cellModifier,
                         onBoundsChanged = { rect -> onRegisterDrawerBounds("notified_app:${app.key}", rect) },
                         onDisposeBounds = { onUnregisterDrawerBounds("notified_app:${app.key}") },
                         onClick = {
@@ -3009,6 +3092,11 @@ private fun LazyGridScope.drawerNotifiedAppChipRows(
                             iconShape = iconShape,
                             showNotificationBadge = false
                         )
+                    }
+                }
+                if (isFixedCols) {
+                    repeat(drawerChipColumns - rowApps.size) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -3035,11 +3123,14 @@ private fun LazyGridScope.drawerMostUsedChipRows(
             when (tile) {
                 is ResolvedMostUsedTile.AppTile ->
                     if ((env.notificationBadgesByPackage[tile.app.packageName]?.count ?: 0) > 0) 24f else 0f
+                is ResolvedMostUsedTile.ShortcutTile ->
+                    if ((drawerShortcutBadgeInfo(tile.shortcut, env.notificationBadgesByPackage)?.count ?: 0) > 0) 24f else 0f
                 else -> 0f
             }
         }
     )
     with(env) {
+        val isFixedCols = drawerChipColumns > CompactChipConfig.AUTO_COLUMNS
         val maxChipWidth = ((drawerWidthPx / drawerDensity) * 0.96f).coerceAtLeast(120f).dp
         items(
             items = rows.withIndex().toList(),
@@ -3052,6 +3143,7 @@ private fun LazyGridScope.drawerMostUsedChipRows(
                 horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val cellModifier = if (isFixedCols) Modifier.weight(1f) else Modifier
                 rowTiles.forEach { tile ->
                     when (tile) {
                         is ResolvedMostUsedTile.AppTile -> {
@@ -3067,6 +3159,8 @@ private fun LazyGridScope.drawerMostUsedChipRows(
                                 maxChipWidth = maxChipWidth,
                                 isTransparentSurface = isTransparentDrawerSurface,
                                 notificationBadge = notificationBadgesByPackage[app.packageName],
+                                fillLabelWeight = isFixedCols,
+                                modifier = cellModifier,
                                 onBoundsChanged = { rect -> onRegisterDrawerBounds("app:${app.key}", rect) },
                                 onDisposeBounds = { onUnregisterDrawerBounds("app:${app.key}") },
                                 onClick = {
@@ -3099,6 +3193,9 @@ private fun LazyGridScope.drawerMostUsedChipRows(
                                 textStyle = chipTextStyle,
                                 maxChipWidth = maxChipWidth,
                                 isTransparentSurface = isTransparentDrawerSurface,
+                                notificationBadge = drawerShortcutBadgeInfo(sc, notificationBadgesByPackage),
+                                fillLabelWeight = isFixedCols,
+                                modifier = cellModifier,
                                 onBoundsChanged = { rect -> onRegisterDrawerBounds("most_used_sc:${sc.id}", rect) },
                                 onDisposeBounds = { onUnregisterDrawerBounds("most_used_sc:${sc.id}") },
                                 onClick = {
@@ -3132,6 +3229,8 @@ private fun LazyGridScope.drawerMostUsedChipRows(
                                 textStyle = chipTextStyle,
                                 maxChipWidth = maxChipWidth,
                                 isTransparentSurface = isTransparentDrawerSurface,
+                                fillLabelWeight = isFixedCols,
+                                modifier = cellModifier,
                                 onBoundsChanged = { rect -> onRegisterDrawerBounds("most_used_contact:${contact.lookupKey}", rect) },
                                 onDisposeBounds = { onUnregisterDrawerBounds("most_used_contact:${contact.lookupKey}") },
                                 onClick = {
@@ -3154,6 +3253,11 @@ private fun LazyGridScope.drawerMostUsedChipRows(
                         }
                     }
                 }
+                if (isFixedCols) {
+                    repeat(drawerChipColumns - rowTiles.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
             }
         }
     }
@@ -3169,9 +3273,13 @@ private fun LazyGridScope.drawerRecentSearchChipRows(
     val rows = packDrawerChipsIntoRows(
         items = items,
         env = env,
-        labelOf = { it.label }
+        labelOf = { it.label },
+        extraWidthDpOf = { recent ->
+            if ((drawerRecentSearchBadgeInfo(recent, env.state, env.appsByKey, env.notificationBadgesByPackage)?.count ?: 0) > 0) 24f else 0f
+        }
     )
     with(env) {
+        val isFixedCols = drawerChipColumns > CompactChipConfig.AUTO_COLUMNS
         val maxChipWidth = ((drawerWidthPx / drawerDensity) * 0.96f).coerceAtLeast(120f).dp
         items(
             items = rows.withIndex().toList(),
@@ -3186,9 +3294,9 @@ private fun LazyGridScope.drawerRecentSearchChipRows(
             ) {
                 rowItems.forEach { recent ->
                     val rectHolder = remember(recent.itemId) { DrawerRectHolder() }
+                    val recentBadge = drawerRecentSearchBadgeInfo(recent, state, appsByKey, notificationBadgesByPackage)
                     Row(
-                        modifier = Modifier
-                            .widthIn(max = maxChipWidth)
+                        modifier = (if (isFixedCols) Modifier.weight(1f) else Modifier.widthIn(max = maxChipWidth))
                             .onGloballyPositioned { rectHolder.rect = it.boundsInRoot() }
                             .clip(chipShape)
                             .background(palette.cardSurfaceSubtle)
@@ -3217,44 +3325,48 @@ private fun LazyGridScope.drawerRecentSearchChipRows(
                             ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        when (recent) {
-                            is ResolvedRecentSearch.AppItem -> {
-                                AppIconImage(
-                                    app = recent.app,
-                                    size = chipMetrics.iconSizeDp.dp,
-                                    iconShape = iconShape
-                                )
-                            }
-                            is ResolvedRecentSearch.ShortcutItem -> {
-                                PinnedShortcutIcon(
-                                    shortcut = recent.shortcut,
-                                    icon = shortcutIcons[recent.shortcut.id],
-                                    parentAppIcon = appIconByPackage[recent.shortcut.packageName],
-                                    size = chipMetrics.iconSizeDp.dp,
-                                    iconShape = iconShape
-                                )
-                            }
-                            is ResolvedRecentSearch.FolderItem -> {
-                                FolderPreviewIcon(
-                                    folder = recent.folder,
-                                    appsByKey = appsByKey,
-                                    isLinked = state.isFolderLinked(recent.folder.id),
-                                    size = chipMetrics.iconSizeDp.dp,
-                                    iconShape = iconShape,
-                                    pinnedShortcuts = state.pinnedShortcuts,
-                                    shortcutIcons = shortcutIcons,
-                                    cachedContacts = state.cachedContacts,
-                                    cachedContactPhotos = cachedContactPhotos
-                                )
-                            }
-                            is ResolvedRecentSearch.ContactItem -> {
-                                ContactAvatarIcon(
-                                    displayName = recent.contact.displayName,
-                                    photo = cachedContactPhotos[recent.contact.lookupKey],
-                                    size = chipMetrics.iconSizeDp.dp,
-                                    iconShape = iconShape,
-                                    showBadge = false
-                                )
+                        CompositionLocalProvider(LocalNotificationBadgesByPackage provides emptyMap()) {
+                            when (recent) {
+                                is ResolvedRecentSearch.AppItem -> {
+                                    AppIconImage(
+                                        app = recent.app,
+                                        size = chipMetrics.iconSizeDp.dp,
+                                        iconShape = iconShape,
+                                        showNotificationBadge = false
+                                    )
+                                }
+                                is ResolvedRecentSearch.ShortcutItem -> {
+                                    PinnedShortcutIcon(
+                                        shortcut = recent.shortcut,
+                                        icon = shortcutIcons[recent.shortcut.id],
+                                        parentAppIcon = appIconByPackage[recent.shortcut.packageName],
+                                        size = chipMetrics.iconSizeDp.dp,
+                                        iconShape = iconShape
+                                    )
+                                }
+                                is ResolvedRecentSearch.FolderItem -> {
+                                    FolderPreviewIcon(
+                                        folder = recent.folder,
+                                        appsByKey = appsByKey,
+                                        isLinked = state.isFolderLinked(recent.folder.id),
+                                        size = chipMetrics.iconSizeDp.dp,
+                                        iconShape = iconShape,
+                                        pinnedShortcuts = state.pinnedShortcuts,
+                                        shortcutIcons = shortcutIcons,
+                                        cachedContacts = state.cachedContacts,
+                                        cachedContactPhotos = cachedContactPhotos,
+                                        showNotificationBadge = false
+                                    )
+                                }
+                                is ResolvedRecentSearch.ContactItem -> {
+                                    ContactAvatarIcon(
+                                        displayName = recent.contact.displayName,
+                                        photo = cachedContactPhotos[recent.contact.lookupKey],
+                                        size = chipMetrics.iconSizeDp.dp,
+                                        iconShape = iconShape,
+                                        showBadge = false
+                                    )
+                                }
                             }
                         }
                         Spacer(modifier = Modifier.width(chipMetrics.iconLabelGapDp.dp))
@@ -3263,8 +3375,21 @@ private fun LazyGridScope.drawerRecentSearchChipRows(
                             style = chipTextStyle,
                             color = palette.textPrimary,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = isFixedCols)
                         )
+                        if (recentBadge != null && recentBadge.count > 0) {
+                            Spacer(modifier = Modifier.width(5.dp))
+                            NotificationCountBadge(
+                                count = recentBadge.count,
+                                hasUnseen = recentBadge.hasUnseen
+                            )
+                        }
+                    }
+                }
+                if (isFixedCols) {
+                    repeat(drawerChipColumns - rowItems.size) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -3291,11 +3416,14 @@ private fun LazyGridScope.drawerUnifiedChipRows(
             when (tile) {
                 is DrawerUnifiedTile.AppTile ->
                     if ((env.notificationBadgesByPackage[tile.app.packageName]?.count ?: 0) > 0) 24f else 0f
+                is DrawerUnifiedTile.ShortcutTile ->
+                    if ((drawerShortcutBadgeInfo(tile.shortcut, env.notificationBadgesByPackage)?.count ?: 0) > 0) 24f else 0f
                 else -> 0f
             }
         }
     )
     with(env) {
+        val isFixedCols = drawerChipColumns > CompactChipConfig.AUTO_COLUMNS
         val maxChipWidth = ((drawerWidthPx / drawerDensity) * 0.96f).coerceAtLeast(120f).dp
         items(
             items = rows.withIndex().toList(),
@@ -3308,6 +3436,7 @@ private fun LazyGridScope.drawerUnifiedChipRows(
                 horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val cellModifier = if (isFixedCols) Modifier.weight(1f) else Modifier
                 rowTiles.forEach { tile ->
                     when (tile) {
                         is DrawerUnifiedTile.AppTile -> {
@@ -3323,6 +3452,8 @@ private fun LazyGridScope.drawerUnifiedChipRows(
                                 maxChipWidth = maxChipWidth,
                                 isTransparentSurface = isTransparentDrawerSurface,
                                 notificationBadge = notificationBadgesByPackage[app.packageName],
+                                fillLabelWeight = isFixedCols,
+                                modifier = cellModifier,
                                 onBoundsChanged = { rect -> onRegisterDrawerBounds("app:${app.key}", rect) },
                                 onDisposeBounds = { onUnregisterDrawerBounds("app:${app.key}") },
                                 onClick = {
@@ -3355,6 +3486,9 @@ private fun LazyGridScope.drawerUnifiedChipRows(
                                 textStyle = chipTextStyle,
                                 maxChipWidth = maxChipWidth,
                                 isTransparentSurface = isTransparentDrawerSurface,
+                                notificationBadge = drawerShortcutBadgeInfo(sc, notificationBadgesByPackage),
+                                fillLabelWeight = isFixedCols,
+                                modifier = cellModifier,
                                 onBoundsChanged = { rect -> onRegisterDrawerBounds("shortcut:${sc.id}", rect) },
                                 onDisposeBounds = { onUnregisterDrawerBounds("shortcut:${sc.id}") },
                                 onClick = {
@@ -3388,6 +3522,8 @@ private fun LazyGridScope.drawerUnifiedChipRows(
                                 textStyle = chipTextStyle,
                                 maxChipWidth = maxChipWidth,
                                 isTransparentSurface = isTransparentDrawerSurface,
+                                fillLabelWeight = isFixedCols,
+                                modifier = cellModifier,
                                 onBoundsChanged = { rect -> onRegisterDrawerBounds("contact:${contact.lookupKey}", rect) },
                                 onDisposeBounds = { onUnregisterDrawerBounds("contact:${contact.lookupKey}") },
                                 onClick = {
@@ -3408,6 +3544,11 @@ private fun LazyGridScope.drawerUnifiedChipRows(
                                 )
                             }
                         }
+                    }
+                }
+                if (isFixedCols) {
+                    repeat(drawerChipColumns - rowTiles.size) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }

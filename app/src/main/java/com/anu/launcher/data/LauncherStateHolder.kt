@@ -1083,6 +1083,11 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(compactChipSizePercent = clamped)) }
     }
 
+    fun setDrawerCompactChipColumns(columns: Int) {
+        val sanitized = CompactChipConfig.sanitizeColumns(columns)
+        update { it.copy(settings = it.settings.copy(drawerCompactChipColumns = sanitized)) }
+    }
+
     fun setDrawerHeightPercent(percent: Int) {
         val clamped = percent.coerceIn(
             DrawerLayoutConfig.MIN_HEIGHT_PERCENT,

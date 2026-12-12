@@ -91,6 +91,10 @@ import com.anu.launcher.ui.screens.DrawerOverflowMenuButton
 import com.anu.launcher.ui.screens.DrawerSortButton
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.text.TextStyle
+import com.anu.launcher.model.CompactChipMetrics
+import com.anu.launcher.model.LauncherBuiltinShortcuts
 
 
 class NotificationCardQuickHubBridge(
@@ -643,78 +647,66 @@ internal fun NotificationCardQuickContainerCard(
                 val chipMetrics = remember(container.chipSizePercent, state.settings.compactChipSizePercent) {
                     CompactChipConfig.metrics(container.chipSizePercent ?: state.settings.compactChipSizePercent)
                 }
+                val chipCols = CompactChipConfig.sanitizeColumns(container.chipColumns)
                 val chipShape = RoundedCornerShape(
                     minOf(cardCornerRadius, chipMetrics.cornerRadiusDp.dp).coerceAtLeast(8.dp)
                 )
                 val badgesByPackage = LocalNotificationBadgesByPackage.current
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
-                    verticalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp)
-                ) {
-                    items.forEach { tile ->
-                        var tileBounds by remember(tile.uniqueKey) { mutableStateOf<Rect?>(null) }
-                        val tileBadge = quickHubChipBadgeInfo(tile, bridge.appsByKey, badgesByPackage)
-                        val isTilePinned = when (tile) {
-                            is QuickHubTileItem.AppTile -> tile.isPinned
-                            is QuickHubTileItem.ShortcutTile -> tile.isPinned
-                            else -> false
+                val chipBg = palette.cardSurfaceElevated.copy(alpha = if (palette.isTransparentTheme) 0.78f else 0.95f)
+                val chipLabelStyle = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = chipMetrics.textSizeSp.sp,
+                    lineHeight = (chipMetrics.textSizeSp + 3f).sp
+                )
+                if (chipCols > CompactChipConfig.AUTO_COLUMNS) {
+                    val chipRows = remember(items, chipCols) { items.chunked(chipCols) }
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp)
+                    ) {
+                        chipRows.forEach { rowTiles ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                rowTiles.forEach { tile ->
+                                    QuickHubCompactChipItem(
+                                        tile = tile,
+                                        bridge = bridge,
+                                        iconShape = iconShape,
+                                        chipMetrics = chipMetrics,
+                                        chipShape = chipShape,
+                                        chipBg = chipBg,
+                                        chipLabelStyle = chipLabelStyle,
+                                        badgesByPackage = badgesByPackage,
+                                        fillLabelWeight = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat(chipCols - rowTiles.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
                         }
-                        Row(
-                            modifier = Modifier
-                                .onGloballyPositioned { tileBounds = it.boundsInRoot() }
-                                .clip(chipShape)
-                                .background(palette.cardSurfaceElevated.copy(alpha = if (palette.isTransparentTheme) 0.78f else 0.95f))
-                                .border(0.75.dp, palette.borderSubtle, chipShape)
-                                .combinedClickable(
-                                    onClick = { triggerQuickHubTileClick(tile, tileBounds, bridge) },
-                                    onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        triggerQuickHubTileLongPress(tile, tileBounds, bridge)
-                                    }
-                                )
-                                .padding(
-                                    start = chipMetrics.hPadStartDp.dp,
-                                    end = chipMetrics.hPadEndDp.dp,
-                                    top = chipMetrics.vPadDp.dp,
-                                    bottom = chipMetrics.vPadDp.dp
-                                ),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            QuickHubTileIcon(
+                    }
+                } else {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
+                        verticalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp)
+                    ) {
+                        items.forEach { tile ->
+                            QuickHubCompactChipItem(
                                 tile = tile,
-                                size = chipMetrics.iconSizeDp.dp,
                                 bridge = bridge,
                                 iconShape = iconShape,
-                                showBadges = false
+                                chipMetrics = chipMetrics,
+                                chipShape = chipShape,
+                                chipBg = chipBg,
+                                chipLabelStyle = chipLabelStyle,
+                                badgesByPackage = badgesByPackage,
+                                fillLabelWeight = false
                             )
-                            Spacer(modifier = Modifier.width(chipMetrics.iconLabelGapDp.dp))
-                            Text(
-                                text = tile.label,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontSize = chipMetrics.textSizeSp.sp,
-                                    lineHeight = (chipMetrics.textSizeSp + 3f).sp
-                                ),
-                                color = palette.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (isTilePinned) {
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_pin),
-                                    contentDescription = "Pinned",
-                                    tint = palette.primary,
-                                    modifier = Modifier.size(chipMetrics.pinIconSizeDp.dp)
-                                )
-                            }
-                            if (tileBadge != null && tileBadge.count > 0) {
-                                Spacer(modifier = Modifier.width(5.dp))
-                                NotificationCountBadge(
-                                    count = tileBadge.count,
-                                    hasUnseen = tileBadge.hasUnseen
-                                )
-                            }
                         }
                     }
                 }
@@ -777,6 +769,87 @@ internal fun NotificationCardQuickContainerCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun QuickHubCompactChipItem(
+    tile: QuickHubTileItem,
+    bridge: NotificationCardQuickHubBridge,
+    iconShape: IconShapeOption,
+    chipMetrics: CompactChipMetrics,
+    chipShape: RoundedCornerShape,
+    chipBg: Color,
+    chipLabelStyle: TextStyle,
+    badgesByPackage: Map<String, NotificationBadgeInfo>,
+    fillLabelWeight: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val haptic = LocalHapticFeedback.current
+    var tileBounds by remember(tile.uniqueKey) { mutableStateOf<Rect?>(null) }
+    val tileBadge = quickHubChipBadgeInfo(tile, bridge.launcherState, bridge.appsByKey, badgesByPackage)
+    val isTilePinned = when (tile) {
+        is QuickHubTileItem.AppTile -> tile.isPinned
+        is QuickHubTileItem.ShortcutTile -> tile.isPinned
+        else -> false
+    }
+    Row(
+        modifier = modifier
+            .onGloballyPositioned { tileBounds = it.boundsInRoot() }
+            .clip(chipShape)
+            .background(chipBg)
+            .border(0.75.dp, palette.borderSubtle, chipShape)
+            .combinedClickable(
+                onClick = { triggerQuickHubTileClick(tile, tileBounds, bridge) },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    triggerQuickHubTileLongPress(tile, tileBounds, bridge)
+                }
+            )
+            .padding(
+                start = chipMetrics.hPadStartDp.dp,
+                end = chipMetrics.hPadEndDp.dp,
+                top = chipMetrics.vPadDp.dp,
+                bottom = chipMetrics.vPadDp.dp
+            ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CompositionLocalProvider(LocalNotificationBadgesByPackage provides emptyMap()) {
+            QuickHubTileIcon(
+                tile = tile,
+                size = chipMetrics.iconSizeDp.dp,
+                bridge = bridge,
+                iconShape = iconShape,
+                showBadges = false
+            )
+        }
+        Spacer(modifier = Modifier.width(chipMetrics.iconLabelGapDp.dp))
+        Text(
+            text = tile.label,
+            style = chipLabelStyle,
+            color = palette.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = fillLabelWeight)
+        )
+        if (isTilePinned) {
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                painter = painterResource(R.drawable.ic_pin),
+                contentDescription = "Pinned",
+                tint = palette.primary,
+                modifier = Modifier.size(chipMetrics.pinIconSizeDp.dp)
+            )
+        }
+        if (tileBadge != null && tileBadge.count > 0) {
+            Spacer(modifier = Modifier.width(5.dp))
+            NotificationCountBadge(
+                count = tileBadge.count,
+                hasUnseen = tileBadge.hasUnseen
+            )
+        }
+    }
+}
+
 @Composable
 private fun QuickHubTileIcon(
     tile: QuickHubTileItem,
@@ -825,15 +898,34 @@ private fun QuickHubTileIcon(
 
 private fun quickHubChipBadgeInfo(
     tile: QuickHubTileItem,
+    state: LauncherState,
     appsByKey: Map<String, AppInfo>,
     badgesByPackage: Map<String, NotificationBadgeInfo>
 ): NotificationBadgeInfo? = when (tile) {
     is QuickHubTileItem.AppTile -> badgesByPackage[tile.app.packageName]
+    is QuickHubTileItem.ShortcutTile -> {
+        if (LauncherBuiltinShortcuts.isAllNotifications(tile.shortcut)) {
+            var total = 0
+            var anyUnseen = false
+            badgesByPackage.values.forEach { info ->
+                total += info.count
+                if (info.hasUnseen) anyUnseen = true
+            }
+            if (total > 0) NotificationBadgeInfo(total, anyUnseen) else null
+        } else {
+            null
+        }
+    }
     is QuickHubTileItem.FolderTile -> {
+        val allAppKeys = if (SmartFolders.isSmartFolder(tile.folder.id)) {
+            tile.folder.appKeys
+        } else {
+            state.collectFolderAppKeysRecursive(tile.folder.id)
+        }
         var total = 0
         var anyUnseen = false
         val seenPkgs = HashSet<String>()
-        tile.folder.appKeys.forEach { ak ->
+        allAppKeys.forEach { ak ->
             val pkg = appsByKey[ak]?.packageName ?: return@forEach
             if (seenPkgs.add(pkg)) {
                 badgesByPackage[pkg]?.let { info ->

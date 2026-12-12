@@ -422,6 +422,22 @@ internal fun AppDrawerSettingsSection(
             onValueChange = { stateHolder.setCompactChipSizePercent(it) }
         )
 
+        if (settings.drawerLayoutStyle == DrawerLayoutStyle.COMPACT_CHIPS) {
+            Spacer(modifier = Modifier.height(6.dp))
+            GridStepperRow(
+                title = if (settings.drawerCompactChipColumns == CompactChipConfig.AUTO_COLUMNS) {
+                    "Chip columns (Auto)"
+                } else {
+                    "Chip columns"
+                },
+                value = settings.drawerCompactChipColumns,
+                min = CompactChipConfig.AUTO_COLUMNS,
+                max = CompactChipConfig.MAX_COLUMNS,
+                step = 1,
+                onChange = { stateHolder.setDrawerCompactChipColumns(it) }
+            )
+        }
+
         Spacer(modifier = Modifier.height(8.dp))
 
         GridStepperRow(

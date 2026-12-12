@@ -534,7 +534,10 @@ internal fun parseNotificationCardContainersJson(arr: JSONArray?): List<Notifica
                         )
                     } else {
                         null
-                    }
+                    },
+                    chipColumns = CompactChipConfig.sanitizeColumns(
+                        obj.optInt("chipColumns", CompactChipConfig.DEFAULT_COLUMNS)
+                    )
                 )
             )
         }
@@ -583,6 +586,9 @@ internal fun notificationCardContainersToJson(containers: List<NotificationCardI
             }
             container.chipSizePercent?.let {
                 put("chipSizePercent", CompactChipConfig.sanitizeSizePercent(it))
+            }
+            if (container.chipColumns != CompactChipConfig.DEFAULT_COLUMNS) {
+                put("chipColumns", CompactChipConfig.sanitizeColumns(container.chipColumns))
             }
         }
         containersArr.put(cObj)
