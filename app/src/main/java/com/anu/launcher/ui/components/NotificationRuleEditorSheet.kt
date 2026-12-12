@@ -195,10 +195,10 @@ fun NotificationRulesSheetDialog(
                                     )
                                 }
                                 if (rule.titleMatchMode != NotificationTextMatchMode.IGNORE && rule.titlePattern.isNotBlank()) {
-                                    add("Title ${rule.titleMatchMode.label.lowercase()}: "${rule.titlePattern}"")
+                                    add("Title ${rule.titleMatchMode.label.lowercase()}: \"${rule.titlePattern}\"")
                                 }
                                 if (rule.textMatchMode != NotificationTextMatchMode.IGNORE && rule.textPattern.isNotBlank()) {
-                                    add("Text ${rule.textMatchMode.label.lowercase()}: "${rule.textPattern}"")
+                                    add("Text ${rule.textMatchMode.label.lowercase()}: \"${rule.textPattern}\"")
                                 }
                                 if (rule.flagFilter != NotificationFlagFilter.ANY) {
                                     add(rule.flagFilter.label)
