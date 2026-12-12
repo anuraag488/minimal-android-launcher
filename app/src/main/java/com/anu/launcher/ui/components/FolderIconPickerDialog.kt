@@ -48,6 +48,7 @@ import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.FolderIconCategory
 import com.anu.launcher.model.FolderIconDefaults
+import com.anu.launcher.model.FolderIconGroup
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
@@ -59,37 +60,112 @@ internal fun folderCategoryDrawableResForKey(storageKey: String?): Int? {
 }
 
 internal fun folderCategoryDrawableRes(category: FolderIconCategory): Int = when (category) {
+    // Work & Study
     FolderIconCategory.WORK -> R.drawable.ic_cat_work
-    FolderIconCategory.GAMES -> R.drawable.ic_cat_games
-    FolderIconCategory.FINANCE -> R.drawable.ic_cat_finance
-    FolderIconCategory.SHOPPING -> R.drawable.ic_cat_shopping
-    FolderIconCategory.SOCIAL -> R.drawable.ic_cat_social
+    FolderIconCategory.NOTES -> R.drawable.ic_cat_notes
+    FolderIconCategory.TASKS -> R.drawable.ic_cat_tasks
+    FolderIconCategory.CALENDAR -> R.drawable.ic_calendar
+    FolderIconCategory.SCHOOL -> R.drawable.ic_cat_school
+    FolderIconCategory.BOOKS -> R.drawable.ic_cat_books
+    FolderIconCategory.NEWS -> R.drawable.ic_cat_news
+    FolderIconCategory.DOCUMENT -> R.drawable.ic_cat_document
+    FolderIconCategory.CALCULATOR -> R.drawable.ic_cat_calculator
+    FolderIconCategory.CHART -> R.drawable.ic_cat_chart
+    FolderIconCategory.TRANSLATE -> R.drawable.ic_cat_translate
+    FolderIconCategory.SCIENCE -> R.drawable.ic_cat_science
+
+    // Communication
     FolderIconCategory.CHAT -> R.drawable.ic_message
     FolderIconCategory.CALL -> R.drawable.ic_call
     FolderIconCategory.MAIL -> R.drawable.ic_cat_mail
+    FolderIconCategory.SOCIAL -> R.drawable.ic_cat_social
+    FolderIconCategory.FORUM -> R.drawable.ic_cat_forum
+    FolderIconCategory.VIDEO_CALL -> R.drawable.ic_cat_video_call
+    FolderIconCategory.CONTACTS -> R.drawable.ic_person
+    FolderIconCategory.BROADCAST -> R.drawable.ic_cat_broadcast
+    FolderIconCategory.SEND -> R.drawable.ic_send
+    FolderIconCategory.SHARE -> R.drawable.ic_share
+    FolderIconCategory.LINK -> R.drawable.ic_link
+
+    // Media
     FolderIconCategory.CAMERA -> R.drawable.ic_cat_camera
+    FolderIconCategory.GALLERY -> R.drawable.ic_cat_gallery
     FolderIconCategory.MUSIC -> R.drawable.ic_cat_music
+    FolderIconCategory.HEADPHONES -> R.drawable.ic_cat_headphones
     FolderIconCategory.VIDEO -> R.drawable.ic_cat_video
-    FolderIconCategory.BOOKS -> R.drawable.ic_cat_books
-    FolderIconCategory.NEWS -> R.drawable.ic_cat_news
+    FolderIconCategory.TV -> R.drawable.ic_cat_tv
+    FolderIconCategory.PLAY -> R.drawable.ic_media_play
+    FolderIconCategory.MIC -> R.drawable.ic_cat_mic
+    FolderIconCategory.RADIO -> R.drawable.ic_cat_radio
+    FolderIconCategory.PALETTE -> R.drawable.ic_cat_palette
+    FolderIconCategory.BRUSH -> R.drawable.ic_cat_brush
+    FolderIconCategory.TICKET -> R.drawable.ic_cat_ticket
+
+    // Finance & Shopping
+    FolderIconCategory.FINANCE -> R.drawable.ic_cat_finance
+    FolderIconCategory.BANK -> R.drawable.ic_cat_bank
+    FolderIconCategory.CARD -> R.drawable.ic_cat_card
+    FolderIconCategory.MONEY -> R.drawable.ic_cat_money
+    FolderIconCategory.STOCKS -> R.drawable.ic_cat_stocks
+    FolderIconCategory.SAVINGS -> R.drawable.ic_cat_savings
+    FolderIconCategory.RECEIPT -> R.drawable.ic_cat_receipt
+    FolderIconCategory.SHOPPING -> R.drawable.ic_cat_shopping
+    FolderIconCategory.CART -> R.drawable.ic_cat_cart
+    FolderIconCategory.STORE -> R.drawable.ic_cat_store
+    FolderIconCategory.TAG -> R.drawable.ic_cat_tag
+
+    // Travel & Food
     FolderIconCategory.TRAVEL -> R.drawable.ic_cat_travel
     FolderIconCategory.MAPS -> R.drawable.ic_cat_maps
+    FolderIconCategory.CAR -> R.drawable.ic_cat_car
+    FolderIconCategory.TRANSIT -> R.drawable.ic_cat_transit
+    FolderIconCategory.BIKE -> R.drawable.ic_cat_bike
+    FolderIconCategory.HOTEL -> R.drawable.ic_cat_hotel
+    FolderIconCategory.LUGGAGE -> R.drawable.ic_cat_luggage
+    FolderIconCategory.COMPASS -> R.drawable.ic_cat_compass
     FolderIconCategory.FOOD -> R.drawable.ic_cat_food
+    FolderIconCategory.COFFEE -> R.drawable.ic_cat_coffee
+    FolderIconCategory.PIZZA -> R.drawable.ic_cat_pizza
+    FolderIconCategory.GIFT -> R.drawable.ic_cat_gift
+
+    // Home & Health
+    FolderIconCategory.HOME -> R.drawable.ic_home
     FolderIconCategory.HEALTH -> R.drawable.ic_cat_health
+    FolderIconCategory.RUN -> R.drawable.ic_cat_run
+    FolderIconCategory.HEART -> R.drawable.ic_media_favorite
+    FolderIconCategory.MEDICAL -> R.drawable.ic_cat_medical
+    FolderIconCategory.SLEEP -> R.drawable.ic_cat_sleep
+    FolderIconCategory.WEATHER -> R.drawable.ic_weather
+    FolderIconCategory.LIGHT -> R.drawable.ic_cat_light
+    FolderIconCategory.POWER -> R.drawable.ic_cat_power
+    FolderIconCategory.PETS -> R.drawable.ic_cat_pets
+    FolderIconCategory.NATURE -> R.drawable.ic_cat_nature
+    FolderIconCategory.CLOCK -> R.drawable.ic_cat_clock
+
+    // Tech & Tools
     FolderIconCategory.TOOLS -> R.drawable.ic_cat_tools
     FolderIconCategory.CODE -> R.drawable.ic_cat_code
+    FolderIconCategory.TERMINAL -> R.drawable.ic_cat_terminal
     FolderIconCategory.WEB -> R.drawable.ic_cat_web
     FolderIconCategory.CLOUD -> R.drawable.ic_cat_cloud
-    FolderIconCategory.SCHOOL -> R.drawable.ic_cat_school
-    FolderIconCategory.NOTES -> R.drawable.ic_cat_notes
-    FolderIconCategory.SPARKLE -> R.drawable.ic_cat_sparkle
-    FolderIconCategory.CALENDAR -> R.drawable.ic_calendar
-    FolderIconCategory.WEATHER -> R.drawable.ic_weather
-    FolderIconCategory.HOME -> R.drawable.ic_home
-    FolderIconCategory.FAVORITES -> R.drawable.ic_star
+    FolderIconCategory.STORAGE -> R.drawable.ic_cat_storage
+    FolderIconCategory.DOWNLOAD -> R.drawable.ic_cat_download
     FolderIconCategory.SECURITY -> R.drawable.ic_lock
+    FolderIconCategory.SHIELD -> R.drawable.ic_cat_shield
+    FolderIconCategory.KEY -> R.drawable.ic_cat_key
+    FolderIconCategory.WIFI -> R.drawable.ic_cat_wifi
     FolderIconCategory.SETTINGS -> R.drawable.ic_settings
+
+    // Games & More
+    FolderIconCategory.GAMES -> R.drawable.ic_cat_games
+    FolderIconCategory.SPORTS -> R.drawable.ic_cat_sports
+    FolderIconCategory.TROPHY -> R.drawable.ic_cat_trophy
+    FolderIconCategory.SPARKLE -> R.drawable.ic_cat_sparkle
+    FolderIconCategory.ROCKET -> R.drawable.ic_cat_rocket
+    FolderIconCategory.FIRE -> R.drawable.ic_cat_fire
+    FolderIconCategory.FAVORITES -> R.drawable.ic_star
     FolderIconCategory.ALERTS -> R.drawable.ic_notifications
+    FolderIconCategory.WIDGETS -> R.drawable.ic_widgets
     FolderIconCategory.APPS -> R.drawable.ic_apps
 }
 
@@ -107,13 +183,15 @@ fun FolderIconPickerDialog(
     onSave: (iconCategory: String?, iconColorArgb: Int?) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    var useCategoryIcon by remember(folder.id) {
-        mutableStateOf(FolderIconCategory.fromStorageKeyOrNull(folder.iconCategory) != null)
+    val initialCategory = remember(folder.iconCategory) {
+        FolderIconCategory.fromStorageKeyOrNull(folder.iconCategory)
     }
+    var useCategoryIcon by remember(folder.id) { mutableStateOf(initialCategory != null) }
     var selectedCategory by remember(folder.id) {
-        mutableStateOf(
-            FolderIconCategory.fromStorageKeyOrNull(folder.iconCategory) ?: FolderIconCategory.WORK
-        )
+        mutableStateOf(initialCategory ?: FolderIconCategory.WORK)
+    }
+    var selectedGroup by remember(folder.id) {
+        mutableStateOf<FolderIconGroup?>(initialCategory?.group)
     }
     var selectedColorArgb by remember(folder.id) { mutableStateOf(folder.iconColorArgb) }
     var searchQuery by remember(folder.id) { mutableStateOf("") }
@@ -125,22 +203,26 @@ fun FolderIconPickerDialog(
         )
     }
 
-    val filteredCategories = remember(searchQuery) {
+    val filteredCategories = remember(searchQuery, selectedGroup) {
         val q = searchQuery.trim()
-        if (q.isEmpty()) {
-            FolderIconCategory.entries
-        } else {
+        if (q.isNotEmpty()) {
+            // Search across all categories regardless of selected tab
             FolderIconCategory.entries.filter { cat ->
                 AppSearchMatcher.labelOrPackageMatchRank(cat.label, "", q) >= 0 ||
-                    cat.keywords.contains(q, ignoreCase = true)
+                    cat.keywords.contains(q, ignoreCase = true) ||
+                    cat.group.label.contains(q, ignoreCase = true)
             }
+        } else if (selectedGroup != null) {
+            FolderIconCategory.entries.filter { it.group == selectedGroup }
+        } else {
+            FolderIconCategory.entries
         }
     }
     val categoryRows = remember(filteredCategories) { filteredCategories.chunked(4) }
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.88f
+        maxHeightFraction = 0.90f
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(
@@ -303,10 +385,64 @@ fun FolderIconPickerDialog(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search icons (work, games, finance, music…)") },
+                    placeholder = { Text("Search ${FolderIconCategory.entries.size} icons (bank, train, tv, vpn…)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                if (searchQuery.isBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val allSelected = selectedGroup == null
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (allSelected) palette.primaryContainer else palette.cardSurfaceSubtle)
+                                .border(
+                                    width = if (allSelected) 1.5.dp else 1.dp,
+                                    color = if (allSelected) palette.primary else palette.borderSubtle,
+                                    shape = RoundedCornerShape(999.dp)
+                                )
+                                .clickable { selectedGroup = null }
+                                .padding(horizontal = 11.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = "All (${FolderIconCategory.entries.size})",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (allSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (allSelected) palette.onPrimaryContainer else palette.textSecondary
+                            )
+                        }
+                        FolderIconGroup.entries.forEach { grp ->
+                            val isSel = selectedGroup == grp
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (isSel) palette.primaryContainer else palette.cardSurfaceSubtle)
+                                    .border(
+                                        width = if (isSel) 1.5.dp else 1.dp,
+                                        color = if (isSel) palette.primary else palette.borderSubtle,
+                                        shape = RoundedCornerShape(999.dp)
+                                    )
+                                    .clickable { selectedGroup = grp }
+                                    .padding(horizontal = 11.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = grp.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSel) palette.onPrimaryContainer else palette.textSecondary
+                                )
+                            }
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -315,7 +451,7 @@ fun FolderIconPickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
-                        .heightIn(max = 280.dp)
+                        .heightIn(max = 270.dp)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {

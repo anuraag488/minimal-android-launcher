@@ -1515,7 +1515,8 @@ private fun GroupedAppNotificationCard(
     val palette = LocalLauncherPalette.current
     val shape = RoundedCornerShape(cardCornerRadius)
     val latest = items.first()
-    val hasUnseen = items.any { !NotificationUiRuntimeStore.isNotificationSeen(it) }
+    val unseenCount = items.count { !NotificationUiRuntimeStore.isNotificationSeen(it) }
+    val hasUnseen = unseenCount > 0
     val clearableKeys = remember(items) {
         items.filter { it.isClearable && !it.isMedia && !it.isOngoing }.map { it.key }
     }
@@ -1615,6 +1616,24 @@ private fun GroupedAppNotificationCard(
                         count = items.size,
                         hasUnseen = hasUnseen
                     )
+                    if (unseenCount > 0) {
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color(0xFF16A34A).copy(alpha = if (palette.isDark) 0.28f else 0.16f))
+                                .clickable { NotificationUiRuntimeStore.markNotificationsSeen(items) }
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = "+$unseenCount new",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (palette.isDark) Color(0xFF4ADE80) else Color(0xFF15803D),
+                                maxLines = 1
+                            )
+                        }
+                    }
                     if (relTime.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
