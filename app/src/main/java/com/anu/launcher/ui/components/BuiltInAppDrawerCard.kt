@@ -3,21 +3,13 @@ package com.anu.launcher.ui.components
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -40,13 +32,10 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.R
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.model.AppInfo
@@ -72,7 +61,6 @@ import com.anu.launcher.ui.screens.AppDrawerOverlay
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
 class AppDrawerWidgetHostBridge(
     val isFullDrawerOpen: Boolean,
@@ -204,7 +192,6 @@ fun BuiltInAppDrawerCard(
     var fallbackSearchQuery by remember(item.id) { mutableStateOf("") }
     var fallbackAzLetter by remember(item.id) { mutableStateOf<String?>(null) }
     var fallbackFilterMode by remember(item.id) { mutableStateOf(DrawerFilterMode.ALL) }
-    var scrollToTopTrigger by remember(item.id) { mutableStateOf(0) }
     val widgetSearchQuery = bridge?.getWidgetSearchQuery?.invoke(item.id) ?: fallbackSearchQuery
     val widgetAzLetter = bridge?.getWidgetAzLetter?.invoke(item.id) ?: fallbackAzLetter
     val widgetFilterMode = bridge?.getWidgetFilterMode?.invoke(item.id) ?: fallbackFilterMode
@@ -269,7 +256,6 @@ fun BuiltInAppDrawerCard(
         NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
     )
     val outerShape = RoundedCornerShape(safeRadiusDp.dp)
-    val headerBarRadius = (safeRadiusDp * 0.6f).roundToInt().coerceIn(0, safeRadiusDp).dp
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -310,83 +296,6 @@ fun BuiltInAppDrawerCard(
                     bottom = if (isResizing) 10.dp else 6.dp
                 )
         ) {
-            if (!isResizing) {
-                // Sleek App Drawer-style top handle strip: long-press or tap resize icon to resize/move; swipe down triggers Home swipe-down
-                val handleSwipeAction = bridge?.onSwipeDownAtTop
-                val handleSwipeThresholdPx = with(LocalDensity.current) { 44.dp.toPx() }
-                val topStripShape = RoundedCornerShape(headerBarRadius.coerceAtLeast(10.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(24.dp)
-                        .clip(topStripShape)
-                        .background(palette.cardSurfaceSubtle)
-                        .border(0.75.dp, palette.borderSubtle, topStripShape)
-                        .pointerInput(handleSwipeAction, handleSwipeThresholdPx) {
-                            if (handleSwipeAction == null) return@pointerInput
-                            var pullDown = 0f
-                            var triggered = false
-                            detectVerticalDragGestures(
-                                onDragStart = {
-                                    pullDown = 0f
-                                    triggered = false
-                                },
-                                onVerticalDrag = { _, dragAmount ->
-                                    if (triggered) return@detectVerticalDragGestures
-                                    if (dragAmount > 0f) {
-                                        pullDown += dragAmount
-                                        if (pullDown >= handleSwipeThresholdPx) {
-                                            triggered = true
-                                            handleSwipeAction()
-                                        }
-                                    } else {
-                                        pullDown = 0f
-                                    }
-                                }
-                            )
-                        }
-                        .combinedClickable(
-                            onClick = {
-                                keyboardController?.hide()
-                                focusManager.clearFocus()
-                                scrollToTopTrigger++
-                            },
-                            onLongClick = {
-                                keyboardController?.hide()
-                                focusManager.clearFocus()
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onLongPressCard()
-                            }
-                        )
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .width(40.dp)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(palette.borderStrong)
-                    )
-                    if (!state.settings.lockLayoutEditing) {
-                        IconButton(
-                            onClick = onLongPressCard,
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .padding(end = 4.dp)
-                                .size(22.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_resize),
-                                contentDescription = "Resize or move App Drawer widget",
-                                tint = palette.textSecondary,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-            }
-
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -410,7 +319,6 @@ fun BuiltInAppDrawerCard(
                     onSelectSortMode = { mode -> bridge?.onSelectSortMode?.invoke(mode) },
                     autoFocusSearch = false,
                     refreshKey = refreshKey,
-                    scrollToTopTrigger = scrollToTopTrigger,
                     isDraggingOverHome = bridge?.isDraggingOverHome == true,
                     isDraggingDrawerAppInDrawer = bridge != null && !bridge.isFullDrawerOpen && bridge.isDraggingDrawerAppInDrawer,
                     draggedAppKey = if (bridge != null && !bridge.isFullDrawerOpen) bridge.draggedAppKey else null,
@@ -556,6 +464,16 @@ fun BuiltInAppDrawerCard(
                         bridge?.onCancelDrag?.invoke()
                     },
                     isEmbeddedWidget = true,
+                    onEmbeddedWidgetOptionsClick = if (!state.settings.lockLayoutEditing && !isResizing) {
+                        {
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongPressCard()
+                        }
+                    } else {
+                        null
+                    },
                     onEmbeddedSwipeDownAtTop = if (!isResizing) bridge?.onSwipeDownAtTop else null,
                     onEmbeddedSwipeUpAtBottom = if (!isResizing) bridge?.onSwipeUpAtBottom else null,
                     onSearchFocusChange = { focused ->

@@ -86,6 +86,7 @@ import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.CreateShortcutActivityItem
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerFilterMode
+import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGridConfig
@@ -794,6 +795,11 @@ internal fun LauncherRoot(
             ui.drawerSearchQuery.isNotEmpty() -> ui.drawerSearchQuery = ""
             ui.drawerAzFilterLetter != null -> ui.drawerAzFilterLetter = null
             ui.drawerFilterMode != DrawerFilterMode.ALL -> ui.drawerFilterMode = DrawerFilterMode.ALL
+            ui.isDrawerOpen &&
+                launcherState.settings.resetDrawerSortOnBack &&
+                launcherState.settings.drawerSortMode != DrawerSortMode.SMART -> {
+                stateHolder.setDrawerSortMode(DrawerSortMode.SMART)
+            }
             ui.isDrawerOpen -> {
                 ui.drawerAutoFocusSearch = false
                 ui.isDrawerOpen = false
@@ -814,6 +820,11 @@ internal fun LauncherRoot(
             }
             activeFilteredWidgetId != null -> {
                 ui.widgetFilterModes.remove(activeFilteredWidgetId)
+            }
+            currentPageDrawerWidgets.isNotEmpty() &&
+                launcherState.settings.resetDrawerSortOnBack &&
+                launcherState.settings.drawerSortMode != DrawerSortMode.SMART -> {
+                stateHolder.setDrawerSortMode(DrawerSortMode.SMART)
             }
             scrolledDrawerWidgetAction != null -> {
                 scrolledDrawerWidgetAction()

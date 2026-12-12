@@ -15,6 +15,7 @@ import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerSectionOption
+import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedConfig
@@ -233,16 +234,34 @@ internal fun rememberAppDrawerCatalogData(
         state.pinnedShortcuts,
         state.cachedContacts,
         state.drawerShortcutIds,
+        state.pinnedDrawerShortcutIds,
         state.drawerContactLookupKeys,
         state.folders,
         state.pages
     ) {
-        val addedShortcuts = state.pinnedShortcuts.values
+        val explicitShortcutIds = LinkedHashSet<String>().apply {
+            addAll(state.drawerShortcutIds)
+            addAll(state.pinnedDrawerShortcutIds)
+            state.folders.values.forEach { addAll(it.shortcutIds) }
+            state.pages.forEach { page ->
+                page.items.filterIsInstance<HomeItem.PinnedShortcutRef>().forEach { add(it.shortcutId) }
+            }
+        }
+        val explicitContactKeys = LinkedHashSet<String>().apply {
+            addAll(state.drawerContactLookupKeys)
+            state.folders.values.forEach { addAll(it.contactLookupKeys) }
+            state.pages.forEach { page ->
+                page.items.filterIsInstance<HomeItem.ContactRef>().forEach { add(it.lookupKey) }
+            }
+        }
+        val addedShortcuts = explicitShortcutIds
+            .mapNotNull { state.pinnedShortcuts[it] }
             .distinctBy { sc ->
                 if (!sc.shortcutId.isNullOrBlank()) "${sc.packageName}/${sc.shortcutId}" else sc.id
             }
             .map { DrawerUnifiedTile.ShortcutTile(it) }
-        val addedContacts = state.cachedContacts.values
+        val addedContacts = explicitContactKeys
+            .mapNotNull { state.cachedContacts[it] }
             .map { DrawerUnifiedTile.ContactTile(it) }
         (addedShortcuts + addedContacts).sortedBy { it.sortLabel.lowercase() }
     }

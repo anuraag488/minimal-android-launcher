@@ -371,6 +371,7 @@ internal fun AppDrawerSettingsSection(
     onDrawerAzPadWidthPercentChange: (Int) -> Unit,
     onToggleDrawerAzPadDimBackground: (Boolean) -> Unit,
     onDrawerScrollTopPositionChange: (DrawerScrollTopPosition) -> Unit,
+    onToggleResetDrawerSortOnBack: (Boolean) -> Unit,
     onToggleHideHomeAppsInDrawer: (Boolean) -> Unit,
     onToggleShowDrawerSections: (Boolean) -> Unit,
     onReorderDrawerSections: (List<DrawerSectionOption>) -> Unit,
@@ -620,6 +621,15 @@ internal fun AppDrawerSettingsSection(
         Spacer(modifier = Modifier.height(10.dp))
         HorizontalDivider(color = palette.divider)
         Spacer(modifier = Modifier.height(8.dp))
+
+        SettingToggleRow(
+            title = "Reset sort to Smart on Back",
+            subtitle = "Pressing Back while sorted by Name, Installed, or Updated returns to Smart sort",
+            checked = settings.resetDrawerSortOnBack,
+            onCheckedChange = onToggleResetDrawerSortOnBack
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
 
         SettingToggleRow(
             title = "Hide Home screen apps",

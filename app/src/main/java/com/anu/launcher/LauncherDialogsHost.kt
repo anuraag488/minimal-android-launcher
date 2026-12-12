@@ -32,7 +32,7 @@ import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationHub
-import com.anu.launcher.ui.components.AllNotificationsPreviewDialog
+import com.anu.launcher.ui.components.AllNotificationsSheetDialog
 import com.anu.launcher.ui.components.AppNotificationsPreviewDialog
 import com.anu.launcher.ui.components.ConfirmDeleteItemDialog
 import com.anu.launcher.ui.components.ConfirmExternalPinDialog
@@ -568,6 +568,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
             onToggleOpenNotificationDialogOnAppTap = { stateHolder.setOpenNotificationDialogOnAppTap(it) },
             onToggleHideOngoingNotifications = { stateHolder.setHideOngoingNotifications(it) },
             onToggleNotificationDynamicHeight = { stateHolder.setNotificationDynamicHeight(it) },
+            onToggleNotificationPushContentBelow = { stateHolder.setNotificationPushContentBelow(it) },
             onNotificationMaxHeightChange = { stateHolder.setNotificationMaxHeightDp(it) },
             onNotificationSwipeLeftActionChange = { stateHolder.setNotificationSwipeLeftAction(it) },
             onNotificationSwipeRightActionChange = { stateHolder.setNotificationSwipeRightAction(it) },
@@ -605,6 +606,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
             onDrawerAzPadWidthPercentChange = { pct -> stateHolder.setDrawerAzPadWidthPercent(pct) },
             onToggleDrawerAzPadDimBackground = { dim -> stateHolder.setDrawerAzPadDimBackground(dim) },
             onDrawerScrollTopPositionChange = { pos -> stateHolder.setDrawerScrollTopPosition(pos) },
+            onToggleResetDrawerSortOnBack = { stateHolder.setResetDrawerSortOnBack(it) },
             pinnedDrawerItemCount = launcherState.orderedPinnedDrawerItemTokens().size,
             onOpenReorderPinnedItems = { ui.isReorderPinnedDrawerOpen = true },
             onDoubleTapHomeActionChange = { action -> stateHolder.setDoubleTapHomeAction(action) },
@@ -756,7 +758,7 @@ private fun LauncherNotificationDialogsHost(
     }
 
     if (ui.isAllNotificationsDialogOpen) {
-        AllNotificationsPreviewDialog(
+        AllNotificationsSheetDialog(
             notifications = visibleNotifications,
             hasNotificationAccess = hasNotificationAccess,
             swipeLeftAction = launcherState.settings.notificationSwipeLeftAction,
@@ -795,6 +797,11 @@ private fun LauncherNotificationDialogsHost(
             onCreateRuleFromNotification = { notif ->
                 ui.isAllNotificationsDialogOpen = false
                 ui.notificationRuleEditorSeed = NotificationRuleEditorSeed(fromNotification = notif)
+            },
+            onOpenNotificationHistory = {
+                NotificationUiRuntimeStore.markNotificationsSeen(visibleNotifications)
+                ui.isAllNotificationsDialogOpen = false
+                ui.isNotificationHistoryOpen = true
             },
             onOpenNotificationRules = {
                 ui.isAllNotificationsDialogOpen = false

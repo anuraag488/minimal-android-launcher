@@ -438,6 +438,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
     onToggleOpenNotificationDialogOnAppTap: (Boolean) -> Unit,
     onToggleHideOngoingNotifications: (Boolean) -> Unit,
     onToggleNotificationDynamicHeight: (Boolean) -> Unit,
+    onToggleNotificationPushContentBelow: (Boolean) -> Unit,
     onNotificationMaxHeightChange: (Int) -> Unit,
     onNotificationSwipeLeftActionChange: (NotificationSwipeAction) -> Unit,
     onNotificationSwipeRightActionChange: (NotificationSwipeAction) -> Unit,
@@ -530,6 +531,13 @@ internal fun NotificationsWeatherCalendarSettingsSection(
                 step = NotificationWidgetConfig.HEIGHT_STEP_DP,
                 valueSuffix = "dp",
                 onChange = onNotificationMaxHeightChange
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            SettingToggleRow(
+                title = "Push content below down",
+                subtitle = "Dynamically shift icons and widgets below the Notification card downward as it expands",
+                checked = settings.notificationPushContentBelow,
+                onCheckedChange = onToggleNotificationPushContentBelow
             )
         }
 

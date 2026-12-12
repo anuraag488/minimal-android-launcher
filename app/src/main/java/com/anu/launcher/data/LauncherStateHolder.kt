@@ -313,6 +313,10 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(notificationDynamicHeight = enabled)) }
     }
 
+    fun setNotificationPushContentBelow(enabled: Boolean) {
+        update { it.copy(settings = it.settings.copy(notificationPushContentBelow = enabled)) }
+    }
+
     fun setNotificationMaxHeightDp(maxHeightDp: Int) {
         val clamped = maxHeightDp.coerceIn(
             NotificationWidgetConfig.MIN_MAX_HEIGHT_DP,
@@ -908,6 +912,10 @@ class LauncherStateHolder(
 
     fun setDrawerSortMode(mode: DrawerSortMode) {
         update { it.copy(settings = it.settings.copy(drawerSortMode = mode)) }
+    }
+
+    fun setResetDrawerSortOnBack(enabled: Boolean) {
+        update { it.copy(settings = it.settings.copy(resetDrawerSortOnBack = enabled)) }
     }
 
     fun togglePinAppInDrawer(appKey: String): Boolean {

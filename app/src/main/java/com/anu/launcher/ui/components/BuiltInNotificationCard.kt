@@ -364,7 +364,6 @@ fun BuiltInNotificationCard(
             var menuNotification by remember(item.id) { mutableStateOf<ActiveNotificationItem?>(null) }
             val hasTopSections = showWeather || showCalendar
 
-            val headerBgColor = if (isResizing) palette.dialogSurface else palette.cardSurface
             val showHeaderRow = behavior.showCardHeader
             val effectiveExpanded = notificationsExpanded && !(behavior.autoCollapseWhenEmpty && hasNotificationAccess && notifications.isEmpty())
             val pinNotifHeaderAboveList = showNotificationsSection &&
@@ -535,41 +534,18 @@ fun BuiltInNotificationCard(
                     }
 
                     if (!pinNotifHeaderAboveList && showHeaderRow) {
-                        if (notifications.isNotEmpty()) {
-                            stickyHeader(key = "notifications_divider") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(headerBgColor)
-                                        .padding(vertical = 2.dp)
-                                ) {
-                                    NotificationsSectionHeader(
-                                        count = notifications.size,
-                                        clearableCount = clearableCount,
-                                        hasAccess = hasNotificationAccess,
-                                        expanded = effectiveExpanded,
-                                        onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
-                                        badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
-                                        onOpenHistory = behavior.onOpenNotificationHistory,
-                                        onClearAll = onClearAllClearable,
-                                        onLongPress = onLongPressCard
-                                    )
-                                }
-                            }
-                        } else {
-                            item(key = "notifications_divider") {
-                                NotificationsSectionHeader(
-                                    count = notifications.size,
-                                    clearableCount = clearableCount,
-                                    hasAccess = hasNotificationAccess,
-                                    expanded = effectiveExpanded,
-                                    onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
-                                    badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
-                                    onOpenHistory = behavior.onOpenNotificationHistory,
-                                    onClearAll = onClearAllClearable,
-                                    onLongPress = onLongPressCard
-                                )
-                            }
+                        item(key = "notifications_divider") {
+                            NotificationsSectionHeader(
+                                count = notifications.size,
+                                clearableCount = clearableCount,
+                                hasAccess = hasNotificationAccess,
+                                expanded = effectiveExpanded,
+                                onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
+                                badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
+                                onOpenHistory = behavior.onOpenNotificationHistory,
+                                onClearAll = onClearAllClearable,
+                                onLongPress = onLongPressCard
+                            )
                         }
                     }
 
@@ -767,7 +743,7 @@ private fun NotificationsSectionHeader(
     }
 
     val useGlassHeaderPill = palette.isTransparentTheme || palette.cardSurface.alpha < 0.05f
-    val headerPillShape = RoundedCornerShape(badgeCornerRadius.coerceAtLeast(8.dp))
+    val headerPillShape = RoundedCornerShape(badgeCornerRadius)
     Row(
         modifier = Modifier
             .fillMaxWidth()

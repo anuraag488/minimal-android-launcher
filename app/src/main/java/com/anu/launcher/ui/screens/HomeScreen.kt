@@ -32,6 +32,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -439,9 +443,57 @@ fun HomeScreen(
                         val cellHeightDp = maxHeight / fullRows
                         val subCellWidthDp = maxWidth / state.subColumns
                         val subCellHeightDp = maxHeight / state.subRows
-                        val canvasHeightDp = subCellHeightDp * canvasSubRows
+                        val baseCanvasHeightDp = subCellHeightDp * canvasSubRows
                         val subCellWidthPx = with(density) { subCellWidthDp.toPx() }
                         val subCellHeightPx = with(density) { subCellHeightDp.toPx() }
+                        val measuredNotifHeightsPx = remember(page.id) { mutableStateMapOf<String, Int>() }
+                        val pushBelowActive = state.settings.notificationDynamicHeight &&
+                            state.settings.notificationPushContentBelow &&
+                            !isDragActive &&
+                            resizingWidgetId == null
+                        val notifCardsOnPage = remember(page.items) {
+                            page.items.filterIsInstance<HomeItem.NotificationCard>()
+                        }
+                        fun computePushOffsetDp(target: HomeItem): Dp {
+                            if (!pushBelowActive || notifCardsOnPage.isEmpty()) return 0.dp
+                            var totalExtraPx = 0f
+                            notifCardsOnPage.forEach { card ->
+                                if (card.id == target.id) return@forEach
+                                val cardBottomRow = card.row + card.rowSpan
+                                val horizOverlaps = target.col < (card.col + card.colSpan) &&
+                                    (target.col + target.colSpan) > card.col
+                                if (target.row >= cardBottomRow && horizOverlaps) {
+                                    val measuredPx = measuredNotifHeightsPx[card.id]?.toFloat() ?: 0f
+                                    val nominalPx = subCellHeightPx * card.rowSpan
+                                    val extra = (measuredPx - nominalPx).coerceAtLeast(0f)
+                                    if (extra > totalExtraPx) totalExtraPx = extra
+                                }
+                            }
+                            return with(density) { totalExtraPx.toDp() }
+                        }
+                        val extraCanvasPushDp = if (!pushBelowActive || notifCardsOnPage.isEmpty()) {
+                            0.dp
+                        } else {
+                            var maxBottomDp = baseCanvasHeightDp
+                            page.items.forEach { itItem ->
+                                val itemBottom = if (itItem is HomeItem.NotificationCard) {
+                                    val mPx = measuredNotifHeightsPx[itItem.id]?.toFloat() ?: 0f
+                                    val hDp = maxOf(subCellHeightDp * itItem.rowSpan, with(density) { mPx.toDp() })
+                                    subCellHeightDp * itItem.row + hDp
+                                } else {
+                                    subCellHeightDp * (itItem.row + itItem.rowSpan) + computePushOffsetDp(itItem)
+                                }
+                                if (itemBottom > maxBottomDp) maxBottomDp = itemBottom
+                            }
+                            (maxBottomDp - baseCanvasHeightDp).coerceAtLeast(0.dp)
+                        }
+                        val animatedExtraCanvasDp by animateDpAsState(
+                            targetValue = extraCanvasPushDp,
+                            animationSpec = tween(durationMillis = 160),
+                            label = "home_push_canvas"
+                        )
+                        val canvasHeightDp = baseCanvasHeightDp + animatedExtraCanvasDp
+                        val effectiveVerticalScroll = page.verticalScrollEnabled || animatedExtraCanvasDp > 1.dp
                         val baseIconSize = (minOf(cellWidthDp, cellHeightDp) * 0.64f).coerceIn(32.dp, 60.dp)
                         val maxSafeIconSize = minOf(
                             cellWidthDp - (tilePadding * 2),
@@ -455,7 +507,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .then(
-                                    if (page.verticalScrollEnabled) {
+                                    if (effectiveVerticalScroll) {
                                         Modifier
                                             .nestedScroll(pageBoundaryNestedScroll)
                                             .verticalScroll(
@@ -557,11 +609,17 @@ fun HomeScreen(
                             }
                         }
 
-                        // Render all placed items at their exact (col, row, colSpan, rowSpan)
+                        // Render all placed items at their exact (col, row, colSpan, rowSpan) plus any dynamic push offset
                         page.items.forEach { item ->
                             key(item.id) {
+                                val targetPushDp = computePushOffsetDp(item)
+                                val animatedPushDp by animateDpAsState(
+                                    targetValue = targetPushDp,
+                                    animationSpec = tween(durationMillis = 160),
+                                    label = "item_push_${item.id}"
+                                )
                                 val itemModifier = Modifier
-                                    .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row)
+                                    .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row + animatedPushDp)
                                     .width(subCellWidthDp * item.colSpan)
                                     .height(subCellHeightDp * item.rowSpan)
 
@@ -746,26 +804,38 @@ fun HomeScreen(
                                     is HomeItem.NotificationCard -> {
                                         val isCardResizing = resizingWidgetId == item.id
                                         val useDynamic = state.settings.notificationDynamicHeight && !isCardResizing
-                                        val availableBelowDp = (canvasHeightDp - (subCellHeightDp * item.row)).coerceAtLeast(120.dp)
+                                        val availableBelowDp = if (state.settings.notificationPushContentBelow) {
+                                            state.settings.notificationMaxHeightDp.dp
+                                        } else {
+                                            (baseCanvasHeightDp - (subCellHeightDp * item.row)).coerceAtLeast(120.dp)
+                                        }
                                         val effectiveMaxHeightDp = minOf(
                                             state.settings.notificationMaxHeightDp.dp,
                                             availableBelowDp
                                         )
                                         val cardContainerModifier = if (useDynamic) {
                                             Modifier
-                                                .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row)
+                                                .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row + animatedPushDp)
                                                 .width(subCellWidthDp * item.colSpan)
                                                 .wrapContentHeight()
                                         } else {
                                             itemModifier
                                         }
                                         DisposableEffect(pageIndex, item.id) {
-                                            onDispose { onUnregisterTileBounds(pageIndex, item.id) }
+                                            onDispose {
+                                                measuredNotifHeightsPx.remove(item.id)
+                                                onUnregisterTileBounds(pageIndex, item.id)
+                                            }
                                         }
                                         Box(
                                             modifier = cardContainerModifier
                                                 .zIndex(if (isCardResizing) 10f else 0f)
                                                 .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
+                                                .onSizeChanged { sz ->
+                                                    if (useDynamic && sz.height > 0 && measuredNotifHeightsPx[item.id] != sz.height) {
+                                                        measuredNotifHeightsPx[item.id] = sz.height
+                                                    }
+                                                }
                                                 .onGloballyPositioned { coords ->
                                                     onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
                                                 }

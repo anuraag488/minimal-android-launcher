@@ -46,6 +46,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.NotificationHistoryEntry
+import com.anu.launcher.model.NotificationSwipeAction
+import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.service.ActiveNotificationItem
+import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 
 private enum class NotificationHistoryFilter(val label: String) {
@@ -411,5 +415,264 @@ fun NotificationHistoryDialog(
                 }
             }
         }
+    }
+}
+
+/**
+ * Full All-Notifications preview sheet with live swipe actions, direct reply, Clear all,
+ * Rules, and a quick History button in the header.
+ */
+@Composable
+fun AllNotificationsSheetDialog(
+    notifications: List<ActiveNotificationItem>,
+    hasNotificationAccess: Boolean,
+    swipeLeftAction: NotificationSwipeAction,
+    swipeRightAction: NotificationSwipeAction,
+    defaultSnoozeMinutes: Int,
+    showCloseButton: Boolean,
+    closeButtonOnLeft: Boolean,
+    cornerRadiusDp: Int,
+    onDismiss: () -> Unit,
+    onRequestNotificationAccess: () -> Unit,
+    onOpenNotification: (ActiveNotificationItem) -> Unit,
+    onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
+    onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
+    onDismissNotification: (String) -> Unit,
+    onSnoozeNotification: (String, Int) -> Unit,
+    onClearAllClearable: () -> Unit,
+    onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit,
+    onOpenNotificationHistory: () -> Unit,
+    onOpenNotificationRules: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    var confirmClear by remember { mutableStateOf(false) }
+    var menuNotification by remember { mutableStateOf<ActiveNotificationItem?>(null) }
+
+    val safeRadius = cornerRadiusDp.coerceIn(
+        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+    )
+    val cardRadius = (safeRadius * 0.72f).toInt().coerceIn(0, safeRadius).dp
+    val clearableCount = remember(notifications) {
+        notifications.count { it.isClearable && !it.isMedia && !it.isOngoing }
+    }
+
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.88f
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_notifications),
+                            contentDescription = null,
+                            tint = palette.primary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = if (notifications.isNotEmpty()) {
+                                "${stringResource(R.string.notifications_title)} (${notifications.size})"
+                            } else {
+                                stringResource(R.string.notifications_title)
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = if (hasNotificationAccess) {
+                                if (notifications.isEmpty()) "All caught up" else "Live active notifications"
+                            } else {
+                                "Notification access required"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (clearableCount > 0) {
+                        TextButton(
+                            onClick = {
+                                if (confirmClear) {
+                                    confirmClear = false
+                                    onClearAllClearable()
+                                } else {
+                                    confirmClear = true
+                                }
+                            }
+                        ) {
+                            Text(
+                                text = if (confirmClear) "Confirm?" else "Clear all",
+                                color = if (confirmClear) palette.danger else palette.primary,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            confirmClear = false
+                            onOpenNotificationHistory()
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_history),
+                            contentDescription = "Notification history",
+                            tint = palette.primary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            confirmClear = false
+                            onOpenNotificationRules()
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_rule),
+                            contentDescription = "Notification rules",
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.done),
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = palette.divider)
+            Spacer(modifier = Modifier.height(8.dp))
+
+            when {
+                !hasNotificationAccess -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 28.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "Grant Notification Access to preview live notifications.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textSecondary
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            TextButton(onClick = onRequestNotificationAccess) {
+                                Text("Enable Notification Access", color = palette.primary)
+                            }
+                        }
+                    }
+                }
+                notifications.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "No active notifications",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textMuted
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TextButton(onClick = onOpenNotificationHistory) {
+                                Text("Open Notification History", color = palette.primary)
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .heightIn(max = 460.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(notifications, key = { it.key }) { notif ->
+                            SwipeableNotificationRow(
+                                notification = notif,
+                                swipeLeftAction = swipeLeftAction,
+                                swipeRightAction = swipeRightAction,
+                                defaultSnoozeMinutes = defaultSnoozeMinutes,
+                                showCloseButton = showCloseButton,
+                                closeButtonOnLeft = closeButtonOnLeft,
+                                cardCornerRadius = cardRadius,
+                                onOpen = { onOpenNotification(notif) },
+                                onTriggerAction = { action -> onTriggerAction(notif, action) },
+                                onSendDirectReply = { action, replyText, fromChoice ->
+                                    onSendDirectReply(notif, action, replyText, fromChoice)
+                                },
+                                onDismiss = { onDismissNotification(notif.key) },
+                                onSnooze = { mins -> onSnoozeNotification(notif.key, mins) },
+                                onLongPress = { menuNotification = notif }
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.done))
+                }
+            }
+        }
+    }
+
+    menuNotification?.let { selected ->
+        val liveSelected = notifications.firstOrNull { it.key == selected.key } ?: selected
+        NotificationItemOptionsDialog(
+            notification = liveSelected,
+            onDismiss = { menuNotification = null },
+            onOpenNotification = {
+                menuNotification = null
+                onOpenNotification(liveSelected)
+            },
+            onDismissNotification = {
+                menuNotification = null
+                onDismissNotification(liveSelected.key)
+            },
+            onCreateRule = {
+                menuNotification = null
+                onCreateRuleFromNotification(liveSelected)
+            },
+            onResizeWidget = { menuNotification = null }
+        )
     }
 }

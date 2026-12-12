@@ -244,6 +244,7 @@ class LauncherStorage(context: Context) {
             drawerSortMode = DrawerSortMode.fromStorageKey(
                 settingsObj?.optString("drawerSortMode")
             ),
+            resetDrawerSortOnBack = settingsObj?.optBoolean("resetDrawerSortOnBack", true) ?: true,
             subGridPositioning = settingsObj?.optBoolean("subGridPositioning", true) ?: true,
             lockLayoutEditing = settingsObj?.optBoolean("lockLayoutEditing", false) ?: false,
             showNotificationsInNotificationCard = settingsObj?.optBoolean("showNotificationsInNotificationCard", true) ?: true,
@@ -252,6 +253,7 @@ class LauncherStorage(context: Context) {
             openNotificationDialogOnAppTap = settingsObj?.optBoolean("openNotificationDialogOnAppTap", false) ?: false,
             hideOngoingNotifications = settingsObj?.optBoolean("hideOngoingNotifications", false) ?: false,
             notificationDynamicHeight = settingsObj?.optBoolean("notificationDynamicHeight", false) ?: false,
+            notificationPushContentBelow = settingsObj?.optBoolean("notificationPushContentBelow", false) ?: false,
             notificationMaxHeightDp = (
                 settingsObj?.optInt("notificationMaxHeightDp", NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP)
                     ?: NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP
@@ -1080,6 +1082,7 @@ class LauncherStorage(context: Context) {
             put("drawerAzPadDimBackground", state.settings.drawerAzPadDimBackground)
             put("drawerScrollTopPosition", state.settings.drawerScrollTopPosition.storageKey)
             put("drawerSortMode", state.settings.drawerSortMode.storageKey)
+            put("resetDrawerSortOnBack", state.settings.resetDrawerSortOnBack)
             put("subGridPositioning", state.settings.subGridPositioning)
             put("lockLayoutEditing", state.settings.lockLayoutEditing)
             put("showNotificationsInNotificationCard", state.settings.showNotificationsInNotificationCard)
@@ -1088,6 +1091,7 @@ class LauncherStorage(context: Context) {
             put("openNotificationDialogOnAppTap", state.settings.openNotificationDialogOnAppTap)
             put("hideOngoingNotifications", state.settings.hideOngoingNotifications)
             put("notificationDynamicHeight", state.settings.notificationDynamicHeight)
+            put("notificationPushContentBelow", state.settings.notificationPushContentBelow)
             put("notificationMaxHeightDp", state.settings.notificationMaxHeightDp)
             put("notificationSwipeLeftAction", state.settings.notificationSwipeLeftAction.storageKey)
             put("notificationSwipeRightAction", state.settings.notificationSwipeRightAction.storageKey)

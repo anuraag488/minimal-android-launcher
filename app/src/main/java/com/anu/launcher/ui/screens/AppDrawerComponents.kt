@@ -279,6 +279,7 @@ internal fun DrawerAzFastScrollRail(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun DrawerSearchAndOverflowRow(
     searchQuery: String,
@@ -299,6 +300,7 @@ internal fun DrawerSearchAndOverflowRow(
     onSelectSortMode: (DrawerSortMode) -> Unit = {},
     isAtTop: Boolean = true,
     compact: Boolean = false,
+    onWidgetOptionsClick: (() -> Unit)? = null,
     onOverflowExpandedChange: (Boolean) -> Unit,
     onCreateDrawerFolder: () -> Unit,
     isEditLocked: Boolean = false,
@@ -313,9 +315,21 @@ internal fun DrawerSearchAndOverflowRow(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val barHeight = if (compact) 42.dp else 46.dp
+    val barHeight = if (compact) 40.dp else 44.dp
+    val iconSize = if (compact) 18.dp else 20.dp
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (onWidgetOptionsClick != null) {
+                    Modifier.combinedClickable(
+                        onClick = {},
+                        onLongClick = onWidgetOptionsClick
+                    )
+                } else {
+                    Modifier
+                }
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -337,7 +351,7 @@ internal fun DrawerSearchAndOverflowRow(
                 painter = painterResource(R.drawable.ic_search),
                 contentDescription = null,
                 tint = if (isSearchFocused) palette.primary else palette.textMuted,
-                modifier = Modifier.size(if (compact) 19.dp else 21.dp)
+                modifier = Modifier.size(iconSize)
             )
             Spacer(modifier = Modifier.width(8.dp))
             Box(
@@ -430,6 +444,7 @@ internal fun DrawerSearchAndOverflowRow(
             onOpenSettings = onOpenSettings,
             onBackupLayout = onBackupLayout,
             onRestoreLayout = onRestoreLayout,
+            onWidgetOptionsClick = onWidgetOptionsClick,
             isAtTop = isAtTop,
             compact = compact
         )
@@ -445,14 +460,13 @@ internal fun DrawerSortButton(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val btnSize = if (compact) 42.dp else 46.dp
-    val iconSize = if (compact) 19.dp else 21.dp
+    val btnSize = if (compact) 40.dp else 44.dp
+    val iconSize = if (compact) 18.dp else 20.dp
     var expanded by remember { mutableStateOf(false) }
     val isActive = sortMode != DrawerSortMode.SMART
 
     Box(modifier = modifier.size(btnSize)) {
-        IconButton(
-            onClick = { expanded = true },
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
@@ -462,6 +476,8 @@ internal fun DrawerSortButton(
                     color = if (isActive) palette.primary else palette.borderSubtle,
                     shape = CircleShape
                 )
+                .clickable { expanded = true },
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_sort),
@@ -509,14 +525,13 @@ internal fun DrawerFilterButton(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val btnSize = if (compact) 42.dp else 46.dp
-    val iconSize = if (compact) 19.dp else 21.dp
+    val btnSize = if (compact) 40.dp else 44.dp
+    val iconSize = if (compact) 18.dp else 20.dp
     var expanded by remember { mutableStateOf(false) }
     val isActive = filterMode != DrawerFilterMode.ALL
 
     Box(modifier = modifier.size(btnSize)) {
-        IconButton(
-            onClick = { expanded = true },
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
@@ -526,6 +541,8 @@ internal fun DrawerFilterButton(
                     color = if (isActive) palette.primary else palette.borderSubtle,
                     shape = CircleShape
                 )
+                .clickable { expanded = true },
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_filter_list),
@@ -538,7 +555,7 @@ internal fun DrawerFilterButton(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 6.dp, end = 6.dp)
+                    .padding(top = 5.dp, end = 5.dp)
                     .size(7.dp)
                     .clip(CircleShape)
                     .background(if (isActive) palette.onPrimaryContainer else palette.primary)
@@ -607,21 +624,23 @@ internal fun DrawerOverflowMenuButton(
     onOpenSettings: () -> Unit,
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
+    onWidgetOptionsClick: (() -> Unit)? = null,
     isAtTop: Boolean = false,
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val btnSize = if (compact) 42.dp else 46.dp
-    val iconSize = if (compact) 19.dp else 21.dp
+    val btnSize = if (compact) 40.dp else 44.dp
+    val iconSize = if (compact) 18.dp else 20.dp
     Box(modifier = modifier.size(btnSize)) {
-        IconButton(
-            onClick = { onOverflowExpandedChange(true) },
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
                 .background(palette.cardSurfaceSubtle)
                 .border(1.dp, palette.borderSubtle, CircleShape)
+                .clickable { onOverflowExpandedChange(true) },
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_more_vert),
@@ -636,6 +655,18 @@ internal fun DrawerOverflowMenuButton(
             onDismissRequest = { onOverflowExpandedChange(false) },
             alignment = if (isAtTop) Alignment.TopEnd else Alignment.BottomEnd
         ) {
+            if (!isEditLocked && onWidgetOptionsClick != null) {
+                LauncherPopupMenuItem(
+                    text = "Widget options",
+                    iconRes = R.drawable.ic_resize,
+                    tint = palette.primary,
+                    onClick = {
+                        onOverflowExpandedChange(false)
+                        onWidgetOptionsClick()
+                    }
+                )
+                LauncherPopupMenuDivider()
+            }
             if (!isEditLocked && hasReorderablePinnedItems) {
                 LauncherPopupMenuItem(
                     text = "Reorder pinned items",
@@ -786,6 +817,7 @@ private class AzPadButtonCoordsHolder {
  *  - Long-press or swipe up: opens the fixed 4–5 row A–Z overlay pad; glide across letters
  *    without lifting (or swipe outside the pad to show all apps) and release to auto-hide.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun DrawerBottomSearchPadBar(
     activeAzLetter: String?,
@@ -817,6 +849,7 @@ internal fun DrawerBottomSearchPadBar(
     onOpenSettings: () -> Unit,
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
+    onWidgetOptionsClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
@@ -832,8 +865,8 @@ internal fun DrawerBottomSearchPadBar(
     val latestOnPadClose by rememberUpdatedState(onPadClose)
     val latestIsAtTop by rememberUpdatedState(isAtTop)
 
-    val buttonSize = if (compact) 42.dp else 46.dp
-    val iconSize = if (compact) 19.dp else 21.dp
+    val buttonSize = if (compact) 40.dp else 44.dp
+    val iconSize = if (compact) 18.dp else 20.dp
 
     @Composable
     fun ClearFilterPill() {
@@ -979,6 +1012,16 @@ internal fun DrawerBottomSearchPadBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (onWidgetOptionsClick != null) {
+                    Modifier.combinedClickable(
+                        onClick = {},
+                        onLongClick = onWidgetOptionsClick
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .padding(
                 top = if (compact) 2.dp else if (isAtTop) 2.dp else 4.dp,
                 bottom = if (compact) 2.dp else if (isAtTop) 6.dp else 10.dp
@@ -1021,6 +1064,7 @@ internal fun DrawerBottomSearchPadBar(
                 onOpenSettings = onOpenSettings,
                 onBackupLayout = onBackupLayout,
                 onRestoreLayout = onRestoreLayout,
+                onWidgetOptionsClick = onWidgetOptionsClick,
                 isAtTop = isAtTop,
                 compact = compact
             )

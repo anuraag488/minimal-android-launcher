@@ -194,6 +194,7 @@ fun AppDrawerOverlay(
     onEndDrag: (wasShortLongPress: Boolean) -> Unit,
     onCancelDrag: () -> Unit,
     isEmbeddedWidget: Boolean = false,
+    onEmbeddedWidgetOptionsClick: (() -> Unit)? = null,
     onEmbeddedSwipeDownAtTop: (() -> Unit)? = null,
     onEmbeddedSwipeUpAtBottom: (() -> Unit)? = null,
     onSearchFocusChange: ((Boolean) -> Unit)? = null,
@@ -570,7 +571,8 @@ fun AppDrawerOverlay(
                     onCreateContact = onCreateContact,
                     onOpenSettings = onOpenSettings,
                     onBackupLayout = onBackupLayout,
-                    onRestoreLayout = onRestoreLayout
+                    onRestoreLayout = onRestoreLayout,
+                    onWidgetOptionsClick = onEmbeddedWidgetOptionsClick
                 )
 
                 val showContactsPermissionBanner = catalog.isSearching && !hasContactsPermission
@@ -699,7 +701,8 @@ fun AppDrawerOverlay(
                     onCreateContact = onCreateContact,
                     onOpenSettings = onOpenSettings,
                     onBackupLayout = onBackupLayout,
-                    onRestoreLayout = onRestoreLayout
+                    onRestoreLayout = onRestoreLayout,
+                    onWidgetOptionsClick = onEmbeddedWidgetOptionsClick
                 )
             }
 
@@ -970,7 +973,8 @@ private fun DrawerTopHeaderSection(
     onCreateContact: () -> Unit,
     onOpenSettings: () -> Unit,
     onBackupLayout: () -> Unit,
-    onRestoreLayout: () -> Unit
+    onRestoreLayout: () -> Unit,
+    onWidgetOptionsClick: (() -> Unit)? = null
 ) {
     // Top handle & header (swiping down here also closes the drawer)
     Column(
@@ -1087,7 +1091,8 @@ private fun DrawerTopHeaderSection(
                 onCreateContact = onCreateContact,
                 onOpenSettings = onOpenSettings,
                 onBackupLayout = onBackupLayout,
-                onRestoreLayout = onRestoreLayout
+                onRestoreLayout = onRestoreLayout,
+                onWidgetOptionsClick = onWidgetOptionsClick
             )
             if (isSearching && topResultLabel != null) {
                 Text(
@@ -1133,7 +1138,8 @@ private fun DrawerTopHeaderSection(
                 onCreateContact = onCreateContact,
                 onOpenSettings = onOpenSettings,
                 onBackupLayout = onBackupLayout,
-                onRestoreLayout = onRestoreLayout
+                onRestoreLayout = onRestoreLayout,
+                onWidgetOptionsClick = onWidgetOptionsClick
             )
 
             if (!isEmbeddedWidget || (isSearching && topResultLabel != null) || azFilterResult != null) {
@@ -1257,7 +1263,8 @@ private fun DrawerAzPadControlCluster(
     onCreateContact: () -> Unit,
     onOpenSettings: () -> Unit,
     onBackupLayout: () -> Unit,
-    onRestoreLayout: () -> Unit
+    onRestoreLayout: () -> Unit,
+    onWidgetOptionsClick: (() -> Unit)? = null
 ) {
     if (chrome.isOverlaySearchBarOpen || isSearching) {
         DrawerSearchAndOverflowRow(
@@ -1297,6 +1304,7 @@ private fun DrawerAzPadControlCluster(
             onOpenSettings = onOpenSettings,
             onBackupLayout = onBackupLayout,
             onRestoreLayout = onRestoreLayout,
+            onWidgetOptionsClick = onWidgetOptionsClick,
             modifier = Modifier.padding(
                 bottom = if (isEmbeddedWidget) 2.dp else if (isAtTop) 4.dp else 10.dp
             )
@@ -1397,7 +1405,8 @@ private fun DrawerAzPadControlCluster(
             onCreateContact = onCreateContact,
             onOpenSettings = onOpenSettings,
             onBackupLayout = onBackupLayout,
-            onRestoreLayout = onRestoreLayout
+            onRestoreLayout = onRestoreLayout,
+            onWidgetOptionsClick = onWidgetOptionsClick
         )
     }
 }
@@ -1445,7 +1454,8 @@ private fun DrawerBottomControlsSection(
     onCreateContact: () -> Unit,
     onOpenSettings: () -> Unit,
     onBackupLayout: () -> Unit,
-    onRestoreLayout: () -> Unit
+    onRestoreLayout: () -> Unit,
+    onWidgetOptionsClick: (() -> Unit)? = null
 ) {
     if (!isDraggingDrawerAppInDrawer && isBottomSearch) {
         if (isBottomAzPadMode) {
@@ -1489,7 +1499,8 @@ private fun DrawerBottomControlsSection(
                 onCreateContact = onCreateContact,
                 onOpenSettings = onOpenSettings,
                 onBackupLayout = onBackupLayout,
-                onRestoreLayout = onRestoreLayout
+                onRestoreLayout = onRestoreLayout,
+                onWidgetOptionsClick = onWidgetOptionsClick
             )
         } else {
             Column(
@@ -1556,6 +1567,7 @@ private fun DrawerBottomControlsSection(
                     onOpenSettings = onOpenSettings,
                     onBackupLayout = onBackupLayout,
                     onRestoreLayout = onRestoreLayout,
+                    onWidgetOptionsClick = onWidgetOptionsClick,
                     modifier = Modifier.padding(bottom = if (isEmbeddedWidget) 2.dp else 10.dp)
                 )
             }
