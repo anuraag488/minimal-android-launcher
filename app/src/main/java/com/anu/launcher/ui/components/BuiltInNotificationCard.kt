@@ -91,6 +91,11 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import kotlin.math.abs
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 
 /**
  * Local runtime store for Notification card expand/collapse state and expanded messaging threads.
@@ -289,6 +294,7 @@ fun BuiltInNotificationCard(
     hiddenOngoingCount: Int,
     hasNotificationAccess: Boolean,
     isResizing: Boolean,
+    isOnScrollableHomePage: Boolean = false,
     dynamicHeight: Boolean,
     maxHeightDp: Dp,
     showCloseButton: Boolean = true,
@@ -415,6 +421,14 @@ fun BuiltInNotificationCard(
     }
     val truncatedCount = (notifications.size - displayedNotifications.size).coerceAtLeast(0)
 
+    val hubSwipeDragThresholdPx = with(baseDensity) { 44.dp.toPx() }
+    val hubSwipeFlingThresholdPx = with(baseDensity) { 520.dp.toPx() }
+    val latestSwipeUpHome by rememberUpdatedState(behavior.onSwipeUpHome)
+    val latestSwipeDownHome by rememberUpdatedState(behavior.onSwipeDownHome)
+    val hubGesturesEnabled = !isResizing &&
+        !isOnScrollableHomePage &&
+        (behavior.onSwipeUpHome != null || behavior.onSwipeDownHome != null)
+
     Box(modifier = outerSizeModifier) {
         CompositionLocalProvider(LocalDensity provides scaledDensity) {
         Column(
@@ -444,6 +458,53 @@ fun BuiltInNotificationCard(
                             .background(palette.cardSurface)
                     }
                 )
+                .then(
+                    if (hubGesturesEnabled) {
+                        Modifier.pointerInput(hubGesturesEnabled, hubSwipeDragThresholdPx) {
+                            val touchSlop = viewConfiguration.touchSlop
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val startPos = down.position
+                                var triggered = false
+                                var lockedHorizontal = false
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                    if (change == null || !change.pressed) break
+                                    if (change.isConsumed) break
+                                    if (triggered || lockedHorizontal) continue
+                                    val dx = change.position.x - startPos.x
+                                    val dy = change.position.y - startPos.y
+                                    val absX = abs(dx)
+                                    val absY = abs(dy)
+                                    if (absX > touchSlop && absX >= absY) {
+                                        lockedHorizontal = true
+                                        continue
+                                    }
+                                    if (absY >= hubSwipeDragThresholdPx && absY > absX * 1.2f) {
+                                        if (dy < 0f) {
+                                            val action = latestSwipeUpHome
+                                            if (action != null) {
+                                                change.consume()
+                                                triggered = true
+                                                action()
+                                            }
+                                        } else {
+                                            val action = latestSwipeDownHome
+                                            if (action != null) {
+                                                change.consume()
+                                                triggered = true
+                                                action()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
                 .padding(innerPadDp)
         ) {
             val cardContext = LocalContext.current
@@ -463,53 +524,58 @@ fun BuiltInNotificationCard(
                 (pinWeatherCalendar || !hasTopSections)
 
             if (!showNotificationsSection) {
-                if (hasTopSections || activeQuickContainers.isNotEmpty()) {
-                    val topOnlyScrollState = rememberScrollState()
-                    val swipeThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
-                    val latestSwipeUp by rememberUpdatedState(behavior.onSwipeUpHome)
-                    val latestSwipeDown by rememberUpdatedState(behavior.onSwipeDownHome)
-                    val boundarySwipeConnection = remember(topOnlyScrollState, isResizing, swipeThresholdPx) {
-                        var accUp = 0f
-                        var accDown = 0f
-                        object : NestedScrollConnection {
-                            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                                if (source == NestedScrollSource.UserInput) {
-                                    if (available.y < 0f) accDown = 0f else if (available.y > 0f) accUp = 0f
-                                }
-                                return Offset.Zero
-                            }
-
-                            override fun onPostScroll(
-                                consumed: Offset,
-                                available: Offset,
-                                source: NestedScrollSource
-                            ): Offset {
-                                if (isResizing || source != NestedScrollSource.UserInput) return Offset.Zero
-                                if (consumed.y != 0f) {
-                                    accUp = 0f
-                                    accDown = 0f
-                                    return Offset.Zero
-                                }
-                                if (available.y > 0f && topOnlyScrollState.value == 0) {
-                                    accDown += available.y
-                                    if (accDown >= swipeThresholdPx) {
-                                        accDown = 0f
-                                        latestSwipeDown?.invoke()
-                                    }
-                                } else if (available.y < 0f && topOnlyScrollState.value >= topOnlyScrollState.maxValue) {
-                                    accUp += -available.y
-                                    if (accUp >= swipeThresholdPx) {
-                                        accUp = 0f
-                                        latestSwipeUp?.invoke()
-                                    }
-                                }
-                                return Offset.Zero
-                            }
-                        }
+                if (hasTopSections && pinWeatherCalendar) {
+                    WeatherCalendarCombinedCard(
+                        showWeather = showWeather,
+                        weatherState = weatherState,
+                        showCalendar = showCalendar,
+                        hasCalendarPermission = hasCalendarPermission,
+                        upcomingEvents = upcomingEvents,
+                        onRefreshWeather = onRefreshWeather,
+                        onConfigureWeather = onConfigureWeather,
+                        onRequestLocationPermission = onRequestLocationPermission,
+                        onOpenWeatherDetails = onOpenWeatherDetails,
+                        onRequestCalendarPermission = onRequestCalendarPermission,
+                        onOpenCalendarEvent = onOpenCalendarEvent,
+                        onOpenCalendarApp = onOpenCalendarApp,
+                        cardCornerRadius = innerRadius,
+                        onLongPress = onLongPressCard
+                    )
+                    if (activeQuickContainers.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                    } else if (hasFloatingSearch) {
+                        Spacer(modifier = Modifier.height(50.dp))
                     }
-                    // Only intercept vertical scroll when content actually overflows; otherwise let HomeScreen swipe up/down gestures fire directly.
+                }
+
+                val hasScrollableNoNotifBody = (hasTopSections && !pinWeatherCalendar) || activeQuickContainers.isNotEmpty()
+                if (hasScrollableNoNotifBody) {
+                    val topOnlyScrollState = rememberScrollState()
+                    val topOnlyTracker = remember { NotifHubBoundarySwipeTracker() }
+                    val boundarySwipeConnection = rememberNotifHubBoundarySwipeConnection(
+                        tracker = topOnlyTracker,
+                        enabled = hubGesturesEnabled,
+                        dragThresholdPx = hubSwipeDragThresholdPx,
+                        flingThresholdPx = hubSwipeFlingThresholdPx,
+                        isAtTop = { topOnlyScrollState.value == 0 },
+                        isAtBottom = { topOnlyScrollState.value >= topOnlyScrollState.maxValue },
+                        onSwipeDown = { latestSwipeDownHome?.invoke() },
+                        onSwipeUp = { latestSwipeUpHome?.invoke() }
+                    )
                     Column(
                         modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth())
+                            .pointerInput(topOnlyScrollState, hubGesturesEnabled) {
+                                awaitEachGesture {
+                                    awaitFirstDown(
+                                        requireUnconsumed = false,
+                                        pass = PointerEventPass.Initial
+                                    )
+                                    topOnlyTracker.onTouchDown(
+                                        isRestingAtTop = topOnlyScrollState.value == 0 && !topOnlyScrollState.isScrollInProgress,
+                                        isRestingAtBottom = topOnlyScrollState.value >= topOnlyScrollState.maxValue && !topOnlyScrollState.isScrollInProgress
+                                    )
+                                }
+                            }
                             .nestedScroll(boundarySwipeConnection)
                             .verticalScroll(
                                 state = topOnlyScrollState,
@@ -518,7 +584,7 @@ fun BuiltInNotificationCard(
                             .padding(bottom = if (hasFloatingSearch) 50.dp else 0.dp),
                         verticalArrangement = Arrangement.spacedBy(itemSpacingDp)
                     ) {
-                        if (hasTopSections) {
+                        if (hasTopSections && !pinWeatherCalendar) {
                             WeatherCalendarCombinedCard(
                                 showWeather = showWeather,
                                 weatherState = weatherState,
@@ -545,16 +611,16 @@ fun BuiltInNotificationCard(
                             )
                         }
                     }
-                } else {
+                } else if (!hasTopSections) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .combinedClickable(onClick = {}, onLongClick = onLongPressCard)
-                            .padding(vertical = 12.dp),
+                            .padding(top = 12.dp, bottom = if (hasFloatingSearch) 52.dp else 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Enable Weather, Calendar, or Notifications in Launcher Settings",
+                            text = "Enable Weather, Calendar, Notifications, or Quick Containers in Settings",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textMuted
                         )
@@ -620,11 +686,42 @@ fun BuiltInNotificationCard(
                         .weight(1f)
                 }
                 val notifListState = rememberLazyListState()
+                val notifListTracker = remember { NotifHubBoundarySwipeTracker() }
+                val notifListBoundarySwipe = rememberNotifHubBoundarySwipeConnection(
+                    tracker = notifListTracker,
+                    enabled = hubGesturesEnabled,
+                    dragThresholdPx = hubSwipeDragThresholdPx,
+                    flingThresholdPx = hubSwipeFlingThresholdPx,
+                    isAtTop = {
+                        notifListState.firstVisibleItemIndex == 0 &&
+                            notifListState.firstVisibleItemScrollOffset == 0
+                    },
+                    isAtBottom = { !notifListState.canScrollForward },
+                    onSwipeDown = { latestSwipeDownHome?.invoke() },
+                    onSwipeUp = { latestSwipeUpHome?.invoke() }
+                )
                 val itemSpacingPx = with(LocalDensity.current) { itemSpacingDp.toPx() }
 
                 LazyColumn(
                     state = notifListState,
-                    modifier = listModifier,
+                    userScrollEnabled = !isResizing,
+                    modifier = listModifier
+                        .pointerInput(notifListState, hubGesturesEnabled) {
+                            awaitEachGesture {
+                                awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial
+                                )
+                                notifListTracker.onTouchDown(
+                                    isRestingAtTop = notifListState.firstVisibleItemIndex == 0 &&
+                                        notifListState.firstVisibleItemScrollOffset == 0 &&
+                                        !notifListState.isScrollInProgress,
+                                    isRestingAtBottom = !notifListState.canScrollForward &&
+                                        !notifListState.isScrollInProgress
+                                )
+                            }
+                        }
+                        .nestedScroll(notifListBoundarySwipe),
                     verticalArrangement = Arrangement.spacedBy(itemSpacingDp),
                     contentPadding = PaddingValues(bottom = floatingBottomPad)
                 ) {
@@ -1529,6 +1626,148 @@ private fun GroupedAppNotificationCard(
                         onLongPress = { onLongPressNotification(child) }
                     )
                 }
+            }
+        }
+    }
+}
+
+private class NotifHubBoundarySwipeTracker {
+    var startedAtTop: Boolean = false
+    var startedAtBottom: Boolean = false
+    var consumedScroll: Boolean = false
+    var movedUpDuringDown: Boolean = false
+    var movedDownDuringUp: Boolean = false
+    var accumulatedDownPx: Float = 0f
+    var accumulatedUpPx: Float = 0f
+    var triggered: Boolean = false
+
+    fun onTouchDown(isRestingAtTop: Boolean, isRestingAtBottom: Boolean) {
+        startedAtTop = isRestingAtTop
+        startedAtBottom = isRestingAtBottom
+        consumedScroll = false
+        movedUpDuringDown = false
+        movedDownDuringUp = false
+        accumulatedDownPx = 0f
+        accumulatedUpPx = 0f
+        triggered = false
+    }
+
+    fun canTriggerDown(): Boolean =
+        startedAtTop && !consumedScroll && !movedUpDuringDown && !triggered
+
+    fun canTriggerUp(): Boolean =
+        startedAtBottom && !consumedScroll && !movedDownDuringUp && !triggered
+
+    fun invalidate() {
+        startedAtTop = false
+        startedAtBottom = false
+        consumedScroll = true
+        accumulatedDownPx = 0f
+        accumulatedUpPx = 0f
+        triggered = true
+    }
+}
+
+@Composable
+private fun rememberNotifHubBoundarySwipeConnection(
+    tracker: NotifHubBoundarySwipeTracker,
+    enabled: Boolean,
+    dragThresholdPx: Float,
+    flingThresholdPx: Float,
+    isAtTop: () -> Boolean,
+    isAtBottom: () -> Boolean,
+    onSwipeDown: () -> Unit,
+    onSwipeUp: () -> Unit
+): NestedScrollConnection {
+    val latestEnabled by rememberUpdatedState(enabled)
+    val latestIsAtTop by rememberUpdatedState(isAtTop)
+    val latestIsAtBottom by rememberUpdatedState(isAtBottom)
+    val latestOnSwipeDown by rememberUpdatedState(onSwipeDown)
+    val latestOnSwipeUp by rememberUpdatedState(onSwipeUp)
+
+    return remember(tracker, dragThresholdPx, flingThresholdPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (!latestEnabled) {
+                    tracker.invalidate()
+                    return Offset.Zero
+                }
+                if (source == NestedScrollSource.UserInput) {
+                    if (available.y < -2f) {
+                        tracker.movedUpDuringDown = true
+                        tracker.accumulatedDownPx = 0f
+                    } else if (available.y > 2f) {
+                        tracker.movedDownDuringUp = true
+                        tracker.accumulatedUpPx = 0f
+                    }
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (!latestEnabled) {
+                    tracker.invalidate()
+                    return Offset.Zero
+                }
+                if (source == NestedScrollSource.UserInput) {
+                    if (consumed.y != 0f) {
+                        tracker.consumedScroll = true
+                        tracker.accumulatedDownPx = 0f
+                        tracker.accumulatedUpPx = 0f
+                    } else {
+                        if (available.y > 0f && tracker.canTriggerDown() && latestIsAtTop()) {
+                            tracker.accumulatedDownPx += available.y
+                            if (tracker.accumulatedDownPx >= dragThresholdPx) {
+                                tracker.invalidate()
+                                latestOnSwipeDown()
+                            }
+                        } else if (available.y < 0f && tracker.canTriggerUp() && latestIsAtBottom()) {
+                            tracker.accumulatedUpPx += -available.y
+                            if (tracker.accumulatedUpPx >= dragThresholdPx) {
+                                tracker.invalidate()
+                                latestOnSwipeUp()
+                            }
+                        }
+                    }
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (available.y <= 0f) {
+                    tracker.movedUpDuringDown = true
+                    tracker.accumulatedDownPx = 0f
+                }
+                if (available.y >= 0f) {
+                    tracker.movedDownDuringUp = true
+                    tracker.accumulatedUpPx = 0f
+                }
+                return Velocity.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (latestEnabled && consumed.y == 0f) {
+                    val triggerDown = tracker.canTriggerDown() &&
+                        latestIsAtTop() &&
+                        available.y > flingThresholdPx
+                    val triggerUp = !triggerDown &&
+                        tracker.canTriggerUp() &&
+                        latestIsAtBottom() &&
+                        available.y < -flingThresholdPx
+                    tracker.invalidate()
+                    if (triggerDown) {
+                        latestOnSwipeDown()
+                    } else if (triggerUp) {
+                        latestOnSwipeUp()
+                    }
+                } else {
+                    tracker.invalidate()
+                }
+                return Velocity.Zero
             }
         }
     }

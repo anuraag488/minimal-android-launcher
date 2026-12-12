@@ -427,6 +427,16 @@ fun HomeScreen(
                             }
 
                             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                                if (!triggered && consumed.y == 0f && !isDragActive && resizingWidgetId == null) {
+                                    val flingThresholdPx = pageSwipeThresholdPx * 11f
+                                    if (isSwipeDownEnabled && pageScrollState.value == 0 && available.y > flingThresholdPx) {
+                                        triggered = true
+                                        latestOnSwipeDown()
+                                    } else if (isSwipeUpEnabled && !pageScrollState.canScrollForward && available.y < -flingThresholdPx) {
+                                        triggered = true
+                                        latestOnSwipeUp()
+                                    }
+                                }
                                 pullDownAtTop = 0f
                                 pullUpAtBottom = 0f
                                 triggered = false
@@ -892,6 +902,7 @@ fun HomeScreen(
                                                 hiddenOngoingCount = hiddenOngoingCount,
                                                 hasNotificationAccess = hasNotificationAccess,
                                                 isResizing = isCardResizing,
+                                                isOnScrollableHomePage = effectiveVerticalScroll,
                                                 dynamicHeight = state.settings.notificationDynamicHeight,
                                                 maxHeightDp = effectiveMaxHeightDp,
                                                 showCloseButton = state.settings.showNotificationCloseButton,

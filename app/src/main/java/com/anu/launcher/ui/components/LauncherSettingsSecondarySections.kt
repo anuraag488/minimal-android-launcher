@@ -486,7 +486,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
     ) {
         SettingToggleRow(
             title = "Show notifications in widget",
-            subtitle = "Turn off to use the card purely as a Weather & Calendar widget",
+            subtitle = "Turn off to use the hub for Weather, Calendar & Quick Item Containers only",
             checked = settings.showNotificationsInNotificationCard,
             onCheckedChange = onToggleShowNotificationsInCard
         )
@@ -500,11 +500,11 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             onCheckedChange = onToggleShowWeatherCalendarCard
         )
 
-        if (settings.showNotificationsInNotificationCard && settings.showWeatherCalendarCard && (settings.showWeatherInNotificationCard || settings.showCalendarInNotificationCard)) {
+        if (settings.showWeatherCalendarCard && (settings.showWeatherInNotificationCard || settings.showCalendarInNotificationCard)) {
             Spacer(modifier = Modifier.height(6.dp))
             SettingToggleRow(
                 title = "Pin Weather & Calendar at top",
-                subtitle = "Keep the Weather & Calendar header fixed while scrolling notifications",
+                subtitle = "Keep the Weather & Calendar header fixed while scrolling notifications or quick item containers",
                 checked = settings.pinWeatherCalendarInNotificationCard,
                 onCheckedChange = onTogglePinWeatherCalendarInCard
             )
