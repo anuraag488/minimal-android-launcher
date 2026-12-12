@@ -258,6 +258,11 @@ private fun SwipeableNotificationRowContent(
     val actionRowGap = (6f * actionButtonScale).coerceIn(4f, 10f).dp
     val actionInnerGap = (5f * actionButtonScale).coerceIn(3f, 8f).dp
     val actionLabelStyle = MaterialTheme.typography.labelSmall.scaledBy(actionButtonScale)
+    val actionLabelLineHeightDp = with(LocalDensity.current) {
+        val lh = actionLabelStyle.lineHeight
+        if (lh != TextUnit.Unspecified) lh.toDp() else (16f * actionButtonScale).dp
+    }
+    val actionMinHeightDp = maxOf(actionIconDp, actionLabelLineHeightDp) + (actionPadV * 2)
     val headerLabelStyle = MaterialTheme.typography.labelSmall.scaledBy(headerTextScale)
     val titleTextStyle = MaterialTheme.typography.labelLarge.scaledBy(titleTextScale)
     val bodyTextStyle = MaterialTheme.typography.bodySmall.scaledBy(bodyTextScale)
@@ -790,7 +795,10 @@ private fun SwipeableNotificationRowContent(
                     val picShape = RoundedCornerShape((cardCornerRadius * 0.72f).coerceAtLeast(0.dp))
                     val aspect = (bigPic.width.toFloat() / bigPic.height.toFloat()).coerceIn(0.35f, 4.0f)
                     Spacer(modifier = Modifier.height(6.dp))
-                    BoxWithConstraints {
+                    BoxWithConstraints(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
                         val safeWidth = if (maxWidth.value.isFinite()) maxWidth else 280.dp
                         val fitBaseHeight = (safeWidth / aspect).coerceAtMost(210.dp)
                         val fitBaseWidth = (fitBaseHeight * aspect).coerceAtMost(safeWidth)
@@ -927,6 +935,7 @@ private fun SwipeableNotificationRowContent(
                             } else if (action.title.isNotEmpty()) {
                                 Row(
                                     modifier = Modifier
+                                        .heightIn(min = secondaryMediaBoxDp)
                                         .clip(actionShape)
                                         .background(bgColor)
                                         .border(0.75.dp, borderColor, actionShape)
@@ -964,6 +973,7 @@ private fun SwipeableNotificationRowContent(
                             val actionFg = if (isReplyOpen) palette.onPrimary else palette.onPrimaryContainer
                             Row(
                                 modifier = Modifier
+                                    .heightIn(min = actionMinHeightDp)
                                     .clip(actionShape)
                                     .background(if (isReplyOpen) palette.primary else palette.primaryContainer)
                                     .border(
