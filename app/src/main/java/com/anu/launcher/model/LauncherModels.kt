@@ -805,8 +805,22 @@ data class NotificationCardItemContainer(
     val showHeader: Boolean = true,
     val manualItemTokens: List<String> = emptyList(),
     val sortMode: NotificationCardContainerSortMode = NotificationCardContainerSortMode.SOURCE_ORDER,
-    val customItemOrder: List<String> = emptyList()
-)
+    val customItemOrder: List<String> = emptyList(),
+    val excludeShownAbove: Boolean = false,
+    val excludedContainerIds: List<String> = emptyList(),
+    val excludedSources: List<NotificationCardContainerSource> = emptyList(),
+    val excludeHomeApps: Boolean = false,
+    val excludeFolderItems: Boolean = false,
+    val excludedItemTokens: List<String> = emptyList()
+) {
+    val hasAnyExclusion: Boolean
+        get() = excludeShownAbove ||
+            excludedContainerIds.isNotEmpty() ||
+            excludedSources.isNotEmpty() ||
+            excludeHomeApps ||
+            excludeFolderItems ||
+            excludedItemTokens.isNotEmpty()
+}
 
 object NotificationRuleDefaults {
     const val DEFAULT_HIGHLIGHT_COLOR_ARGB: Int = 0xFFF59E0B.toInt()

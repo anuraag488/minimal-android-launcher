@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -247,8 +248,20 @@ fun NotificationCardContainersSheetDialog(
                                     } else {
                                         ""
                                     }
+                                    val exDesc = when {
+                                        container.excludeShownAbove && (
+                                            container.excludedContainerIds.isNotEmpty() ||
+                                                container.excludedSources.isNotEmpty() ||
+                                                container.excludeHomeApps ||
+                                                container.excludeFolderItems ||
+                                                container.excludedItemTokens.isNotEmpty()
+                                            ) -> " • Dedup + filters"
+                                        container.excludeShownAbove -> " • Dedup above"
+                                        container.hasAnyExclusion -> " • Filtered"
+                                        else -> ""
+                                    }
                                     Text(
-                                        text = "$sourcesDesc • $styleDesc$sortDesc • $maxDesc",
+                                        text = "$sourcesDesc • $styleDesc$sortDesc$exDesc • $maxDesc",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = palette.textMuted,
                                         maxLines = 2,
@@ -395,8 +408,19 @@ fun NotificationCardContainerEditorDialog(
         mutableStateOf(existing?.sortMode ?: NotificationCardContainerSortMode.SOURCE_ORDER)
     }
     var customItemOrder by remember(existing) { mutableStateOf(existing?.customItemOrder ?: emptyList()) }
+    var excludeShownAbove by remember(existing) { mutableStateOf(existing?.excludeShownAbove ?: false) }
+    var excludedContainerIds by remember(existing) { mutableStateOf(existing?.excludedContainerIds ?: emptyList()) }
+    var excludedSources by remember(existing) { mutableStateOf(existing?.excludedSources ?: emptyList()) }
+    var excludeHomeApps by remember(existing) { mutableStateOf(existing?.excludeHomeApps ?: false) }
+    var excludeFolderItems by remember(existing) { mutableStateOf(existing?.excludeFolderItems ?: false) }
+    var excludedItemTokens by remember(existing) { mutableStateOf(existing?.excludedItemTokens ?: emptyList()) }
+    var showExcludedItemsPicker by remember { mutableStateOf(false) }
+    var excludeItemSearch by remember { mutableStateOf("") }
     var manualSearch by remember { mutableStateOf("") }
     val notifiedAppKeys = LocalNotifiedAppKeys.current
+    val otherContainers = remember(launcherState.notificationCardContainers, existing?.id) {
+        launcherState.notificationCardContainers.filter { it.id != existing?.id }
+    }
 
     val resolvedTitle = title.trim().ifEmpty {
         selectedSources.joinToString(" & ") { it.label }.ifEmpty { "Quick Items" }
@@ -851,6 +875,10 @@ fun NotificationCardContainerEditorDialog(
                         manualTokens,
                         customItemOrder,
                         maxItems,
+                        excludedSources,
+                        excludeHomeApps,
+                        excludeFolderItems,
+                        excludedItemTokens,
                         previewBridge
                     ) {
                         resolveQuickHubItems(
@@ -861,7 +889,11 @@ fun NotificationCardContainerEditorDialog(
                                 maxItems = maxItems,
                                 manualItemTokens = manualTokens,
                                 sortMode = NotificationCardContainerSortMode.CUSTOM,
-                                customItemOrder = customItemOrder
+                                customItemOrder = customItemOrder,
+                                excludedSources = excludedSources,
+                                excludeHomeApps = excludeHomeApps,
+                                excludeFolderItems = excludeFolderItems,
+                                excludedItemTokens = excludedItemTokens
                             ),
                             bridge = previewBridge,
                             applyMaxLimit = false
@@ -986,6 +1018,264 @@ fun NotificationCardContainerEditorDialog(
                 }
 
                 Text(
+                    text = "Exclusions & deduplication",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.primary
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.cardSurfaceSubtle)
+                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SettingToggleRow(
+                        title = "Hide items already shown above",
+                        subtitle = "Skip items displayed in containers above this one and backfill with next items",
+                        checked = excludeShownAbove,
+                        onCheckedChange = { excludeShownAbove = it }
+                    )
+
+                    SettingToggleRow(
+                        title = "Hide Home screen apps",
+                        subtitle = "Exclude apps already placed on Home pages or Home folders",
+                        checked = excludeHomeApps,
+                        onCheckedChange = { excludeHomeApps = it }
+                    )
+
+                    SettingToggleRow(
+                        title = "Hide items inside folders",
+                        subtitle = "Exclude apps, shortcuts, contacts & nested folders already inside a folder",
+                        checked = excludeFolderItems,
+                        onCheckedChange = { excludeFolderItems = it }
+                    )
+
+                    if (otherContainers.isNotEmpty()) {
+                        Text(
+                            text = "Exclude specific containers",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            otherContainers.forEach { other ->
+                                val isEx = other.id in excludedContainerIds
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (isEx) palette.dangerContainer else palette.cardSurfaceElevated)
+                                        .border(
+                                            width = if (isEx) 1.5.dp else 1.dp,
+                                            color = if (isEx) palette.danger else palette.borderSubtle,
+                                            shape = RoundedCornerShape(999.dp)
+                                        )
+                                        .clickable {
+                                            excludedContainerIds = if (isEx) {
+                                                excludedContainerIds - other.id
+                                            } else {
+                                                excludedContainerIds + other.id
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = if (isEx) "✕ ${other.title}" else other.title,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (isEx) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isEx) Color.White else palette.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val excludableSources = remember(selectedSources) {
+                        NotificationCardContainerSource.entries.filter {
+                            it != NotificationCardContainerSource.MANUAL && it !in selectedSources
+                        }
+                    }
+                    if (excludableSources.isNotEmpty()) {
+                        Text(
+                            text = "Exclude sources",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            excludableSources.forEach { src ->
+                                val isEx = src in excludedSources
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (isEx) palette.dangerContainer else palette.cardSurfaceElevated)
+                                        .border(
+                                            width = if (isEx) 1.5.dp else 1.dp,
+                                            color = if (isEx) palette.danger else palette.borderSubtle,
+                                            shape = RoundedCornerShape(999.dp)
+                                        )
+                                        .clickable {
+                                            excludedSources = if (isEx) excludedSources - src else excludedSources + src
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = if (isEx) "✕ ${src.label}" else src.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (isEx) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isEx) Color.White else palette.textSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { showExcludedItemsPicker = !showExcludedItemsPicker }
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (excludedItemTokens.isNotEmpty()) {
+                                "Hide specific items (${excludedItemTokens.size} hidden)"
+                            } else {
+                                "Hide specific items…"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.primary
+                        )
+                        Icon(
+                            painter = painterResource(if (showExcludedItemsPicker) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+                            contentDescription = null,
+                            tint = palette.textMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+
+                    if (showExcludedItemsPicker) {
+                        val excludeCandidates = remember(launcherState, allApps) {
+                            buildList<Triple<String, String, String>> {
+                                launcherState.folders.values
+                                    .sortedBy { it.name.lowercase() }
+                                    .forEach { add(Triple("folder:${it.id}", it.name, "Folder")) }
+                                launcherState.pinnedShortcuts.values
+                                    .sortedBy { it.label.lowercase() }
+                                    .forEach { add(Triple("shortcut:${it.id}", it.label, "Shortcut")) }
+                                launcherState.cachedContacts.values
+                                    .sortedBy { it.displayName.lowercase() }
+                                    .forEach { add(Triple("contact:${it.lookupKey}", it.displayName, "Contact")) }
+                                allApps
+                                    .sortedBy { it.label.lowercase() }
+                                    .forEach { add(Triple("app:${it.key}", it.label, "App")) }
+                            }
+                        }
+                        val filteredExcludeCandidates = remember(excludeCandidates, excludeItemSearch, excludedItemTokens) {
+                            val q = excludeItemSearch.trim()
+                            val baseList = if (q.isEmpty()) {
+                                excludeCandidates.sortedByDescending { it.first in excludedItemTokens }
+                            } else {
+                                excludeCandidates.mapNotNull { cand ->
+                                    val pkg = if (cand.first.startsWith("app:")) cand.first.removePrefix("app:").substringBefore('/') else ""
+                                    val rank = AppSearchMatcher.labelOrPackageMatchRank(cand.second, pkg, q)
+                                    if (rank >= 0) cand to rank else null
+                                }.sortedWith(
+                                    compareBy<Pair<Triple<String, String, String>, Int>> { it.second }
+                                        .thenBy { it.first.second.lowercase() }
+                                ).map { it.first }
+                            }
+                            baseList
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = excludeItemSearch,
+                                onValueChange = { excludeItemSearch = it },
+                                placeholder = { Text("Search items to hide…") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (excludedItemTokens.isNotEmpty()) {
+                                TextButton(onClick = { excludedItemTokens = emptyList() }) {
+                                    Text("Clear", color = palette.danger, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 160.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            filteredExcludeCandidates.take(60).forEach { (tok, lbl, kind) ->
+                                val isHidden = tok in excludedItemTokens
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            excludedItemTokens = if (isHidden) {
+                                                excludedItemTokens - tok
+                                            } else {
+                                                (excludedItemTokens + tok).distinct()
+                                            }
+                                        }
+                                        .padding(vertical = 2.dp, horizontal = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = isHidden,
+                                        onCheckedChange = { checked ->
+                                            excludedItemTokens = if (checked) {
+                                                (excludedItemTokens + tok).distinct()
+                                            } else {
+                                                excludedItemTokens - tok
+                                            }
+                                        }
+                                    )
+                                    ContainerTokenSmallIcon(
+                                        token = tok,
+                                        launcherState = launcherState,
+                                        appsByKey = appsByKey,
+                                        appIconByPackage = appIconByPackage,
+                                        shortcutIcons = shortcutIcons,
+                                        cachedContactPhotos = cachedContactPhotos
+                                    )
+                                    Text(
+                                        text = lbl,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = kind,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textMuted
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text(
                     text = "Layout style",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
@@ -1080,7 +1370,13 @@ fun NotificationCardContainerEditorDialog(
                                 showHeader = showHeader,
                                 manualItemTokens = manualTokens,
                                 sortMode = sortMode,
-                                customItemOrder = customItemOrder
+                                customItemOrder = customItemOrder,
+                                excludeShownAbove = excludeShownAbove,
+                                excludedContainerIds = excludedContainerIds.filter { it != existing?.id },
+                                excludedSources = excludedSources.filter { it !in selectedSources },
+                                excludeHomeApps = excludeHomeApps,
+                                excludeFolderItems = excludeFolderItems,
+                                excludedItemTokens = excludedItemTokens
                             )
                         )
                     }

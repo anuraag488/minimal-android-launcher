@@ -497,6 +497,35 @@ internal fun parseNotificationCardContainersJson(arr: JSONArray?): List<Notifica
                                 if (tok.isNotBlank()) add(tok)
                             }
                         }
+                    }.distinct(),
+                    excludeShownAbove = obj.optBoolean("excludeShownAbove", false),
+                    excludedContainerIds = buildList {
+                        val exArr = obj.optJSONArray("excludedContainerIds")
+                        if (exArr != null) {
+                            for (j in 0 until exArr.length()) {
+                                val cid = exArr.optString(j)
+                                if (cid.isNotBlank() && cid != id) add(cid)
+                            }
+                        }
+                    }.distinct(),
+                    excludedSources = buildList {
+                        val exSrcArr = obj.optJSONArray("excludedSources")
+                        if (exSrcArr != null) {
+                            for (j in 0 until exSrcArr.length()) {
+                                NotificationCardContainerSource.fromStorageKeyOrNull(exSrcArr.optString(j))?.let { add(it) }
+                            }
+                        }
+                    }.distinct(),
+                    excludeHomeApps = obj.optBoolean("excludeHomeApps", false),
+                    excludeFolderItems = obj.optBoolean("excludeFolderItems", false),
+                    excludedItemTokens = buildList {
+                        val exTokArr = obj.optJSONArray("excludedItemTokens")
+                        if (exTokArr != null) {
+                            for (j in 0 until exTokArr.length()) {
+                                val tok = exTokArr.optString(j)
+                                if (tok.isNotBlank()) add(tok)
+                            }
+                        }
                     }.distinct()
                 )
             )
@@ -525,6 +554,24 @@ internal fun notificationCardContainersToJson(containers: List<NotificationCardI
             }
             if (container.customItemOrder.isNotEmpty()) {
                 put("customItemOrder", JSONArray(container.customItemOrder))
+            }
+            if (container.excludeShownAbove) {
+                put("excludeShownAbove", true)
+            }
+            if (container.excludedContainerIds.isNotEmpty()) {
+                put("excludedContainerIds", JSONArray(container.excludedContainerIds))
+            }
+            if (container.excludedSources.isNotEmpty()) {
+                put("excludedSources", JSONArray(container.excludedSources.map { it.storageKey }))
+            }
+            if (container.excludeHomeApps) {
+                put("excludeHomeApps", true)
+            }
+            if (container.excludeFolderItems) {
+                put("excludeFolderItems", true)
+            }
+            if (container.excludedItemTokens.isNotEmpty()) {
+                put("excludedItemTokens", JSONArray(container.excludedItemTokens))
             }
         }
         containersArr.put(cObj)

@@ -96,6 +96,8 @@ import com.anu.launcher.service.MediaProgressInfo
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationMessageItem
+import com.anu.launcher.service.NotificationCallInfo
+import com.anu.launcher.service.NotificationChronometerInfo
 import com.anu.launcher.service.NotificationProgressInfo
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.delay
@@ -398,8 +400,16 @@ internal fun SwipeableNotificationRow(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
+                val headerAppLabel = remember(notification.appName, notification.subText) {
+                    val sub = notification.subText?.trim().orEmpty()
+                    if (sub.isNotEmpty() && !sub.equals(notification.appName, ignoreCase = true)) {
+                        "${notification.appName} • $sub"
+                    } else {
+                        notification.appName
+                    }
+                }
                 Text(
-                    text = notification.appName,
+                    text = headerAppLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textMuted,
                     maxLines = 1,
@@ -432,7 +442,30 @@ internal fun SwipeableNotificationRow(
                     }
                 }
 
-                if (notification.isMedia) {
+                if (notification.callInfo != null) {
+                    Row(
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .clip(badgeShape)
+                            .background(Color(0xFF16A34A).copy(alpha = if (palette.isDark) 0.28f else 0.16f))
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_call),
+                            contentDescription = "Call",
+                            tint = if (palette.isDark) Color(0xFF4ADE80) else Color(0xFF15803D),
+                            modifier = Modifier.size(10.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = if (notification.callInfo.isVideo) "Video" else "Call",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (palette.isDark) Color(0xFF4ADE80) else Color(0xFF15803D)
+                        )
+                    }
+                } else if (notification.isMedia) {
                     Box(
                         modifier = Modifier
                             .padding(end = 6.dp)
@@ -471,11 +504,18 @@ internal fun SwipeableNotificationRow(
                     }
                 }
 
-                Text(
-                    text = timeLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textHint
-                )
+                if (notification.chronometer != null) {
+                    LiveChronometerBadge(
+                        chronometer = notification.chronometer,
+                        badgeShape = badgeShape
+                    )
+                } else {
+                    Text(
+                        text = timeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textHint
+                    )
+                }
 
                 if (showCloseButton && notification.isClearable && !closeButtonOnLeft) {
                     Spacer(modifier = Modifier.width(8.dp))
@@ -517,30 +557,70 @@ internal fun SwipeableNotificationRow(
                     onInflateFailed = { customViewFailed = true }
                 )
             } else {
-                // Complete title & either structured MessagingStyle thread or plain text body
-                Text(
-                    text = notification.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = palette.textPrimary,
-                    fontWeight = FontWeight.Medium
-                )
-
-                if (notification.messages.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(5.dp))
-                    MessagingConversationSection(
-                        notificationKey = notification.key,
-                        conversationTitle = notification.title,
-                        isGroupConversation = notification.isGroupConversation,
-                        messages = notification.messages,
-                        bubbleCornerRadius = cardCornerRadius
-                    )
-                } else if (notification.text.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(2.dp))
+                val thumbBitmap = if (notification.messages.isEmpty()) notification.largeIcon else null
+                if (thumbBitmap != null) {
+                    val thumbShape = if (notification.callInfo != null) {
+                        CircleShape
+                    } else {
+                        RoundedCornerShape((cardCornerRadius * 0.62f).coerceAtLeast(6.dp))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = notification.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = palette.textPrimary,
+                                fontWeight = FontWeight.Medium
+                            )
+                            if (notification.text.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = notification.text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textSecondary
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Image(
+                            bitmap = thumbBitmap,
+                            contentDescription = notification.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(thumbShape)
+                                .border(0.75.dp, palette.borderSubtle, thumbShape)
+                        )
+                    }
+                } else {
+                    // Complete title & either structured MessagingStyle thread or plain text body
                     Text(
-                        text = notification.text,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary
+                        text = notification.title,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.textPrimary,
+                        fontWeight = FontWeight.Medium
                     )
+
+                    if (notification.messages.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(5.dp))
+                        MessagingConversationSection(
+                            notificationKey = notification.key,
+                            conversationTitle = notification.title,
+                            isGroupConversation = notification.isGroupConversation,
+                            messages = notification.messages,
+                            bubbleCornerRadius = cardCornerRadius
+                        )
+                    } else if (notification.text.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = notification.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary
+                        )
+                    }
                 }
 
                 val notifProgress = if (!notification.isMedia) notification.progress else null
@@ -605,6 +685,30 @@ internal fun SwipeableNotificationRow(
                 RoundedCornerShape((cardCornerRadius * 0.85f).coerceAtLeast(0.dp))
             }
             val replyInputShape = RoundedCornerShape((cardCornerRadius * 0.75f).coerceAtLeast(0.dp))
+
+            val callInfo = notification.callInfo
+            if (
+                callInfo != null &&
+                (callInfo.answerIntent != null || callInfo.declineIntent != null || callInfo.hangUpIntent != null)
+            ) {
+                Spacer(modifier = Modifier.height(7.dp))
+                CallStyleActionsRow(
+                    callInfo = callInfo,
+                    actionShape = actionShape,
+                    onTriggerPendingIntent = { label, pi ->
+                        onTriggerAction(
+                            NotificationActionItem(
+                                title = label,
+                                actionIntent = pi,
+                                icon = null,
+                                remoteInputs = emptyList(),
+                                replyPlaceholder = null,
+                                replyChoices = emptyList()
+                            )
+                        )
+                    }
+                )
+            }
 
             if (notification.actions.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(6.dp))
@@ -918,21 +1022,56 @@ private fun NotificationProgressSection(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(4.5.dp)
-                    .clip(pillShape)
-                    .background(palette.borderSubtle)
-            ) {
-                if (animatedFraction > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(animatedFraction)
-                            .height(4.5.dp)
-                            .clip(pillShape)
-                            .background(barColor)
-                    )
+            if (progress.segments.size >= 2) {
+                val totalLen = progress.segments.sumOf { it.length }.coerceAtLeast(1)
+                val filledLen = (animatedFraction * totalLen.toFloat()).coerceIn(0f, totalLen.toFloat())
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    var cursor = 0f
+                    progress.segments.forEach { seg ->
+                        val segLen = seg.length.toFloat().coerceAtLeast(1f)
+                        val segFill = ((filledLen - cursor) / segLen).coerceIn(0f, 1f)
+                        cursor += segLen
+                        val segColor = seg.colorArgb?.let { Color(it) } ?: barColor
+                        Box(
+                            modifier = Modifier
+                                .weight(segLen)
+                                .height(5.dp)
+                                .clip(pillShape)
+                                .background(palette.borderSubtle)
+                        ) {
+                            if (segFill > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(segFill)
+                                        .height(5.dp)
+                                        .clip(pillShape)
+                                        .background(segColor)
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(4.5.dp)
+                        .clip(pillShape)
+                        .background(palette.borderSubtle)
+                ) {
+                    if (animatedFraction > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(animatedFraction)
+                                .height(4.5.dp)
+                                .clip(pillShape)
+                                .background(barColor)
+                        )
+                    }
                 }
             }
             if (showPercentLabel) {
@@ -1629,5 +1768,145 @@ private fun resolveMediaActionIcon(
         norm == "close" || norm == "dismiss" || norm == "cancel" || norm == "exit" ->
             R.drawable.ic_close to false
         else -> null
+    }
+}
+
+@Composable
+private fun LiveChronometerBadge(
+    chronometer: NotificationChronometerInfo,
+    badgeShape: RoundedCornerShape
+) {
+    val palette = LocalLauncherPalette.current
+    val isLauncherStarted = LocalIsLauncherStarted.current
+    var nowMillis by remember(chronometer.baseWhenMillis, chronometer.isCountDown) {
+        mutableLongStateOf(System.currentTimeMillis())
+    }
+
+    LaunchedEffect(isLauncherStarted, chronometer.baseWhenMillis, chronometer.isCountDown) {
+        nowMillis = System.currentTimeMillis()
+        if (!isLauncherStarted) return@LaunchedEffect
+        while (true) {
+            delay(1_000L)
+            nowMillis = System.currentTimeMillis()
+            if (chronometer.isCountDown && nowMillis >= chronometer.baseWhenMillis) {
+                break
+            }
+        }
+    }
+
+    val displayMillis = if (chronometer.isCountDown) {
+        (chronometer.baseWhenMillis - nowMillis).coerceAtLeast(0L)
+    } else {
+        (nowMillis - chronometer.baseWhenMillis).coerceAtLeast(0L)
+    }
+    val formatted = formatMediaTime(displayMillis)
+    val bgColor = if (chronometer.isCountDown) palette.warningContainer else palette.primaryContainer
+    val fgColor = if (chronometer.isCountDown) palette.warning else palette.onPrimaryContainer
+
+    Box(
+        modifier = Modifier
+            .clip(badgeShape)
+            .background(bgColor)
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+    ) {
+        Text(
+            text = formatted,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = fgColor
+        )
+    }
+}
+
+@Composable
+private fun CallStyleActionsRow(
+    callInfo: NotificationCallInfo,
+    actionShape: RoundedCornerShape,
+    onTriggerPendingIntent: (String, android.app.PendingIntent) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        callInfo.declineIntent?.let { pi ->
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(actionShape)
+                    .background(Color(0xFFDC2626))
+                    .clickable { onTriggerPendingIntent("Decline", pi) }
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_close),
+                    contentDescription = "Decline",
+                    tint = Color.White,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = "Decline",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
+            }
+        }
+        callInfo.hangUpIntent?.let { pi ->
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(actionShape)
+                    .background(Color(0xFFDC2626))
+                    .clickable { onTriggerPendingIntent("Hang up", pi) }
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_close),
+                    contentDescription = "Hang up",
+                    tint = Color.White,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = "Hang up",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
+            }
+        }
+        callInfo.answerIntent?.let { pi ->
+            val label = if (callInfo.isVideo) "Answer video" else "Answer"
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(actionShape)
+                    .background(Color(0xFF16A34A))
+                    .clickable { onTriggerPendingIntent(label, pi) }
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_call),
+                    contentDescription = label,
+                    tint = Color.White,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
+            }
+        }
     }
 }

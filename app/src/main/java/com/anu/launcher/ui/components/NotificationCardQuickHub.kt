@@ -161,15 +161,48 @@ internal sealed interface QuickHubTileItem {
 internal fun resolveQuickHubItems(
     container: NotificationCardItemContainer,
     bridge: NotificationCardQuickHubBridge,
-    applyMaxLimit: Boolean = true
+    applyMaxLimit: Boolean = true,
+    externalExcludedKeys: Set<String> = emptySet()
 ): List<QuickHubTileItem> {
     val state = bridge.launcherState
     val appsByKey = bridge.appsByKey
+    val excludedKeys = HashSet<String>(externalExcludedKeys)
+    if (container.excludedItemTokens.isNotEmpty()) {
+        excludedKeys.addAll(container.excludedItemTokens)
+    }
+    if (container.excludeHomeApps) {
+        state.homeScreenAppKeys().forEach { ak -> excludedKeys.add("app:$ak") }
+    }
+    if (container.excludeFolderItems) {
+        state.folders.values.forEach { f ->
+            f.appKeys.forEach { ak -> excludedKeys.add("app:$ak") }
+            f.shortcutIds.forEach { sid -> excludedKeys.add("shortcut:$sid") }
+            f.contactLookupKeys.forEach { lk -> excludedKeys.add("contact:$lk") }
+            f.childFolderIds.forEach { cid -> excludedKeys.add("folder:$cid") }
+        }
+    }
+    if (container.excludedSources.isNotEmpty()) {
+        val tempEx = NotificationCardItemContainer(
+            id = "__ex_${container.id}",
+            title = "",
+            sources = container.excludedSources,
+            maxItems = 0,
+            sortMode = NotificationCardContainerSortMode.SOURCE_ORDER
+        )
+        resolveQuickHubItems(
+            container = tempEx,
+            bridge = bridge,
+            applyMaxLimit = false,
+            externalExcludedKeys = emptySet()
+        ).forEach { excludedKeys.add(it.uniqueKey) }
+    }
+
     val seen = HashSet<String>()
     val result = mutableListOf<QuickHubTileItem>()
     val needsFullCollectBeforeLimit = container.sortMode != NotificationCardContainerSortMode.SOURCE_ORDER || !applyMaxLimit
 
     fun tryAdd(tile: QuickHubTileItem): Boolean {
+        if (tile.uniqueKey in excludedKeys) return false
         if (!seen.add(tile.uniqueKey)) return false
         result.add(tile)
         return !needsFullCollectBeforeLimit && container.maxItems > 0 && result.size >= container.maxItems
@@ -198,7 +231,10 @@ internal fun resolveQuickHubItems(
             }
 
             NotificationCardContainerSource.MOST_USED -> {
+                val hasExclusions = excludedKeys.isNotEmpty()
                 val limit = when {
+                    hasExclusions && container.maxItems > 0 -> (container.maxItems + excludedKeys.size + 8).coerceAtMost(48)
+                    hasExclusions -> 40
                     container.sources.size == 1 && container.maxItems > 0 -> container.maxItems
                     container.maxItems > 0 -> (container.maxItems + 12).coerceAtMost(30)
                     else -> 24
@@ -372,6 +408,61 @@ private fun quickHubTileUsageScore(
     }
 }
 
+internal fun resolveAllQuickHubContainers(
+    activeContainers: List<NotificationCardItemContainer>,
+    bridge: NotificationCardQuickHubBridge
+): Map<String, List<QuickHubTileItem>> {
+    if (activeContainers.isEmpty()) return emptyMap()
+    val allById = bridge.containers.associateBy { it.id }
+    val resolvedCache = LinkedHashMap<String, List<QuickHubTileItem>>()
+    val shownAboveKeys = LinkedHashSet<String>()
+
+    fun resolveForReference(containerId: String, visiting: MutableSet<String>): List<QuickHubTileItem> {
+        resolvedCache[containerId]?.let { return it }
+        if (!visiting.add(containerId)) return emptyList()
+        val target = allById[containerId] ?: return emptyList()
+        val extExcluded = HashSet<String>()
+        target.excludedContainerIds.forEach { refId ->
+            if (refId != containerId) {
+                resolveForReference(refId, visiting).forEach { extExcluded.add(it.uniqueKey) }
+            }
+        }
+        val items = resolveQuickHubItems(
+            container = target,
+            bridge = bridge,
+            applyMaxLimit = true,
+            externalExcludedKeys = extExcluded
+        )
+        visiting.remove(containerId)
+        return items
+    }
+
+    activeContainers.forEach { container ->
+        val extExcluded = HashSet<String>()
+        if (container.excludeShownAbove) {
+            extExcluded.addAll(shownAboveKeys)
+        }
+        if (container.excludedContainerIds.isNotEmpty()) {
+            val visiting = hashSetOf(container.id)
+            container.excludedContainerIds.forEach { refId ->
+                if (refId != container.id) {
+                    val refItems = resolvedCache[refId] ?: resolveForReference(refId, visiting)
+                    refItems.forEach { extExcluded.add(it.uniqueKey) }
+                }
+            }
+        }
+        val items = resolveQuickHubItems(
+            container = container,
+            bridge = bridge,
+            applyMaxLimit = true,
+            externalExcludedKeys = extExcluded
+        )
+        resolvedCache[container.id] = items
+        items.forEach { shownAboveKeys.add(it.uniqueKey) }
+    }
+    return resolvedCache
+}
+
 internal fun buildNotificationCardAzPadRows(
     state: LauncherState,
     allApps: List<AppInfo>
@@ -431,11 +522,12 @@ internal fun NotificationCardQuickContainerCard(
     container: NotificationCardItemContainer,
     bridge: NotificationCardQuickHubBridge,
     cardCornerRadius: Dp,
-    onLongPressCard: () -> Unit
+    onLongPressCard: () -> Unit,
+    preResolvedItems: List<QuickHubTileItem>? = null
 ) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
-    val items = remember(
+    val items = preResolvedItems ?: remember(
         container,
         bridge.launcherState,
         bridge.allApps,

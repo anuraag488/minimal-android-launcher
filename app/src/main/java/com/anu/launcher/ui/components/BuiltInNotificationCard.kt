@@ -456,6 +456,19 @@ fun BuiltInNotificationCard(
             quickHub.containers.filter { it.enabled }
         }
     }
+    val resolvedQuickContainerItems = remember(
+        activeQuickContainers,
+        quickHub.containers,
+        quickHub.launcherState,
+        quickHub.allApps,
+        quickHub.notifications,
+        quickHub.notifiedAppKeys
+    ) {
+        resolveAllQuickHubContainers(activeQuickContainers, quickHub)
+    }
+    val visibleQuickContainers = remember(activeQuickContainers, resolvedQuickContainerItems) {
+        activeQuickContainers.filter { !resolvedQuickContainerItems[it.id].isNullOrEmpty() }
+    }
     val hasFloatingSearch = effectiveSearchPosition != NotificationCardSearchPosition.OFF && !isResizing
     val floatingBottomPad = if (hasFloatingSearch) 54.dp else 4.dp
     val showFrostedFrame = palette.isTransparentTheme && behavior.showWidgetBorders
@@ -633,7 +646,7 @@ fun BuiltInNotificationCard(
             val hasLazyListItems = (hasTopSections && !pinWeatherCalendar) ||
                 useStickyNotifHeader ||
                 effectiveExpanded ||
-                activeQuickContainers.isNotEmpty()
+                visibleQuickContainers.isNotEmpty()
 
             // Unified layout: pinned headers stay fixed above a single LazyColumn for both
             // Notifications-on and Weather/Calendar/Quick-Containers-only hub configurations.
@@ -930,16 +943,17 @@ fun BuiltInNotificationCard(
                         }
                     }
 
-                    if (activeQuickContainers.isNotEmpty()) {
+                    if (visibleQuickContainers.isNotEmpty()) {
                         items(
-                            items = activeQuickContainers,
+                            items = visibleQuickContainers,
                             key = { "quick_container_${it.id}" }
                         ) { container ->
                             NotificationCardQuickContainerCard(
                                 container = container,
                                 bridge = quickHub,
                                 cardCornerRadius = innerRadius,
-                                onLongPressCard = onLongPressCard
+                                onLongPressCard = onLongPressCard,
+                                preResolvedItems = resolvedQuickContainerItems[container.id]
                             )
                         }
                     }

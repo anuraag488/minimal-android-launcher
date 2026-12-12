@@ -72,10 +72,16 @@ data class NotificationMessageItem(
     val attachmentPreview: ImageBitmap?
 )
 
+data class NotificationProgressSegment(
+    val length: Int,
+    val colorArgb: Int? = null
+)
+
 data class NotificationProgressInfo(
     val progress: Int,
     val max: Int,
-    val indeterminate: Boolean
+    val indeterminate: Boolean,
+    val segments: List<NotificationProgressSegment> = emptyList()
 ) {
     val fraction: Float
         get() = if (!indeterminate && max > 0) (progress.toFloat() / max.toFloat()).coerceIn(0f, 1f) else 0f
@@ -83,6 +89,20 @@ data class NotificationProgressInfo(
     val percent: Int
         get() = (fraction * 100f).roundToInt().coerceIn(0, 100)
 }
+
+data class NotificationChronometerInfo(
+    val baseWhenMillis: Long,
+    val isCountDown: Boolean
+)
+
+data class NotificationCallInfo(
+    val isVideo: Boolean = false,
+    val isIncoming: Boolean = false,
+    val answerIntent: PendingIntent? = null,
+    val declineIntent: PendingIntent? = null,
+    val hangUpIntent: PendingIntent? = null,
+    val callerName: String? = null
+)
 
 data class MediaProgressInfo(
     val positionMs: Long,
@@ -108,6 +128,7 @@ data class ActiveNotificationItem(
     val key: String,
     val packageName: String,
     val appName: String,
+    val subText: String? = null,
     val title: String,
     val text: String,
     val postTime: Long,
@@ -116,6 +137,7 @@ data class ActiveNotificationItem(
     val isMedia: Boolean,
     val category: String? = null,
     val appIcon: ImageBitmap?,
+    val largeIcon: ImageBitmap? = null,
     val contentIntent: PendingIntent?,
     val actions: List<NotificationActionItem>,
     val isGroupConversation: Boolean = false,
@@ -123,6 +145,8 @@ data class ActiveNotificationItem(
     val bigPicture: ImageBitmap? = null,
     val bigPictureDescription: String? = null,
     val messages: List<NotificationMessageItem> = emptyList(),
+    val chronometer: NotificationChronometerInfo? = null,
+    val callInfo: NotificationCallInfo? = null,
     val progress: NotificationProgressInfo? = null,
     val mediaProgress: MediaProgressInfo? = null,
     val accentColorArgb: Int? = null,
@@ -495,17 +519,101 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
         val max = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
         val progress = extras.getInt(Notification.EXTRA_PROGRESS, 0)
+        val segments = extractApi36ProgressSegments(extras)
+        val segTotal = segments.sumOf { it.length }
         if (indeterminate) {
-            return NotificationProgressInfo(progress = 0, max = 0, indeterminate = true)
+            return NotificationProgressInfo(progress = 0, max = 0, indeterminate = true, segments = segments)
         }
-        if (max > 0 && progress >= 0) {
+        val effectiveMax = if (max > 0) max else segTotal
+        if (effectiveMax > 0 && progress >= 0) {
             return NotificationProgressInfo(
-                progress = progress.coerceIn(0, max),
-                max = max,
-                indeterminate = false
+                progress = progress.coerceIn(0, effectiveMax),
+                max = effectiveMax,
+                indeterminate = false,
+                segments = segments
             )
         }
         return null
+    }
+
+    private fun extractApi36ProgressSegments(extras: Bundle): List<NotificationProgressSegment> {
+        if (Build.VERSION.SDK_INT < 36) return emptyList()
+        return runCatching {
+            @Suppress("DEPRECATION")
+            val raw = extras.getParcelableArrayList<Parcelable>("android.progressSegments")
+                ?: return@runCatching emptyList()
+            buildList {
+                raw.forEach { seg ->
+                    val len = (seg.javaClass.getMethod("getLength").invoke(seg) as? Int) ?: 0
+                    val rawColor = (seg.javaClass.getMethod("getColor").invoke(seg) as? Int) ?: 0
+                    if (len > 0) {
+                        add(
+                            NotificationProgressSegment(
+                                length = len,
+                                colorArgb = rawColor.takeIf { it != 0 && AndroidColor.alpha(it) > 0 }
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun extractChronometerInfo(notification: Notification, extras: Bundle?): NotificationChronometerInfo? {
+        if (extras == null) return null
+        if (!extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) return null
+        val baseWhen = notification.`when`
+        if (baseWhen <= 0L) return null
+        val isCountDown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
+        } else {
+            false
+        }
+        return NotificationChronometerInfo(
+            baseWhenMillis = baseWhen,
+            isCountDown = isCountDown
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getPendingIntentFromBundle(extras: Bundle, key: String): PendingIntent? {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                extras.getParcelable(key, PendingIntent::class.java)
+            } else {
+                extras.getParcelable(key) as? PendingIntent
+            }
+        }.getOrNull()
+    }
+
+    private fun extractCallInfo(notification: Notification, extras: Bundle?): Pair<NotificationCallInfo?, Icon?> {
+        if (extras == null) return null to null
+        val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+        val isCallStyle = template.contains("CallStyle", ignoreCase = true)
+        val isCallCategory = notification.category == Notification.CATEGORY_CALL
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val answer = getPendingIntentFromBundle(extras, Notification.EXTRA_ANSWER_INTENT)
+            val decline = getPendingIntentFromBundle(extras, Notification.EXTRA_DECLINE_INTENT)
+            val hangUp = getPendingIntentFromBundle(extras, Notification.EXTRA_HANG_UP_INTENT)
+            val callPerson = getPersonFromBundle(extras, Notification.EXTRA_CALL_PERSON)
+            val isVideo = extras.getBoolean(Notification.EXTRA_CALL_IS_VIDEO, false)
+            val callType = extras.getInt("android.callType", 0)
+            val hasCallIntents = answer != null || decline != null || hangUp != null
+            if (isCallStyle || hasCallIntents || isCallCategory) {
+                val info = NotificationCallInfo(
+                    isVideo = isVideo,
+                    isIncoming = callType == 1 || (answer != null && hangUp == null),
+                    answerIntent = answer,
+                    declineIntent = decline,
+                    hangUpIntent = hangUp,
+                    callerName = callPerson?.name?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                )
+                return info to callPerson?.icon
+            }
+        } else if (isCallCategory || isCallStyle) {
+            return NotificationCallInfo() to null
+        }
+        return null to null
     }
 
     private fun hasSubstantiveSummaryContent(
@@ -688,8 +796,13 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                     )
                     val messages = parsedConversation.messages
 
+                    val (callInfo, callPersonIcon) = extractCallInfo(notification, extras)
                     val extractedTitle = extractNotificationTitle(extras)
-                    val resolvedTitle = extractedTitle.ifEmpty { parsedConversation.fallbackTitle }
+                    val resolvedTitle = extractedTitle
+                        .ifEmpty { callInfo?.callerName.orEmpty() }
+                        .ifEmpty { parsedConversation.fallbackTitle }
+                    val subText = extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)
+                        ?.toString()?.trim()?.takeIf { it.isNotEmpty() }
                     val text = if (messages.isNotEmpty()) {
                         buildPlainFallbackFromMessages(messages, resolvedTitle)
                     } else {
@@ -698,6 +811,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
                     val isMedia = isMediaNotification(sbn)
                     val progressInfo = if (!isMedia) extractNotificationProgress(extras) else null
+                    val chronometerInfo = if (!isMedia) extractChronometerInfo(notification, extras) else null
 
                     @Suppress("DEPRECATION")
                     val customContentView: RemoteViews? = notification.contentView
@@ -743,6 +857,13 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                     } else {
                         null
                     }
+                    val largeIconPx = (48 * density).toInt().coerceIn(48, 128)
+                    val largeIconBitmap = if (messages.isEmpty() && !hasCustomView) {
+                        loadNotificationIconBitmap(notification.getLargeIcon(), sbn.packageName, largeIconPx)
+                            ?: callPersonIcon?.let { loadNotificationIconBitmap(it, sbn.packageName, largeIconPx) }
+                    } else {
+                        null
+                    }
 
                     val bigPicture = if (!isMedia && !hasCustomView && hasBigPictureExtra) {
                         extractNotificationBigPicture(
@@ -760,9 +881,15 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         null
                     }
 
+                    val callHandledIntents = buildSet<PendingIntent> {
+                        callInfo?.answerIntent?.let { add(it) }
+                        callInfo?.declineIntent?.let { add(it) }
+                        callInfo?.hangUpIntent?.let { add(it) }
+                    }
                     val actions = notification.actions
                         ?.mapNotNull { action ->
                             val pending = action.actionIntent ?: return@mapNotNull null
+                            if (pending in callHandledIntents) return@mapNotNull null
                             val actionTitle = action.title?.toString()?.trim().orEmpty()
                             val actionIcon = loadNotificationIconBitmap(
                                 icon = action.getIcon(),
@@ -920,6 +1047,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         key = sbn.key,
                         packageName = sbn.packageName,
                         appName = appName,
+                        subText = subText,
                         title = resolvedTitle.ifEmpty { appName },
                         text = text,
                         postTime = sbn.postTime,
@@ -928,6 +1056,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         isMedia = isMedia,
                         category = notification.category,
                         appIcon = appIcon,
+                        largeIcon = largeIconBitmap,
                         contentIntent = notification.contentIntent,
                         actions = actions,
                         isGroupConversation = parsedConversation.isGroupConversation,
@@ -935,6 +1064,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         bigPicture = bigPicture,
                         bigPictureDescription = bigPictureDescription,
                         messages = messages,
+                        chronometer = chronometerInfo,
+                        callInfo = callInfo,
                         progress = progressInfo,
                         mediaProgress = mediaProgress,
                         accentColorArgb = accentColorArgb,
@@ -1104,11 +1235,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             else -> summaryText
         }
 
-        return if (subText.isNotEmpty() && primary.isNotEmpty() && !primary.contains(subText)) {
-            "$primary\n$subText"
-        } else {
-            primary
-        }
+        return primary
     }
 
     @Suppress("DEPRECATION")
