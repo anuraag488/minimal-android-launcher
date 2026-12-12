@@ -203,42 +203,40 @@ internal fun resolveQuickHubItems(
         ).forEach { excludedKeys.add(it.uniqueKey) }
     }
 
-    val seen = HashSet<String>()
-    val result = mutableListOf<QuickHubTileItem>()
-    val needsFullCollectBeforeLimit = container.sortMode != NotificationCardContainerSortMode.SOURCE_ORDER || !applyMaxLimit
-
-    fun tryAdd(tile: QuickHubTileItem): Boolean {
-        if (tile.uniqueKey in excludedKeys) return false
-        if (!seen.add(tile.uniqueKey)) return false
-        result.add(tile)
-        return !needsFullCollectBeforeLimit && container.maxItems > 0 && result.size >= container.maxItems
-    }
-
     val notifiedAppKeys: List<String> = if (bridge.notifiedAppKeys.isNotEmpty() || bridge.notifications.isEmpty()) {
         bridge.notifiedAppKeys
     } else {
         computeNotifiedAppKeys(bridge.notifications, bridge.allApps)
     }
 
-    for (source in container.sources) {
-        if (!needsFullCollectBeforeLimit && container.maxItems > 0 && result.size >= container.maxItems) break
+    val useSourceSplit = applyMaxLimit && container.sources.size >= 2 && container.sourceMaxItems.isNotEmpty()
+
+    fun collectSourceCandidates(source: NotificationCardContainerSource): List<QuickHubTileItem> {
+        val localSeen = HashSet<String>()
+        val list = mutableListOf<QuickHubTileItem>()
+        fun addCandidate(tile: QuickHubTileItem) {
+            if (tile.uniqueKey in excludedKeys) return
+            if (localSeen.add(tile.uniqueKey)) {
+                list.add(tile)
+            }
+        }
+
         when (source) {
             NotificationCardContainerSource.PINNED -> {
                 for (token in state.orderedPinnedDrawerItemTokens()) {
                     val ak = DrawerPinnedItemKeys.appKeyFrom(token)
                     val sid = DrawerPinnedItemKeys.shortcutIdFrom(token)
-                    val hitLimit = when {
-                        ak != null -> appsByKey[ak]?.let { tryAdd(QuickHubTileItem.AppTile(it, isPinned = true)) } ?: false
-                        sid != null -> state.pinnedShortcuts[sid]?.let { tryAdd(QuickHubTileItem.ShortcutTile(it, isPinned = true)) } ?: false
-                        else -> false
+                    when {
+                        ak != null -> appsByKey[ak]?.let { addCandidate(QuickHubTileItem.AppTile(it, isPinned = true)) }
+                        sid != null -> state.pinnedShortcuts[sid]?.let { addCandidate(QuickHubTileItem.ShortcutTile(it, isPinned = true)) }
                     }
-                    if (hitLimit) break
                 }
             }
 
             NotificationCardContainerSource.MOST_USED -> {
                 val hasExclusions = excludedKeys.isNotEmpty()
                 val limit = when {
+                    useSourceSplit -> (maxOf(container.maxItems, 24) + excludedKeys.size + 12).coerceAtMost(60)
                     hasExclusions && container.maxItems > 0 -> (container.maxItems + excludedKeys.size + 8).coerceAtMost(48)
                     hasExclusions -> 40
                     container.sources.size == 1 && container.maxItems > 0 -> container.maxItems
@@ -250,40 +248,38 @@ internal fun resolveQuickHubItems(
                     availableAppKeys = appsByKey.keys
                 )
                 for (entry in entries) {
-                    val hitLimit = when (entry) {
+                    when (entry) {
                         is MostUsedEntry.App -> appsByKey[entry.appKey]?.let {
-                            tryAdd(QuickHubTileItem.AppTile(it, isPinned = state.isAppPinnedInDrawer(it.key)))
-                        } ?: false
+                            addCandidate(QuickHubTileItem.AppTile(it, isPinned = state.isAppPinnedInDrawer(it.key)))
+                        }
                         is MostUsedEntry.Shortcut -> state.pinnedShortcuts[entry.shortcutId]?.let {
-                            tryAdd(QuickHubTileItem.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id)))
-                        } ?: false
-                        is MostUsedEntry.Contact -> tryAdd(QuickHubTileItem.ContactTile(entry.contact))
+                            addCandidate(QuickHubTileItem.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id)))
+                        }
+                        is MostUsedEntry.Contact -> addCandidate(QuickHubTileItem.ContactTile(entry.contact))
                     }
-                    if (hitLimit) break
                 }
             }
 
             NotificationCardContainerSource.RECENT_SEARCHES -> {
                 for (recent in state.recentSearchItems) {
-                    val hitLimit = when (recent) {
+                    when (recent) {
                         is RecentSearchItem.App -> appsByKey[recent.appKey]?.let {
-                            tryAdd(QuickHubTileItem.AppTile(it, isPinned = state.isAppPinnedInDrawer(it.key)))
-                        } ?: false
+                            addCandidate(QuickHubTileItem.AppTile(it, isPinned = state.isAppPinnedInDrawer(it.key)))
+                        }
                         is RecentSearchItem.Shortcut -> state.pinnedShortcuts[recent.shortcutId]?.let {
-                            tryAdd(QuickHubTileItem.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id)))
-                        } ?: false
+                            addCandidate(QuickHubTileItem.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id)))
+                        }
                         is RecentSearchItem.Contact -> state.cachedContacts[recent.lookupKey]?.let {
-                            tryAdd(QuickHubTileItem.ContactTile(it))
-                        } ?: false
+                            addCandidate(QuickHubTileItem.ContactTile(it))
+                        }
                         is RecentSearchItem.Folder -> state.resolveFolder(
                             folderId = recent.folderId,
                             availableAppKeys = appsByKey.keys,
                             notifiedAppKeys = notifiedAppKeys
                         )?.let { folder ->
-                            tryAdd(QuickHubTileItem.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))
-                        } ?: false
+                            addCandidate(QuickHubTileItem.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))
+                        }
                     }
-                    if (hitLimit) break
                 }
             }
 
@@ -303,35 +299,35 @@ internal fun resolveQuickHubItems(
                         .forEach { add(it) }
                 }
                 for (folder in folderList) {
-                    if (tryAdd(QuickHubTileItem.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))) break
+                    addCandidate(QuickHubTileItem.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))
                 }
             }
 
             NotificationCardContainerSource.NOTIFICATIONS -> {
                 for (appKey in notifiedAppKeys) {
                     val app = appsByKey[appKey] ?: continue
-                    if (tryAdd(QuickHubTileItem.AppTile(app, isPinned = state.isAppPinnedInDrawer(app.key)))) break
+                    addCandidate(QuickHubTileItem.AppTile(app, isPinned = state.isAppPinnedInDrawer(app.key)))
                 }
             }
 
             NotificationCardContainerSource.MANUAL -> {
                 for (token in container.manualItemTokens) {
-                    val hitLimit = when {
+                    when {
                         token.startsWith("app:") -> {
                             val appKey = token.removePrefix("app:")
                             appsByKey[appKey]?.let {
-                                tryAdd(QuickHubTileItem.AppTile(it, isPinned = state.isAppPinnedInDrawer(it.key)))
-                            } ?: false
+                                addCandidate(QuickHubTileItem.AppTile(it, isPinned = state.isAppPinnedInDrawer(it.key)))
+                            }
                         }
                         token.startsWith("shortcut:") -> {
                             val sid = token.removePrefix("shortcut:")
                             state.pinnedShortcuts[sid]?.let {
-                                tryAdd(QuickHubTileItem.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id)))
-                            } ?: false
+                                addCandidate(QuickHubTileItem.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id)))
+                            }
                         }
                         token.startsWith("contact:") -> {
                             val lk = token.removePrefix("contact:")
-                            state.cachedContacts[lk]?.let { tryAdd(QuickHubTileItem.ContactTile(it)) } ?: false
+                            state.cachedContacts[lk]?.let { addCandidate(QuickHubTileItem.ContactTile(it)) }
                         }
                         token.startsWith("folder:") -> {
                             val fid = token.removePrefix("folder:")
@@ -340,12 +336,113 @@ internal fun resolveQuickHubItems(
                                 availableAppKeys = appsByKey.keys,
                                 notifiedAppKeys = notifiedAppKeys
                             )?.let { folder ->
-                                tryAdd(QuickHubTileItem.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))
-                            } ?: false
+                                addCandidate(QuickHubTileItem.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))
+                            }
                         }
-                        else -> false
                     }
-                    if (hitLimit) break
+                }
+            }
+        }
+        return list
+    }
+
+    val seen = HashSet<String>()
+    val result = mutableListOf<QuickHubTileItem>()
+
+    if (useSourceSplit) {
+        val customOrderIndex = if (
+            container.sortMode == NotificationCardContainerSortMode.CUSTOM &&
+            container.customItemOrder.isNotEmpty()
+        ) {
+            HashMap<String, Int>(container.customItemOrder.size).apply {
+                container.customItemOrder.forEachIndexed { idx, key -> putIfAbsent(key, idx) }
+            }
+        } else {
+            null
+        }
+        val effectiveQuotas = if (container.maxItems > 0) {
+            val currentSum = container.sources.sumOf { (container.sourceMaxItems[it] ?: 0).coerceAtLeast(0) }
+            if (currentSum == container.maxItems) {
+                container.sourceMaxItems
+            } else {
+                NotificationCardContainerConfig.rescaleSourceSplitToTotal(
+                    sources = container.sources,
+                    current = container.sourceMaxItems,
+                    newTotal = container.maxItems
+                )
+            }
+        } else {
+            container.sourceMaxItems
+        }
+
+        val selectedBySource = LinkedHashMap<NotificationCardContainerSource, MutableList<QuickHubTileItem>>(container.sources.size)
+        val overflowBySource = LinkedHashMap<NotificationCardContainerSource, MutableList<QuickHubTileItem>>(container.sources.size)
+        var totalSelected = 0
+
+        // Pass 1: allocate each source up to its configured quota (deduplicated across earlier sources)
+        for (source in container.sources) {
+            val rawCandidates = collectSourceCandidates(source)
+            val candidates = if (customOrderIndex != null) {
+                rawCandidates.withIndex()
+                    .sortedWith(
+                        compareBy<IndexedValue<QuickHubTileItem>> {
+                            customOrderIndex[it.value.uniqueKey] ?: Int.MAX_VALUE
+                        }.thenBy { it.index }
+                    )
+                    .map { it.value }
+            } else {
+                rawCandidates
+            }
+            val quota = (effectiveQuotas[source] ?: 0).coerceAtLeast(0)
+            val selected = mutableListOf<QuickHubTileItem>()
+            val overflow = mutableListOf<QuickHubTileItem>()
+            for (tile in candidates) {
+                if (tile.uniqueKey in seen) continue
+                val withinQuota = if (container.maxItems > 0) {
+                    selected.size < quota && totalSelected < container.maxItems
+                } else {
+                    quota == 0 || selected.size < quota
+                }
+                if (withinQuota) {
+                    seen.add(tile.uniqueKey)
+                    selected.add(tile)
+                    totalSelected++
+                } else {
+                    overflow.add(tile)
+                }
+            }
+            selectedBySource[source] = selected
+            overflowBySource[source] = overflow
+        }
+
+        // Pass 2: if any source had fewer unique items than its quota, backfill remaining slots up to maxItems
+        if (container.maxItems > 0 && totalSelected < container.maxItems) {
+            for (source in container.sources) {
+                if (totalSelected >= container.maxItems) break
+                val selected = selectedBySource[source] ?: continue
+                val overflow = overflowBySource[source] ?: continue
+                for (tile in overflow) {
+                    if (totalSelected >= container.maxItems) break
+                    if (seen.add(tile.uniqueKey)) {
+                        selected.add(tile)
+                        totalSelected++
+                    }
+                }
+            }
+        }
+
+        for (source in container.sources) {
+            selectedBySource[source]?.let { result.addAll(it) }
+        }
+    } else {
+        val needsFullCollectBeforeLimit = container.sortMode != NotificationCardContainerSortMode.SOURCE_ORDER || !applyMaxLimit
+        for (source in container.sources) {
+            if (!needsFullCollectBeforeLimit && container.maxItems > 0 && result.size >= container.maxItems) break
+            val candidates = collectSourceCandidates(source)
+            for (tile in candidates) {
+                if (seen.add(tile.uniqueKey)) {
+                    result.add(tile)
+                    if (!needsFullCollectBeforeLimit && container.maxItems > 0 && result.size >= container.maxItems) break
                 }
             }
         }

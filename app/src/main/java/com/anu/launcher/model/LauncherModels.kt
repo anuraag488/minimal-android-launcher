@@ -1049,6 +1049,131 @@ object NotificationCardContainerConfig {
     const val MIN_MAX_ITEMS = 0
     const val MAX_MAX_ITEMS = 30
     const val DEFAULT_MAX_ITEMS = 10
+
+    fun buildBalancedSourceSplit(
+        sources: List<NotificationCardContainerSource>,
+        totalMax: Int
+    ): Map<NotificationCardContainerSource, Int> {
+        if (sources.size < 2) return emptyMap()
+        if (totalMax <= 0) {
+            return LinkedHashMap<NotificationCardContainerSource, Int>(sources.size).apply {
+                sources.forEach { put(it, 5) }
+            }
+        }
+        val base = totalMax / sources.size
+        val rem = totalMax % sources.size
+        return LinkedHashMap<NotificationCardContainerSource, Int>(sources.size).apply {
+            sources.forEachIndexed { idx, src ->
+                put(src, base + if (idx < rem) 1 else 0)
+            }
+        }
+    }
+
+    fun rescaleSourceSplitToTotal(
+        sources: List<NotificationCardContainerSource>,
+        current: Map<NotificationCardContainerSource, Int>,
+        newTotal: Int
+    ): Map<NotificationCardContainerSource, Int> {
+        if (sources.size < 2 || newTotal <= 0) return emptyMap()
+        val activeValues = sources.map { (current[it] ?: 0).coerceAtLeast(0) }
+        val oldSum = activeValues.sum()
+        if (oldSum <= 0) return buildBalancedSourceSplit(sources, newTotal)
+        val raw = activeValues.map { it.toDouble() * newTotal.toDouble() / oldSum.toDouble() }
+        val floored = raw.map { it.toInt() }.toMutableList()
+        var remaining = newTotal - floored.sum()
+        val orderByFrac = raw.indices.sortedByDescending { raw[it] - floored[it] }
+        var k = 0
+        while (remaining > 0 && orderByFrac.isNotEmpty()) {
+            floored[orderByFrac[k % orderByFrac.size]] += 1
+            remaining--
+            k++
+        }
+        return LinkedHashMap<NotificationCardContainerSource, Int>(sources.size).apply {
+            sources.forEachIndexed { idx, src -> put(src, floored[idx]) }
+        }
+    }
+
+    fun syncSourceSplitForSources(
+        nextSources: List<NotificationCardContainerSource>,
+        current: Map<NotificationCardContainerSource, Int>,
+        totalMax: Int
+    ): Map<NotificationCardContainerSource, Int> {
+        if (nextSources.size < 2 || current.isEmpty()) return emptyMap()
+        if (totalMax <= 0) {
+            return LinkedHashMap<NotificationCardContainerSource, Int>(nextSources.size).apply {
+                nextSources.forEach { src ->
+                    put(src, (current[src] ?: 5).coerceIn(0, MAX_MAX_ITEMS))
+                }
+            }
+        }
+        val seed = LinkedHashMap<NotificationCardContainerSource, Int>(nextSources.size).apply {
+            val fairNewShare = (totalMax / nextSources.size).coerceAtLeast(1)
+            nextSources.forEach { src ->
+                put(src, (current[src] ?: fairNewShare).coerceAtLeast(0))
+            }
+        }
+        return rescaleSourceSplitToTotal(nextSources, seed, totalMax)
+    }
+
+    fun adjustLinkedSourceQuota(
+        sources: List<NotificationCardContainerSource>,
+        current: Map<NotificationCardContainerSource, Int>,
+        changedSource: NotificationCardContainerSource,
+        requestedValue: Int,
+        totalMax: Int
+    ): Map<NotificationCardContainerSource, Int> {
+        if (sources.size < 2) return emptyMap()
+        if (totalMax <= 0) {
+            return LinkedHashMap<NotificationCardContainerSource, Int>(sources.size).apply {
+                sources.forEach { src ->
+                    val v = if (src == changedSource) requestedValue else (current[src] ?: 0)
+                    put(src, v.coerceIn(0, MAX_MAX_ITEMS))
+                }
+            }
+        }
+        val normalized = if (sources.sumOf { (current[it] ?: 0).coerceAtLeast(0) } == totalMax) {
+            LinkedHashMap<NotificationCardContainerSource, Int>(sources.size).apply {
+                sources.forEach { put(it, (current[it] ?: 0).coerceAtLeast(0)) }
+            }
+        } else {
+            LinkedHashMap(rescaleSourceSplitToTotal(sources, current, totalMax))
+        }
+        val targetVal = requestedValue.coerceIn(0, totalMax)
+        val oldVal = normalized[changedSource] ?: 0
+        var delta = targetVal - oldVal
+        if (delta == 0) return normalized
+        normalized[changedSource] = targetVal
+
+        val changedIdx = sources.indexOf(changedSource).coerceAtLeast(0)
+        val others = (1 until sources.size).map { offset -> sources[(changedIdx + offset) % sources.size] }
+        if (delta > 0) {
+            var guard = 0
+            while (delta > 0 && guard < totalMax + sources.size) {
+                var reduced = false
+                for (other in others) {
+                    if (delta <= 0) break
+                    val cur = normalized[other] ?: 0
+                    if (cur > 0) {
+                        normalized[other] = cur - 1
+                        delta--
+                        reduced = true
+                    }
+                }
+                if (!reduced) break
+                guard++
+            }
+        } else {
+            var toAdd = -delta
+            var idx = 0
+            while (toAdd > 0 && others.isNotEmpty()) {
+                val other = others[idx % others.size]
+                normalized[other] = (normalized[other] ?: 0) + 1
+                toAdd--
+                idx++
+            }
+        }
+        return normalized
+    }
 }
 
 data class NotificationCardItemContainer(
@@ -1070,7 +1195,8 @@ data class NotificationCardItemContainer(
     val excludeFolderItems: Boolean = false,
     val excludedItemTokens: List<String> = emptyList(),
     val chipSizePercent: Int? = null,
-    val chipColumns: Int = CompactChipConfig.DEFAULT_COLUMNS
+    val chipColumns: Int = CompactChipConfig.DEFAULT_COLUMNS,
+    val sourceMaxItems: Map<NotificationCardContainerSource, Int> = emptyMap()
 ) {
     val hasAnyExclusion: Boolean
         get() = excludeShownAbove ||

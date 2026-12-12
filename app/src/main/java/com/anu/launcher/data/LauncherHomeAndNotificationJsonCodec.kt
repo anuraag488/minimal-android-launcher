@@ -537,7 +537,28 @@ internal fun parseNotificationCardContainersJson(arr: JSONArray?): List<Notifica
                     },
                     chipColumns = CompactChipConfig.sanitizeColumns(
                         obj.optInt("chipColumns", CompactChipConfig.DEFAULT_COLUMNS)
-                    )
+                    ),
+                    sourceMaxItems = run {
+                        val smObj = obj.optJSONObject("sourceMaxItems")
+                        if (smObj == null || parsedSources.size < 2) {
+                            emptyMap()
+                        } else {
+                            val parsedMap = LinkedHashMap<NotificationCardContainerSource, Int>()
+                            val parsedSourceSet = parsedSources.toSet()
+                            val keys = smObj.keys()
+                            while (keys.hasNext()) {
+                                val k = keys.next()
+                                val src = NotificationCardContainerSource.fromStorageKeyOrNull(k)
+                                if (src != null && src in parsedSourceSet) {
+                                    parsedMap[src] = smObj.optInt(k, 0).coerceIn(
+                                        0,
+                                        NotificationCardContainerConfig.MAX_MAX_ITEMS
+                                    )
+                                }
+                            }
+                            parsedMap
+                        }
+                    }
                 )
             )
         }
@@ -589,6 +610,20 @@ internal fun notificationCardContainersToJson(containers: List<NotificationCardI
             }
             if (container.chipColumns != CompactChipConfig.DEFAULT_COLUMNS) {
                 put("chipColumns", CompactChipConfig.sanitizeColumns(container.chipColumns))
+            }
+            if (container.sources.size >= 2 && container.sourceMaxItems.isNotEmpty()) {
+                val smObj = JSONObject()
+                container.sources.forEach { src ->
+                    container.sourceMaxItems[src]?.let { quota ->
+                        smObj.put(
+                            src.storageKey,
+                            quota.coerceIn(0, NotificationCardContainerConfig.MAX_MAX_ITEMS)
+                        )
+                    }
+                }
+                if (smObj.length() > 0) {
+                    put("sourceMaxItems", smObj)
+                }
             }
         }
         containersArr.put(cObj)

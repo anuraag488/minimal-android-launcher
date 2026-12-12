@@ -157,7 +157,11 @@ fun NotificationCardContainersSheetDialog(
                             ),
                             style = NotificationCardContainerStyle.CHIPS,
                             columns = 5,
-                            maxItems = 10
+                            maxItems = 10,
+                            sourceMaxItems = mapOf(
+                                NotificationCardContainerSource.MOST_USED to 6,
+                                NotificationCardContainerSource.RECENT_SEARCHES to 4
+                            )
                         )
                     )
                 }
@@ -237,7 +241,19 @@ fun NotificationCardContainersSheetDialog(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    val sourcesDesc = container.sources.joinToString(" + ") { it.label }
+                                    val sourcesDesc = if (container.sources.size >= 2 && container.sourceMaxItems.isNotEmpty()) {
+                                        container.sources.joinToString(" + ") { src ->
+                                            val q = container.sourceMaxItems[src]
+                                            if (q != null) {
+                                                val qLabel = if (container.maxItems == 0 && q == 0) "All" else "$q"
+                                                "${src.label} ($qLabel)"
+                                            } else {
+                                                src.label
+                                            }
+                                        }
+                                    } else {
+                                        container.sources.joinToString(" + ") { it.label }
+                                    }
                                     val styleDesc = when (container.style) {
                                         NotificationCardContainerStyle.GRID -> "${container.columns} cols"
                                         NotificationCardContainerStyle.HORIZONTAL_ROW -> "Horizontal strip"
@@ -432,6 +448,15 @@ fun NotificationCardContainerEditorDialog(
             CompactChipConfig.sanitizeColumns(existing?.chipColumns ?: CompactChipConfig.DEFAULT_COLUMNS)
         )
     }
+    var sourceMaxItems by remember(existing) {
+        mutableStateOf(
+            if (existing != null && existing.sources.size >= 2 && existing.sourceMaxItems.isNotEmpty()) {
+                existing.sourceMaxItems
+            } else {
+                emptyMap()
+            }
+        )
+    }
     var showExcludedItemsPicker by remember { mutableStateOf(false) }
     var excludeItemSearch by remember { mutableStateOf("") }
     var manualSearch by remember { mutableStateOf("") }
@@ -513,10 +538,18 @@ fun NotificationCardContainerEditorDialog(
                                     shape = RoundedCornerShape(999.dp)
                                 )
                                 .clickable {
-                                    selectedSources = if (isSel) {
+                                    val nextSources = if (isSel) {
                                         if (selectedSources.size > 1) selectedSources - src else selectedSources
                                     } else {
                                         selectedSources + src
+                                    }
+                                    selectedSources = nextSources
+                                    if (sourceMaxItems.isNotEmpty()) {
+                                        sourceMaxItems = NotificationCardContainerConfig.syncSourceSplitForSources(
+                                            nextSources = nextSources,
+                                            current = sourceMaxItems,
+                                            totalMax = maxItems
+                                        )
                                     }
                                 }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -1386,8 +1419,125 @@ fun NotificationCardContainerEditorDialog(
                     min = NotificationCardContainerConfig.MIN_MAX_ITEMS,
                     max = NotificationCardContainerConfig.MAX_MAX_ITEMS,
                     step = 1,
-                    onChange = { maxItems = it }
+                    onChange = { newMax ->
+                        maxItems = newMax
+                        if (selectedSources.size >= 2 && sourceMaxItems.isNotEmpty()) {
+                            if (newMax > 0) {
+                                sourceMaxItems = NotificationCardContainerConfig.rescaleSourceSplitToTotal(
+                                    sources = selectedSources,
+                                    current = sourceMaxItems,
+                                    newTotal = newMax
+                                )
+                            }
+                        }
+                    }
                 )
+
+                if (selectedSources.size >= 2) {
+                    val splitEnabled = sourceMaxItems.isNotEmpty()
+                    SettingToggleRow(
+                        title = "Split items per source",
+                        subtitle = if (maxItems > 0) {
+                            "Balance slots per source totaling $maxItems (shortfalls auto-fill from other sources)"
+                        } else {
+                            "Set an optional max cap for each source individually (0 = All)"
+                        },
+                        checked = splitEnabled,
+                        onCheckedChange = { enable ->
+                            sourceMaxItems = if (enable) {
+                                NotificationCardContainerConfig.buildBalancedSourceSplit(selectedSources, maxItems)
+                            } else {
+                                emptyMap()
+                            }
+                        }
+                    )
+
+                    if (splitEnabled) {
+                        val effectiveSplit = if (maxItems > 0) {
+                            val sum = selectedSources.sumOf { (sourceMaxItems[it] ?: 0).coerceAtLeast(0) }
+                            if (sum == maxItems) {
+                                sourceMaxItems
+                            } else {
+                                NotificationCardContainerConfig.rescaleSourceSplitToTotal(
+                                    sources = selectedSources,
+                                    current = sourceMaxItems,
+                                    newTotal = maxItems
+                                )
+                            }
+                        } else {
+                            sourceMaxItems
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.cardSurfaceSubtle)
+                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (maxItems > 0) {
+                                        "Per-source quota (total = $maxItems)"
+                                    } else {
+                                        "Per-source limits (0 = All)"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.primary
+                                )
+                                if (maxItems > 0) {
+                                    TextButton(
+                                        onClick = {
+                                            sourceMaxItems = NotificationCardContainerConfig.buildBalancedSourceSplit(
+                                                selectedSources,
+                                                maxItems
+                                            )
+                                        }
+                                    ) {
+                                        Text(
+                                            text = "Balance",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.primary
+                                        )
+                                    }
+                                }
+                            }
+                            selectedSources.forEach { src ->
+                                val qVal = effectiveSplit[src] ?: 0
+                                val qMax = if (maxItems > 0) maxItems else NotificationCardContainerConfig.MAX_MAX_ITEMS
+                                GridStepperRow(
+                                    title = if (maxItems == 0 && qVal == 0) "${src.label} (All)" else src.label,
+                                    value = qVal,
+                                    min = 0,
+                                    max = qMax,
+                                    step = 1,
+                                    onChange = { nextVal ->
+                                        sourceMaxItems = NotificationCardContainerConfig.adjustLinkedSourceQuota(
+                                            sources = selectedSources,
+                                            current = effectiveSplit,
+                                            changedSource = src,
+                                            requestedValue = nextVal,
+                                            totalMax = maxItems
+                                        )
+                                    }
+                                )
+                            }
+                            if (maxItems > 0) {
+                                Text(
+                                    text = "Adjusting one source automatically rebalances the others. If a source has fewer unique items available, other sources backfill the leftover slots.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textMuted
+                                )
+                            }
+                        }
+                    }
+                }
 
                 SettingToggleRow(
                     title = "Show container header",
@@ -1441,6 +1591,29 @@ fun NotificationCardContainerEditorDialog(
                                     CompactChipConfig.sanitizeColumns(chipColumns)
                                 } else {
                                     CompactChipConfig.DEFAULT_COLUMNS
+                                },
+                                sourceMaxItems = if (selectedSources.size >= 2 && sourceMaxItems.isNotEmpty()) {
+                                    if (maxItems > 0) {
+                                        NotificationCardContainerConfig.rescaleSourceSplitToTotal(
+                                            sources = selectedSources,
+                                            current = sourceMaxItems,
+                                            newTotal = maxItems
+                                        )
+                                    } else {
+                                        LinkedHashMap<NotificationCardContainerSource, Int>().apply {
+                                            selectedSources.forEach { src ->
+                                                put(
+                                                    src,
+                                                    (sourceMaxItems[src] ?: 0).coerceIn(
+                                                        0,
+                                                        NotificationCardContainerConfig.MAX_MAX_ITEMS
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    emptyMap()
                                 }
                             )
                         )
