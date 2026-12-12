@@ -472,7 +472,9 @@ fun HomeScreen(
                         }
                         fun computePushOffsetDp(target: HomeItem): Dp {
                             if (!pushBelowActive || notifCardsOnPage.isEmpty()) return 0.dp
-                            var totalExtraPx = 0f
+                            var maxPushDownPx = 0f
+                            var pullUpPx = 0f
+                            var closestPullCardBottomRow = -1
                             notifCardsOnPage.forEach { card ->
                                 if (card.id == target.id) return@forEach
                                 val cardBottomRow = card.row + card.rowSpan
@@ -480,8 +482,10 @@ fun HomeScreen(
                                     (target.col + target.colSpan) > card.col
                                 if (target.row >= cardBottomRow && horizOverlaps) {
                                     val measuredPx = measuredNotifHeightsPx[card.id]?.toFloat() ?: 0f
-                                    // Find the closest item below this card in overlapping columns so empty grid gap
-                                    // between the card and widgets below absorbs collapsed height without pushing!
+                                    if (measuredPx <= 0f) return@forEach
+                                    // Find the closest item below this card in overlapping columns so an intentional
+                                    // empty grid gap absorbs small expansion without pushing, while shrinking below
+                                    // the card's nominal grid height pulls content below up to eliminate dead gaps.
                                     val firstRowBelow = page.items
                                         .asSequence()
                                         .filter { other ->
@@ -492,12 +496,19 @@ fun HomeScreen(
                                         }
                                         .minOfOrNull { it.row }
                                         ?: cardBottomRow
+                                    val nominalPx = subCellHeightPx * card.rowSpan
                                     val availableBeforePushPx = subCellHeightPx * (firstRowBelow - card.row)
-                                    val extra = (measuredPx - availableBeforePushPx).coerceAtLeast(0f)
-                                    if (extra > totalExtraPx) totalExtraPx = extra
+                                    if (measuredPx > availableBeforePushPx) {
+                                        val extra = measuredPx - availableBeforePushPx
+                                        if (extra > maxPushDownPx) maxPushDownPx = extra
+                                    } else if (measuredPx < nominalPx && cardBottomRow >= closestPullCardBottomRow) {
+                                        closestPullCardBottomRow = cardBottomRow
+                                        pullUpPx = measuredPx - nominalPx // negative: pulls below-content flush up
+                                    }
                                 }
                             }
-                            return with(density) { totalExtraPx.toDp() }
+                            val resolvedPx = if (maxPushDownPx > 0f) maxPushDownPx else pullUpPx
+                            return with(density) { resolvedPx.toDp() }
                         }
                         val extraCanvasPushDp = if (!pushBelowActive || notifCardsOnPage.isEmpty()) {
                             0.dp
@@ -506,10 +517,10 @@ fun HomeScreen(
                             page.items.forEach { itItem ->
                                 val itemBottom = if (itItem is HomeItem.NotificationCard) {
                                     val mPx = measuredNotifHeightsPx[itItem.id]?.toFloat() ?: 0f
-                                    val hDp = maxOf(subCellHeightDp * itItem.rowSpan, with(density) { mPx.toDp() })
+                                    val hDp = if (mPx > 0f) with(density) { mPx.toDp() } else subCellHeightDp * itItem.rowSpan
                                     subCellHeightDp * itItem.row + hDp
                                 } else {
-                                    subCellHeightDp * (itItem.row + itItem.rowSpan) + computePushOffsetDp(itItem)
+                                    subCellHeightDp * (itItem.row + itItem.rowSpan) + computePushOffsetDp(itItem).coerceAtLeast(0.dp)
                                 }
                                 if (itemBottom > maxBottomDp) maxBottomDp = itemBottom
                             }
@@ -931,11 +942,28 @@ fun HomeScreen(
 
                                     is HomeItem.AppDrawerWidget -> {
                                         val isDrawerCardResizing = resizingWidgetId == item.id
+                                        val canExpandIntoPulledGap = remember(page.items, item.id, item.row, item.rowSpan, item.col, item.colSpan) {
+                                            page.items.none { other ->
+                                                other.id != item.id &&
+                                                    other.row >= (item.row + item.rowSpan) &&
+                                                    other.col < (item.col + item.colSpan) &&
+                                                    (other.col + other.colSpan) > item.col
+                                            }
+                                        }
+                                        val drawerExtraHeightDp = if (canExpandIntoPulledGap && animatedPushDp < 0.dp) {
+                                            -animatedPushDp
+                                        } else {
+                                            0.dp
+                                        }
+                                        val drawerWidgetModifier = Modifier
+                                            .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row + animatedPushDp)
+                                            .width(subCellWidthDp * item.colSpan)
+                                            .height(subCellHeightDp * item.rowSpan + drawerExtraHeightDp)
                                         DisposableEffect(pageIndex, item.id) {
                                             onDispose { onUnregisterTileBounds(pageIndex, item.id) }
                                         }
                                         Box(
-                                            modifier = itemModifier
+                                            modifier = drawerWidgetModifier
                                                 .zIndex(if (isDrawerCardResizing) 10f else 0f)
                                                 .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
                                                 .onGloballyPositioned { coords ->

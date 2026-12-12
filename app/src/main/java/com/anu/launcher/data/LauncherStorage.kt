@@ -10,6 +10,7 @@ import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
+import com.anu.launcher.model.DrawerScrollMode
 import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerSearchBarPosition
@@ -221,6 +222,10 @@ class LauncherStorage(context: Context) {
                     DrawerLayoutConfig.MIN_HEIGHT_PERCENT,
                     DrawerLayoutConfig.MAX_HEIGHT_PERCENT
                 ),
+            drawerScrollToExpandHeight = settingsObj?.optBoolean("drawerScrollToExpandHeight", true) ?: true,
+            drawerScrollMode = DrawerScrollMode.fromStorageKey(
+                settingsObj?.optString("drawerScrollMode")
+            ),
             drawerSearchBarPosition = DrawerSearchBarPosition.fromStorageKey(
                 settingsObj?.optString("drawerSearchBarPosition")
             ),
@@ -1078,6 +1083,8 @@ class LauncherStorage(context: Context) {
             put("homeRows", state.settings.homeRows)
             put("drawerColumns", state.settings.drawerColumns)
             put("drawerHeightPercent", state.settings.drawerHeightPercent)
+            put("drawerScrollToExpandHeight", state.settings.drawerScrollToExpandHeight)
+            put("drawerScrollMode", state.settings.drawerScrollMode.storageKey)
             put("drawerSearchBarPosition", state.settings.drawerSearchBarPosition.storageKey)
             put("drawerAzRailPosition", state.settings.drawerAzRailPosition.storageKey)
             put("drawerAzPadPosition", state.settings.drawerAzPadPosition.storageKey)

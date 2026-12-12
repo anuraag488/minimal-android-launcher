@@ -69,6 +69,17 @@ import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerSortMode
+import kotlin.math.abs
+import com.anu.launcher.model.DrawerScrollMode
+import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.animation.rememberSplineBasedDecay
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateTo
+import androidx.compose.animation.core.Spring
 import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.HoverTarget
@@ -292,9 +303,15 @@ internal fun AppDrawerGridViewport(
                     onCancelDrag = onCancelDrag
                 )
 
+                val drawerFlingBehavior = rememberDrawerGridFlingBehavior(
+                    gridState = gridState,
+                    scrollMode = state.settings.drawerScrollMode
+                )
+
                 LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Fixed(drawerCols),
+                    flingBehavior = drawerFlingBehavior,
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(gridState, swipeCloseTracker, swipeUpTracker) {
@@ -2122,6 +2139,190 @@ private fun DrawerUnifiedTileCell(
                 AppIconImage(app = app, size = drawerIconSize, iconShape = iconShape, showNotificationBadge = true)
                 Spacer(modifier = Modifier.height(drawerLabelGap))
                 GridTileLabel(app.label, onWallpaper = onWallpaper)
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberDrawerGridFlingBehavior(
+    gridState: LazyGridState,
+    scrollMode: DrawerScrollMode
+): FlingBehavior {
+    val defaultFling = ScrollableDefaults.flingBehavior()
+    if (scrollMode == DrawerScrollMode.CONTINUOUS) {
+        return defaultFling
+    }
+    val decaySpec = rememberSplineBasedDecay<Float>()
+    return remember(gridState, scrollMode, decaySpec) {
+        object : FlingBehavior {
+            private suspend fun ScrollScope.animateScrollDelta(
+                deltaPx: Float,
+                initialVelocity: Float
+            ): Float {
+                if (abs(deltaPx) < 0.5f) return 0f
+                var prev = 0f
+                var lastVelocity = initialVelocity
+                AnimationState(
+                    initialValue = 0f,
+                    initialVelocity = initialVelocity
+                ).animateTo(
+                    targetValue = deltaPx,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) {
+                    val step = value - prev
+                    prev = value
+                    lastVelocity = velocity
+                    val consumed = scrollBy(step)
+                    if (abs(step) > 0.5f && abs(consumed) < 0.05f) {
+                        cancelAnimation()
+                    }
+                }
+                return lastVelocity
+            }
+
+            private fun distinctRowTops(): List<Pair<Int, Int>> {
+                val visible = gridState.layoutInfo.visibleItemsInfo
+                if (visible.isEmpty()) return emptyList()
+                // Map each distinct row Y-offset to max item height in that row
+                val byTop = LinkedHashMap<Int, Int>()
+                visible.forEach { item ->
+                    val y = item.offset.y
+                    val prevH = byTop[y] ?: 0
+                    if (item.size.height > prevH) {
+                        byTop[y] = item.size.height
+                    }
+                }
+                return byTop.entries
+                    .sortedBy { it.key }
+                    .map { it.key to it.value }
+            }
+
+            private fun nearestRowSnapDelta(directionHint: Float): Float {
+                val layoutInfo = gridState.layoutInfo
+                val vpStart = layoutInfo.viewportStartOffset
+                val rows = distinctRowTops()
+                if (rows.isEmpty()) return 0f
+
+                val candidates = rows.map { (top, _) -> (top - vpStart).toFloat() }
+                if (directionHint > 120f) {
+                    val forward = candidates.firstOrNull { it > 2f }
+                    if (forward != null) return forward
+                } else if (directionHint < -120f) {
+                    val backward = candidates.lastOrNull { it < -2f }
+                    if (backward != null) return backward
+                }
+                return candidates.minByOrNull { abs(it) } ?: 0f
+            }
+
+            private fun estimateRowPitch(rows: List<Pair<Int, Int>>): Float {
+                if (rows.size >= 2) {
+                    val diffs = (1 until rows.size)
+                        .map { (rows[it].first - rows[it - 1].first).toFloat() }
+                        .filter { it > 16f }
+                    if (diffs.isNotEmpty()) {
+                        diffs.sorted().let { sorted ->
+                            return sorted[sorted.size / 2]
+                        }
+                    }
+                }
+                return rows.firstOrNull()?.second?.toFloat()?.coerceAtLeast(48f) ?: 120f
+            }
+
+            override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+                val atTop = gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
+                if (atTop && initialVelocity <= 0f) return 0f
+                if (!gridState.canScrollForward && initialVelocity >= 0f) return 0f
+
+                return when (scrollMode) {
+                    DrawerScrollMode.CONTINUOUS -> 0f
+
+                    DrawerScrollMode.SNAP_ROW -> {
+                        var handoffVelocity = initialVelocity
+                        if (abs(initialVelocity) > 700f) {
+                            var lastValue = 0f
+                            var velocityAfterDecay = initialVelocity
+                            AnimationState(
+                                initialValue = 0f,
+                                initialVelocity = initialVelocity
+                            ).animateDecay(decaySpec) {
+                                val delta = value - lastValue
+                                lastValue = value
+                                velocityAfterDecay = velocity
+                                val consumed = scrollBy(delta)
+                                if (abs(delta - consumed) > 1f || abs(velocity) <= 650f) {
+                                    // Stop decay once slowed down or boundary hit, then snap cleanly to a row
+                                    cancelAnimation()
+                                }
+                            }
+                            handoffVelocity = velocityAfterDecay
+                        }
+                        if (
+                            (gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0 && handoffVelocity <= 0f) ||
+                            (!gridState.canScrollForward && handoffVelocity >= 0f)
+                        ) {
+                            0f
+                        } else {
+                            val snapDelta = nearestRowSnapDelta(handoffVelocity)
+                            animateScrollDelta(snapDelta, handoffVelocity.coerceIn(-1800f, 1800f))
+                            0f
+                        }
+                    }
+
+                    DrawerScrollMode.PAGED -> {
+                        val layoutInfo = gridState.layoutInfo
+                        val vpStart = layoutInfo.viewportStartOffset
+                        val vpEnd = layoutInfo.viewportEndOffset
+                        val vpHeight = (vpEnd - vpStart).toFloat().coerceAtLeast(1f)
+                        val rows = distinctRowTops()
+                        if (rows.isEmpty()) return 0f
+
+                        val rowPitch = estimateRowPitch(rows)
+                        val rowsPerPage = (vpHeight / rowPitch).toInt().coerceAtLeast(1)
+                        val pageStridePx = (rowsPerPage * rowPitch).coerceAtMost(vpHeight)
+
+                        val targetDelta = when {
+                            initialVelocity > 160f -> {
+                                // Advance so the first partially/fully off-bottom row lands cleanly at top
+                                val nextPageTop = rows.firstOrNull { (top, height) ->
+                                    top > vpStart + 4 && (top + height) > vpEnd - 2
+                                }?.first
+                                if (nextPageTop != null) {
+                                    (nextPageTop - vpStart).toFloat()
+                                } else {
+                                    pageStridePx
+                                }
+                            }
+                            initialVelocity < -160f -> {
+                                -pageStridePx
+                            }
+                            else -> {
+                                // Gentle drag release: snap cleanly to the nearest row boundary
+                                nearestRowSnapDelta(initialVelocity)
+                            }
+                        }
+
+                        animateScrollDelta(
+                            deltaPx = targetDelta,
+                            initialVelocity = initialVelocity.coerceIn(-2600f, 2600f)
+                        )
+
+                        // After paging backward, align cleanly to the nearest row edge if not already at top
+                        if (
+                            initialVelocity < -160f &&
+                            !(gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0)
+                        ) {
+                            val residual = nearestRowSnapDelta(0f)
+                            if (abs(residual) > 1.5f) {
+                                animateScrollDelta(residual, 0f)
+                            }
+                        }
+                        0f
+                    }
+                }
             }
         }
     }

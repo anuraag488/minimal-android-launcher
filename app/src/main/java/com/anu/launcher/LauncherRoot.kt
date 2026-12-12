@@ -310,6 +310,7 @@ internal class LauncherUiState {
     var pendingDeleteFolderId by mutableStateOf<String?>(null)
     var pendingDeleteShortcutId by mutableStateOf<String?>(null)
     var pendingDeleteContactLookupKey by mutableStateOf<String?>(null)
+    var pendingRemovePageIndex by mutableStateOf<Int?>(null)
     var shortcutIcons by mutableStateOf<Map<String, ImageBitmap?>>(emptyMap())
     var cachedContactPhotos by mutableStateOf<Map<String, ImageBitmap?>>(emptyMap())
     var appShortcutSearchResults by mutableStateOf<List<AvailableAppShortcutItem>>(emptyList())
@@ -1470,6 +1471,7 @@ internal fun LauncherRoot(
         ui.pendingDeleteFolderId != null ||
         ui.pendingDeleteShortcutId != null ||
         ui.pendingDeleteContactLookupKey != null ||
+        ui.pendingRemovePageIndex != null ||
         pendingSystemPinRequest != null ||
         pendingLegacyPinRequest != null
 

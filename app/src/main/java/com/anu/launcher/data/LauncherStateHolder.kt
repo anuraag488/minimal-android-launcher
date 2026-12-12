@@ -13,6 +13,7 @@ import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
+import com.anu.launcher.model.DrawerScrollMode
 import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerSearchBarPosition
@@ -888,6 +889,14 @@ class LauncherStateHolder(
             DrawerLayoutConfig.MAX_HEIGHT_PERCENT
         )
         update { it.copy(settings = it.settings.copy(drawerHeightPercent = clamped)) }
+    }
+
+    fun setDrawerScrollToExpandHeight(enabled: Boolean) {
+        update { it.copy(settings = it.settings.copy(drawerScrollToExpandHeight = enabled)) }
+    }
+
+    fun setDrawerScrollMode(mode: DrawerScrollMode) {
+        update { it.copy(settings = it.settings.copy(drawerScrollMode = mode)) }
     }
 
     fun setDrawerSearchBarPosition(position: DrawerSearchBarPosition) {

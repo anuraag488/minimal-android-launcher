@@ -7,6 +7,15 @@ import android.util.Base64
 import android.util.DisplayMetrics
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import com.anu.launcher.ui.theme.LocalLauncherPalette
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -478,13 +487,64 @@ private fun LauncherHomeAndSettingsDialogsHost(
             },
             onRemoveCurrentPage = {
                 val targetPage = currentPageIndex
-                if (stateHolder.removeHomePage(targetPage)) {
+                val page = launcherState.pages.getOrNull(targetPage)
+                if (page != null && page.items.isNotEmpty()) {
+                    ui.pendingRemovePageIndex = targetPage
+                } else if (stateHolder.removeHomePage(targetPage)) {
                     scope.launch { pagerState.scrollToPage((targetPage - 1).coerceAtLeast(0)) }
                 }
             },
             onChangeWallpaper = callbacks.onChangeWallpaper,
             onOpenSettings = { ui.isSettingsOpen = true }
         )
+    }
+
+    ui.pendingRemovePageIndex?.let { targetPageIdx ->
+        val page = launcherState.pages.getOrNull(targetPageIdx)
+        if (page == null || launcherState.pages.size <= 1) {
+            ui.pendingRemovePageIndex = null
+        } else {
+            val palette = LocalLauncherPalette.current
+            val widgetCount = page.items.count {
+                it is HomeItem.Widget || it is HomeItem.NotificationCard || it is HomeItem.AppDrawerWidget
+            }
+            val iconCount = (page.items.size - widgetCount).coerceAtLeast(0)
+            val contentSummary = buildList {
+                if (widgetCount > 0) add("$widgetCount widget${if (widgetCount == 1) "" else "s"}")
+                if (iconCount > 0) add("$iconCount item${if (iconCount == 1) "" else "s"}")
+            }.joinToString(" • ").ifEmpty { "${page.items.size} items" }
+            val destPageNumber = if (targetPageIdx > 0) targetPageIdx else 1
+            ConfirmDeleteItemDialog(
+                title = "Remove Page ${targetPageIdx + 1}?",
+                itemLabel = "Page ${targetPageIdx + 1}",
+                itemSubtitle = contentSummary,
+                message = "This page contains $contentSummary. Removing it will move them to Page $destPageNumber.",
+                confirmLabel = "Remove",
+                previewIcon = {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_home),
+                            contentDescription = null,
+                            tint = palette.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                },
+                onDismiss = { ui.pendingRemovePageIndex = null },
+                onConfirm = {
+                    if (stateHolder.removeHomePage(targetPageIdx)) {
+                        scope.launch { pagerState.scrollToPage((targetPageIdx - 1).coerceAtLeast(0)) }
+                        callbacks.onShowToast("Removed Page ${targetPageIdx + 1}")
+                    }
+                }
+            )
+        }
     }
 
     if (ui.isSettingsOpen) {
@@ -607,6 +667,8 @@ private fun LauncherHomeAndSettingsDialogsHost(
             onHomeGridSizeChange = { cols, rows -> stateHolder.setHomeGridSize(cols, rows) },
             onDrawerColumnsChange = { cols -> stateHolder.setDrawerColumns(cols) },
             onDrawerHeightPercentChange = { pct -> stateHolder.setDrawerHeightPercent(pct) },
+            onToggleDrawerScrollToExpandHeight = { enabled -> stateHolder.setDrawerScrollToExpandHeight(enabled) },
+            onDrawerScrollModeChange = { mode -> stateHolder.setDrawerScrollMode(mode) },
             onDrawerSearchBarPositionChange = { pos -> stateHolder.setDrawerSearchBarPosition(pos) },
             onDrawerAzRailPositionChange = { pos -> stateHolder.setDrawerAzRailPosition(pos) },
             onDrawerAzPadPositionChange = { pos -> stateHolder.setDrawerAzPadPosition(pos) },

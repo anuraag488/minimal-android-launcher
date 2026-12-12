@@ -43,6 +43,7 @@ import com.anu.launcher.R
 import com.anu.launcher.data.DebugLogExporter
 import com.anu.launcher.model.DrawerAzPadPosition
 import com.anu.launcher.model.DrawerAzRailPosition
+import com.anu.launcher.model.DrawerScrollMode
 import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
@@ -168,6 +169,8 @@ fun LauncherSettingsDialog(
     onHomeGridSizeChange: (columns: Int, rows: Int) -> Unit,
     onDrawerColumnsChange: (Int) -> Unit,
     onDrawerHeightPercentChange: (Int) -> Unit,
+    onToggleDrawerScrollToExpandHeight: (Boolean) -> Unit = {},
+    onDrawerScrollModeChange: (DrawerScrollMode) -> Unit = {},
     onDrawerSearchBarPositionChange: (DrawerSearchBarPosition) -> Unit,
     onDrawerAzRailPositionChange: (DrawerAzRailPosition) -> Unit,
     onDrawerAzPadPositionChange: (DrawerAzPadPosition) -> Unit = {},
@@ -244,6 +247,9 @@ fun LauncherSettingsDialog(
 
     val appDrawerSummary = buildString {
         append("${settings.drawerColumns} cols")
+        if (settings.drawerScrollMode != DrawerScrollMode.CONTINUOUS) {
+            append(" • ${settings.drawerScrollMode.label}")
+        }
         if (settings.drawerHeightPercent < 100) append(" • ${settings.drawerHeightPercent}% height")
         if (settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM) append(" • Bottom search")
         if (settings.drawerAzRailPosition == DrawerAzRailPosition.PAD) append(" • A–Z Pad (${settings.drawerAzPadPosition.label})") else if (settings.drawerAzRailPosition != DrawerAzRailPosition.OFF) append(" • A–Z ${settings.drawerAzRailPosition.label}")
@@ -438,6 +444,8 @@ fun LauncherSettingsDialog(
                         onDismiss = onDismiss,
                         onDrawerColumnsChange = onDrawerColumnsChange,
                         onDrawerHeightPercentChange = onDrawerHeightPercentChange,
+                        onToggleDrawerScrollToExpandHeight = onToggleDrawerScrollToExpandHeight,
+                        onDrawerScrollModeChange = onDrawerScrollModeChange,
                         onDrawerSearchBarPositionChange = onDrawerSearchBarPositionChange,
                         onDrawerAzRailPositionChange = onDrawerAzRailPositionChange,
                         onDrawerAzPadPositionChange = onDrawerAzPadPositionChange,

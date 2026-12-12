@@ -361,6 +361,21 @@ enum class DrawerScrollTopPosition(
     }
 }
 
+enum class DrawerScrollMode(
+    val storageKey: String,
+    val label: String
+) {
+    CONTINUOUS("continuous", "Smooth"),
+    SNAP_ROW("snap_row", "Snap rows"),
+    PAGED("paged", "Paged");
+
+    companion object {
+        fun fromStorageKey(key: String?): DrawerScrollMode {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: CONTINUOUS
+        }
+    }
+}
+
 
 
 enum class DrawerSectionOption(
@@ -1175,6 +1190,8 @@ data class LauncherSettings(
     val homeRows: Int = HomeGridConfig.DEFAULT_ROWS,
     val drawerColumns: Int = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
     val drawerHeightPercent: Int = DrawerLayoutConfig.DEFAULT_HEIGHT_PERCENT,
+    val drawerScrollToExpandHeight: Boolean = true,
+    val drawerScrollMode: DrawerScrollMode = DrawerScrollMode.CONTINUOUS,
     val drawerSearchBarPosition: DrawerSearchBarPosition = DrawerSearchBarPosition.TOP,
     val drawerAzRailPosition: DrawerAzRailPosition = DrawerAzRailPosition.OFF,
     val drawerAzPadPosition: DrawerAzPadPosition = DrawerAzPadPosition.BOTTOM_CENTER,

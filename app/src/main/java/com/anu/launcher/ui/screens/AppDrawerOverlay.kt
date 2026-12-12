@@ -318,9 +318,17 @@ fun AppDrawerOverlay(
     )
     val isCompactDrawer = drawerHeightPercent < 100
     val baseSheetFraction = (drawerHeightPercent / 100f).coerceIn(0.45f, 1f)
+    val scrollToExpandEnabled = !isEmbeddedWidget && isCompactDrawer && state.settings.drawerScrollToExpandHeight
     val sheetFractionState = remember(drawerHeightPercent) { mutableFloatStateOf(baseSheetFraction) }
     val sheetSettleJobHolder = remember { arrayOfNulls<Job>(1) }
     val viewportHeightPxHolder = remember { FloatArray(1) }
+    LaunchedEffect(scrollToExpandEnabled, baseSheetFraction) {
+        if (!scrollToExpandEnabled) {
+            sheetSettleJobHolder[0]?.cancel()
+            sheetSettleJobHolder[0] = null
+            sheetFractionState.floatValue = baseSheetFraction
+        }
+    }
 
     val swipeCloseTracker = remember { DrawerSwipeCloseTracker() }
     val swipeUpTracker = remember { EmbeddedSwipeUpTracker() }
@@ -343,7 +351,7 @@ fun AppDrawerOverlay(
         swipeUpTracker = swipeUpTracker,
         clearSearchFocus = clearSearchFocus,
         keyboardController = keyboardController,
-        canExpandSheetOnScroll = !isEmbeddedWidget && isCompactDrawer,
+        canExpandSheetOnScroll = scrollToExpandEnabled,
         baseSheetFraction = baseSheetFraction,
         getSheetFraction = { sheetFractionState.floatValue },
         onSheetFractionSnap = { nextFrac ->

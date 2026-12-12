@@ -48,6 +48,7 @@ import com.anu.launcher.R
 import com.anu.launcher.model.DrawerAzPadPosition
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
+import com.anu.launcher.model.DrawerScrollMode
 import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
@@ -365,6 +366,8 @@ internal fun AppDrawerSettingsSection(
     onDismiss: () -> Unit,
     onDrawerColumnsChange: (Int) -> Unit,
     onDrawerHeightPercentChange: (Int) -> Unit,
+    onToggleDrawerScrollToExpandHeight: (Boolean) -> Unit,
+    onDrawerScrollModeChange: (DrawerScrollMode) -> Unit,
     onDrawerSearchBarPositionChange: (DrawerSearchBarPosition) -> Unit,
     onDrawerAzRailPositionChange: (DrawerAzRailPosition) -> Unit,
     onDrawerAzPadPositionChange: (DrawerAzPadPosition) -> Unit,
@@ -418,7 +421,63 @@ internal fun AppDrawerSettingsSection(
             onValueChange = onDrawerHeightPercentChange
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
+
+        SettingToggleRow(
+            title = "Scroll to expand drawer height",
+            subtitle = if (settings.drawerHeightPercent < 100) {
+                "Smoothly expand compact drawer up to full height while scrolling through apps"
+            } else {
+                "Applies when App Drawer height is set below 100%"
+            },
+            checked = settings.drawerScrollToExpandHeight,
+            onCheckedChange = onToggleDrawerScrollToExpandHeight
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "Drawer scroll behavior",
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.textPrimary
+        )
+        Text(
+            text = "Choose continuous smooth scrolling, row-aligned snapping, or vertical page-by-page snapping",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            DrawerScrollMode.entries.forEach { mode ->
+                val isSelected = mode == settings.drawerScrollMode
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                        .border(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable { onDrawerScrollModeChange(mode) }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = mode.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = "Drawer search bar position",
             style = MaterialTheme.typography.titleSmall,

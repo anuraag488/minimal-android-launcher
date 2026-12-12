@@ -376,7 +376,6 @@ fun BuiltInNotificationCard(
             val effectiveExpanded = notificationsExpanded && !(behavior.autoCollapseWhenEmpty && hasNotificationAccess && notifications.isEmpty())
             val pinNotifHeaderAboveList = showNotificationsSection &&
                 showHeaderRow &&
-                notifications.isNotEmpty() &&
                 (pinWeatherCalendar || !hasTopSections)
 
             if (!showNotificationsSection) {
