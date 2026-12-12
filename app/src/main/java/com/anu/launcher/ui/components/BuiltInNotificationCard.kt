@@ -875,7 +875,10 @@ fun BuiltInNotificationCard(
                                                     showCloseButton = showCloseButton,
                                                     closeButtonOnLeft = closeButtonOnLeft,
                                                     cardCornerRadius = innerRadius,
-                                                    onOpen = { onOpenNotification(notif) },
+                                                    onOpen = {
+                                                        NotificationUiRuntimeStore.markNotificationsSeen(listOf(notif))
+                                                        onOpenNotification(notif)
+                                                    },
                                                     onTriggerAction = { action -> onTriggerAction(notif, action) },
                                                     onSendDirectReply = { action, replyText, fromChoice ->
                                                         onSendDirectReply(notif, action, replyText, fromChoice)
@@ -894,7 +897,11 @@ fun BuiltInNotificationCard(
                                                     appIcon = quickHub.appIconByPackage[slot.packageName],
                                                     expanded = groupExpanded,
                                                     onToggleExpanded = {
-                                                        NotificationUiRuntimeStore.setAppGroupExpanded(item.id, slot.packageName, !groupExpanded)
+                                                        val nextExpanded = !groupExpanded
+                                                        if (nextExpanded) {
+                                                            NotificationUiRuntimeStore.markNotificationsSeen(slot.items)
+                                                        }
+                                                        NotificationUiRuntimeStore.setAppGroupExpanded(item.id, slot.packageName, nextExpanded)
                                                     },
                                                     behavior = behavior,
                                                     showCloseButton = showCloseButton,
@@ -1508,6 +1515,7 @@ private fun GroupedAppNotificationCard(
     val palette = LocalLauncherPalette.current
     val shape = RoundedCornerShape(cardCornerRadius)
     val latest = items.first()
+    val hasUnseen = items.any { !NotificationUiRuntimeStore.isNotificationSeen(it) }
     val clearableKeys = remember(items) {
         items.filter { it.isClearable && !it.isMedia && !it.isOngoing }.map { it.key }
     }
@@ -1543,14 +1551,24 @@ private fun GroupedAppNotificationCard(
                         palette = palette,
                         shape = shape,
                         surfaceColor = palette.cardSurfaceElevated,
-                        borderWidth = 0.75.dp,
+                        borderWidth = if (hasUnseen && !expanded) 1.25.dp else 0.75.dp,
                         elevatedSheen = false
+                    ).then(
+                        if (hasUnseen && !expanded) {
+                            Modifier.border(1.25.dp, Color(0xFF16A34A).copy(alpha = 0.75f), shape)
+                        } else {
+                            Modifier
+                        }
                     )
                 } else {
                     Modifier
                         .clip(shape)
                         .background(palette.cardSurfaceElevated)
-                        .border(0.75.dp, palette.borderSubtle, shape)
+                        .border(
+                            width = if (hasUnseen && !expanded) 1.25.dp else 0.75.dp,
+                            color = if (hasUnseen && !expanded) Color(0xFF16A34A).copy(alpha = 0.75f) else palette.borderSubtle,
+                            shape = shape
+                        )
                 }
             )
             .padding(horizontal = 8.dp, vertical = 7.dp)
@@ -1593,19 +1611,10 @@ private fun GroupedAppNotificationCard(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(palette.primaryContainer)
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
-                    ) {
-                        Text(
-                            text = "${items.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.onPrimaryContainer
-                        )
-                    }
+                    NotificationCountBadge(
+                        count = items.size,
+                        hasUnseen = hasUnseen
+                    )
                     if (relTime.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -1665,7 +1674,10 @@ private fun GroupedAppNotificationCard(
                         showCloseButton = showCloseButton,
                         closeButtonOnLeft = closeButtonOnLeft,
                         cardCornerRadius = (cardCornerRadius * 0.85f).coerceAtLeast(0.dp),
-                        onOpen = { onOpenNotification(child) },
+                        onOpen = {
+                            NotificationUiRuntimeStore.markNotificationsSeen(listOf(child))
+                            onOpenNotification(child)
+                        },
                         onTriggerAction = { action -> onTriggerAction(child, action) },
                         onSendDirectReply = { action, replyText, fromChoice ->
                             onSendDirectReply(child, action, replyText, fromChoice)

@@ -289,11 +289,12 @@ internal fun resolveQuickHubItems(
                     if (state.settings.showNotificationsFolderInDrawer && notifiedAppKeys.isNotEmpty()) {
                         state.resolveFolder(SmartFolders.NOTIFICATIONS_ID, appsByKey.keys, notifiedAppKeys = notifiedAppKeys)?.let { add(it) }
                     }
-                    state.drawerFolderIds.forEach { fid ->
-                        if (!state.isFolderHiddenInDrawer(fid)) {
-                            state.folders[fid]?.let { add(it) }
-                        }
-                    }
+                    state.drawerFolderIds
+                        .asSequence()
+                        .filterNot { state.isFolderHiddenInDrawer(it) }
+                        .mapNotNull { state.folders[it] }
+                        .sortedBy { it.name.lowercase() }
+                        .forEach { add(it) }
                 }
                 for (folder in folderList) {
                     if (tryAdd(QuickHubTileItem.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))) break
