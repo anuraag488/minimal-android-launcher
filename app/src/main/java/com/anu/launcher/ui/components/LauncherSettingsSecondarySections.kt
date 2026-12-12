@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +20,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -668,8 +673,8 @@ internal fun NotificationsWeatherCalendarSettingsSection(
         )
 
         SettingSliderRow(
-            title = "Notification text size",
-            subtitle = "Scale notification titles, message bodies, and timestamps inside the card",
+            title = "Notification text size (overall)",
+            subtitle = "Master scale for all text inside the Notification card",
             value = settings.notificationTextScalePercent,
             min = NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT,
             max = NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT,
@@ -678,9 +683,101 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             onValueChange = { stateHolder.setNotificationTextScalePercent(it) }
         )
 
+        var expandIndividualTextSizes by remember { mutableStateOf(false) }
+        val hasCustomElementTextSizes =
+            settings.notificationHeaderTextScalePercent != NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT ||
+                settings.notificationTitleTextScalePercent != NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT ||
+                settings.notificationBodyTextScalePercent != NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT
+        val textSummary = if (hasCustomElementTextSizes) {
+            "Header ${settings.notificationHeaderTextScalePercent}% • Title ${settings.notificationTitleTextScalePercent}% • Body ${settings.notificationBodyTextScalePercent}%"
+        } else {
+            "Default (100% each)"
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.cardSurfaceSubtle)
+                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expandIndividualTextSizes = !expandIndividualTextSizes }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Individual text sizes",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = textSummary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hasCustomElementTextSizes) palette.primary else palette.textMuted
+                    )
+                }
+                Icon(
+                    painter = painterResource(if (expandIndividualTextSizes) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+                    contentDescription = if (expandIndividualTextSizes) "Collapse" else "Expand",
+                    tint = palette.textMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            if (expandIndividualTextSizes) {
+                Spacer(modifier = Modifier.height(6.dp))
+                SettingSliderRow(
+                    title = "Header & time text",
+                    subtitle = "App name, timestamp, badges & chat sender names",
+                    value = settings.notificationHeaderTextScalePercent,
+                    min = NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+                    max = NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT,
+                    step = NotificationWidgetConfig.ELEMENT_TEXT_SCALE_STEP_PERCENT,
+                    valueSuffix = "%",
+                    onValueChange = { stateHolder.setNotificationHeaderTextScalePercent(it) }
+                )
+                SettingSliderRow(
+                    title = "Title text",
+                    subtitle = "Notification title & conversation name",
+                    value = settings.notificationTitleTextScalePercent,
+                    min = NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+                    max = NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT,
+                    step = NotificationWidgetConfig.ELEMENT_TEXT_SCALE_STEP_PERCENT,
+                    valueSuffix = "%",
+                    onValueChange = { stateHolder.setNotificationTitleTextScalePercent(it) }
+                )
+                SettingSliderRow(
+                    title = "Body & messages text",
+                    subtitle = "Notification content & chat message bubbles",
+                    value = settings.notificationBodyTextScalePercent,
+                    min = NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+                    max = NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT,
+                    step = NotificationWidgetConfig.ELEMENT_TEXT_SCALE_STEP_PERCENT,
+                    valueSuffix = "%",
+                    onValueChange = { stateHolder.setNotificationBodyTextScalePercent(it) }
+                )
+                if (hasCustomElementTextSizes) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { stateHolder.resetNotificationElementTextSizes() }) {
+                            Text("Reset text sizes", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+                        }
+                    }
+                }
+            }
+        }
+
         SettingSliderRow(
-            title = "Notification image size",
-            subtitle = "Scale large pictures, chat photo previews, and thumbnails inside notifications",
+            title = "Notification image size (overall)",
+            subtitle = "Master scale for all images inside notifications",
             value = settings.notificationImageScalePercent,
             min = NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
             max = NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT,
@@ -688,6 +785,109 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             valueSuffix = "%",
             onValueChange = { stateHolder.setNotificationImageScalePercent(it) }
         )
+
+        var expandIndividualImageSizes by remember { mutableStateOf(false) }
+        val hasCustomElementImageSizes =
+            settings.notificationAppIconScalePercent != NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT ||
+                settings.notificationThumbScalePercent != NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT ||
+                settings.notificationBigPictureScalePercent != NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT ||
+                settings.notificationChatPhotoScalePercent != NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT
+        val imageSummary = if (hasCustomElementImageSizes) {
+            "Icon ${settings.notificationAppIconScalePercent}% • Thumb ${settings.notificationThumbScalePercent}% • Picture ${settings.notificationBigPictureScalePercent}% • Chat ${settings.notificationChatPhotoScalePercent}%"
+        } else {
+            "Default (100% each)"
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.cardSurfaceSubtle)
+                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expandIndividualImageSizes = !expandIndividualImageSizes }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Individual image sizes",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = imageSummary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hasCustomElementImageSizes) palette.primary else palette.textMuted
+                    )
+                }
+                Icon(
+                    painter = painterResource(if (expandIndividualImageSizes) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+                    contentDescription = if (expandIndividualImageSizes) "Collapse" else "Expand",
+                    tint = palette.textMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            if (expandIndividualImageSizes) {
+                Spacer(modifier = Modifier.height(6.dp))
+                SettingSliderRow(
+                    title = "App icon & avatar",
+                    subtitle = "Small app icon, conversation avatar & group sender avatars",
+                    value = settings.notificationAppIconScalePercent,
+                    min = NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT,
+                    max = NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT,
+                    step = NotificationWidgetConfig.IMAGE_SCALE_STEP_PERCENT,
+                    valueSuffix = "%",
+                    onValueChange = { stateHolder.setNotificationAppIconScalePercent(it) }
+                )
+                SettingSliderRow(
+                    title = "Thumbnail (large icon)",
+                    subtitle = "Right-side notification thumbnail, album art & caller photo",
+                    value = settings.notificationThumbScalePercent,
+                    min = NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+                    max = NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT,
+                    step = NotificationWidgetConfig.IMAGE_SCALE_STEP_PERCENT,
+                    valueSuffix = "%",
+                    onValueChange = { stateHolder.setNotificationThumbScalePercent(it) }
+                )
+                SettingSliderRow(
+                    title = "Big picture",
+                    subtitle = "Expanded banner image inside rich notifications",
+                    value = settings.notificationBigPictureScalePercent,
+                    min = NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+                    max = NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT,
+                    step = NotificationWidgetConfig.IMAGE_SCALE_STEP_PERCENT,
+                    valueSuffix = "%",
+                    onValueChange = { stateHolder.setNotificationBigPictureScalePercent(it) }
+                )
+                SettingSliderRow(
+                    title = "Chat photo preview",
+                    subtitle = "Inline image attachments inside MessagingStyle bubbles",
+                    value = settings.notificationChatPhotoScalePercent,
+                    min = NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+                    max = NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT,
+                    step = NotificationWidgetConfig.IMAGE_SCALE_STEP_PERCENT,
+                    valueSuffix = "%",
+                    onValueChange = { stateHolder.setNotificationChatPhotoScalePercent(it) }
+                )
+                if (hasCustomElementImageSizes) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { stateHolder.resetNotificationElementImageSizes() }) {
+                            Text("Reset image sizes", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+                        }
+                    }
+                }
+            }
+        }
 
         SettingSliderRow(
             title = "Notification item spacing",

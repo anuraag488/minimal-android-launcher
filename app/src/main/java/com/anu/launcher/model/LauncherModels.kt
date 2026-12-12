@@ -809,10 +809,17 @@ object NotificationWidgetConfig {
     const val MAX_TEXT_SCALE_PERCENT = 130
     const val TEXT_SCALE_STEP_PERCENT = 5
 
+    const val DEFAULT_ELEMENT_TEXT_SCALE_PERCENT = 100
+    const val MIN_ELEMENT_TEXT_SCALE_PERCENT = 70
+    const val MAX_ELEMENT_TEXT_SCALE_PERCENT = 150
+    const val ELEMENT_TEXT_SCALE_STEP_PERCENT = 5
+
     const val DEFAULT_IMAGE_SCALE_PERCENT = 100
     const val MIN_IMAGE_SCALE_PERCENT = 40
     const val MAX_IMAGE_SCALE_PERCENT = 160
     const val IMAGE_SCALE_STEP_PERCENT = 10
+    const val MIN_APP_ICON_SCALE_PERCENT = 60
+    const val MAX_APP_ICON_SCALE_PERCENT = 160
 
     const val DEFAULT_ITEM_SPACING_DP = 6
     const val MIN_ITEM_SPACING_DP = 2
@@ -1640,7 +1647,14 @@ data class LauncherSettings(
     val notificationCloseButtonOnLeft: Boolean = false,
     val notificationCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     val notificationTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_TEXT_SCALE_PERCENT,
+    val notificationHeaderTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
+    val notificationTitleTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
+    val notificationBodyTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
     val notificationImageScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
+    val notificationAppIconScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
+    val notificationThumbScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
+    val notificationBigPictureScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
+    val notificationChatPhotoScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
     val notificationItemSpacingDp: Int = NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP,
     val notificationCardPaddingDp: Int = NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP,
     val showNotificationCardHeader: Boolean = true,

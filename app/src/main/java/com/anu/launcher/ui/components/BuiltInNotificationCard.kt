@@ -378,7 +378,14 @@ data class NotificationCardBehaviorConfig(
     val onSwipeDownHome: (() -> Unit)? = null,
     val showWidgetBorders: Boolean = true,
     val textScalePercent: Int = NotificationWidgetConfig.DEFAULT_TEXT_SCALE_PERCENT,
+    val headerTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
+    val titleTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
+    val bodyTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
     val imageScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
+    val appIconScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
+    val thumbScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
+    val bigPictureScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
+    val chatPhotoScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
     val itemSpacingDp: Int = NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP,
     val cardPaddingDp: Int = NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP,
     val showCardHeader: Boolean = true,
@@ -1598,12 +1605,24 @@ private fun GroupedAppNotificationCard(
                 ),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val groupIconScale = (
+                (behavior.imageScalePercent.coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT) / 100f) *
+                    (behavior.appIconScalePercent.coerceIn(NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT, NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT) / 100f)
+                )
+            val groupHeaderTextScale = behavior.headerTextScalePercent.coerceIn(
+                NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+                NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
+            ) / 100f
+            val groupBodyTextScale = behavior.bodyTextScalePercent.coerceIn(
+                NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+                NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
+            ) / 100f
             if (appIcon != null) {
                 Image(
                     bitmap = appIcon,
                     contentDescription = appName,
                     modifier = Modifier
-                        .size(22.dp)
+                        .size((22f * groupIconScale).coerceIn(14f, 38f).dp)
                         .clip(RoundedCornerShape(6.dp))
                 )
             } else {
@@ -1611,7 +1630,7 @@ private fun GroupedAppNotificationCard(
                     painter = painterResource(R.drawable.ic_notifications),
                     contentDescription = null,
                     tint = palette.primary,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size((18f * groupIconScale).coerceIn(13f, 34f).dp)
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
@@ -1619,7 +1638,7 @@ private fun GroupedAppNotificationCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = appName,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.scaledBy(groupHeaderTextScale),
                         fontWeight = FontWeight.SemiBold,
                         color = palette.textPrimary,
                         maxLines = 1,
@@ -1642,7 +1661,7 @@ private fun GroupedAppNotificationCard(
                         ) {
                             Text(
                                 text = "+$unseenCount new",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.scaledBy(groupHeaderTextScale),
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (palette.isDark) Color(0xFF4ADE80) else Color(0xFF15803D),
                                 maxLines = 1
@@ -1653,7 +1672,7 @@ private fun GroupedAppNotificationCard(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = relTime,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.scaledBy(groupHeaderTextScale),
                             color = palette.textHint,
                             maxLines = 1
                         )
@@ -1663,7 +1682,7 @@ private fun GroupedAppNotificationCard(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = previewLine,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.scaledBy(groupBodyTextScale),
                         color = palette.textSecondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis

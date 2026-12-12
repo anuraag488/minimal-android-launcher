@@ -80,11 +80,13 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -107,6 +109,14 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+internal fun TextStyle.scaledBy(factor: Float): TextStyle {
+    if (abs(factor - 1f) < 0.001f) return this
+    return copy(
+        fontSize = if (fontSize != TextUnit.Unspecified) fontSize * factor else fontSize,
+        lineHeight = if (lineHeight != TextUnit.Unspecified) lineHeight * factor else lineHeight
+    )
+}
 
 private val ConsumeHorizontalNestedScroll = object : NestedScrollConnection {
     override fun onPostScroll(
@@ -141,6 +151,44 @@ internal fun SwipeableNotificationRow(
     onLongPress: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val behavior = LocalNotificationCardBehavior.current
+    val headerTextScale = behavior.headerTextScalePercent.coerceIn(
+        NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+        NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
+    ) / 100f
+    val titleTextScale = behavior.titleTextScalePercent.coerceIn(
+        NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+        NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
+    ) / 100f
+    val bodyTextScale = behavior.bodyTextScalePercent.coerceIn(
+        NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+        NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
+    ) / 100f
+    val masterImageScale = behavior.imageScalePercent.coerceIn(
+        NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+        NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
+    ) / 100f
+    val appIconScale = masterImageScale * (
+        behavior.appIconScalePercent.coerceIn(
+            NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT
+        ) / 100f
+        )
+    val thumbScale = masterImageScale * (
+        behavior.thumbScalePercent.coerceIn(
+            NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
+        ) / 100f
+        )
+    val bigPictureScale = masterImageScale * (
+        behavior.bigPictureScalePercent.coerceIn(
+            NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
+        ) / 100f
+        )
+    val headerLabelStyle = MaterialTheme.typography.labelSmall.scaledBy(headerTextScale)
+    val titleTextStyle = MaterialTheme.typography.labelLarge.scaledBy(titleTextScale)
+    val bodyTextStyle = MaterialTheme.typography.bodySmall.scaledBy(bodyTextScale)
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val offsetX = remember(notification.key) { Animatable(0f) }
@@ -358,7 +406,9 @@ internal fun SwipeableNotificationRow(
                 }
 
                 if (notification.conversationAvatar != null) {
-                    Box(modifier = Modifier.size(26.dp)) {
+                    val avatarDp = (26f * appIconScale).coerceIn(16f, 44f).dp
+                    val miniBadgeDp = (12f * appIconScale).coerceIn(9f, 20f).dp
+                    Box(modifier = Modifier.size(avatarDp)) {
                         Image(
                             bitmap = notification.conversationAvatar,
                             contentDescription = notification.title,
@@ -374,7 +424,7 @@ internal fun SwipeableNotificationRow(
                                 contentDescription = notification.appName,
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
-                                    .size(12.dp)
+                                    .size(miniBadgeDp)
                                     .clip(CircleShape)
                                     .background(palette.cardSurfaceElevated)
                                     .border(0.75.dp, palette.cardSurfaceElevated, CircleShape)
@@ -386,7 +436,7 @@ internal fun SwipeableNotificationRow(
                         bitmap = notification.appIcon,
                         contentDescription = notification.appName,
                         modifier = Modifier
-                            .size(20.dp)
+                            .size((20f * appIconScale).coerceIn(14f, 36f).dp)
                             .clip(RoundedCornerShape(5.dp))
                     )
                 } else {
@@ -394,7 +444,7 @@ internal fun SwipeableNotificationRow(
                         painter = painterResource(R.drawable.ic_notifications),
                         contentDescription = null,
                         tint = palette.primary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size((18f * appIconScale).coerceIn(13f, 34f).dp)
                     )
                 }
 
@@ -410,7 +460,7 @@ internal fun SwipeableNotificationRow(
                 }
                 Text(
                     text = headerAppLabel,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = headerLabelStyle,
                     color = palette.textMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -436,7 +486,7 @@ internal fun SwipeableNotificationRow(
                         Spacer(modifier = Modifier.width(3.dp))
                         Text(
                             text = "Pinned",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = headerLabelStyle,
                             color = palette.warning
                         )
                     }
@@ -460,7 +510,7 @@ internal fun SwipeableNotificationRow(
                         Spacer(modifier = Modifier.width(3.dp))
                         Text(
                             text = if (notification.callInfo.isVideo) "Video" else "Call",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = headerLabelStyle,
                             fontWeight = FontWeight.SemiBold,
                             color = if (palette.isDark) Color(0xFF4ADE80) else Color(0xFF15803D)
                         )
@@ -475,7 +525,7 @@ internal fun SwipeableNotificationRow(
                     ) {
                         Text(
                             text = "Media",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = headerLabelStyle,
                             color = palette.onPrimaryContainer
                         )
                     }
@@ -497,7 +547,7 @@ internal fun SwipeableNotificationRow(
                         ) {
                             Text(
                                 text = countBadge,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = headerLabelStyle,
                                 color = palette.onPrimaryContainer
                             )
                         }
@@ -507,12 +557,13 @@ internal fun SwipeableNotificationRow(
                 if (notification.chronometer != null) {
                     LiveChronometerBadge(
                         chronometer = notification.chronometer,
-                        badgeShape = badgeShape
+                        badgeShape = badgeShape,
+                        textStyle = headerLabelStyle
                     )
                 } else {
                     Text(
                         text = timeLabel,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = headerLabelStyle,
                         color = palette.textHint
                     )
                 }
@@ -557,11 +608,7 @@ internal fun SwipeableNotificationRow(
                     onInflateFailed = { customViewFailed = true }
                 )
             } else {
-                val imageScale = LocalNotificationCardBehavior.current.imageScalePercent.coerceIn(
-                    NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
-                    NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
-                ) / 100f
-                val thumbSizeDp = (44f * imageScale).coerceIn(24f, 72f).dp
+                val thumbSizeDp = (44f * thumbScale).coerceIn(20f, 96f).dp
                 val thumbBitmap = if (notification.messages.isEmpty()) notification.largeIcon else null
                 if (thumbBitmap != null) {
                     val thumbShape = if (notification.callInfo != null) {
@@ -576,7 +623,7 @@ internal fun SwipeableNotificationRow(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = notification.title,
-                                style = MaterialTheme.typography.labelLarge,
+                                style = titleTextStyle,
                                 color = palette.textPrimary,
                                 fontWeight = FontWeight.Medium
                             )
@@ -584,7 +631,7 @@ internal fun SwipeableNotificationRow(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = notification.text,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = bodyTextStyle,
                                     color = palette.textSecondary
                                 )
                             }
@@ -604,7 +651,7 @@ internal fun SwipeableNotificationRow(
                     // Complete title & either structured MessagingStyle thread or plain text body
                     Text(
                         text = notification.title,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = titleTextStyle,
                         color = palette.textPrimary,
                         fontWeight = FontWeight.Medium
                     )
@@ -622,7 +669,7 @@ internal fun SwipeableNotificationRow(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = notification.text,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = bodyTextStyle,
                             color = palette.textSecondary
                         )
                     }
@@ -658,8 +705,8 @@ internal fun SwipeableNotificationRow(
                 if (bigPic != null && bigPic.width > 0 && bigPic.height > 0) {
                     val picShape = RoundedCornerShape((cardCornerRadius * 0.72f).coerceAtLeast(0.dp))
                     val aspect = (bigPic.width.toFloat() / bigPic.height.toFloat()).coerceIn(0.85f, 2.5f)
-                    val minPicH = (96f * imageScale).dp
-                    val maxPicH = (210f * imageScale).dp
+                    val minPicH = (96f * bigPictureScale).coerceIn(36f, 240f).dp
+                    val maxPicH = (210f * bigPictureScale).coerceIn(72f, 360f).dp
                     Spacer(modifier = Modifier.height(6.dp))
                     Image(
                         bitmap = bigPic,
@@ -1344,13 +1391,18 @@ private fun MessagingConversationSection(
                     .clickable { NotificationUiRuntimeStore.setConversationExpanded(notificationKey, !expanded) }
                     .padding(horizontal = 10.dp, vertical = 3.dp)
             ) {
+                val msgBehavior = LocalNotificationCardBehavior.current
+                val msgHeaderScale = msgBehavior.headerTextScalePercent.coerceIn(
+                    NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+                    NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
+                ) / 100f
                 Text(
                     text = if (expanded) {
                         "Show fewer messages"
                     } else {
                         "Show $hiddenCount earlier message${if (hiddenCount == 1) "" else "s"}"
                     },
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.scaledBy(msgHeaderScale),
                     color = palette.primary
                 )
             }
@@ -1407,9 +1459,13 @@ private fun MessagingConversationSection(
                             horizontalAlignment = Alignment.End
                         ) {
                             if (showSenderHeader) {
+                                val senderHeaderScale = LocalNotificationCardBehavior.current.headerTextScalePercent.coerceIn(
+                                    NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+                                    NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
+                                ) / 100f
                                 Text(
                                     text = "You",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.scaledBy(senderHeaderScale),
                                     color = palette.onPrimaryContainer,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -1441,6 +1497,16 @@ private fun MessagingConversationSection(
                             .padding(end = 14.dp),
                         verticalAlignment = Alignment.Top
                     ) {
+                        val msgRowBehavior = LocalNotificationCardBehavior.current
+                        val msgHeaderScale = msgRowBehavior.headerTextScalePercent.coerceIn(
+                            NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+                            NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
+                        ) / 100f
+                        val senderAvatarDp = (
+                            18f *
+                                (msgRowBehavior.imageScalePercent.coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT) / 100f) *
+                                (msgRowBehavior.appIconScalePercent.coerceIn(NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT, NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT) / 100f)
+                            ).coerceIn(14f, 32f).dp
                         if (isGroupConversation) {
                             if (!isContinuation) {
                                 if (msg.senderAvatar != null) {
@@ -1450,14 +1516,14 @@ private fun MessagingConversationSection(
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
                                             .padding(top = 2.dp)
-                                            .size(18.dp)
+                                            .size(senderAvatarDp)
                                             .clip(CircleShape)
                                     )
                                 } else {
                                     Box(
                                         modifier = Modifier
                                             .padding(top = 2.dp)
-                                            .size(18.dp)
+                                            .size(senderAvatarDp)
                                             .clip(CircleShape)
                                             .background(accent.copy(alpha = 0.20f))
                                             .border(0.75.dp, accent.copy(alpha = 0.7f), CircleShape),
@@ -1465,14 +1531,14 @@ private fun MessagingConversationSection(
                                     ) {
                                         Text(
                                             text = msg.senderName.take(1).uppercase().ifEmpty { "?" },
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelSmall.scaledBy(msgHeaderScale),
                                             color = accent,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     }
                                 }
                             } else {
-                                Spacer(modifier = Modifier.width(18.dp))
+                                Spacer(modifier = Modifier.width(senderAvatarDp))
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                         }
@@ -1487,7 +1553,7 @@ private fun MessagingConversationSection(
                             if (showSenderHeader) {
                                 Text(
                                     text = msg.senderName,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.scaledBy(msgHeaderScale),
                                     color = accent,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -1519,22 +1585,34 @@ private fun MessageBubbleBody(
     attachmentCornerRadius: Dp = 8.dp
 ) {
     val palette = LocalLauncherPalette.current
+    val bubbleBehavior = LocalNotificationCardBehavior.current
+    val bubbleHeaderScale = bubbleBehavior.headerTextScalePercent.coerceIn(
+        NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+        NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
+    ) / 100f
+    val bubbleBodyScale = bubbleBehavior.bodyTextScalePercent.coerceIn(
+        NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+        NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
+    ) / 100f
+    val chatPhotoScale = (
+        (bubbleBehavior.imageScalePercent.coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT) / 100f) *
+            (bubbleBehavior.chatPhotoScalePercent.coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT) / 100f)
+        )
     val attachShape = RoundedCornerShape(attachmentCornerRadius)
     Column(
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start
     ) {
         if (message.attachmentPreview != null) {
-            val attachImageScale = LocalNotificationCardBehavior.current.imageScalePercent.coerceIn(
-                NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
-                NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
-            ) / 100f
             Image(
                 bitmap = message.attachmentPreview,
                 contentDescription = message.attachmentLabel ?: "Attachment",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = (60f * attachImageScale).dp, max = (128f * attachImageScale).dp)
+                    .heightIn(
+                        min = (60f * chatPhotoScale).coerceIn(28f, 160f).dp,
+                        max = (128f * chatPhotoScale).coerceIn(48f, 240f).dp
+                    )
                     .clip(attachShape)
             )
             if (message.text.isNotEmpty()) {
@@ -1550,7 +1628,7 @@ private fun MessageBubbleBody(
             ) {
                 Text(
                     text = message.attachmentLabel,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.scaledBy(bubbleHeaderScale),
                     color = palette.primary
                 )
             }
@@ -1562,7 +1640,7 @@ private fun MessageBubbleBody(
         if (message.text.isNotEmpty()) {
             Text(
                 text = message.text,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.scaledBy(bubbleBodyScale),
                 color = textColor.copy(alpha = 0.94f)
             )
         }
@@ -1571,7 +1649,7 @@ private fun MessageBubbleBody(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = timestampText,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.scaledBy(bubbleHeaderScale),
                 color = textColor.copy(alpha = 0.56f)
             )
         }
@@ -1785,7 +1863,8 @@ private fun resolveMediaActionIcon(
 @Composable
 private fun LiveChronometerBadge(
     chronometer: NotificationChronometerInfo,
-    badgeShape: RoundedCornerShape
+    badgeShape: RoundedCornerShape,
+    textStyle: TextStyle = MaterialTheme.typography.labelSmall
 ) {
     val palette = LocalLauncherPalette.current
     val isLauncherStarted = LocalIsLauncherStarted.current
@@ -1822,7 +1901,7 @@ private fun LiveChronometerBadge(
     ) {
         Text(
             text = formatted,
-            style = MaterialTheme.typography.labelSmall,
+            style = textStyle,
             fontWeight = FontWeight.SemiBold,
             color = fgColor
         )

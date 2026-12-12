@@ -199,8 +199,36 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             settingsObj?.optInt("notificationTextScalePercent", NotificationWidgetConfig.DEFAULT_TEXT_SCALE_PERCENT)
                 ?: NotificationWidgetConfig.DEFAULT_TEXT_SCALE_PERCENT
             ).coerceIn(NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT),
+        notificationHeaderTextScalePercent = (
+            settingsObj?.optInt("notificationHeaderTextScalePercent", NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT
+            ).coerceIn(NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT),
+        notificationTitleTextScalePercent = (
+            settingsObj?.optInt("notificationTitleTextScalePercent", NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT
+            ).coerceIn(NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT),
+        notificationBodyTextScalePercent = (
+            settingsObj?.optInt("notificationBodyTextScalePercent", NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT
+            ).coerceIn(NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT),
         notificationImageScalePercent = (
             settingsObj?.optInt("notificationImageScalePercent", NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT
+            ).coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT),
+        notificationAppIconScalePercent = (
+            settingsObj?.optInt("notificationAppIconScalePercent", NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT
+            ).coerceIn(NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT, NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT),
+        notificationThumbScalePercent = (
+            settingsObj?.optInt("notificationThumbScalePercent", NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT
+            ).coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT),
+        notificationBigPictureScalePercent = (
+            settingsObj?.optInt("notificationBigPictureScalePercent", NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT
+            ).coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT),
+        notificationChatPhotoScalePercent = (
+            settingsObj?.optInt("notificationChatPhotoScalePercent", NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT)
                 ?: NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT
             ).coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT),
         notificationItemSpacingDp = (
@@ -421,7 +449,14 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("notificationCloseButtonOnLeft", settings.notificationCloseButtonOnLeft)
         put("notificationCornerRadiusDp", settings.notificationCornerRadiusDp)
         put("notificationTextScalePercent", settings.notificationTextScalePercent)
+        put("notificationHeaderTextScalePercent", settings.notificationHeaderTextScalePercent)
+        put("notificationTitleTextScalePercent", settings.notificationTitleTextScalePercent)
+        put("notificationBodyTextScalePercent", settings.notificationBodyTextScalePercent)
         put("notificationImageScalePercent", settings.notificationImageScalePercent)
+        put("notificationAppIconScalePercent", settings.notificationAppIconScalePercent)
+        put("notificationThumbScalePercent", settings.notificationThumbScalePercent)
+        put("notificationBigPictureScalePercent", settings.notificationBigPictureScalePercent)
+        put("notificationChatPhotoScalePercent", settings.notificationChatPhotoScalePercent)
         put("notificationItemSpacingDp", settings.notificationItemSpacingDp)
         put("notificationCardPaddingDp", settings.notificationCardPaddingDp)
         put("showNotificationCardHeader", settings.showNotificationCardHeader)

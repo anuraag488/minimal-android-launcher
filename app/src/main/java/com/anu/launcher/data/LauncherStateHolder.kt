@@ -395,12 +395,93 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(notificationTextScalePercent = clamped)) }
     }
 
+    fun setNotificationHeaderTextScalePercent(percent: Int) {
+        val clamped = percent.coerceIn(
+            NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
+        )
+        update { it.copy(settings = it.settings.copy(notificationHeaderTextScalePercent = clamped)) }
+    }
+
+    fun setNotificationTitleTextScalePercent(percent: Int) {
+        val clamped = percent.coerceIn(
+            NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
+        )
+        update { it.copy(settings = it.settings.copy(notificationTitleTextScalePercent = clamped)) }
+    }
+
+    fun setNotificationBodyTextScalePercent(percent: Int) {
+        val clamped = percent.coerceIn(
+            NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
+        )
+        update { it.copy(settings = it.settings.copy(notificationBodyTextScalePercent = clamped)) }
+    }
+
+    fun resetNotificationElementTextSizes() {
+        update {
+            it.copy(
+                settings = it.settings.copy(
+                    notificationHeaderTextScalePercent = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
+                    notificationTitleTextScalePercent = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
+                    notificationBodyTextScalePercent = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT
+                )
+            )
+        }
+    }
+
     fun setNotificationImageScalePercent(percent: Int) {
         val clamped = percent.coerceIn(
             NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
         )
         update { it.copy(settings = it.settings.copy(notificationImageScalePercent = clamped)) }
+    }
+
+    fun setNotificationAppIconScalePercent(percent: Int) {
+        val clamped = percent.coerceIn(
+            NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT
+        )
+        update { it.copy(settings = it.settings.copy(notificationAppIconScalePercent = clamped)) }
+    }
+
+    fun setNotificationThumbScalePercent(percent: Int) {
+        val clamped = percent.coerceIn(
+            NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
+        )
+        update { it.copy(settings = it.settings.copy(notificationThumbScalePercent = clamped)) }
+    }
+
+    fun setNotificationBigPictureScalePercent(percent: Int) {
+        val clamped = percent.coerceIn(
+            NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
+        )
+        update { it.copy(settings = it.settings.copy(notificationBigPictureScalePercent = clamped)) }
+    }
+
+    fun setNotificationChatPhotoScalePercent(percent: Int) {
+        val clamped = percent.coerceIn(
+            NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
+        )
+        update { it.copy(settings = it.settings.copy(notificationChatPhotoScalePercent = clamped)) }
+    }
+
+    fun resetNotificationElementImageSizes() {
+        update {
+            it.copy(
+                settings = it.settings.copy(
+                    notificationAppIconScalePercent = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
+                    notificationThumbScalePercent = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
+                    notificationBigPictureScalePercent = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
+                    notificationChatPhotoScalePercent = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT
+                )
+            )
+        }
     }
 
     fun setNotificationItemSpacingDp(spacingDp: Int) {
