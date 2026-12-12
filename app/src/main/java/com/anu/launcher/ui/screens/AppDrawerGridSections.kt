@@ -119,6 +119,7 @@ import com.anu.launcher.ui.components.NotificationBadgeInfo
 import com.anu.launcher.ui.components.NotificationCountBadge
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.theme.LauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
