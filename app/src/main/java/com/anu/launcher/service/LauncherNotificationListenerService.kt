@@ -7,6 +7,7 @@ import android.app.Person
 import android.app.RemoteInput
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentCallbacks2
 import android.content.ComponentName
 import android.content.Context
 import android.content.res.Resources
@@ -380,17 +381,26 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         sizePx: Int
     ): ImageBitmap? {
         if (icon == null) return null
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && icon.type == Icon.TYPE_RESOURCE) {
-            val resId = runCatching { icon.resId }.getOrDefault(0)
-            if (resId == 0) return null
-            val resPkg = runCatching { icon.resPackage }.getOrNull().orEmpty().ifBlank { sourcePackageName }
-            if (resPkg.isBlank()) return null
-            val cacheKey = "res:$resPkg:$resId:$sizePx"
-            return getCachedAppIcon(cacheKey) {
-                val res = getCachedPackageResources(resPkg) ?: return@getCachedAppIcon null
-                runCatching {
-                    res.getDrawable(resId, null)?.toImageBitmap(sizePx)
-                }.getOrNull()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val type = runCatching { icon.type }.getOrDefault(-1)
+            if (type == Icon.TYPE_RESOURCE) {
+                val resId = runCatching { icon.resId }.getOrDefault(0)
+                if (resId == 0) return null
+                val resPkg = runCatching { icon.resPackage }.getOrNull().orEmpty().ifBlank { sourcePackageName }
+                if (resPkg.isBlank()) return null
+                val cacheKey = "res:$resPkg:$resId:$sizePx"
+                return getCachedAppIcon(cacheKey) {
+                    val res = getCachedPackageResources(resPkg) ?: return@getCachedAppIcon null
+                    runCatching {
+                        res.getDrawable(resId, null)?.toImageBitmap(sizePx)
+                    }.getOrNull()
+                }
+            }
+            if (type == Icon.TYPE_URI || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && type == Icon.TYPE_URI_ADAPTIVE_BITMAP)) {
+                val uri = runCatching { icon.uri }.getOrNull()
+                if (uri != null) {
+                    decodeSafeUriPreview(uri, sizePx)?.let { return it }
+                }
             }
         }
         return runCatching {
@@ -465,6 +475,19 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             }
         }
         scheduleSync(35L)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            clearCaches()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        clearCaches()
     }
 
     override fun onDestroy() {
@@ -869,7 +892,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         extractNotificationBigPicture(
                             extras = extras,
                             sourcePackageName = sbn.packageName,
-                            maxDimPx = (720f * density).toInt().coerceIn(512, 1080)
+                            maxDimPx = (360f * density).toInt().coerceIn(480, 720)
                         )
                     } else {
                         null
@@ -1029,7 +1052,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                     } else {
                         val mediaArtColor = if (isMedia) {
                             runCatching {
-                                loadNotificationIconBitmap(notification.getLargeIcon(), sbn.packageName, iconPx)
+                                (largeIconBitmap ?: loadNotificationIconBitmap(notification.getLargeIcon(), sbn.packageName, iconPx))
                                     ?.asAndroidBitmap()
                                     ?.let { extractDominantColorFromBitmap(it) }
                             }.getOrNull()
@@ -1592,7 +1615,17 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                 BitmapFactory.decodeStream(stream, null, decodeOpts)
             } ?: return@runCatching null
 
-            bitmap.asImageBitmap()
+            val finalBmp = if (bitmap.width > maxDimPx || bitmap.height > maxDimPx) {
+                val scale = maxDimPx.toFloat() / maxOf(bitmap.width, bitmap.height).toFloat()
+                val dstW = (bitmap.width * scale).toInt().coerceAtLeast(1)
+                val dstH = (bitmap.height * scale).toInt().coerceAtLeast(1)
+                val scaled = Bitmap.createScaledBitmap(bitmap, dstW, dstH, true)
+                if (scaled !== bitmap) bitmap.recycle()
+                scaled
+            } else {
+                bitmap
+            }
+            finalBmp.asImageBitmap()
         }.getOrNull()
     }
 
@@ -1630,8 +1663,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         private const val MAX_PARSED_MESSAGES = 20
         private const val PENDING_CANCEL_TTL_MS = 3_000L
         private const val MIN_SYNC_INTERVAL_MS = 120L
-        private const val MAX_CACHED_ICONS = 160
-        private const val MAX_CACHED_PACKAGE_RESOURCES = 48
+        private const val MAX_CACHED_ICONS = 96
+        private const val MAX_CACHED_PACKAGE_RESOURCES = 24
     }
 }
 

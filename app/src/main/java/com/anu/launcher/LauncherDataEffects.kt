@@ -384,6 +384,11 @@ internal fun LauncherDataEffects(
             ui.isLoadingWidgets = true
             ui.availableWidgets = WidgetRepository.loadAvailableWidgets(context, appWidgetManager)
             ui.isLoadingWidgets = false
+        } else {
+            ui.isLoadingWidgets = false
+            if (ui.availableWidgets.isNotEmpty()) {
+                ui.availableWidgets = emptyList()
+            }
         }
     }
 
@@ -404,6 +409,14 @@ internal fun LauncherDataEffects(
                 normalizeIconSizes = launcherState.settings.normalizeIconSizes
             )
             ui.isLoadingShortcuts = false
+        } else {
+            ui.isLoadingShortcuts = false
+            if (ui.availableAppShortcuts.isNotEmpty()) {
+                ui.availableAppShortcuts = emptyList()
+            }
+            if (ui.availableCreateShortcuts.isNotEmpty()) {
+                ui.availableCreateShortcuts = emptyList()
+            }
         }
     }
 
@@ -422,7 +435,10 @@ internal fun LauncherDataEffects(
             )
             ui.isLoadingContacts = false
         } else if (ui.contactPickerDestination == null) {
-            ui.availableContacts = emptyList()
+            ui.isLoadingContacts = false
+            if (ui.availableContacts.isNotEmpty()) {
+                ui.availableContacts = emptyList()
+            }
         }
     }
 }

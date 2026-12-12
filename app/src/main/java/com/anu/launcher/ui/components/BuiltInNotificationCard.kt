@@ -150,6 +150,10 @@ object NotificationUiRuntimeStore {
     fun clearCard(context: Context, cardId: String) {
         ensureLoaded(context)
         cardExpandedMap.remove(cardId)
+        val groupPrefix = "$cardId|"
+        appGroupExpandedMap.keys.toList().forEach { k ->
+            if (k.startsWith(groupPrefix)) appGroupExpandedMap.remove(k)
+        }
         runCatching {
             context.applicationContext
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -206,6 +210,15 @@ object NotificationUiRuntimeStore {
         if (conversationExpandedMap.isEmpty()) return
         val stale = conversationExpandedMap.keys.filter { it !in activeKeys }
         stale.forEach { conversationExpandedMap.remove(it) }
+    }
+
+    fun pruneInactiveAppGroups(cardId: String, activePackages: Set<String>) {
+        if (appGroupExpandedMap.isEmpty()) return
+        val prefix = "$cardId|"
+        val stale = appGroupExpandedMap.keys.filter { k ->
+            k.startsWith(prefix) && k.removePrefix(prefix) !in activePackages
+        }
+        stale.forEach { appGroupExpandedMap.remove(it) }
     }
 }
 
@@ -629,8 +642,9 @@ fun BuiltInNotificationCard(
             val showNotificationsSection = effectiveShowNotifications
             val pinWeatherCalendar = effectivePinWeatherCalendar
             val notificationsExpanded = NotificationUiRuntimeStore.isCardExpanded(cardContext, item.id)
-            LaunchedEffect(notifications) {
+            LaunchedEffect(notifications, item.id) {
                 NotificationUiRuntimeStore.pruneInactiveConversations(notifications.mapTo(HashSet()) { it.key })
+                NotificationUiRuntimeStore.pruneInactiveAppGroups(item.id, notifications.mapTo(HashSet()) { it.packageName })
             }
             var menuNotification by remember(item.id) { mutableStateOf<ActiveNotificationItem?>(null) }
             val hasTopSections = effectiveShowWeatherCalendar && (showWeather || showCalendar)
