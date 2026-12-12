@@ -40,6 +40,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -305,6 +306,15 @@ fun AppDrawerOverlay(
                 Velocity(x = available.x, y = 0f)
         }
     }
+    val drawerHeightPercent = state.settings.drawerHeightPercent.coerceIn(
+        DrawerLayoutConfig.MIN_HEIGHT_PERCENT,
+        DrawerLayoutConfig.MAX_HEIGHT_PERCENT
+    )
+    val isCompactDrawer = drawerHeightPercent < 100
+    val baseSheetFraction = (drawerHeightPercent / 100f).coerceIn(0.45f, 1f)
+    var expandedSheetFraction by remember(drawerHeightPercent) { mutableFloatStateOf(baseSheetFraction) }
+    var viewportHeightPx by remember { mutableFloatStateOf(0f) }
+
     val swipeCloseTracker = remember { DrawerSwipeCloseTracker() }
     val swipeUpTracker = remember { EmbeddedSwipeUpTracker() }
 
@@ -325,14 +335,13 @@ fun AppDrawerOverlay(
         swipeCloseTracker = swipeCloseTracker,
         swipeUpTracker = swipeUpTracker,
         clearSearchFocus = clearSearchFocus,
-        keyboardController = keyboardController
+        keyboardController = keyboardController,
+        canExpandSheetOnScroll = !isEmbeddedWidget && isCompactDrawer,
+        baseSheetFraction = baseSheetFraction,
+        getSheetFraction = { expandedSheetFraction },
+        onSheetFractionChange = { expandedSheetFraction = it },
+        getViewportHeightPx = { viewportHeightPx }
     )
-
-    val drawerHeightPercent = state.settings.drawerHeightPercent.coerceIn(
-        DrawerLayoutConfig.MIN_HEIGHT_PERCENT,
-        DrawerLayoutConfig.MAX_HEIGHT_PERCENT
-    )
-    val isCompactDrawer = drawerHeightPercent < 100
     val isBottomSearch = state.settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM
     val azRailPosition = state.settings.drawerAzRailPosition
     val showSections = !catalog.isSearching && state.settings.showDrawerSections
@@ -452,7 +461,13 @@ fun AppDrawerOverlay(
             .alpha(if (!isEmbeddedWidget && isDraggingOverHome) 0f else 1f)
     ) {
         val fullViewportHeight = maxHeight
-        val targetSheetHeight = fullViewportHeight * (drawerHeightPercent / 100f)
+        viewportHeightPx = with(density) { fullViewportHeight.toPx() }
+        val effectiveSheetFraction = if (!isEmbeddedWidget && isCompactDrawer) {
+            expandedSheetFraction.coerceIn(baseSheetFraction, 1f)
+        } else {
+            drawerHeightPercent / 100f
+        }
+        val targetSheetHeight = fullViewportHeight * effectiveSheetFraction
 
         if (!isEmbeddedWidget && isCompactDrawer) {
             Box(
@@ -480,7 +495,7 @@ fun AppDrawerOverlay(
                         .imePadding()
                 )
         ) {
-            val sheetShape = if (!isEmbeddedWidget && isCompactDrawer) {
+            val sheetShape = if (!isEmbeddedWidget && isCompactDrawer && effectiveSheetFraction < 0.995f) {
                 RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
             } else {
                 RoundedCornerShape(0.dp)
@@ -748,7 +763,12 @@ private fun rememberDrawerBoundarySwipeConnection(
     swipeCloseTracker: DrawerSwipeCloseTracker,
     swipeUpTracker: EmbeddedSwipeUpTracker,
     clearSearchFocus: () -> Unit,
-    keyboardController: SoftwareKeyboardController?
+    keyboardController: SoftwareKeyboardController?,
+    canExpandSheetOnScroll: Boolean = false,
+    baseSheetFraction: Float = 1f,
+    getSheetFraction: () -> Float = { 1f },
+    onSheetFractionChange: (Float) -> Unit = {},
+    getViewportHeightPx: () -> Float = { 0f }
 ): NestedScrollConnection {
     val swipeDownToCloseConnection = remember(
         swipeDownActionAtTop,
@@ -763,7 +783,9 @@ private fun rememberDrawerBoundarySwipeConnection(
         isSearchFocused,
         gridState,
         closeGridDragThresholdPx,
-        closeGridFlingThresholdPx
+        closeGridFlingThresholdPx,
+        canExpandSheetOnScroll,
+        baseSheetFraction
     ) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -778,6 +800,33 @@ private fun rememberDrawerBoundarySwipeConnection(
                     swipeCloseTracker.invalidate()
                     swipeUpTracker.invalidate()
                     return Offset.Zero
+                }
+                if (source == NestedScrollSource.UserInput && canExpandSheetOnScroll) {
+                    val vpH = getViewportHeightPx()
+                    if (vpH > 1f) {
+                        val curFrac = getSheetFraction()
+                        if (available.y < 0f && curFrac < 1f) {
+                            val neededPx = (1f - curFrac) * vpH
+                            val consumeUp = minOf(-available.y, neededPx)
+                            val nextFrac = (curFrac + consumeUp / vpH).coerceIn(baseSheetFraction, 1f)
+                            onSheetFractionChange(nextFrac)
+                            swipeCloseTracker.gestureMovedUp = true
+                            swipeCloseTracker.accumulatedDownPx = 0f
+                            return Offset(0f, -consumeUp)
+                        } else if (
+                            available.y > 0f &&
+                            curFrac > baseSheetFraction &&
+                            gridState.firstVisibleItemIndex == 0 &&
+                            gridState.firstVisibleItemScrollOffset == 0
+                        ) {
+                            val shrinkablePx = (curFrac - baseSheetFraction) * vpH
+                            val consumeDown = minOf(available.y, shrinkablePx)
+                            val nextFrac = (curFrac - consumeDown / vpH).coerceIn(baseSheetFraction, 1f)
+                            onSheetFractionChange(nextFrac)
+                            swipeCloseTracker.accumulatedDownPx = 0f
+                            return Offset(0f, consumeDown)
+                        }
+                    }
                 }
                 if (source == NestedScrollSource.UserInput) {
                     if (swipeDownAtTopEnabled && available.y < -2f) {
