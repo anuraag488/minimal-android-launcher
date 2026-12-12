@@ -1912,7 +1912,7 @@ fun ConfirmDeleteItemDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(palette.scrimOverlay)
+                .background(palette.scrimOverlayLight)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
