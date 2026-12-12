@@ -405,6 +405,19 @@ class LauncherStorage(context: Context) {
         val notificationRules = parseNotificationRulesJson(root.optJSONArray("notificationRules"))
         val notificationCardContainers = parseNotificationCardContainersJson(root.optJSONArray("notificationCardContainers"))
 
+        val rememberedAppLabels = linkedMapOf<String, String>()
+        val remObj = root.optJSONObject("rememberedAppLabels")
+        if (remObj != null) {
+            val keys = remObj.keys()
+            while (keys.hasNext()) {
+                val appKey = keys.next()
+                val label = remObj.optString(appKey).trim()
+                if (appKey.isNotBlank() && label.isNotEmpty()) {
+                    rememberedAppLabels[appKey] = label
+                }
+            }
+        }
+
         LauncherState(
             folders = foldersMap,
             drawerFolderIds = drawerFolderIds,

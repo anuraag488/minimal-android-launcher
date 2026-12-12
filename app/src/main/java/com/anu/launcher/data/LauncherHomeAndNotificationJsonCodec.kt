@@ -492,18 +492,6 @@ internal fun parseNotificationCardContainersJson(arr: JSONArray?): List<Notifica
         }
     }
 
-    val rememberedAppLabels = linkedMapOf<String, String>()
-    val remObj = root.optJSONObject("rememberedAppLabels")
-    if (remObj != null) {
-        val keys = remObj.keys()
-        while (keys.hasNext()) {
-            val appKey = keys.next()
-            val label = remObj.optString(appKey).trim()
-            if (appKey.isNotBlank() && label.isNotEmpty()) {
-                rememberedAppLabels[appKey] = label
-            }
-        }
-    }
 }
 
 internal fun notificationCardContainersToJson(containers: List<NotificationCardItemContainer>): JSONArray {

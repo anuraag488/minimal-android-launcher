@@ -179,7 +179,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
 private fun matchSettingsSearch(query: String): List<SettingsSearchEntry> {
     val q = query.trim()
     if (q.isEmpty()) return emptyList()
-    val tokens = q.lowercase().split(Regex("\s+")).filter { it.isNotBlank() }
+    val tokens = q.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
     val ranked = mutableListOf<Pair<Int, SettingsSearchEntry>>()
     SETTINGS_SEARCH_CATALOG.forEach { entry ->
         val labelRank = AppSearchMatcher.labelOrPackageMatchRank(entry.label, "", q)
@@ -569,7 +569,7 @@ fun LauncherSettingsDialog(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "No settings match "${searchQuery.trim()}"",
+                            text = "No settings match \"${searchQuery.trim()}\"",
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.textMuted
                         )
