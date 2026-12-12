@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import android.app.PendingIntent
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -46,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -58,6 +61,7 @@ import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
+import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.NotificationMessageItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -79,7 +83,9 @@ private data class NotificationPreviewBitmaps(
     val bigPicture: ImageBitmap,
     val conversationAvatar: ImageBitmap,
     val senderAvatar: ImageBitmap,
-    val chatPhoto: ImageBitmap
+    val chatPhoto: ImageBitmap,
+    val replyActionIcon: ImageBitmap,
+    val checkActionIcon: ImageBitmap
 )
 
 private fun buildPreviewBitmaps(): NotificationPreviewBitmaps {
@@ -215,6 +221,44 @@ private fun buildPreviewBitmaps(): NotificationPreviewBitmaps {
         ringColor = 0xFFCCFBF1.toInt()
     )
 
+    fun makeMonoGlyphIcon(drawGlyph: (Canvas, Paint) -> Unit): ImageBitmap {
+        val bmp = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 5f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        drawGlyph(canvas, paint)
+        return bmp.asImageBitmap()
+    }
+
+    val replyActionIcon = makeMonoGlyphIcon { canvas, paint ->
+        val p = Path().apply {
+            moveTo(20f, 12f)
+            lineTo(10f, 22f)
+            lineTo(20f, 32f)
+        }
+        canvas.drawPath(p, paint)
+        val arc = Path().apply {
+            moveTo(11f, 22f)
+            lineTo(29f, 22f)
+            quadTo(38f, 22f, 38f, 34f)
+        }
+        canvas.drawPath(arc, paint)
+    }
+
+    val checkActionIcon = makeMonoGlyphIcon { canvas, paint ->
+        val p = Path().apply {
+            moveTo(10f, 25f)
+            lineTo(20f, 35f)
+            lineTo(38f, 15f)
+        }
+        canvas.drawPath(p, paint)
+    }
+
     return NotificationPreviewBitmaps(
         newsAppIcon = newsAppIcon,
         chatAppIcon = chatAppIcon,
@@ -222,7 +266,9 @@ private fun buildPreviewBitmaps(): NotificationPreviewBitmaps {
         bigPicture = bigPicture,
         conversationAvatar = conversationAvatar,
         senderAvatar = senderAvatar,
-        chatPhoto = chatPhoto
+        chatPhoto = chatPhoto,
+        replyActionIcon = replyActionIcon,
+        checkActionIcon = checkActionIcon
     )
 }
 
@@ -254,10 +300,19 @@ internal fun NotificationAppearanceLivePreviewCard(
         }
     }
 
+    val context = LocalContext.current
+    val previewDummyIntent = remember(context) {
+        PendingIntent.getBroadcast(
+            context.applicationContext,
+            99137,
+            Intent("com.anu.launcher.PREVIEW_NOOP"),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+    }
     val bitmaps = remember { buildPreviewBitmaps() }
     val previewBaseTime = remember { System.currentTimeMillis() }
 
-    val richSample = remember(bitmaps, previewBaseTime) {
+    val richSample = remember(bitmaps, previewBaseTime, previewDummyIntent) {
         ActiveNotificationItem(
             key = "__preview_rich__",
             packageName = "com.preview.brief",
@@ -272,14 +327,33 @@ internal fun NotificationAppearanceLivePreviewCard(
             appIcon = bitmaps.newsAppIcon,
             largeIcon = bitmaps.thumb,
             contentIntent = null,
-            actions = emptyList(),
+            actions = listOf(
+                NotificationActionItem(
+                    title = "Save",
+                    actionIntent = previewDummyIntent,
+                    icon = bitmaps.checkActionIcon,
+                    isIconMonochrome = true,
+                    remoteInputs = emptyList(),
+                    replyPlaceholder = null,
+                    replyChoices = emptyList()
+                ),
+                NotificationActionItem(
+                    title = "Share",
+                    actionIntent = previewDummyIntent,
+                    icon = null,
+                    isIconMonochrome = true,
+                    remoteInputs = emptyList(),
+                    replyPlaceholder = null,
+                    replyChoices = emptyList()
+                )
+            ),
             bigPicture = bitmaps.bigPicture,
             bigPictureDescription = "Sunset mountains preview",
             accentColorArgb = 0xFF3B82F6.toInt()
         )
     }
 
-    val chatSample = remember(bitmaps, previewBaseTime) {
+    val chatSample = remember(bitmaps, previewBaseTime, previewDummyIntent) {
         ActiveNotificationItem(
             key = "__preview_chat__",
             packageName = "com.preview.chat",
@@ -293,7 +367,26 @@ internal fun NotificationAppearanceLivePreviewCard(
             isMedia = false,
             appIcon = bitmaps.chatAppIcon,
             contentIntent = null,
-            actions = emptyList(),
+            actions = listOf(
+                NotificationActionItem(
+                    title = "Reply",
+                    actionIntent = previewDummyIntent,
+                    icon = bitmaps.replyActionIcon,
+                    isIconMonochrome = true,
+                    remoteInputs = emptyList(),
+                    replyPlaceholder = null,
+                    replyChoices = emptyList()
+                ),
+                NotificationActionItem(
+                    title = "Mark read",
+                    actionIntent = previewDummyIntent,
+                    icon = bitmaps.checkActionIcon,
+                    isIconMonochrome = true,
+                    remoteInputs = emptyList(),
+                    replyPlaceholder = null,
+                    replyChoices = emptyList()
+                )
+            ),
             isGroupConversation = true,
             conversationAvatar = bitmaps.conversationAvatar,
             accentColorArgb = 0xFF10B981.toInt(),
@@ -351,6 +444,7 @@ internal fun NotificationAppearanceLivePreviewCard(
             chatPhotoScalePercent = settings.notificationChatPhotoScalePercent,
             showSnoozeButton = settings.showNotificationSnoozeButton,
             controlButtonScalePercent = settings.notificationControlButtonScalePercent,
+            actionButtonScalePercent = settings.notificationActionButtonScalePercent,
             itemSpacingDp = settings.notificationItemSpacingDp,
             cardPaddingDp = settings.notificationCardPaddingDp,
             showCardHeader = settings.showNotificationCardHeader,
@@ -681,6 +775,19 @@ internal fun NotificationAppearanceControls(
             onValueChange = { stateHolder.setNotificationControlButtonScalePercent(it) }
         )
     }
+
+    Spacer(modifier = Modifier.height(6.dp))
+
+    SettingSliderRow(
+        title = "Action buttons size",
+        subtitle = "Scale Reply, Mark read, Media controls & Call action buttons",
+        value = settings.notificationActionButtonScalePercent,
+        min = NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT,
+        max = NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT,
+        step = NotificationWidgetConfig.ACTION_BUTTON_SCALE_STEP_PERCENT,
+        valueSuffix = "%",
+        onValueChange = { stateHolder.setNotificationActionButtonScalePercent(it) }
+    )
 
     Spacer(modifier = Modifier.height(10.dp))
 

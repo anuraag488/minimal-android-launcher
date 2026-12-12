@@ -248,6 +248,16 @@ private fun SwipeableNotificationRowContent(
     val controlBtnIconDp = (18f * controlButtonScale).coerceIn(11f, 25f).dp
     val controlBtnGapDp = (8f * controlButtonScale).coerceIn(5f, 10f).dp
     val showSnoozeIconButton = behavior.showSnoozeButton
+    val actionButtonScale = behavior.actionButtonScalePercent.coerceIn(
+        NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT,
+        NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT
+    ) / 100f
+    val actionPadH = (10f * actionButtonScale).coerceIn(6f, 16f).dp
+    val actionPadV = (5f * actionButtonScale).coerceIn(2.5f, 10f).dp
+    val actionIconDp = (16f * actionButtonScale).coerceIn(11f, 24f).dp
+    val actionRowGap = (6f * actionButtonScale).coerceIn(4f, 10f).dp
+    val actionInnerGap = (5f * actionButtonScale).coerceIn(3f, 8f).dp
+    val actionLabelStyle = MaterialTheme.typography.labelSmall.scaledBy(actionButtonScale)
     val headerLabelStyle = MaterialTheme.typography.labelSmall.scaledBy(headerTextScale)
     val titleTextStyle = MaterialTheme.typography.labelLarge.scaledBy(titleTextScale)
     val bodyTextStyle = MaterialTheme.typography.bodySmall.scaledBy(bodyTextScale)
@@ -835,6 +845,7 @@ private fun SwipeableNotificationRowContent(
                 CallStyleActionsRow(
                     callInfo = callInfo,
                     actionShape = actionShape,
+                    actionScale = actionButtonScale,
                     onTriggerPendingIntent = { label, pi ->
                         onTriggerAction(
                             NotificationActionItem(
@@ -853,12 +864,18 @@ private fun SwipeableNotificationRowContent(
             if (notification.actions.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(6.dp))
                 if (notification.isMedia) {
+                    val mediaRowGap = (8f * actionButtonScale).coerceIn(5f, 12f).dp
+                    val primaryMediaBoxDp = (38f * actionButtonScale).coerceIn(26f, 52f).dp
+                    val secondaryMediaBoxDp = (34f * actionButtonScale).coerceIn(22f, 46f).dp
+                    val primaryMediaIconDp = (22f * actionButtonScale).coerceIn(14f, 30f).dp
+                    val secondaryMediaIconDp = (19f * actionButtonScale).coerceIn(12f, 26f).dp
+                    val mediaTextPadV = (6f * actionButtonScale).coerceIn(3f, 10f).dp
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .nestedScroll(ConsumeHorizontalNestedScroll)
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(mediaRowGap),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         notification.actions.forEachIndexed { idx, action ->
@@ -878,7 +895,7 @@ private fun SwipeableNotificationRowContent(
                             if (hasIcon) {
                                 Box(
                                     modifier = Modifier
-                                        .size(if (isPrimaryControl) 38.dp else 34.dp)
+                                        .size(if (isPrimaryControl) primaryMediaBoxDp else secondaryMediaBoxDp)
                                         .clip(mediaBtnShape)
                                         .background(bgColor)
                                         .border(0.75.dp, borderColor, mediaBtnShape)
@@ -896,14 +913,14 @@ private fun SwipeableNotificationRowContent(
                                             painter = painterResource(mappedMedia.first),
                                             contentDescription = action.title.ifEmpty { "Media control" },
                                             tint = fgColor,
-                                            modifier = Modifier.size(if (isPrimaryControl) 22.dp else 19.dp)
+                                            modifier = Modifier.size(if (isPrimaryControl) primaryMediaIconDp else secondaryMediaIconDp)
                                         )
                                     } else if (action.icon != null) {
                                         Image(
                                             bitmap = action.icon,
                                             contentDescription = action.title.ifEmpty { "Media action" },
                                             colorFilter = if (action.isIconMonochrome) ColorFilter.tint(fgColor) else null,
-                                            modifier = Modifier.size(19.dp)
+                                            modifier = Modifier.size(secondaryMediaIconDp)
                                         )
                                     }
                                 }
@@ -920,12 +937,12 @@ private fun SwipeableNotificationRowContent(
                                                 onTriggerAction(action)
                                             }
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        .padding(horizontal = actionPadH, vertical = mediaTextPadV),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         text = action.title,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = actionLabelStyle,
                                         color = fgColor,
                                         maxLines = 1
                                     )
@@ -939,7 +956,7 @@ private fun SwipeableNotificationRowContent(
                             .fillMaxWidth()
                             .nestedScroll(ConsumeHorizontalNestedScroll)
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(actionRowGap),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         notification.actions.forEachIndexed { idx, action ->
@@ -961,22 +978,22 @@ private fun SwipeableNotificationRowContent(
                                             onTriggerAction(action)
                                         }
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    .padding(horizontal = actionPadH, vertical = actionPadV),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(actionInnerGap)
                             ) {
                                 if (action.icon != null) {
                                     Image(
                                         bitmap = action.icon,
                                         contentDescription = action.title.ifEmpty { "Action" },
                                         colorFilter = if (action.isIconMonochrome) ColorFilter.tint(actionFg) else null,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(actionIconDp)
                                     )
                                 }
                                 if (action.title.isNotEmpty()) {
                                     Text(
                                         text = action.title,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = actionLabelStyle,
                                         color = actionFg,
                                         maxLines = 1
                                     )
@@ -1011,11 +1028,11 @@ private fun SwipeableNotificationRowContent(
                                         replyDraft = ""
                                         onSendDirectReply(replyAction, choice, true)
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    .padding(horizontal = actionPadH, vertical = (4f * actionButtonScale).coerceIn(2f, 8f).dp)
                             ) {
                                 Text(
                                     text = choice,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = actionLabelStyle,
                                     color = palette.textPrimary,
                                     maxLines = 1
                                 )
@@ -2016,8 +2033,14 @@ private fun LiveChronometerBadge(
 private fun CallStyleActionsRow(
     callInfo: NotificationCallInfo,
     actionShape: RoundedCornerShape,
+    actionScale: Float = 1f,
     onTriggerPendingIntent: (String, android.app.PendingIntent) -> Unit
 ) {
+    val callPadH = (10f * actionScale).coerceIn(6f, 16f).dp
+    val callPadV = (7f * actionScale).coerceIn(4f, 12f).dp
+    val callIconDp = (15f * actionScale).coerceIn(11f, 22f).dp
+    val callGapDp = (5f * actionScale).coerceIn(3f, 8f).dp
+    val callTextStyle = MaterialTheme.typography.labelMedium.scaledBy(actionScale)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2030,7 +2053,7 @@ private fun CallStyleActionsRow(
                     .clip(actionShape)
                     .background(Color(0xFFDC2626))
                     .clickable { onTriggerPendingIntent("Decline", pi) }
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(horizontal = callPadH, vertical = callPadV),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -2038,12 +2061,12 @@ private fun CallStyleActionsRow(
                     painter = painterResource(R.drawable.ic_close),
                     contentDescription = "Decline",
                     tint = Color.White,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(callIconDp)
                 )
-                Spacer(modifier = Modifier.width(5.dp))
+                Spacer(modifier = Modifier.width(callGapDp))
                 Text(
                     text = "Decline",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = callTextStyle,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White
                 )
@@ -2056,7 +2079,7 @@ private fun CallStyleActionsRow(
                     .clip(actionShape)
                     .background(Color(0xFFDC2626))
                     .clickable { onTriggerPendingIntent("Hang up", pi) }
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(horizontal = callPadH, vertical = callPadV),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -2064,12 +2087,12 @@ private fun CallStyleActionsRow(
                     painter = painterResource(R.drawable.ic_close),
                     contentDescription = "Hang up",
                     tint = Color.White,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(callIconDp)
                 )
-                Spacer(modifier = Modifier.width(5.dp))
+                Spacer(modifier = Modifier.width(callGapDp))
                 Text(
                     text = "Hang up",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = callTextStyle,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White
                 )
@@ -2083,7 +2106,7 @@ private fun CallStyleActionsRow(
                     .clip(actionShape)
                     .background(Color(0xFF16A34A))
                     .clickable { onTriggerPendingIntent(label, pi) }
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(horizontal = callPadH, vertical = callPadV),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -2091,12 +2114,12 @@ private fun CallStyleActionsRow(
                     painter = painterResource(R.drawable.ic_call),
                     contentDescription = label,
                     tint = Color.White,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(callIconDp)
                 )
-                Spacer(modifier = Modifier.width(5.dp))
+                Spacer(modifier = Modifier.width(callGapDp))
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = callTextStyle,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White
                 )

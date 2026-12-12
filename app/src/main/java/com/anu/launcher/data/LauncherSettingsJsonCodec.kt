@@ -199,6 +199,13 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
                 NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
                 NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT
             ),
+        notificationActionButtonScalePercent = (
+            settingsObj?.optInt("notificationActionButtonScalePercent", NotificationWidgetConfig.DEFAULT_ACTION_BUTTON_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_ACTION_BUTTON_SCALE_PERCENT
+            ).coerceIn(
+                NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT,
+                NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT
+            ),
         notificationCornerRadiusDp = (
             settingsObj?.optInt("notificationCornerRadiusDp", NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP)
                 ?: NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP
@@ -457,6 +464,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("showNotificationSnoozeButton", settings.showNotificationSnoozeButton)
         put("notificationCloseButtonOnLeft", settings.notificationCloseButtonOnLeft)
         put("notificationControlButtonScalePercent", settings.notificationControlButtonScalePercent)
+        put("notificationActionButtonScalePercent", settings.notificationActionButtonScalePercent)
         put("notificationCornerRadiusDp", settings.notificationCornerRadiusDp)
         put("notificationTextScalePercent", settings.notificationTextScalePercent)
         put("notificationHeaderTextScalePercent", settings.notificationHeaderTextScalePercent)

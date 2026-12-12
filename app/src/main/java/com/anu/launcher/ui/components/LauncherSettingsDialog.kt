@@ -163,7 +163,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Hide ongoing notifications", "persistent foreground media"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Dynamic height & push content below", "auto size max height"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Swipe left/right & snooze duration", "dismiss snooze queue"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Dismiss × & snooze button position & size", "close snooze button left right hidden scale size"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Dismiss ×, snooze & action button size", "close snooze action reply media call button left right hidden scale size"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification live preview & studio", "preview studio sample live pin card look"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification radius, text & image sizes, spacing & padding", "corner scale individual header title body app icon avatar big picture chat photo thumbnail preview gap"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Max visible notifications & header bar", "view all auto collapse empty"),

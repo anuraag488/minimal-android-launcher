@@ -391,6 +391,14 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(notificationControlButtonScalePercent = clamped)) }
     }
 
+    fun setNotificationActionButtonScalePercent(percent: Int) {
+        val clamped = percent.coerceIn(
+            NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT
+        )
+        update { it.copy(settings = it.settings.copy(notificationActionButtonScalePercent = clamped)) }
+    }
+
     fun setNotificationCornerRadiusDp(radiusDp: Int) {
         val clamped = radiusDp.coerceIn(
             NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
