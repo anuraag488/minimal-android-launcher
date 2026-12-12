@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -704,21 +703,23 @@ internal fun SwipeableNotificationRow(
                 val bigPic = notification.bigPicture
                 if (bigPic != null && bigPic.width > 0 && bigPic.height > 0) {
                     val picShape = RoundedCornerShape((cardCornerRadius * 0.72f).coerceAtLeast(0.dp))
-                    val aspect = (bigPic.width.toFloat() / bigPic.height.toFloat()).coerceIn(0.85f, 2.5f)
-                    val minPicH = (96f * bigPictureScale).coerceIn(36f, 240f).dp
-                    val maxPicH = (210f * bigPictureScale).coerceIn(72f, 360f).dp
+                    val naturalAspect = (bigPic.width.toFloat() / bigPic.height.toFloat()).coerceIn(0.85f, 2.5f)
                     Spacer(modifier = Modifier.height(6.dp))
-                    Image(
-                        bitmap = bigPic,
-                        contentDescription = notification.bigPictureDescription ?: notification.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = minPicH, max = maxPicH)
-                            .aspectRatio(aspect)
-                            .clip(picShape)
-                            .border(0.75.dp, palette.borderSubtle, picShape)
-                    )
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val safeWidth = if (maxWidth.value.isFinite()) maxWidth else 280.dp
+                        val baseHeightDp = (safeWidth / naturalAspect).coerceIn(96.dp, 210.dp)
+                        val targetHeightDp = (baseHeightDp * bigPictureScale).coerceIn(40.dp, 360.dp)
+                        Image(
+                            bitmap = bigPic,
+                            contentDescription = notification.bigPictureDescription ?: notification.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(targetHeightDp)
+                                .clip(picShape)
+                                .border(0.75.dp, palette.borderSubtle, picShape)
+                        )
+                    }
                 }
             }
 
@@ -1603,16 +1604,14 @@ private fun MessageBubbleBody(
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start
     ) {
         if (message.attachmentPreview != null) {
+            val attachHeightDp = (104f * chatPhotoScale).coerceIn(36f, 240f).dp
             Image(
                 bitmap = message.attachmentPreview,
                 contentDescription = message.attachmentLabel ?: "Attachment",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(
-                        min = (60f * chatPhotoScale).coerceIn(28f, 160f).dp,
-                        max = (128f * chatPhotoScale).coerceIn(48f, 240f).dp
-                    )
+                    .height(attachHeightDp)
                     .clip(attachShape)
             )
             if (message.text.isNotEmpty()) {
