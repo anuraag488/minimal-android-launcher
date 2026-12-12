@@ -1,6 +1,12 @@
 package com.anu.launcher.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -90,6 +96,7 @@ import com.anu.launcher.service.MediaProgressInfo
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationMessageItem
+import com.anu.launcher.service.NotificationProgressInfo
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -536,6 +543,32 @@ internal fun SwipeableNotificationRow(
                     )
                 }
 
+                val notifProgress = if (!notification.isMedia) notification.progress else null
+                if (notifProgress != null) {
+                    val progressTint = remember(effectiveAccentArgb, palette.isDark, palette.primary) {
+                        if (effectiveAccentArgb != null) {
+                            resolveNotificationBorderColor(
+                                accentColorArgb = effectiveAccentArgb,
+                                isDarkTheme = palette.isDark,
+                                isMedia = true,
+                                fallbackColor = palette.primary
+                            ).copy(alpha = 0.95f)
+                        } else {
+                            palette.primary
+                        }
+                    }
+                    val alreadyHasPercent = !notifProgress.indeterminate && (
+                        notification.text.contains("${notifProgress.percent}%") ||
+                            notification.title.contains("${notifProgress.percent}%")
+                        )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    NotificationProgressSection(
+                        progress = notifProgress,
+                        barColor = progressTint,
+                        showPercentLabel = !notifProgress.indeterminate && !alreadyHasPercent
+                    )
+                }
+
                 val bigPic = notification.bigPicture
                 if (bigPic != null && bigPic.width > 0 && bigPic.height > 0) {
                     val picShape = RoundedCornerShape((cardCornerRadius * 0.72f).coerceAtLeast(0.dp))
@@ -824,6 +857,97 @@ internal fun SwipeableNotificationRow(
         }
     }
 }
+
+@Composable
+private fun NotificationProgressSection(
+    progress: NotificationProgressInfo,
+    barColor: Color,
+    showPercentLabel: Boolean
+) {
+    val palette = LocalLauncherPalette.current
+    val isLauncherStarted = LocalIsLauncherStarted.current
+    val pillShape = RoundedCornerShape(999.dp)
+
+    if (progress.indeterminate) {
+        if (!isLauncherStarted) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(pillShape)
+                    .background(palette.borderSubtle)
+            )
+            return
+        }
+        val infiniteTransition = rememberInfiniteTransition(label = "notif_indeterminate_progress")
+        val phase by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1250, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "notif_progress_phase"
+        )
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(pillShape)
+                .background(palette.borderSubtle)
+        ) {
+            val segWidth = maxWidth * 0.36f
+            val travel = maxWidth + segWidth
+            val offsetX = (travel * phase) - segWidth
+            Box(
+                modifier = Modifier
+                    .offset(x = offsetX)
+                    .width(segWidth)
+                    .height(4.dp)
+                    .clip(pillShape)
+                    .background(barColor)
+            )
+        }
+    } else {
+        val animatedFraction by animateFloatAsState(
+            targetValue = progress.fraction,
+            animationSpec = tween(durationMillis = 160),
+            label = "notif_determinate_progress"
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(4.5.dp)
+                    .clip(pillShape)
+                    .background(palette.borderSubtle)
+            ) {
+                if (animatedFraction > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(animatedFraction)
+                            .height(4.5.dp)
+                            .clip(pillShape)
+                            .background(barColor)
+                    )
+                }
+            }
+            if (showPercentLabel) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "${progress.percent}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun NotificationDismissIconButton(
     onClick: () -> Unit

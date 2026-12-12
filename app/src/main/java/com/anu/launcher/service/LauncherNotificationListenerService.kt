@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 data class NotificationActionItem(
     val title: String,
@@ -70,6 +71,18 @@ data class NotificationMessageItem(
     val attachmentLabel: String?,
     val attachmentPreview: ImageBitmap?
 )
+
+data class NotificationProgressInfo(
+    val progress: Int,
+    val max: Int,
+    val indeterminate: Boolean
+) {
+    val fraction: Float
+        get() = if (!indeterminate && max > 0) (progress.toFloat() / max.toFloat()).coerceIn(0f, 1f) else 0f
+
+    val percent: Int
+        get() = (fraction * 100f).roundToInt().coerceIn(0, 100)
+}
 
 data class MediaProgressInfo(
     val positionMs: Long,
@@ -110,6 +123,7 @@ data class ActiveNotificationItem(
     val bigPicture: ImageBitmap? = null,
     val bigPictureDescription: String? = null,
     val messages: List<NotificationMessageItem> = emptyList(),
+    val progress: NotificationProgressInfo? = null,
     val mediaProgress: MediaProgressInfo? = null,
     val accentColorArgb: Int? = null,
     val isRulePinned: Boolean = false,
@@ -238,7 +252,18 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     private var syncThread: HandlerThread? = null
     @Volatile
     private var syncHandler: Handler? = null
-    private val syncRunnable = Runnable { syncActiveNotificationsInternal() }
+    @Volatile
+    private var syncPending: Boolean = false
+    @Volatile
+    private var lastSyncCompletedElapsedMs: Long = 0L
+    private val syncRunnable = Runnable {
+        syncPending = false
+        try {
+            syncActiveNotificationsInternal()
+        } finally {
+            lastSyncCompletedElapsedMs = SystemClock.elapsedRealtime()
+        }
+    }
 
     private fun ensureSyncHandler(): Handler {
         syncHandler?.let { return it }
@@ -252,12 +277,22 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     internal fun scheduleSync(delayMs: Long = 35L) {
         val handler = ensureSyncHandler()
-        handler.removeCallbacks(syncRunnable)
         if (delayMs <= 0L) {
+            handler.removeCallbacks(syncRunnable)
+            syncPending = true
             handler.post(syncRunnable)
-        } else {
-            handler.postDelayed(syncRunnable, delayMs)
+            return
         }
+        // Coalesce rapid bursts (such as download progress updates) without starving the UI
+        if (syncPending) return
+        syncPending = true
+        val elapsed = SystemClock.elapsedRealtime() - lastSyncCompletedElapsedMs
+        val effectiveDelay = if (elapsed in 0L until MIN_SYNC_INTERVAL_MS) {
+            (MIN_SYNC_INTERVAL_MS - elapsed).coerceAtLeast(delayMs)
+        } else {
+            delayMs
+        }
+        handler.postDelayed(syncRunnable, effectiveDelay)
     }
 
     private fun scheduleMediaSync() {
@@ -341,6 +376,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     private fun clearMediaSessions() {
         syncHandler?.removeCallbacks(syncRunnable)
+        syncPending = false
         val keys = mediaSessions.keys.toList()
         keys.forEach { k ->
             mediaSessions.remove(k)?.let { handle ->
@@ -377,6 +413,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                 }
             }
             syncActiveNotificationsInternal()
+            lastSyncCompletedElapsedMs = SystemClock.elapsedRealtime()
         }
     }
 
@@ -412,6 +449,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         clearCaches()
         mainHandler.removeCallbacksAndMessages(null)
         syncHandler?.removeCallbacksAndMessages(null)
+        syncPending = false
         syncHandler = null
         syncThread?.quitSafely()
         syncThread = null
@@ -452,13 +490,32 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             template.contains("MediaStyle", ignoreCase = true)
     }
 
+    private fun extractNotificationProgress(extras: Bundle?): NotificationProgressInfo? {
+        if (extras == null) return null
+        val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        val max = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+        val progress = extras.getInt(Notification.EXTRA_PROGRESS, 0)
+        if (indeterminate) {
+            return NotificationProgressInfo(progress = 0, max = 0, indeterminate = true)
+        }
+        if (max > 0 && progress >= 0) {
+            return NotificationProgressInfo(
+                progress = progress.coerceIn(0, max),
+                max = max,
+                indeterminate = false
+            )
+        }
+        return null
+    }
+
     private fun hasSubstantiveSummaryContent(
         extras: Bundle?,
         messages: List<NotificationMessageItem>,
         isMedia: Boolean,
-        hasCustomView: Boolean
+        hasCustomView: Boolean,
+        hasProgress: Boolean
     ): Boolean {
-        if (isMedia || messages.isNotEmpty() || hasCustomView) return true
+        if (isMedia || messages.isNotEmpty() || hasCustomView || hasProgress) return true
         if (extras == null) return false
         val hasTextLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
             ?.any { !it.isNullOrBlank() } == true
@@ -640,6 +697,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                     }
 
                     val isMedia = isMediaNotification(sbn)
+                    val progressInfo = if (!isMedia) extractNotificationProgress(extras) else null
 
                     @Suppress("DEPRECATION")
                     val customContentView: RemoteViews? = notification.contentView
@@ -648,7 +706,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                     val hasCustomView = customContentView != null || customBigContentView != null
 
                     // Never display an empty/stub group summary notification
-                    if (isSummary && !hasSubstantiveSummaryContent(extras, messages, isMedia, hasCustomView)) {
+                    if (isSummary && !hasSubstantiveSummaryContent(extras, messages, isMedia, hasCustomView, progressInfo != null)) {
                         return@mapNotNull null
                     }
 
@@ -660,6 +718,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         resolvedTitle.isEmpty() &&
                         text.isEmpty() &&
                         messages.isEmpty() &&
+                        progressInfo == null &&
                         !isMedia &&
                         !hasCustomView &&
                         !hasBigPictureExtra
@@ -876,6 +935,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         bigPicture = bigPicture,
                         bigPictureDescription = bigPictureDescription,
                         messages = messages,
+                        progress = progressInfo,
                         mediaProgress = mediaProgress,
                         accentColorArgb = accentColorArgb,
                         isRulePinned = rulePinned,
@@ -1442,6 +1502,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         private const val TAG = "NotifListenerService"
         private const val MAX_PARSED_MESSAGES = 20
         private const val PENDING_CANCEL_TTL_MS = 3_000L
+        private const val MIN_SYNC_INTERVAL_MS = 120L
         private const val MAX_CACHED_ICONS = 160
         private const val MAX_CACHED_PACKAGE_RESOURCES = 48
     }
