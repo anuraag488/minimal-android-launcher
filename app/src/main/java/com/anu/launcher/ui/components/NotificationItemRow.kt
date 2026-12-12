@@ -557,6 +557,11 @@ internal fun SwipeableNotificationRow(
                     onInflateFailed = { customViewFailed = true }
                 )
             } else {
+                val imageScale = LocalNotificationCardBehavior.current.imageScalePercent.coerceIn(
+                    NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+                    NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
+                ) / 100f
+                val thumbSizeDp = (44f * imageScale).coerceIn(24f, 72f).dp
                 val thumbBitmap = if (notification.messages.isEmpty()) notification.largeIcon else null
                 if (thumbBitmap != null) {
                     val thumbShape = if (notification.callInfo != null) {
@@ -590,7 +595,7 @@ internal fun SwipeableNotificationRow(
                             contentDescription = notification.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(thumbSizeDp)
                                 .clip(thumbShape)
                                 .border(0.75.dp, palette.borderSubtle, thumbShape)
                         )
@@ -652,7 +657,9 @@ internal fun SwipeableNotificationRow(
                 val bigPic = notification.bigPicture
                 if (bigPic != null && bigPic.width > 0 && bigPic.height > 0) {
                     val picShape = RoundedCornerShape((cardCornerRadius * 0.72f).coerceAtLeast(0.dp))
-                    val aspect = (bigPic.width.toFloat() / bigPic.height.toFloat()).coerceIn(1.1f, 2.5f)
+                    val aspect = (bigPic.width.toFloat() / bigPic.height.toFloat()).coerceIn(0.85f, 2.5f)
+                    val minPicH = (96f * imageScale).dp
+                    val maxPicH = (210f * imageScale).dp
                     Spacer(modifier = Modifier.height(6.dp))
                     Image(
                         bitmap = bigPic,
@@ -660,8 +667,8 @@ internal fun SwipeableNotificationRow(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = minPicH, max = maxPicH)
                             .aspectRatio(aspect)
-                            .heightIn(min = 96.dp, max = 210.dp)
                             .clip(picShape)
                             .border(0.75.dp, palette.borderSubtle, picShape)
                     )
@@ -1517,13 +1524,17 @@ private fun MessageBubbleBody(
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start
     ) {
         if (message.attachmentPreview != null) {
+            val attachImageScale = LocalNotificationCardBehavior.current.imageScalePercent.coerceIn(
+                NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+                NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
+            ) / 100f
             Image(
                 bitmap = message.attachmentPreview,
                 contentDescription = message.attachmentLabel ?: "Attachment",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 60.dp, max = 128.dp)
+                    .heightIn(min = (60f * attachImageScale).dp, max = (128f * attachImageScale).dp)
                     .clip(attachShape)
             )
             if (message.text.isNotEmpty()) {

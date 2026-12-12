@@ -1361,7 +1361,7 @@ fun NotificationCardContainerEditorDialog(
                     value = maxItems,
                     min = NotificationCardContainerConfig.MIN_MAX_ITEMS,
                     max = NotificationCardContainerConfig.MAX_MAX_ITEMS,
-                    step = 2,
+                    step = 1,
                     onChange = { maxItems = it }
                 )
 

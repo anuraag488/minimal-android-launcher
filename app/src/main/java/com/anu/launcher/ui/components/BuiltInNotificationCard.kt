@@ -378,6 +378,7 @@ data class NotificationCardBehaviorConfig(
     val onSwipeDownHome: (() -> Unit)? = null,
     val showWidgetBorders: Boolean = true,
     val textScalePercent: Int = NotificationWidgetConfig.DEFAULT_TEXT_SCALE_PERCENT,
+    val imageScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
     val itemSpacingDp: Int = NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP,
     val cardPaddingDp: Int = NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP,
     val showCardHeader: Boolean = true,

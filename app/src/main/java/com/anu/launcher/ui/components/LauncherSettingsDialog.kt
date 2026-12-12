@@ -164,7 +164,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Dynamic height & push content below", "auto size max height"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Swipe left/right & snooze duration", "dismiss snooze queue"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Dismiss × button position", "close button left right hidden"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification radius, text size, spacing & padding", "corner scale gap"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification radius, text & image size, spacing & padding", "corner scale picture photo thumbnail preview gap"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Max visible notifications & header bar", "view all auto collapse empty"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Group notifications by app", "bundled app group expand"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification history & rules", "otp auto tap dismiss log"),

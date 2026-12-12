@@ -809,6 +809,11 @@ object NotificationWidgetConfig {
     const val MAX_TEXT_SCALE_PERCENT = 130
     const val TEXT_SCALE_STEP_PERCENT = 5
 
+    const val DEFAULT_IMAGE_SCALE_PERCENT = 100
+    const val MIN_IMAGE_SCALE_PERCENT = 40
+    const val MAX_IMAGE_SCALE_PERCENT = 160
+    const val IMAGE_SCALE_STEP_PERCENT = 10
+
     const val DEFAULT_ITEM_SPACING_DP = 6
     const val MIN_ITEM_SPACING_DP = 2
     const val MAX_ITEM_SPACING_DP = 14
@@ -1635,6 +1640,7 @@ data class LauncherSettings(
     val notificationCloseButtonOnLeft: Boolean = false,
     val notificationCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     val notificationTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_TEXT_SCALE_PERCENT,
+    val notificationImageScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
     val notificationItemSpacingDp: Int = NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP,
     val notificationCardPaddingDp: Int = NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP,
     val showNotificationCardHeader: Boolean = true,

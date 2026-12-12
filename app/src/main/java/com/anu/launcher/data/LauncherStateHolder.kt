@@ -395,6 +395,14 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(notificationTextScalePercent = clamped)) }
     }
 
+    fun setNotificationImageScalePercent(percent: Int) {
+        val clamped = percent.coerceIn(
+            NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
+        )
+        update { it.copy(settings = it.settings.copy(notificationImageScalePercent = clamped)) }
+    }
+
     fun setNotificationItemSpacingDp(spacingDp: Int) {
         val clamped = spacingDp.coerceIn(
             NotificationWidgetConfig.MIN_ITEM_SPACING_DP,

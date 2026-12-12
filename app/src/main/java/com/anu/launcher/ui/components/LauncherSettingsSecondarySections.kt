@@ -679,6 +679,17 @@ internal fun NotificationsWeatherCalendarSettingsSection(
         )
 
         SettingSliderRow(
+            title = "Notification image size",
+            subtitle = "Scale large pictures, chat photo previews, and thumbnails inside notifications",
+            value = settings.notificationImageScalePercent,
+            min = NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+            max = NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT,
+            step = NotificationWidgetConfig.IMAGE_SCALE_STEP_PERCENT,
+            valueSuffix = "%",
+            onValueChange = { stateHolder.setNotificationImageScalePercent(it) }
+        )
+
+        SettingSliderRow(
             title = "Notification item spacing",
             subtitle = "Vertical gap between notification rows in the card",
             value = settings.notificationItemSpacingDp,

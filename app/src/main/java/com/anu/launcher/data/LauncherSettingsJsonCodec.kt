@@ -199,6 +199,10 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             settingsObj?.optInt("notificationTextScalePercent", NotificationWidgetConfig.DEFAULT_TEXT_SCALE_PERCENT)
                 ?: NotificationWidgetConfig.DEFAULT_TEXT_SCALE_PERCENT
             ).coerceIn(NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT),
+        notificationImageScalePercent = (
+            settingsObj?.optInt("notificationImageScalePercent", NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT
+            ).coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT),
         notificationItemSpacingDp = (
             settingsObj?.optInt("notificationItemSpacingDp", NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP)
                 ?: NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP
@@ -417,6 +421,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("notificationCloseButtonOnLeft", settings.notificationCloseButtonOnLeft)
         put("notificationCornerRadiusDp", settings.notificationCornerRadiusDp)
         put("notificationTextScalePercent", settings.notificationTextScalePercent)
+        put("notificationImageScalePercent", settings.notificationImageScalePercent)
         put("notificationItemSpacingDp", settings.notificationItemSpacingDp)
         put("notificationCardPaddingDp", settings.notificationCardPaddingDp)
         put("showNotificationCardHeader", settings.showNotificationCardHeader)
