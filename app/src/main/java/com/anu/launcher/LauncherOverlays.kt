@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.boundsInRoot
@@ -1131,7 +1132,23 @@ internal fun LauncherInWindowOverlays(
         if (item == null) {
             ui.widgetMenuTargetId = null
         } else {
-            val anchor = ui.homeTileBounds["$currentPageIndex:$targetId"]
+            val anchor = remember(targetId) {
+                val widgetBounds = ui.homeTileBounds["$currentPageIndex:$targetId"]
+                val touch = ui.lastTouchRootPos
+                when {
+                    touch != null && widgetBounds != null -> {
+                        val cx = touch.x.coerceIn(widgetBounds.left, widgetBounds.right)
+                        val cy = touch.y.coerceIn(widgetBounds.top, widgetBounds.bottom)
+                        Rect(cx - 24f, cy - 24f, cx + 24f, cy + 24f)
+                    }
+                    touch != null -> Rect(touch.x - 24f, touch.y - 24f, touch.x + 24f, touch.y + 24f)
+                    widgetBounds != null -> {
+                        val c = widgetBounds.center
+                        Rect(c.x - 24f, c.y - 24f, c.x + 24f, c.y + 24f)
+                    }
+                    else -> null
+                }
+            }
             val spanSub = "${HomeGridConfig.formatSubSpan(item.colSpan)}×${HomeGridConfig.formatSubSpan(item.rowSpan)} cells"
             when (item) {
                 is HomeItem.Widget -> {
@@ -1184,6 +1201,7 @@ internal fun LauncherInWindowOverlays(
                 }
 
                 is HomeItem.NotificationCard -> {
+                    val wcVisible = launcherState.settings.showWeatherCalendarCard
                     WidgetOptionsOverlay(
                         title = "Notifications, Weather & Calendar",
                         spanSubtitle = spanSub,
@@ -1193,6 +1211,14 @@ internal fun LauncherInWindowOverlays(
                         onWidgetSettings = { ui.isSettingsOpen = true },
                         widgetSettingsLabel = "Notification & card settings",
                         onNotificationHistory = { ui.isNotificationHistoryOpen = true },
+                        isWeatherCalendarVisible = wcVisible,
+                        onToggleWeatherCalendarCard = {
+                            stateHolder.setShowWeatherCalendarCard(!wcVisible)
+                            callbacks.onShowToast(
+                                if (wcVisible) "Weather & Calendar card hidden"
+                                else "Weather & Calendar card shown"
+                            )
+                        },
                         onRemove = {
                             if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
                             NotificationUiRuntimeStore.clearCard(context, item.id)

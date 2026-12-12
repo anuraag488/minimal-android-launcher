@@ -169,6 +169,7 @@ internal fun rememberAppDrawerCatalogData(
     hasContactsPermission: Boolean,
     notifications: List<ActiveNotificationItem>,
     searchQuery: String,
+    selectedAzLetter: String?,
     filterMode: DrawerFilterMode,
     sortMode: DrawerSortMode,
     refreshKey: Int,
@@ -267,58 +268,94 @@ internal fun rememberAppDrawerCatalogData(
     }
     val totalAddedItemsCount = allAddedTiles.size
 
-    val filteredAllFolders = remember(allCreatedFolders, searchQuery, filterMode) {
-        if (filterMode != DrawerFilterMode.FOLDERS) emptyList()
-        else {
-            val q = searchQuery.trim()
-            if (q.isEmpty()) allCreatedFolders
-            else allCreatedFolders.filter { it.name.contains(q, ignoreCase = true) }
-        }
-    }
-    val filteredAddedTiles = remember(allAddedTiles, searchQuery, filterMode) {
-        if (filterMode != DrawerFilterMode.ADDED) emptyList()
-        else {
-            val q = searchQuery.trim()
-            if (q.isEmpty()) allAddedTiles
-            else allAddedTiles.filter { tile ->
-                when (tile) {
-                    is DrawerUnifiedTile.AppTile ->
-                        AppSearchMatcher.labelOrPackageMatchRank(tile.app.label, tile.app.packageName, q) >= 0
-                    is DrawerUnifiedTile.ShortcutTile ->
-                        AppSearchMatcher.labelOrPackageMatchRank(tile.shortcut.label, tile.shortcut.packageName, q) >= 0
-                    is DrawerUnifiedTile.ContactTile ->
-                        AppSearchMatcher.labelOrPackageMatchRank(tile.contact.displayName, "", q) >= 0 ||
-                            tile.contact.primaryPhone?.contains(q, ignoreCase = true) == true
-                }
+    fun matchAzRank(label: String, letter: String): Int {
+        val trimmed = label.trimStart()
+        if (letter == "#") {
+            val first = trimmed.firstOrNull()?.uppercaseChar()
+            return when {
+                first != null && first !in 'A'..'Z' -> 0
+                trimmed.any { it.isDigit() } -> 1
+                else -> -1
             }
+        }
+        val targetChar = letter.firstOrNull()?.uppercaseChar() ?: return 0
+        return when {
+            trimmed.firstOrNull()?.uppercaseChar() == targetChar -> 0
+            AppSearchMatcher.hasWordStartingWithChar(trimmed, targetChar) -> 1
+            trimmed.contains(targetChar, ignoreCase = true) -> 2
+            else -> -1
         }
     }
 
-    val filteredHiddenFolders = remember(allHiddenDrawerFolders, searchQuery, filterMode) {
-        if (filterMode != DrawerFilterMode.HIDDEN) emptyList()
-        else {
-            val q = searchQuery.trim()
-            if (q.isEmpty()) allHiddenDrawerFolders
-            else allHiddenDrawerFolders.filter { it.name.contains(q, ignoreCase = true) }
-        }
-    }
-    val filteredHiddenTiles = remember(allHiddenDrawerTiles, searchQuery, filterMode) {
-        if (filterMode != DrawerFilterMode.HIDDEN) emptyList()
-        else {
-            val q = searchQuery.trim()
-            if (q.isEmpty()) allHiddenDrawerTiles
-            else allHiddenDrawerTiles.filter { tile ->
-                when (tile) {
-                    is DrawerUnifiedTile.AppTile ->
-                        AppSearchMatcher.labelOrPackageMatchRank(tile.app.label, tile.app.packageName, q) >= 0
-                    is DrawerUnifiedTile.ShortcutTile ->
-                        AppSearchMatcher.labelOrPackageMatchRank(tile.shortcut.label, tile.shortcut.packageName, q) >= 0
-                    is DrawerUnifiedTile.ContactTile ->
-                        AppSearchMatcher.labelOrPackageMatchRank(tile.contact.displayName, "", q) >= 0 ||
-                            tile.contact.primaryPhone?.contains(q, ignoreCase = true) == true
+    fun filterAndRankFolders(source: List<LauncherFolder>, query: String, azLetter: String?): List<LauncherFolder> {
+        val q = query.trim()
+        if (q.isNotEmpty()) {
+            return source
+                .mapNotNull { f ->
+                    val rank = AppSearchMatcher.labelOrPackageMatchRank(f.name, "", q)
+                    if (rank >= 0) f to rank else null
                 }
-            }
+                .sortedWith(compareBy<Pair<LauncherFolder, Int>> { it.second }.thenBy { it.first.name.lowercase() })
+                .map { it.first }
         }
+        val letter = azLetter?.takeIf { it != "★" } ?: return source
+        return source
+            .mapNotNull { f ->
+                val rank = matchAzRank(f.name, letter)
+                if (rank >= 0) f to rank else null
+            }
+            .sortedWith(compareBy<Pair<LauncherFolder, Int>> { it.second }.thenBy { it.first.name.lowercase() })
+            .map { it.first }
+    }
+
+    fun filterAndRankTiles(source: List<DrawerUnifiedTile>, query: String, azLetter: String?): List<DrawerUnifiedTile> {
+        val q = query.trim()
+        if (q.isNotEmpty()) {
+            return source
+                .mapNotNull { tile ->
+                    val rank = when (tile) {
+                        is DrawerUnifiedTile.AppTile ->
+                            AppSearchMatcher.labelOrPackageMatchRank(tile.app.label, tile.app.packageName, q)
+                        is DrawerUnifiedTile.ShortcutTile ->
+                            AppSearchMatcher.labelOrPackageMatchRank(tile.shortcut.label, tile.shortcut.packageName, q)
+                        is DrawerUnifiedTile.ContactTile -> {
+                            val nameRank = AppSearchMatcher.labelOrPackageMatchRank(tile.contact.displayName, "", q)
+                            if (nameRank >= 0) nameRank
+                            else if (tile.contact.primaryPhone?.contains(q, ignoreCase = true) == true) 3
+                            else -1
+                        }
+                    }
+                    if (rank >= 0) tile to rank else null
+                }
+                .sortedWith(compareBy<Pair<DrawerUnifiedTile, Int>> { it.second }.thenBy { it.first.sortLabel.lowercase() })
+                .map { it.first }
+        }
+        val letter = azLetter?.takeIf { it != "★" } ?: return source
+        return source
+            .mapNotNull { tile ->
+                val rank = matchAzRank(tile.sortLabel, letter)
+                if (rank >= 0) tile to rank else null
+            }
+            .sortedWith(compareBy<Pair<DrawerUnifiedTile, Int>> { it.second }.thenBy { it.first.sortLabel.lowercase() })
+            .map { it.first }
+    }
+
+    val filteredAllFolders = remember(allCreatedFolders, searchQuery, selectedAzLetter, filterMode) {
+        if (filterMode != DrawerFilterMode.FOLDERS) emptyList()
+        else filterAndRankFolders(allCreatedFolders, searchQuery, selectedAzLetter)
+    }
+    val filteredAddedTiles = remember(allAddedTiles, searchQuery, selectedAzLetter, filterMode) {
+        if (filterMode != DrawerFilterMode.ADDED) emptyList()
+        else filterAndRankTiles(allAddedTiles, searchQuery, selectedAzLetter)
+    }
+
+    val filteredHiddenFolders = remember(allHiddenDrawerFolders, searchQuery, selectedAzLetter, filterMode) {
+        if (filterMode != DrawerFilterMode.HIDDEN) emptyList()
+        else filterAndRankFolders(allHiddenDrawerFolders, searchQuery, selectedAzLetter)
+    }
+    val filteredHiddenTiles = remember(allHiddenDrawerTiles, searchQuery, selectedAzLetter, filterMode) {
+        if (filterMode != DrawerFilterMode.HIDDEN) emptyList()
+        else filterAndRankTiles(allHiddenDrawerTiles, searchQuery, selectedAzLetter)
     }
 
     val orderedPinnedTokens = remember(
@@ -894,6 +931,9 @@ internal fun rememberAppDrawerAzData(
     val resolvedRecentSearches = catalog.resolvedRecentSearches
     val restUnifiedTiles = catalog.restUnifiedTiles
     val manuallyHiddenAppKeys = catalog.manuallyHiddenAppKeys
+    val manuallyHiddenFolderIds = remember(state.hiddenDrawerItemKeys) {
+        state.hiddenDrawerItemKeys.mapNotNullTo(HashSet()) { DrawerHiddenItemKeys.folderIdFrom(it) }
+    }
     val manuallyHiddenShortcutIds = catalog.manuallyHiddenShortcutIds
     val manuallyHiddenContactKeys = catalog.manuallyHiddenContactKeys
 
@@ -1087,15 +1127,73 @@ internal fun rememberAppDrawerAzData(
         !isAnyDragActive &&
         azRailEntries.size >= 2
 
-    val azPadGridRows = remember(azCatalogTiles, isBottomAzPadMode, isSearching) {
-        if (!isBottomAzPadMode || isSearching || azCatalogTiles.isEmpty()) {
+    val azPadLabels = remember(
+        azCatalogTiles,
+        filterMode,
+        state.folders,
+        state.drawerShortcutIds,
+        state.pinnedDrawerShortcutIds,
+        state.drawerContactLookupKeys,
+        state.pinnedShortcuts,
+        state.cachedContacts,
+        state.pages,
+        allApps,
+        manuallyHiddenAppKeys,
+        manuallyHiddenFolderIds,
+        manuallyHiddenShortcutIds,
+        manuallyHiddenContactKeys,
+        isBottomAzPadMode,
+        isSearching
+    ) {
+        if (!isBottomAzPadMode || isSearching) {
+            emptyList()
+        } else {
+            when (filterMode) {
+                DrawerFilterMode.ALL -> azCatalogTiles.map { it.sortLabel }
+                DrawerFilterMode.FOLDERS -> state.folders.values
+                    .filterNot { SmartFolders.isSmartFolder(it.id) }
+                    .map { it.name }
+                DrawerFilterMode.ADDED -> {
+                    val scIds = LinkedHashSet<String>().apply {
+                        addAll(state.drawerShortcutIds)
+                        addAll(state.pinnedDrawerShortcutIds)
+                        state.folders.values.forEach { addAll(it.shortcutIds) }
+                        state.pages.forEach { p -> p.items.filterIsInstance<HomeItem.PinnedShortcutRef>().forEach { add(it.shortcutId) } }
+                    }
+                    val cKeys = LinkedHashSet<String>().apply {
+                        addAll(state.drawerContactLookupKeys)
+                        state.folders.values.forEach { addAll(it.contactLookupKeys) }
+                        state.pages.forEach { p -> p.items.filterIsInstance<HomeItem.ContactRef>().forEach { add(it.lookupKey) } }
+                    }
+                    scIds.mapNotNull { state.pinnedShortcuts[it]?.label } +
+                        cKeys.mapNotNull { state.cachedContacts[it]?.displayName }
+                }
+                DrawerFilterMode.HIDDEN -> {
+                    val fLabels = state.drawerFolderIds
+                        .filter { it in manuallyHiddenFolderIds }
+                        .mapNotNull { state.folders[it]?.name }
+                    val aLabels = allApps.filter { it.key in manuallyHiddenAppKeys }.map { it.label }
+                    val sLabels = state.drawerShortcutIds
+                        .filter { it in manuallyHiddenShortcutIds }
+                        .mapNotNull { state.pinnedShortcuts[it]?.label }
+                    val cLabels = state.drawerContactLookupKeys
+                        .filter { it in manuallyHiddenContactKeys }
+                        .mapNotNull { state.cachedContacts[it]?.displayName }
+                    fLabels + aLabels + sLabels + cLabels
+                }
+            }
+        }
+    }
+
+    val azPadGridRows = remember(azPadLabels, isBottomAzPadMode, isSearching) {
+        if (!isBottomAzPadMode || isSearching || azPadLabels.isEmpty()) {
             emptyList()
         } else {
             val presentLetters = BooleanArray(26)
             val leadingDigits = BooleanArray(10)
             var hasLeadingSymbol = false
-            azCatalogTiles.forEach { tile ->
-                val trimmed = tile.sortLabel.trimStart()
+            azPadLabels.forEach { rawLabel ->
+                val trimmed = rawLabel.trimStart()
                 val first = trimmed.firstOrNull()
                 if (first != null) {
                     when {

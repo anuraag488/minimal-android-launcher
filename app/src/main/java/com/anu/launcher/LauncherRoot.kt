@@ -1046,6 +1046,7 @@ internal fun LauncherRoot(
 
     val notificationCardBehavior = remember(
         launcherState.settings.showNotificationsInNotificationCard,
+        launcherState.settings.showWeatherCalendarCard,
         launcherState.settings.pinWeatherCalendarInNotificationCard,
         launcherState.settings.notificationSwipeLeftAction,
         launcherState.settings.notificationSwipeRightAction,
@@ -1062,6 +1063,7 @@ internal fun LauncherRoot(
     ) {
         NotificationCardBehaviorConfig(
             showNotifications = launcherState.settings.showNotificationsInNotificationCard,
+            showWeatherCalendarCard = launcherState.settings.showWeatherCalendarCard,
             pinWeatherCalendarAtTop = launcherState.settings.pinWeatherCalendarInNotificationCard,
             swipeLeftAction = launcherState.settings.notificationSwipeLeftAction,
             swipeRightAction = launcherState.settings.notificationSwipeRightAction,
@@ -2125,6 +2127,7 @@ private fun LauncherDataEffects(
     LaunchedEffect(
         isActivityStarted,
         hasNotificationCardOnHome,
+        launcherState.settings.showWeatherCalendarCard,
         launcherState.settings.showWeatherInNotificationCard,
         launcherState.settings.weatherApiKey,
         weatherRefreshIntervalMs,
@@ -2134,6 +2137,7 @@ private fun LauncherDataEffects(
             !isActivityStarted ||
             !isScreenInteractive() ||
             !hasNotificationCardOnHome ||
+            !launcherState.settings.showWeatherCalendarCard ||
             !launcherState.settings.showWeatherInNotificationCard
         ) {
             return@LaunchedEffect
@@ -2164,6 +2168,7 @@ private fun LauncherDataEffects(
     LaunchedEffect(
         isActivityStarted,
         hasNotificationCardOnHome,
+        launcherState.settings.showWeatherCalendarCard,
         launcherState.settings.showWeatherInNotificationCard,
         launcherState.settings.weatherApiKey,
         launcherState.settings.weatherUseFahrenheit,
@@ -2176,7 +2181,7 @@ private fun LauncherDataEffects(
         resumeTick
     ) {
         val settings = launcherState.settings
-        if (!isActivityStarted || !isScreenInteractive() || !hasNotificationCardOnHome || !settings.showWeatherInNotificationCard) {
+        if (!isActivityStarted || !isScreenInteractive() || !hasNotificationCardOnHome || !settings.showWeatherCalendarCard || !settings.showWeatherInNotificationCard) {
             return@LaunchedEffect
         }
 
@@ -2240,13 +2245,14 @@ private fun LauncherDataEffects(
 
     LaunchedEffect(
         hasNotificationCardOnHome,
+        launcherState.settings.showWeatherCalendarCard,
         launcherState.settings.showCalendarInNotificationCard,
         launcherState.settings.calendarEventCount,
         hasCalendarPermission,
         resumeTick,
         permissionTick
     ) {
-        if (!hasNotificationCardOnHome || !launcherState.settings.showCalendarInNotificationCard || !hasCalendarPermission) {
+        if (!hasNotificationCardOnHome || !launcherState.settings.showWeatherCalendarCard || !launcherState.settings.showCalendarInNotificationCard || !hasCalendarPermission) {
             ui.upcomingCalendarEvents = emptyList()
             return@LaunchedEffect
         }

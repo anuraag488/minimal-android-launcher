@@ -315,8 +315,8 @@ internal fun DrawerSearchAndOverflowRow(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val barHeight = if (compact) 40.dp else 44.dp
-    val iconSize = if (compact) 18.dp else 20.dp
+    val barHeight = 44.dp
+    val iconSize = 20.dp
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -460,8 +460,8 @@ internal fun DrawerSortButton(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val btnSize = if (compact) 40.dp else 44.dp
-    val iconSize = if (compact) 18.dp else 20.dp
+    val btnSize = 44.dp
+    val iconSize = 20.dp
     var expanded by remember { mutableStateOf(false) }
     val isActive = sortMode != DrawerSortMode.SMART
 
@@ -525,8 +525,8 @@ internal fun DrawerFilterButton(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val btnSize = if (compact) 40.dp else 44.dp
-    val iconSize = if (compact) 18.dp else 20.dp
+    val btnSize = 44.dp
+    val iconSize = 20.dp
     var expanded by remember { mutableStateOf(false) }
     val isActive = filterMode != DrawerFilterMode.ALL
 
@@ -630,8 +630,8 @@ internal fun DrawerOverflowMenuButton(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val btnSize = if (compact) 40.dp else 44.dp
-    val iconSize = if (compact) 18.dp else 20.dp
+    val btnSize = 44.dp
+    val iconSize = 20.dp
     Box(modifier = modifier.size(btnSize)) {
         Box(
             modifier = Modifier
@@ -865,8 +865,8 @@ internal fun DrawerBottomSearchPadBar(
     val latestOnPadClose by rememberUpdatedState(onPadClose)
     val latestIsAtTop by rememberUpdatedState(isAtTop)
 
-    val buttonSize = if (compact) 40.dp else 44.dp
-    val iconSize = if (compact) 18.dp else 20.dp
+    val buttonSize = 44.dp
+    val iconSize = 20.dp
 
     @Composable
     fun ClearFilterPill() {

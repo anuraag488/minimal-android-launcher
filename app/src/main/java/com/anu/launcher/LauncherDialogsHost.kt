@@ -563,6 +563,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
             onGlassBlurRadiusChange = { stateHolder.setGlassBlurRadiusDp(it) },
             onToggleShowWidgetBorders = { stateHolder.setShowWidgetBorders(it) },
             onToggleShowNotificationsInCard = { stateHolder.setShowNotificationsInNotificationCard(it) },
+            onToggleShowWeatherCalendarCard = { stateHolder.setShowWeatherCalendarCard(it) },
             onTogglePinWeatherCalendarInCard = { stateHolder.setPinWeatherCalendarInNotificationCard(it) },
             onToggleShowNotificationBadges = { stateHolder.setShowNotificationBadges(it) },
             onToggleOpenNotificationDialogOnAppTap = { stateHolder.setOpenNotificationDialogOnAppTap(it) },

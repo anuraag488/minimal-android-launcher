@@ -329,6 +329,10 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(showNotificationsInNotificationCard = show)) }
     }
 
+    fun setShowWeatherCalendarCard(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showWeatherCalendarCard = show)) }
+    }
+
     fun setPinWeatherCalendarInNotificationCard(pin: Boolean) {
         update { it.copy(settings = it.settings.copy(pinWeatherCalendarInNotificationCard = pin)) }
     }

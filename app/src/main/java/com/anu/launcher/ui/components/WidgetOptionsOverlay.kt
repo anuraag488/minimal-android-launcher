@@ -34,6 +34,8 @@ fun WidgetOptionsOverlay(
     onWidgetSettings: (() -> Unit)? = null,
     widgetSettingsLabel: String = "Widget settings",
     onNotificationHistory: (() -> Unit)? = null,
+    isWeatherCalendarVisible: Boolean = true,
+    onToggleWeatherCalendarCard: (() -> Unit)? = null,
     onTogglePadding: (() -> Unit)? = null,
     onMoveToFolder: (() -> Unit)? = null,
     onRestoreWidget: (() -> Unit)? = null,
@@ -123,6 +125,16 @@ fun WidgetOptionsOverlay(
                     ) {
                         onDismiss()
                         onNotificationHistory()
+                    }
+                }
+
+                if (onToggleWeatherCalendarCard != null) {
+                    ActionMenuRow(
+                        iconRes = if (isWeatherCalendarVisible) R.drawable.ic_visibility_off else R.drawable.ic_weather,
+                        label = if (isWeatherCalendarVisible) "Hide Weather & Calendar card" else "Show Weather & Calendar card"
+                    ) {
+                        onDismiss()
+                        onToggleWeatherCalendarCard()
                     }
                 }
 

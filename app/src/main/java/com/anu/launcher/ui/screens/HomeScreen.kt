@@ -32,6 +32,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableLongStateOf
+import android.os.SystemClock
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.animation.core.tween
@@ -180,6 +182,20 @@ fun HomeScreen(
     val latestOnSwipeUp by rememberUpdatedState(onSwipeUpHome)
     val latestOnSwipeDown by rememberUpdatedState(onSwipeDownHome)
     val latestDragPosY by rememberUpdatedState(dragPositionY)
+    var lastPagerScrollEndMs by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(pagerState.isScrollInProgress) {
+        if (!pagerState.isScrollInProgress) {
+            lastPagerScrollEndMs = SystemClock.uptimeMillis()
+        }
+    }
+    val isWidgetLongPressSuppressed: () -> Boolean = {
+        pagerState.isScrollInProgress || (SystemClock.uptimeMillis() - lastPagerScrollEndMs) < 250L
+    }
+    val guardedOnLongPressWidget: (String) -> Unit = { widgetId ->
+        if (!isWidgetLongPressSuppressed()) {
+            onLongPressWidget(widgetId)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -653,7 +669,8 @@ fun HomeScreen(
                                                 maxSubRows = canvasSubRows,
                                                 subCellWidthPx = subCellWidthPx,
                                                 subCellHeightPx = subCellHeightPx,
-                                                onLongPressWidget = { onLongPressWidget(item.id) },
+                                                suppressLongPress = isWidgetLongPressSuppressed,
+                                                onLongPressWidget = { guardedOnLongPressWidget(item.id) },
                                                 onFinishResize = onFinishResizeWidget,
                                                 onResizeSpan = { newC, newR ->
                                                     onResizeWidgetSpan(item.id, newC, newR)
@@ -876,7 +893,7 @@ fun HomeScreen(
                                                 onDismissNotification = onDismissNotification,
                                                 onCreateRuleFromNotification = onCreateRuleFromNotification,
                                                 onClearAllClearable = onClearAllClearableNotifications,
-                                                onLongPressCard = { onLongPressWidget(item.id) },
+                                                onLongPressCard = { guardedOnLongPressWidget(item.id) },
                                                 onFinishResize = onFinishResizeWidget,
                                                 onResizeSpan = { newC, newR ->
                                                     onResizeWidgetSpan(item.id, newC, newR)
@@ -932,7 +949,7 @@ fun HomeScreen(
                                                     }
                                                 },
                                                 onFolderClick = onClickFolderInWidget,
-                                                onLongPressCard = { onLongPressWidget(item.id) },
+                                                onLongPressCard = { guardedOnLongPressWidget(item.id) },
                                                 onFinishResize = onFinishResizeWidget,
                                                 onResizeSpan = { newC, newR ->
                                                     onResizeWidgetSpan(item.id, newC, newR)

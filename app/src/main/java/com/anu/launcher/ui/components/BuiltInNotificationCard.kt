@@ -22,6 +22,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -182,6 +187,7 @@ object NotificationUiRuntimeStore {
 
 data class NotificationCardBehaviorConfig(
     val showNotifications: Boolean = true,
+    val showWeatherCalendarCard: Boolean = true,
     val pinWeatherCalendarAtTop: Boolean = false,
     val swipeLeftAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
     val swipeRightAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
@@ -362,7 +368,7 @@ fun BuiltInNotificationCard(
                 NotificationUiRuntimeStore.pruneInactiveConversations(notifications.mapTo(HashSet()) { it.key })
             }
             var menuNotification by remember(item.id) { mutableStateOf<ActiveNotificationItem?>(null) }
-            val hasTopSections = showWeather || showCalendar
+            val hasTopSections = behavior.showWeatherCalendarCard && (showWeather || showCalendar)
 
             val showHeaderRow = behavior.showCardHeader
             val effectiveExpanded = notificationsExpanded && !(behavior.autoCollapseWhenEmpty && hasNotificationAccess && notifications.isEmpty())
@@ -506,8 +512,12 @@ fun BuiltInNotificationCard(
                         .fillMaxWidth()
                         .weight(1f)
                 }
+                val notifListState = rememberLazyListState()
+                val useStickyNotifHeader = !pinNotifHeaderAboveList && showHeaderRow
+                val itemSpacingPx = with(LocalDensity.current) { itemSpacingDp.toPx() }
 
                 LazyColumn(
+                    state = notifListState,
                     modifier = listModifier,
                     verticalArrangement = Arrangement.spacedBy(itemSpacingDp),
                     contentPadding = PaddingValues(bottom = 4.dp)
@@ -533,19 +543,25 @@ fun BuiltInNotificationCard(
                         }
                     }
 
-                    if (!pinNotifHeaderAboveList && showHeaderRow) {
-                        item(key = "notifications_divider") {
-                            NotificationsSectionHeader(
-                                count = notifications.size,
-                                clearableCount = clearableCount,
-                                hasAccess = hasNotificationAccess,
-                                expanded = effectiveExpanded,
-                                onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
-                                badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
-                                onOpenHistory = behavior.onOpenNotificationHistory,
-                                onClearAll = onClearAllClearable,
-                                onLongPress = onLongPressCard
-                            )
+                    if (useStickyNotifHeader) {
+                        stickyHeader(key = "notifications_divider") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .zIndex(2f)
+                            ) {
+                                NotificationsSectionHeader(
+                                    count = notifications.size,
+                                    clearableCount = clearableCount,
+                                    hasAccess = hasNotificationAccess,
+                                    expanded = effectiveExpanded,
+                                    onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
+                                    badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
+                                    onOpenHistory = behavior.onOpenNotificationHistory,
+                                    onClearAll = onClearAllClearable,
+                                    onLongPress = onLongPressCard
+                                )
+                            }
                         }
                     }
 
@@ -553,20 +569,42 @@ fun BuiltInNotificationCard(
                         when {
                             !hasNotificationAccess -> {
                                 item(key = "notif_permission_prompt") {
-                                    NotificationAccessPromptRow(
-                                        compact = hasTopSections,
-                                        cardCornerRadius = innerRadius,
-                                        onRequestAccess = onRequestNotificationAccess,
-                                        onLongPress = onLongPressCard
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clipBelowStickyHeader(
+                                                listState = notifListState,
+                                                itemKey = "notif_permission_prompt",
+                                                gapPx = itemSpacingPx,
+                                                enabled = useStickyNotifHeader
+                                            )
+                                    ) {
+                                        NotificationAccessPromptRow(
+                                            compact = hasTopSections,
+                                            cardCornerRadius = innerRadius,
+                                            onRequestAccess = onRequestNotificationAccess,
+                                            onLongPress = onLongPressCard
+                                        )
+                                    }
                                 }
                             }
                             notifications.isEmpty() -> {
                                 item(key = "notif_empty") {
-                                    EmptyNotificationsRow(
-                                        hiddenOngoingCount = hiddenOngoingCount,
-                                        onLongPress = onLongPressCard
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clipBelowStickyHeader(
+                                                listState = notifListState,
+                                                itemKey = "notif_empty",
+                                                gapPx = itemSpacingPx,
+                                                enabled = useStickyNotifHeader
+                                            )
+                                    ) {
+                                        EmptyNotificationsRow(
+                                            hiddenOngoingCount = hiddenOngoingCount,
+                                            onLongPress = onLongPressCard
+                                        )
+                                    }
                                 }
                             }
                             else -> {
@@ -574,29 +612,46 @@ fun BuiltInNotificationCard(
                                     items = displayedNotifications,
                                     key = { it.key }
                                 ) { notif ->
-                                    SwipeableNotificationRow(
-                                        notification = notif,
-                                        swipeLeftAction = behavior.swipeLeftAction,
-                                        swipeRightAction = behavior.swipeRightAction,
-                                        defaultSnoozeMinutes = behavior.defaultSnoozeMinutes,
-                                        showCloseButton = showCloseButton,
-                                        closeButtonOnLeft = closeButtonOnLeft,
-                                        cardCornerRadius = innerRadius,
-                                        onOpen = { onOpenNotification(notif) },
-                                        onTriggerAction = { action -> onTriggerAction(notif, action) },
-                                        onSendDirectReply = { action, replyText, fromChoice ->
-                                            onSendDirectReply(notif, action, replyText, fromChoice)
-                                        },
-                                        onDismiss = { onDismissNotification(notif.key) },
-                                        onSnooze = { mins -> behavior.onSnoozeNotification(notif.key, mins) },
-                                        onLongPress = { menuNotification = notif }
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clipBelowStickyHeader(
+                                                listState = notifListState,
+                                                itemKey = notif.key,
+                                                gapPx = itemSpacingPx,
+                                                enabled = useStickyNotifHeader
+                                            )
+                                    ) {
+                                        SwipeableNotificationRow(
+                                            notification = notif,
+                                            swipeLeftAction = behavior.swipeLeftAction,
+                                            swipeRightAction = behavior.swipeRightAction,
+                                            defaultSnoozeMinutes = behavior.defaultSnoozeMinutes,
+                                            showCloseButton = showCloseButton,
+                                            closeButtonOnLeft = closeButtonOnLeft,
+                                            cardCornerRadius = innerRadius,
+                                            onOpen = { onOpenNotification(notif) },
+                                            onTriggerAction = { action -> onTriggerAction(notif, action) },
+                                            onSendDirectReply = { action, replyText, fromChoice ->
+                                                onSendDirectReply(notif, action, replyText, fromChoice)
+                                            },
+                                            onDismiss = { onDismissNotification(notif.key) },
+                                            onSnooze = { mins -> behavior.onSnoozeNotification(notif.key, mins) },
+                                            onLongPress = { menuNotification = notif }
+                                        )
+                                    }
                                 }
                                 if (truncatedCount > 0 && behavior.onOpenAllNotifications != null) {
                                     item(key = "notif_more_footer") {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .clipBelowStickyHeader(
+                                                    listState = notifListState,
+                                                    itemKey = "notif_more_footer",
+                                                    gapPx = itemSpacingPx,
+                                                    enabled = useStickyNotifHeader
+                                                )
                                                 .clip(RoundedCornerShape(innerRadius))
                                                 .background(palette.cardSurfaceSubtle)
                                                 .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(innerRadius))
@@ -974,4 +1029,29 @@ internal fun resolveNotificationBorderColor(
 private class NotificationBarOffsetHolder {
     var coords: LayoutCoordinates? = null
     var rootPos: Offset = Offset.Zero
+}
+
+private fun Modifier.clipBelowStickyHeader(
+    listState: LazyListState,
+    itemKey: Any,
+    gapPx: Float,
+    enabled: Boolean
+): Modifier = if (!enabled) this else this.drawWithContent {
+    val visible = listState.layoutInfo.visibleItemsInfo
+    val headerInfo = visible.firstOrNull { it.key == "notifications_divider" }
+    val rowInfo = visible.firstOrNull { it.key == itemKey }
+    if (headerInfo != null && rowInfo != null) {
+        val headerBottom = headerInfo.offset + headerInfo.size + gapPx
+        val clipTop = (headerBottom - rowInfo.offset).coerceAtLeast(0f)
+        if (clipTop >= size.height) {
+            return@drawWithContent
+        }
+        if (clipTop > 0f) {
+            clipRect(top = clipTop) {
+                this@drawWithContent.drawContent()
+            }
+            return@drawWithContent
+        }
+    }
+    drawContent()
 }

@@ -1184,6 +1184,7 @@ data class LauncherSettings(
     val subGridPositioning: Boolean = true,
     val lockLayoutEditing: Boolean = false,
     val showNotificationsInNotificationCard: Boolean = true,
+    val showWeatherCalendarCard: Boolean = true,
     val pinWeatherCalendarInNotificationCard: Boolean = false,
     val showNotificationBadges: Boolean = true,
     val openNotificationDialogOnAppTap: Boolean = false,

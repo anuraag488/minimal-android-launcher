@@ -49,6 +49,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -77,6 +81,11 @@ import android.appwidget.AppWidgetProviderInfo
 
 val LocalWidgetThemeEpoch = compositionLocalOf { 0 }
 
+private class WidgetLongPressTouchGuard {
+    var movedBeyondSlop: Boolean = false
+    var startedWhileSuppressed: Boolean = false
+}
+
 @Composable
 private fun AppWidgetHostContent(
     appWidgetId: Int,
@@ -85,9 +94,13 @@ private fun AppWidgetHostContent(
     widthDp: Float,
     heightDp: Float,
     isDark: Boolean,
+    suppressLongPress: () -> Boolean = { false },
     onLongPress: () -> Unit
 ) {
     val latestOnLongPress by rememberUpdatedState(onLongPress)
+    val latestSuppressLongPress by rememberUpdatedState(suppressLongPress)
+    val touchGuard = remember(appWidgetId) { WidgetLongPressTouchGuard() }
+    val touchSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
     val systemNightMode = LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK
     val widgetThemeEpoch = LocalWidgetThemeEpoch.current
     val wallpaperTick = LocalWallpaperChangeTick.current
@@ -97,6 +110,41 @@ private fun AppWidgetHostContent(
     val wInt = widthDp.roundToInt()
     val hInt = heightDp.roundToInt()
 
+    val guardedLongPress: () -> Unit = {
+        if (!touchGuard.movedBeyondSlop && !touchGuard.startedWhileSuppressed && !latestSuppressLongPress()) {
+            latestOnLongPress()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(appWidgetId, touchSlopPx) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(
+                        requireUnconsumed = false,
+                        pass = PointerEventPass.Initial
+                    )
+                    val downPos = down.position
+                    touchGuard.movedBeyondSlop = false
+                    touchGuard.startedWhileSuppressed = latestSuppressLongPress()
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val activeChanges = event.changes
+                        if (activeChanges.size > 1) {
+                            touchGuard.movedBeyondSlop = true
+                        }
+                        val primary = activeChanges.firstOrNull { it.id == down.id }
+                        if (primary == null || !primary.pressed) {
+                            break
+                        }
+                        if ((primary.position - downPos).getDistance() > touchSlopPx) {
+                            touchGuard.movedBeyondSlop = true
+                        }
+                    }
+                }
+            }
+    ) {
     key(appWidgetId, systemNightMode, widgetThemeEpoch, wallpaperTick) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -110,7 +158,7 @@ private fun AppWidgetHostContent(
                     setPadding(0, 0, 0, 0)
                     enableWidgetNestedScroll(this)
                     if (this is LauncherAppWidgetHostView) {
-                        onWidgetLongPress = { latestOnLongPress() }
+                        onWidgetLongPress = guardedLongPress
                     }
                 }
             },
@@ -120,7 +168,7 @@ private fun AppWidgetHostContent(
                     hostView.setPadding(0, 0, 0, 0)
                     enableWidgetNestedScroll(hostView)
                     if (hostView is LauncherAppWidgetHostView) {
-                        hostView.onWidgetLongPress = { latestOnLongPress() }
+                        hostView.onWidgetLongPress = guardedLongPress
                     }
                     appliedState.resetFor(hostView)
                 }
@@ -150,6 +198,7 @@ private fun AppWidgetHostContent(
             }
         )
     }
+    }
 }
 
 /**
@@ -172,6 +221,7 @@ fun GridWidgetCard(
     maxSubRows: Int,
     subCellWidthPx: Float,
     subCellHeightPx: Float,
+    suppressLongPress: () -> Boolean = { false },
     onLongPressWidget: () -> Unit,
     onFinishResize: () -> Unit,
     onResizeSpan: (newSubColSpan: Int, newSubRowSpan: Int) -> Unit,
@@ -277,6 +327,7 @@ fun GridWidgetCard(
                         widthDp = maxWidth.value.coerceAtLeast(64f),
                         heightDp = maxHeight.value.coerceAtLeast(64f),
                         isDark = palette.isDark,
+                        suppressLongPress = suppressLongPress,
                         onLongPress = onLongPressWidget
                     )
                 }

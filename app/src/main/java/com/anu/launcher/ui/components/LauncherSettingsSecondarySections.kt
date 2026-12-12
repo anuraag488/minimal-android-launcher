@@ -433,6 +433,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
     onToggle: () -> Unit,
     onDismiss: () -> Unit,
     onToggleShowNotificationsInCard: (Boolean) -> Unit,
+    onToggleShowWeatherCalendarCard: (Boolean) -> Unit,
     onTogglePinWeatherCalendarInCard: (Boolean) -> Unit,
     onToggleShowNotificationBadges: (Boolean) -> Unit,
     onToggleOpenNotificationDialogOnAppTap: (Boolean) -> Unit,
@@ -475,7 +476,16 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             onCheckedChange = onToggleShowNotificationsInCard
         )
 
-        if (settings.showNotificationsInNotificationCard && (settings.showWeatherInNotificationCard || settings.showCalendarInNotificationCard)) {
+        Spacer(modifier = Modifier.height(6.dp))
+
+        SettingToggleRow(
+            title = "Show Weather & Calendar card",
+            subtitle = "Turn off to hide the top Weather & Calendar card while keeping your Weather/Calendar preferences",
+            checked = settings.showWeatherCalendarCard,
+            onCheckedChange = onToggleShowWeatherCalendarCard
+        )
+
+        if (settings.showNotificationsInNotificationCard && settings.showWeatherCalendarCard && (settings.showWeatherInNotificationCard || settings.showCalendarInNotificationCard)) {
             Spacer(modifier = Modifier.height(6.dp))
             SettingToggleRow(
                 title = "Pin Weather & Calendar at top",

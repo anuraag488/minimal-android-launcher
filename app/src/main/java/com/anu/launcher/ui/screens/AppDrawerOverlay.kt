@@ -243,6 +243,7 @@ fun AppDrawerOverlay(
         hasContactsPermission = hasContactsPermission,
         notifications = notifications,
         searchQuery = searchQuery,
+        selectedAzLetter = selectedAzLetter,
         filterMode = filterMode,
         sortMode = state.settings.drawerSortMode,
         refreshKey = refreshKey,
@@ -370,7 +371,7 @@ fun AppDrawerOverlay(
                     ActiveAzPadOverlayState(
                         rows = azData.azPadGridRows,
                         hoveredLabel = chrome.azPadHoveredLabel,
-                        activeAzLetter = azData.azFilterResult?.letter,
+                        activeAzLetter = azData.azFilterResult?.letter ?: selectedAzLetter?.takeIf { !catalog.isSearching && it != "★" },
                         anchorButtonRect = chrome.azPadAnchorRect,
                         boundsHolder = chrome.azPadBoundsHolder
                     )
@@ -410,18 +411,24 @@ fun AppDrawerOverlay(
         }
     }
 
-    val topResultLabel = when {
-        catalog.unifiedTiles.isNotEmpty() -> catalog.unifiedTiles.first().sortLabel
-        catalog.drawerFolders.isNotEmpty() -> catalog.drawerFolders.first().name
-        catalog.visibleAppShortcuts.isNotEmpty() -> catalog.visibleAppShortcuts.first().label
-        catalog.visibleContacts.isNotEmpty() -> catalog.visibleContacts.first().displayName
-        else -> null
+    val topResultLabel = when (filterMode) {
+        DrawerFilterMode.FOLDERS -> catalog.filteredAllFolders.firstOrNull()?.name
+        DrawerFilterMode.ADDED -> catalog.filteredAddedTiles.firstOrNull()?.sortLabel
+        DrawerFilterMode.HIDDEN -> catalog.filteredHiddenTiles.firstOrNull()?.sortLabel
+            ?: catalog.filteredHiddenFolders.firstOrNull()?.name
+        DrawerFilterMode.ALL -> when {
+            catalog.unifiedTiles.isNotEmpty() -> catalog.unifiedTiles.first().sortLabel
+            catalog.drawerFolders.isNotEmpty() -> catalog.drawerFolders.first().name
+            catalog.visibleAppShortcuts.isNotEmpty() -> catalog.visibleAppShortcuts.first().label
+            catalog.visibleContacts.isNotEmpty() -> catalog.visibleContacts.first().displayName
+            else -> null
+        }
     }
     val hintText = when {
+        catalog.isSearching && topResultLabel != null -> "Tap Search on keyboard to open $topResultLabel"
         filterMode == DrawerFilterMode.HIDDEN -> "Showing hidden items • Long-press any item to unhide"
         filterMode == DrawerFilterMode.FOLDERS -> "Showing all created folders • Tap Show all to reset"
         filterMode == DrawerFilterMode.ADDED -> "Showing added shortcuts & contacts • Tap Show all to reset"
-        catalog.isSearching && topResultLabel != null -> "Tap Search on keyboard to open $topResultLabel"
         azData.azFilterResult != null -> if (isBottomAzPadMode) "Filter \"${azData.azFilterResult.letter}\" • Swipe outside pad or tap Show all" else "Letter \"${azData.azFilterResult.letter}\" • Tap ★ or Show all for full drawer"
         else -> if (swipeDownToCloseEnabled) "Swipe down to close • Drag apps together for folders • Drag folders to Home to link" else "Drag apps together for folders • Drag folders to Home to link"
     }
@@ -429,6 +436,7 @@ fun AppDrawerOverlay(
     val onSearchSubmit: () -> Unit = {
         submitTopDrawerSearchResult(
             catalog = catalog,
+            filterMode = filterMode,
             keyboardController = keyboardController,
             onLaunchApp = onLaunchApp,
             onLaunchPinnedShortcut = onLaunchPinnedShortcut,
@@ -710,7 +718,7 @@ fun AppDrawerOverlay(
                 DrawerAzPadOverlay(
                     rows = azData.azPadGridRows,
                     hoveredLabel = chrome.azPadHoveredLabel,
-                    activeAzLetter = azData.azFilterResult?.letter,
+                    activeAzLetter = azData.azFilterResult?.letter ?: selectedAzLetter?.takeIf { !catalog.isSearching && it != "★" },
                     anchorButtonRect = chrome.azPadAnchorRect,
                     boundsHolder = chrome.azPadBoundsHolder,
                     dimBackground = state.settings.drawerAzPadDimBackground,
@@ -888,6 +896,7 @@ private fun rememberDrawerBoundarySwipeConnection(
 
 private fun submitTopDrawerSearchResult(
     catalog: AppDrawerCatalogData,
+    filterMode: DrawerFilterMode,
     keyboardController: SoftwareKeyboardController?,
     onLaunchApp: (AppInfo) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
@@ -895,23 +904,48 @@ private fun submitTopDrawerSearchResult(
     onFolderClick: (LauncherFolder) -> Unit,
     onLaunchAvailableShortcut: (AvailableAppShortcutItem) -> Unit
 ) {
+    fun launchTile(tile: DrawerUnifiedTile) {
+        keyboardController?.hide()
+        when (tile) {
+            is DrawerUnifiedTile.AppTile -> onLaunchApp(tile.app)
+            is DrawerUnifiedTile.ShortcutTile -> onLaunchPinnedShortcut(tile.shortcut)
+            is DrawerUnifiedTile.ContactTile -> onOpenContact(tile.contact)
+        }
+    }
+
+    when (filterMode) {
+        DrawerFilterMode.FOLDERS -> {
+            catalog.filteredAllFolders.firstOrNull()?.let { folder ->
+                keyboardController?.hide()
+                onFolderClick(folder)
+            }
+            return
+        }
+        DrawerFilterMode.ADDED -> {
+            catalog.filteredAddedTiles.firstOrNull()?.let { launchTile(it) }
+            return
+        }
+        DrawerFilterMode.HIDDEN -> {
+            val firstHiddenTile = catalog.filteredHiddenTiles.firstOrNull()
+            if (firstHiddenTile != null) {
+                launchTile(firstHiddenTile)
+            } else {
+                catalog.filteredHiddenFolders.firstOrNull()?.let { folder ->
+                    keyboardController?.hide()
+                    onFolderClick(folder)
+                }
+            }
+            return
+        }
+        DrawerFilterMode.ALL -> Unit
+    }
+
     val firstTile = catalog.unifiedTiles.firstOrNull()
     val firstFolder = catalog.drawerFolders.firstOrNull()
     val firstAppShortcut = catalog.visibleAppShortcuts.firstOrNull()
     val firstContact = catalog.visibleContacts.firstOrNull()
     when {
-        firstTile is DrawerUnifiedTile.AppTile -> {
-            keyboardController?.hide()
-            onLaunchApp(firstTile.app)
-        }
-        firstTile is DrawerUnifiedTile.ShortcutTile -> {
-            keyboardController?.hide()
-            onLaunchPinnedShortcut(firstTile.shortcut)
-        }
-        firstTile is DrawerUnifiedTile.ContactTile -> {
-            keyboardController?.hide()
-            onOpenContact(firstTile.contact)
-        }
+        firstTile != null -> launchTile(firstTile)
         firstFolder != null -> {
             keyboardController?.hide()
             onFolderClick(firstFolder)
@@ -1311,7 +1345,7 @@ private fun DrawerAzPadControlCluster(
         )
     } else {
         DrawerBottomSearchPadBar(
-            activeAzLetter = azFilterResult?.letter,
+            activeAzLetter = azFilterResult?.letter ?: selectedAzLetter?.takeIf { !isSearching && it != "★" },
             isPadOpen = chrome.isAzPadOverlayVisible,
             overflowMenuExpanded = chrome.overflowMenuExpanded,
             filterMode = filterMode,

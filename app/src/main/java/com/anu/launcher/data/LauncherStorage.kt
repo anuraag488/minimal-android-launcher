@@ -248,6 +248,7 @@ class LauncherStorage(context: Context) {
             subGridPositioning = settingsObj?.optBoolean("subGridPositioning", true) ?: true,
             lockLayoutEditing = settingsObj?.optBoolean("lockLayoutEditing", false) ?: false,
             showNotificationsInNotificationCard = settingsObj?.optBoolean("showNotificationsInNotificationCard", true) ?: true,
+            showWeatherCalendarCard = settingsObj?.optBoolean("showWeatherCalendarCard", true) ?: true,
             pinWeatherCalendarInNotificationCard = settingsObj?.optBoolean("pinWeatherCalendarInNotificationCard", false) ?: false,
             showNotificationBadges = settingsObj?.optBoolean("showNotificationBadges", true) ?: true,
             openNotificationDialogOnAppTap = settingsObj?.optBoolean("openNotificationDialogOnAppTap", false) ?: false,
@@ -1086,6 +1087,7 @@ class LauncherStorage(context: Context) {
             put("subGridPositioning", state.settings.subGridPositioning)
             put("lockLayoutEditing", state.settings.lockLayoutEditing)
             put("showNotificationsInNotificationCard", state.settings.showNotificationsInNotificationCard)
+            put("showWeatherCalendarCard", state.settings.showWeatherCalendarCard)
             put("pinWeatherCalendarInNotificationCard", state.settings.pinWeatherCalendarInNotificationCard)
             put("showNotificationBadges", state.settings.showNotificationBadges)
             put("openNotificationDialogOnAppTap", state.settings.openNotificationDialogOnAppTap)
