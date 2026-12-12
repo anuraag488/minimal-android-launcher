@@ -438,6 +438,7 @@ internal fun LauncherInWindowOverlays(
                     null
                 },
                 onFolderSettingsClick = { ui.folderSettingsFolderId = folder.id },
+                onChangeFolderIconClick = if (!isSmart) { { ui.folderIconPickerFolderId = folder.id } } else null,
                 onUpdateCustomOrder = { tokens -> stateHolder.updateFolderCustomOrder(folder.id, tokens) },
                 onAddWidgetClick = { ui.widgetPickerDestination = WidgetDestination.FolderTarget(folder.id) },
                 defaultWidgetPaddingDp = launcherState.settings.widgetPaddingDp,

@@ -1287,6 +1287,12 @@ class LauncherStateHolder(
         showSections: Boolean?
     ) = updateFolderSettingsImpl(folderId, gridColumns, gridRows, sortMode, showSections)
 
+    fun updateFolderIcon(
+        folderId: String,
+        iconCategory: String?,
+        iconColorArgb: Int?
+    ) = updateFolderIconImpl(folderId, iconCategory, iconColorArgb)
+
     fun updateFolderCustomOrder(
         folderId: String,
         newOrderTokens: List<String>,

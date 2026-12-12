@@ -273,14 +273,20 @@ fun FolderPreviewIcon(
     val hasWidgets = folder.widgets.isNotEmpty()
     val isSmart = SmartFolders.isSmartFolder(folder.id)
     val isNotificationsSmart = SmartFolders.isNotificationsFolder(folder.id)
+    val categoryIconRes = remember(folder.iconCategory) { folderCategoryDrawableResForKey(folder.iconCategory) }
+    val customCategoryTint = remember(folder.iconColorArgb, palette.primary) {
+        folder.iconColorArgb?.let { Color(it) } ?: palette.primary
+    }
     val folderShape = remember(iconShape) { iconComposeShape(iconShape) }
     val innerPadding = (size * 0.13f).coerceIn(4.dp, 9.dp)
     val cellGap = (size * 0.055f).coerceIn(2.dp, 4.dp)
     val miniCellSize = ((size - innerPadding * 2 - cellGap) / 2f).coerceAtLeast(10.dp)
     val emptyIconSize = (size * 0.48f).coerceIn(18.dp, 32.dp)
+    val categoryIconSize = (size * 0.54f).coerceIn(18.dp, 38.dp)
 
     Box(modifier = modifier.size(size)) {
-        val hasAccentBorder = isNotificationsSmart || isSmart || isLinked
+        val hasCustomColorAccent = categoryIconRes != null && folder.iconColorArgb != null
+        val hasAccentBorder = isNotificationsSmart || isSmart || isLinked || hasCustomColorAccent
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -310,11 +316,21 @@ fun FolderPreviewIcon(
                                         .background(palette.folderIconSurface)
                                 }
                             )
+                            .then(
+                                if (hasCustomColorAccent) {
+                                    Modifier.background(
+                                        customCategoryTint.copy(alpha = if (palette.isDark) 0.18f else 0.12f)
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .border(
                                 width = 1.dp,
                                 color = when {
                                     isNotificationsSmart -> palette.primary.copy(alpha = 0.85f)
                                     isSmart -> palette.tertiary.copy(alpha = 0.85f)
+                                    hasCustomColorAccent -> customCategoryTint.copy(alpha = 0.82f)
                                     isLinked -> palette.primary.copy(alpha = 0.8f)
                                     else -> palette.folderIconBorder
                                 },
@@ -325,7 +341,14 @@ fun FolderPreviewIcon(
                 .padding(innerPadding),
             contentAlignment = Alignment.Center
         ) {
-            if (previewBitmaps.isEmpty() && hasWidgets) {
+            if (categoryIconRes != null) {
+                Icon(
+                    painter = painterResource(categoryIconRes),
+                    contentDescription = folder.name,
+                    tint = customCategoryTint,
+                    modifier = Modifier.size(categoryIconSize)
+                )
+            } else if (previewBitmaps.isEmpty() && hasWidgets) {
                 Icon(
                     painter = painterResource(R.drawable.ic_widgets),
                     contentDescription = folder.name,

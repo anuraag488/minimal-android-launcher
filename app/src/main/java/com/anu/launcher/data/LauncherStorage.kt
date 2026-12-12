@@ -7,6 +7,7 @@ import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.FolderGridConfig
+import com.anu.launcher.model.FolderIconCategory
 import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.FolderWidget
 import com.anu.launcher.model.LauncherFolder
@@ -238,6 +239,16 @@ class LauncherStorage(context: Context) {
                     if (token.isNotBlank()) add(token)
                 }
             }.distinct()
+            val folderIconCategory = if (obj.has("iconCategory") && !obj.isNull("iconCategory")) {
+                FolderIconCategory.fromStorageKeyOrNull(obj.optString("iconCategory"))?.storageKey
+            } else {
+                null
+            }
+            val folderIconColor = if (obj.has("iconColorArgb") && !obj.isNull("iconColorArgb")) {
+                obj.optInt("iconColorArgb")
+            } else {
+                null
+            }
             foldersMap[id] = LauncherFolder(
                 id = id,
                 name = name.ifBlank { "Folder" },
@@ -250,7 +261,9 @@ class LauncherStorage(context: Context) {
                 gridColumns = folderGridCols,
                 gridRows = folderGridRows,
                 showSections = folderShowSections,
-                customItemOrder = customOrder
+                customItemOrder = customOrder,
+                iconCategory = folderIconCategory,
+                iconColorArgb = folderIconColor
             )
         }
         // Second pass: attach valid, acyclic nested childFolderIds
@@ -489,6 +502,12 @@ class LauncherStorage(context: Context) {
             }
             if (folder.customItemOrder.isNotEmpty()) {
                 obj.put("customItemOrder", JSONArray(folder.customItemOrder))
+            }
+            if (!folder.iconCategory.isNullOrBlank()) {
+                obj.put("iconCategory", folder.iconCategory)
+            }
+            if (folder.iconColorArgb != null) {
+                obj.put("iconColorArgb", folder.iconColorArgb)
             }
             foldersArray.put(obj)
         }

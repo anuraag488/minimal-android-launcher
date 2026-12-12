@@ -1,0 +1,423 @@
+package com.anu.launcher.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.anu.launcher.R
+import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.AppSearchMatcher
+import com.anu.launcher.model.CachedContact
+import com.anu.launcher.model.FolderIconCategory
+import com.anu.launcher.model.FolderIconDefaults
+import com.anu.launcher.model.IconShapeOption
+import com.anu.launcher.model.LauncherFolder
+import com.anu.launcher.model.PinnedShortcut
+import com.anu.launcher.ui.theme.LocalLauncherPalette
+
+internal fun folderCategoryDrawableResForKey(storageKey: String?): Int? {
+    val category = FolderIconCategory.fromStorageKeyOrNull(storageKey) ?: return null
+    return folderCategoryDrawableRes(category)
+}
+
+internal fun folderCategoryDrawableRes(category: FolderIconCategory): Int = when (category) {
+    FolderIconCategory.WORK -> R.drawable.ic_cat_work
+    FolderIconCategory.GAMES -> R.drawable.ic_cat_games
+    FolderIconCategory.FINANCE -> R.drawable.ic_cat_finance
+    FolderIconCategory.SHOPPING -> R.drawable.ic_cat_shopping
+    FolderIconCategory.SOCIAL -> R.drawable.ic_cat_social
+    FolderIconCategory.CHAT -> R.drawable.ic_message
+    FolderIconCategory.CALL -> R.drawable.ic_call
+    FolderIconCategory.MAIL -> R.drawable.ic_cat_mail
+    FolderIconCategory.CAMERA -> R.drawable.ic_cat_camera
+    FolderIconCategory.MUSIC -> R.drawable.ic_cat_music
+    FolderIconCategory.VIDEO -> R.drawable.ic_cat_video
+    FolderIconCategory.BOOKS -> R.drawable.ic_cat_books
+    FolderIconCategory.NEWS -> R.drawable.ic_cat_news
+    FolderIconCategory.TRAVEL -> R.drawable.ic_cat_travel
+    FolderIconCategory.MAPS -> R.drawable.ic_cat_maps
+    FolderIconCategory.FOOD -> R.drawable.ic_cat_food
+    FolderIconCategory.HEALTH -> R.drawable.ic_cat_health
+    FolderIconCategory.TOOLS -> R.drawable.ic_cat_tools
+    FolderIconCategory.CODE -> R.drawable.ic_cat_code
+    FolderIconCategory.WEB -> R.drawable.ic_cat_web
+    FolderIconCategory.CLOUD -> R.drawable.ic_cat_cloud
+    FolderIconCategory.SCHOOL -> R.drawable.ic_cat_school
+    FolderIconCategory.NOTES -> R.drawable.ic_cat_notes
+    FolderIconCategory.SPARKLE -> R.drawable.ic_cat_sparkle
+    FolderIconCategory.CALENDAR -> R.drawable.ic_calendar
+    FolderIconCategory.WEATHER -> R.drawable.ic_weather
+    FolderIconCategory.HOME -> R.drawable.ic_home
+    FolderIconCategory.FAVORITES -> R.drawable.ic_star
+    FolderIconCategory.SECURITY -> R.drawable.ic_lock
+    FolderIconCategory.SETTINGS -> R.drawable.ic_settings
+    FolderIconCategory.ALERTS -> R.drawable.ic_notifications
+    FolderIconCategory.APPS -> R.drawable.ic_apps
+}
+
+@Composable
+fun FolderIconPickerDialog(
+    folder: LauncherFolder,
+    isLinked: Boolean,
+    iconShape: IconShapeOption,
+    appsByKey: Map<String, AppInfo>,
+    pinnedShortcuts: Map<String, PinnedShortcut>,
+    shortcutIcons: Map<String, ImageBitmap?>,
+    cachedContacts: Map<String, CachedContact>,
+    cachedContactPhotos: Map<String, ImageBitmap?>,
+    onDismiss: () -> Unit,
+    onSave: (iconCategory: String?, iconColorArgb: Int?) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    var useCategoryIcon by remember(folder.id) {
+        mutableStateOf(FolderIconCategory.fromStorageKeyOrNull(folder.iconCategory) != null)
+    }
+    var selectedCategory by remember(folder.id) {
+        mutableStateOf(
+            FolderIconCategory.fromStorageKeyOrNull(folder.iconCategory) ?: FolderIconCategory.WORK
+        )
+    }
+    var selectedColorArgb by remember(folder.id) { mutableStateOf(folder.iconColorArgb) }
+    var searchQuery by remember(folder.id) { mutableStateOf("") }
+
+    val previewFolder = remember(folder, useCategoryIcon, selectedCategory, selectedColorArgb) {
+        folder.copy(
+            iconCategory = if (useCategoryIcon) selectedCategory.storageKey else null,
+            iconColorArgb = if (useCategoryIcon) selectedColorArgb else null
+        )
+    }
+
+    val filteredCategories = remember(searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            FolderIconCategory.entries
+        } else {
+            FolderIconCategory.entries.filter { cat ->
+                AppSearchMatcher.labelOrPackageMatchRank(cat.label, "", q) >= 0 ||
+                    cat.keywords.contains(q, ignoreCase = true)
+            }
+        }
+    }
+    val categoryRows = remember(filteredCategories) { filteredCategories.chunked(4) }
+
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.88f
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Folder Icon",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = folder.name,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.cancel),
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Live folder preview + 2x2 / Category Icon switcher
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.cardSurfaceSubtle)
+                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FolderPreviewIcon(
+                    folder = previewFolder,
+                    appsByKey = appsByKey,
+                    isLinked = isLinked,
+                    size = 58.dp,
+                    iconShape = iconShape,
+                    pinnedShortcuts = pinnedShortcuts,
+                    shortcutIcons = shortcutIcons,
+                    cachedContacts = cachedContacts,
+                    cachedContactPhotos = cachedContactPhotos
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Icon style",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val modes = listOf(false to "2×2 Grid", true to "Category Icon")
+                        modes.forEach { (isCat, label) ->
+                            val isSel = useCategoryIcon == isCat
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSel) palette.primaryContainer else palette.cardSurfaceElevated)
+                                    .border(
+                                        width = if (isSel) 1.5.dp else 1.dp,
+                                        color = if (isSel) palette.primary else palette.borderSubtle,
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { useCategoryIcon = isCat }
+                                    .padding(vertical = 8.dp, horizontal = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSel) palette.onPrimaryContainer else palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (useCategoryIcon) {
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = "Icon color",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FolderIconDefaults.COLOR_PRESETS_ARGB.forEach { (argb, label) ->
+                        val isSel = selectedColorArgb == argb
+                        val swatchColor = argb?.let { Color(it) } ?: palette.primary
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { selectedColorArgb = argb }
+                                .padding(horizontal = 3.dp, vertical = 2.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(swatchColor)
+                                    .border(
+                                        width = if (isSel) 2.5.dp else 1.dp,
+                                        color = if (isSel) palette.textPrimary else palette.borderSubtle,
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSel) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_check),
+                                        contentDescription = label,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSel) palette.primary else palette.textMuted,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search icons (work, games, finance, music…)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val activeTint = selectedColorArgb?.let { Color(it) } ?: palette.primary
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .heightIn(max = 280.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (categoryRows.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "No icons match "${searchQuery.trim()}"",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted
+                            )
+                        }
+                    } else {
+                        categoryRows.forEach { rowCats ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowCats.forEach { cat ->
+                                    val isSel = cat == selectedCategory
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(
+                                                if (isSel) activeTint.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
+                                                else palette.cardSurfaceSubtle
+                                            )
+                                            .border(
+                                                width = if (isSel) 1.5.dp else 0.75.dp,
+                                                color = if (isSel) activeTint else palette.borderSubtle,
+                                                shape = RoundedCornerShape(12.dp)
+                                            )
+                                            .clickable { selectedCategory = cat }
+                                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(folderCategoryDrawableRes(cat)),
+                                            contentDescription = cat.label,
+                                            tint = if (isSel) activeTint else palette.textPrimary,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = cat.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isSel) activeTint else palette.textSecondary,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                repeat(4 - rowCats.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Displays a live 2×2 preview of the first 4 items inside this folder.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = palette.divider)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.cancel))
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                TextButton(
+                    onClick = {
+                        if (useCategoryIcon) {
+                            onSave(selectedCategory.storageKey, selectedColorArgb)
+                        } else {
+                            onSave(null, null)
+                        }
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.save),
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary
+                    )
+                }
+            }
+        }
+    }
+}

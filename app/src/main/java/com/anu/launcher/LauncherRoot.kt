@@ -1091,6 +1091,7 @@ internal fun LauncherRoot(
         ui.renameFolderId != null ||
         ui.manageAppsFolderId != null ||
         ui.folderSettingsFolderId != null ||
+        ui.folderIconPickerFolderId != null ||
         ui.creatingFolderLocation != null ||
         ui.creatingSubfolderParentId != null ||
         ui.movingFolderToParentId != null ||

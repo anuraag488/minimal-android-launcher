@@ -132,6 +132,7 @@ fun FolderOpenOverlay(
     onCreateSubfolderClick: (() -> Unit)? = null,
     onAddExistingSubfolderClick: (() -> Unit)? = null,
     onFolderSettingsClick: () -> Unit = {},
+    onChangeFolderIconClick: (() -> Unit)? = null,
     onUpdateCustomOrder: (List<String>) -> Unit = {},
     onAddWidgetClick: () -> Unit,
     onAddShortcutClick: (() -> Unit)? = null,
@@ -431,6 +432,32 @@ fun FolderOpenOverlay(
                         }
                     }
 
+                    if (!isSmart) {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 10.dp)
+                                .then(
+                                    if (!isEditLocked && onChangeFolderIconClick != null) {
+                                        Modifier.clickable { onChangeFolderIconClick() }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                        ) {
+                            FolderPreviewIcon(
+                                folder = folder,
+                                appsByKey = appsByKey,
+                                isLinked = isLinked,
+                                size = 36.dp,
+                                iconShape = iconShape,
+                                pinnedShortcuts = pinnedShortcuts,
+                                shortcutIcons = shortcutIcons,
+                                cachedContacts = cachedContacts,
+                                cachedContactPhotos = cachedContactPhotos
+                            )
+                        }
+                    }
+
                     Column(modifier = Modifier.weight(1f)) {
                         if (parentFolderName != null) {
                             Text(
@@ -592,6 +619,18 @@ fun FolderOpenOverlay(
                                     onFolderSettingsClick()
                                 }
                             )
+                            if (!isSmart && !isEditLocked && onChangeFolderIconClick != null) {
+                                LauncherPopupMenuItem(
+                                    text = "Change folder icon",
+                                    iconRes = R.drawable.ic_folder,
+                                    onClick = {
+                                        overflowMenuExpanded = false
+                                        isReordering = false
+                                        selectedReorderToken = null
+                                        onChangeFolderIconClick()
+                                    }
+                                )
+                            }
 
                             if (!isSmart && !isEditLocked) {
                                 if (sortedUnifiedTiles.size >= 2) {

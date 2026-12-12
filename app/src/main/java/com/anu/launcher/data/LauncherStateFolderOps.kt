@@ -4,6 +4,7 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.FolderItemOrderKeys
+import com.anu.launcher.model.FolderIconCategory
 import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.FolderWidget
 import com.anu.launcher.model.GridCell
@@ -475,6 +476,28 @@ internal fun LauncherStateHolder.updateFolderSettingsImpl(
                     gridRows = safeRows,
                     sortMode = sortMode,
                     showSections = showSections
+                )
+            )
+        )
+    }
+}
+
+internal fun LauncherStateHolder.updateFolderIconImpl(
+    folderId: String,
+    iconCategory: String?,
+    iconColorArgb: Int?
+) {
+    if (SmartFolders.isSmartFolder(folderId)) return
+    if (folderId !in state.folders) return
+    val sanitizedCategory = FolderIconCategory.fromStorageKeyOrNull(iconCategory)?.storageKey
+    val sanitizedColor = if (sanitizedCategory != null) iconColorArgb else null
+    update { current ->
+        val cur = current.folders[folderId] ?: return@update current
+        current.copy(
+            folders = current.folders + (
+                folderId to cur.copy(
+                    iconCategory = sanitizedCategory,
+                    iconColorArgb = sanitizedColor
                 )
             )
         )

@@ -5,7 +5,6 @@ import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.util.Base64
 import android.util.DisplayMetrics
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import androidx.compose.ui.res.painterResource
@@ -57,6 +56,7 @@ import com.anu.launcher.ui.components.ContactAvatarIcon
 import com.anu.launcher.ui.components.ContactPickerDialog
 import com.anu.launcher.ui.components.DrawerItemPickerDialog
 import com.anu.launcher.ui.components.FolderPreviewIcon
+import com.anu.launcher.ui.components.FolderIconPickerDialog
 import com.anu.launcher.ui.components.FolderSettingsDialog
 import com.anu.launcher.ui.components.PickExistingFolderDialog
 import com.anu.launcher.ui.components.HomeBackgroundMenuDialog
@@ -1283,6 +1283,33 @@ private fun LauncherFolderManagementDialogsHost(
                 onOpenGlobalSettings = {
                     ui.openFolderTarget = null
                     ui.isSettingsOpen = true
+                }
+            )
+        }
+    }
+
+    ui.folderIconPickerFolderId?.let { folderId ->
+        val folder = launcherState.folders[folderId]
+        if (folder == null) {
+            ui.folderIconPickerFolderId = null
+        } else {
+            FolderIconPickerDialog(
+                folder = folder,
+                isLinked = launcherState.isFolderLinked(folder.id),
+                iconShape = launcherState.settings.iconShape,
+                appsByKey = appsByKey,
+                pinnedShortcuts = launcherState.pinnedShortcuts,
+                shortcutIcons = ui.shortcutIcons,
+                cachedContacts = launcherState.cachedContacts,
+                cachedContactPhotos = ui.cachedContactPhotos,
+                onDismiss = { ui.folderIconPickerFolderId = null },
+                onSave = { iconCategory, iconColorArgb ->
+                    stateHolder.updateFolderIcon(folder.id, iconCategory, iconColorArgb)
+                    ui.folderIconPickerFolderId = null
+                    callbacks.onShowToast(
+                        if (iconCategory != null) "Updated icon for '${folder.name}'"
+                        else "Reset '${folder.name}' to 2×2 grid"
+                    )
                 }
             )
         }

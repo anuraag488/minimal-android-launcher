@@ -191,6 +191,7 @@ internal class LauncherUiState {
     var renameFolderId by mutableStateOf<String?>(null)
     var manageAppsFolderId by mutableStateOf<String?>(null)
     var folderSettingsFolderId by mutableStateOf<String?>(null)
+    var folderIconPickerFolderId by mutableStateOf<String?>(null)
     var pendingReorderFolderId by mutableStateOf<String?>(null)
     var creatingFolderLocation by mutableStateOf<FolderLocation?>(null)
     var creatingSubfolderParentId by mutableStateOf<String?>(null)

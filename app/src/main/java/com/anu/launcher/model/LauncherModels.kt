@@ -251,6 +251,68 @@ object FolderItemOrderKeys {
     fun forContact(lookupKey: String): String = "contact:$lookupKey"
 }
 
+enum class FolderIconCategory(
+    val storageKey: String,
+    val label: String,
+    val keywords: String
+) {
+    WORK("work", "Work", "office briefcase business job career"),
+    GAMES("games", "Games", "gaming controller play arcade"),
+    FINANCE("finance", "Finance", "bank money wallet pay payment crypto"),
+    SHOPPING("shopping", "Shopping", "store bag buy cart ecommerce"),
+    SOCIAL("social", "Social", "people friends community network"),
+    CHAT("chat", "Messages", "sms chat messaging talk"),
+    CALL("call", "Phone", "dialer call voice contacts"),
+    MAIL("mail", "Mail", "email inbox newsletter"),
+    CAMERA("camera", "Photos", "camera gallery images photography"),
+    MUSIC("music", "Music", "audio songs podcast spotify sound"),
+    VIDEO("video", "Video", "movies tv streaming youtube media"),
+    BOOKS("books", "Books", "reading ebook library study"),
+    NEWS("news", "News", "articles reading press feed"),
+    TRAVEL("travel", "Travel", "flight plane trip vacation hotel"),
+    MAPS("maps", "Maps", "navigation gps transport transit"),
+    FOOD("food", "Food", "dining restaurant delivery cooking"),
+    HEALTH("health", "Health", "fitness workout gym sport wellness"),
+    TOOLS("tools", "Tools", "utilities wrench fix system"),
+    CODE("code", "Dev", "coding programming terminal github"),
+    WEB("web", "Web", "browser internet globe search"),
+    CLOUD("cloud", "Cloud", "drive storage backup sync files"),
+    SCHOOL("school", "Study", "education learning university class"),
+    NOTES("notes", "Notes", "tasks todo documents memo"),
+    SPARKLE("sparkle", "AI", "assistant smart magic automation"),
+    CALENDAR("calendar", "Calendar", "schedule events agenda time"),
+    WEATHER("weather", "Weather", "forecast climate sun rain"),
+    HOME("home", "Home", "smart house iot"),
+    FAVORITES("favorites", "Favorites", "star top best pinned"),
+    SECURITY("security", "Security", "lock privacy vault authenticator"),
+    SETTINGS("settings", "Settings", "gear config preferences"),
+    ALERTS("alerts", "Alerts", "notifications bell inbox"),
+    APPS("apps", "Apps", "grid general misc all");
+
+    companion object {
+        fun fromStorageKeyOrNull(key: String?): FolderIconCategory? {
+            if (key.isNullOrBlank()) return null
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
+        }
+    }
+}
+
+object FolderIconDefaults {
+    val COLOR_PRESETS_ARGB: List<Pair<Int?, String>> = listOf(
+        null to "Theme",
+        0xFF3B82F6.toInt() to "Blue",
+        0xFF6366F1.toInt() to "Indigo",
+        0xFFA855F7.toInt() to "Purple",
+        0xFFEC4899.toInt() to "Pink",
+        0xFFEF4444.toInt() to "Red",
+        0xFFF97316.toInt() to "Orange",
+        0xFFF59E0B.toInt() to "Amber",
+        0xFF10B981.toInt() to "Green",
+        0xFF14B8A6.toInt() to "Teal",
+        0xFF06B6D4.toInt() to "Cyan"
+    )
+}
+
 object DrawerPinnedItemKeys {
     const val APP_PREFIX = "app:"
     const val SHORTCUT_PREFIX = "shortcut:"
@@ -1272,7 +1334,9 @@ data class LauncherFolder(
     val gridColumns: Int? = null,
     val gridRows: Int? = null,
     val showSections: Boolean? = null,
-    val customItemOrder: List<String> = emptyList()
+    val customItemOrder: List<String> = emptyList(),
+    val iconCategory: String? = null,
+    val iconColorArgb: Int? = null
 )
 
 /**
