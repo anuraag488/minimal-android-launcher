@@ -93,6 +93,7 @@ import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.ui.components.AppIconImage
 import com.anu.launcher.ui.components.BuiltInAppDrawerCard
 import com.anu.launcher.ui.components.BuiltInNotificationCard
+import com.anu.launcher.ui.components.LocalNotifiedAppKeys
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.ContactAvatarIcon
 import com.anu.launcher.ui.components.FolderPreviewIcon
@@ -172,6 +173,7 @@ fun HomeScreen(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val palette = LocalLauncherPalette.current
+    val notifiedAppKeys = LocalNotifiedAppKeys.current
     val hasFolders = true
     val isDoubleTapEnabled = state.settings.doubleTapHomeAction != HomeGestureAction.NONE
     val isSwipeUpEnabled = state.settings.swipeUpHomeAction != HomeGestureAction.NONE
@@ -778,24 +780,6 @@ fun HomeScreen(
                                     }
 
                                     is HomeItem.FolderRef -> {
-                                        val notifiedAppKeys = remember(notifications, allApps) {
-                                            if (notifications.isEmpty()) emptyList()
-                                            else {
-                                                val latestByPkg = HashMap<String, Long>()
-                                                notifications.forEach { n ->
-                                                    val prev = latestByPkg[n.packageName] ?: 0L
-                                                    if (n.postTime > prev) latestByPkg[n.packageName] = n.postTime
-                                                }
-                                                allApps
-                                                    .filter { it.packageName in latestByPkg }
-                                                    .distinctBy { it.packageName }
-                                                    .sortedWith(
-                                                        compareByDescending<AppInfo> { latestByPkg[it.packageName] ?: 0L }
-                                                            .thenBy { it.label.lowercase() }
-                                                    )
-                                                    .map { it.key }
-                                            }
-                                        }
                                         val folder = state.resolveFolder(
                                             folderId = item.folderId,
                                             availableAppKeys = appsByKey.keys,

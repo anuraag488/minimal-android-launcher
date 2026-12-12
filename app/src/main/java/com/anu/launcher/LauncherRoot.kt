@@ -124,6 +124,8 @@ import com.anu.launcher.ui.components.LocalNotificationCardQuickHubBridge
 import com.anu.launcher.ui.components.NotificationCardQuickHubBridge
 import com.anu.launcher.ui.components.buildNotificationCardAzPadRows
 import com.anu.launcher.ui.components.LocalNotificationBadgesByPackage
+import com.anu.launcher.ui.components.computeNotifiedAppKeys
+import com.anu.launcher.ui.components.LocalNotifiedAppKeys
 import com.anu.launcher.ui.components.NotificationBadgeInfo
 import com.anu.launcher.ui.components.LocalWeatherDisplayOptions
 import com.anu.launcher.ui.components.NotificationCardBehaviorConfig
@@ -651,7 +653,8 @@ internal fun LauncherRoot(
             true
         }
         val activeKeySet = activeNotifications.mapTo(HashSet()) { it.key }
-        NotificationSnoozeStore.pruneExpiredOrReappeared(activeKeySet, nowMs)
+        NotificationSnoozeStore.ensureLoaded(context)
+        NotificationSnoozeStore.pruneExpiredOrReappeared(activeKeySet, nowMs, context)
         val enabledRules = launcherState.notificationRules.filter { it.enabled }
         val ruleMatchesByKey = if (enabledRules.isEmpty()) {
             emptyMap()
@@ -674,7 +677,7 @@ internal fun LauncherRoot(
                             if (rule.actionAutoTap) matchedActions.add("Auto-tap")
                             if (rule.actionSnooze) {
                                 matchedActions.add("Snooze")
-                                NotificationSnoozeStore.recordSnooze(notif, rule.snoozeDurationMinutes)
+                                NotificationSnoozeStore.recordSnooze(notif, rule.snoozeDurationMinutes, context)
                             }
                             if (rule.actionAutoDismiss) matchedActions.add("Dismiss")
                             if (rule.actionIncludeInCard) matchedActions.add("Show")
@@ -700,7 +703,8 @@ internal fun LauncherRoot(
         while (NotificationSnoozeStore.entries.isNotEmpty()) {
             delay(15_000L)
             NotificationSnoozeStore.pruneExpiredOrReappeared(
-                NotificationHub.notifications.value.mapTo(HashSet()) { it.key }
+                activeKeys = NotificationHub.notifications.value.mapTo(HashSet()) { it.key },
+                context = context
             )
         }
     }
@@ -759,23 +763,7 @@ internal fun LauncherRoot(
 
     val appsByKey = remember(ui.allApps) { ui.allApps.associateBy { it.key } }
     val notifiedAppKeys = remember(visibleNotifications, ui.allApps) {
-        if (visibleNotifications.isEmpty()) {
-            emptyList()
-        } else {
-            val latestByPkg = HashMap<String, Long>()
-            visibleNotifications.forEach { n ->
-                val prev = latestByPkg[n.packageName] ?: 0L
-                if (n.postTime > prev) latestByPkg[n.packageName] = n.postTime
-            }
-            ui.allApps
-                .filter { it.packageName in latestByPkg }
-                .distinctBy { it.packageName }
-                .sortedWith(
-                    compareByDescending<AppInfo> { latestByPkg[it.packageName] ?: 0L }
-                        .thenBy { it.label.lowercase() }
-                )
-                .map { it.key }
-        }
+        computeNotifiedAppKeys(visibleNotifications, ui.allApps)
     }
     val appIconByPackage = remember(ui.allApps) { ui.allApps.associate { it.packageName to it.icon } }
     val tileDragThresholdPx = with(density) { 10.dp.toPx() }
@@ -1163,7 +1151,7 @@ internal fun LauncherRoot(
                 val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
                 if (ok) {
                     if (targetNotif != null) {
-                        NotificationSnoozeStore.recordSnooze(targetNotif, mins)
+                        NotificationSnoozeStore.recordSnooze(targetNotif, mins, context)
                     }
                     callbacks.onShowToast("Snoozed for ${NotificationWidgetConfig.formatSnoozeLabel(mins)}")
                 } else {
@@ -1601,6 +1589,7 @@ internal fun LauncherRoot(
         ui.shortcutIcons,
         ui.cachedContactPhotos,
         visibleNotifications,
+        notifiedAppKeys,
         notifCardAzPadRows
     ) {
         val addedCount = launcherState.drawerShortcutIds.size + launcherState.drawerContactLookupKeys.size
@@ -1613,6 +1602,7 @@ internal fun LauncherRoot(
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
             notifications = visibleNotifications,
+            notifiedAppKeys = notifiedAppKeys,
             searchPosition = launcherState.settings.notificationCardSearchPosition,
             containers = launcherState.notificationCardContainers,
             azPadRows = notifCardAzPadRows,
@@ -1734,6 +1724,7 @@ internal fun LauncherRoot(
         LocalNotificationCardBehavior provides notificationCardBehavior,
         LocalNotificationCardQuickHubBridge provides notificationCardQuickHubBridge,
         LocalNotificationBadgesByPackage provides notificationBadgesByPackage,
+        LocalNotifiedAppKeys provides notifiedAppKeys,
         LocalIconLabelSizeSp provides launcherState.settings.iconLabelSizeSp,
         LocalShowIconLabelBackground provides launcherState.settings.showIconLabelBackground,
         LocalAppDrawerWidgetHostBridge provides appDrawerWidgetBridge,

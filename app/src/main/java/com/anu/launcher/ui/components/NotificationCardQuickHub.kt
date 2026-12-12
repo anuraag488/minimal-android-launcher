@@ -113,6 +113,7 @@ class NotificationCardQuickHubBridge(
     val shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
     val cachedContactPhotos: Map<String, ImageBitmap?> = emptyMap(),
     val notifications: List<ActiveNotificationItem> = emptyList(),
+    val notifiedAppKeys: List<String> = emptyList(),
     val searchPosition: NotificationCardSearchPosition = NotificationCardSearchPosition.OFF,
     val containers: List<NotificationCardItemContainer> = emptyList(),
     val azPadRows: List<List<DrawerAzPadCell>> = emptyList(),
@@ -186,23 +187,10 @@ internal fun resolveQuickHubItems(
         return container.maxItems > 0 && result.size >= container.maxItems
     }
 
-    val notifiedAppKeys: List<String> by lazy {
-        if (bridge.notifications.isEmpty()) emptyList()
-        else {
-            val latestByPkg = HashMap<String, Long>()
-            bridge.notifications.forEach { n ->
-                val prev = latestByPkg[n.packageName] ?: 0L
-                if (n.postTime > prev) latestByPkg[n.packageName] = n.postTime
-            }
-            bridge.allApps
-                .filter { it.packageName in latestByPkg }
-                .distinctBy { it.packageName }
-                .sortedWith(
-                    compareByDescending<AppInfo> { latestByPkg[it.packageName] ?: 0L }
-                        .thenBy { it.label.lowercase() }
-                )
-                .map { it.key }
-        }
+    val notifiedAppKeys: List<String> = if (bridge.notifiedAppKeys.isNotEmpty() || bridge.notifications.isEmpty()) {
+        bridge.notifiedAppKeys
+    } else {
+        computeNotifiedAppKeys(bridge.notifications, bridge.allApps)
     }
 
     for (source in container.sources) {

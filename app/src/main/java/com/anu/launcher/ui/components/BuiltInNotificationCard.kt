@@ -32,9 +32,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -77,6 +75,9 @@ import com.anu.launcher.R
 import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.model.DragPayload
+import org.json.JSONObject
+import org.json.JSONArray
+import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
@@ -217,9 +218,75 @@ data class SnoozedNotificationEntry(
 )
 
 object NotificationSnoozeStore {
+    private const val PREFS_NAME = "notification_snooze_queue_store"
+    private const val KEY_ENTRIES_JSON = "entries_json"
+
+    private var loadedFromPrefs = false
     val entries = mutableStateListOf<SnoozedNotificationEntry>()
 
-    fun recordSnooze(item: ActiveNotificationItem, durationMinutes: Int) {
+    fun ensureLoaded(context: Context) {
+        if (loadedFromPrefs) return
+        loadedFromPrefs = true
+        val raw = runCatching {
+            context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_ENTRIES_JSON, null)
+        }.getOrNull() ?: return
+        val now = System.currentTimeMillis()
+        val parsed = runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val key = obj.optString("key")
+                    val wakeAt = obj.optLong("wakeAtMillis", 0L)
+                    if (key.isBlank() || wakeAt <= now) continue
+                    add(
+                        SnoozedNotificationEntry(
+                            key = key,
+                            packageName = obj.optString("packageName", ""),
+                            appName = obj.optString("appName", ""),
+                            title = obj.optString("title", ""),
+                            text = obj.optString("text", ""),
+                            snoozedAtMillis = obj.optLong("snoozedAtMillis", now),
+                            wakeAtMillis = wakeAt,
+                            durationMinutes = obj.optInt("durationMinutes", 15).coerceAtLeast(1)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+        entries.clear()
+        entries.addAll(parsed)
+    }
+
+    private fun persist(context: Context?) {
+        val appCtx = context?.applicationContext ?: return
+        runCatching {
+            val arr = JSONArray()
+            entries.forEach { e ->
+                arr.put(
+                    JSONObject().apply {
+                        put("key", e.key)
+                        put("packageName", e.packageName)
+                        put("appName", e.appName)
+                        put("title", e.title)
+                        put("text", e.text)
+                        put("snoozedAtMillis", e.snoozedAtMillis)
+                        put("wakeAtMillis", e.wakeAtMillis)
+                        put("durationMinutes", e.durationMinutes)
+                    }
+                )
+            }
+            appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_ENTRIES_JSON, arr.toString())
+                .apply()
+        }
+    }
+
+    fun recordSnooze(item: ActiveNotificationItem, durationMinutes: Int, context: Context? = null) {
+        if (context != null) ensureLoaded(context)
         val now = System.currentTimeMillis()
         val wakeAt = now + durationMinutes.toLong().coerceAtLeast(1L) * 60_000L
         entries.removeAll { it.key == item.key }
@@ -236,16 +303,49 @@ object NotificationSnoozeStore {
                 durationMinutes = durationMinutes
             )
         )
+        persist(context)
     }
 
-    fun removeByKey(key: String) {
-        entries.removeAll { it.key == key }
+    fun removeByKey(key: String, context: Context? = null) {
+        if (context != null) ensureLoaded(context)
+        if (entries.removeAll { it.key == key }) {
+            persist(context)
+        }
     }
 
-    fun pruneExpiredOrReappeared(activeKeys: Set<String>, nowMillis: Long = System.currentTimeMillis()) {
+    fun pruneExpiredOrReappeared(
+        activeKeys: Set<String>,
+        nowMillis: Long = System.currentTimeMillis(),
+        context: Context? = null
+    ) {
+        if (context != null) ensureLoaded(context)
         if (entries.isEmpty()) return
-        entries.removeAll { it.wakeAtMillis <= nowMillis || it.key in activeKeys }
+        if (entries.removeAll { it.wakeAtMillis <= nowMillis || it.key in activeKeys }) {
+            persist(context)
+        }
     }
+}
+
+val LocalNotifiedAppKeys = compositionLocalOf<List<String>> { emptyList() }
+
+fun computeNotifiedAppKeys(
+    notifications: List<ActiveNotificationItem>,
+    allApps: List<AppInfo>
+): List<String> {
+    if (notifications.isEmpty() || allApps.isEmpty()) return emptyList()
+    val latestByPkg = HashMap<String, Long>()
+    notifications.forEach { n ->
+        val prev = latestByPkg[n.packageName] ?: 0L
+        if (n.postTime > prev) latestByPkg[n.packageName] = n.postTime
+    }
+    return allApps
+        .filter { it.packageName in latestByPkg }
+        .distinctBy { it.packageName }
+        .sortedWith(
+            compareByDescending<AppInfo> { latestByPkg[it.packageName] ?: 0L }
+                .thenBy { it.label.lowercase() }
+        )
+        .map { it.key }
 }
 
 data class NotificationCardBehaviorConfig(
@@ -518,164 +618,64 @@ fun BuiltInNotificationCard(
             val hasTopSections = effectiveShowWeatherCalendar && (showWeather || showCalendar)
 
             val showHeaderRow = behavior.showCardHeader
-            val effectiveExpanded = notificationsExpanded && !(behavior.autoCollapseWhenEmpty && hasNotificationAccess && notifications.isEmpty())
+            val effectiveExpanded = showNotificationsSection &&
+                notificationsExpanded &&
+                !(behavior.autoCollapseWhenEmpty && hasNotificationAccess && notifications.isEmpty())
             val pinNotifHeaderAboveList = showNotificationsSection &&
                 showHeaderRow &&
                 (pinWeatherCalendar || !hasTopSections)
+            val useStickyNotifHeader = showNotificationsSection && !pinNotifHeaderAboveList && showHeaderRow
+            val hasLazyListItems = (hasTopSections && !pinWeatherCalendar) ||
+                useStickyNotifHeader ||
+                effectiveExpanded ||
+                activeQuickContainers.isNotEmpty()
 
-            if (!showNotificationsSection) {
-                if (hasTopSections && pinWeatherCalendar) {
-                    WeatherCalendarCombinedCard(
-                        showWeather = showWeather,
-                        weatherState = weatherState,
-                        showCalendar = showCalendar,
-                        hasCalendarPermission = hasCalendarPermission,
-                        upcomingEvents = upcomingEvents,
-                        onRefreshWeather = onRefreshWeather,
-                        onConfigureWeather = onConfigureWeather,
-                        onRequestLocationPermission = onRequestLocationPermission,
-                        onOpenWeatherDetails = onOpenWeatherDetails,
-                        onRequestCalendarPermission = onRequestCalendarPermission,
-                        onOpenCalendarEvent = onOpenCalendarEvent,
-                        onOpenCalendarApp = onOpenCalendarApp,
-                        cardCornerRadius = innerRadius,
-                        onLongPress = onLongPressCard
-                    )
-                    if (activeQuickContainers.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                    } else if (hasFloatingSearch) {
-                        Spacer(modifier = Modifier.height(50.dp))
-                    }
-                }
-
-                val hasScrollableNoNotifBody = (hasTopSections && !pinWeatherCalendar) || activeQuickContainers.isNotEmpty()
-                if (hasScrollableNoNotifBody) {
-                    val topOnlyScrollState = rememberScrollState()
-                    val topOnlyTracker = remember { NotifHubBoundarySwipeTracker() }
-                    val boundarySwipeConnection = rememberNotifHubBoundarySwipeConnection(
-                        tracker = topOnlyTracker,
-                        enabled = hubGesturesEnabled,
-                        dragThresholdPx = hubSwipeDragThresholdPx,
-                        flingThresholdPx = hubSwipeFlingThresholdPx,
-                        isAtTop = { topOnlyScrollState.value == 0 },
-                        isAtBottom = { topOnlyScrollState.value >= topOnlyScrollState.maxValue },
-                        onSwipeDown = { latestSwipeDownHome?.invoke() },
-                        onSwipeUp = { latestSwipeUpHome?.invoke() }
-                    )
-                    Column(
-                        modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth())
-                            .pointerInput(topOnlyScrollState, hubGesturesEnabled) {
-                                awaitEachGesture {
-                                    awaitFirstDown(
-                                        requireUnconsumed = false,
-                                        pass = PointerEventPass.Initial
-                                    )
-                                    topOnlyTracker.onTouchDown(
-                                        isRestingAtTop = topOnlyScrollState.value == 0 && !topOnlyScrollState.isScrollInProgress,
-                                        isRestingAtBottom = topOnlyScrollState.value >= topOnlyScrollState.maxValue && !topOnlyScrollState.isScrollInProgress
-                                    )
-                                }
-                            }
-                            .nestedScroll(boundarySwipeConnection)
-                            .verticalScroll(
-                                state = topOnlyScrollState,
-                                enabled = !isResizing && topOnlyScrollState.maxValue > 0
-                            )
-                            .padding(bottom = if (hasFloatingSearch) 50.dp else 0.dp),
-                        verticalArrangement = Arrangement.spacedBy(itemSpacingDp)
-                    ) {
-                        if (hasTopSections && !pinWeatherCalendar) {
-                            WeatherCalendarCombinedCard(
-                                showWeather = showWeather,
-                                weatherState = weatherState,
-                                showCalendar = showCalendar,
-                                hasCalendarPermission = hasCalendarPermission,
-                                upcomingEvents = upcomingEvents,
-                                onRefreshWeather = onRefreshWeather,
-                                onConfigureWeather = onConfigureWeather,
-                                onRequestLocationPermission = onRequestLocationPermission,
-                                onOpenWeatherDetails = onOpenWeatherDetails,
-                                onRequestCalendarPermission = onRequestCalendarPermission,
-                                onOpenCalendarEvent = onOpenCalendarEvent,
-                                onOpenCalendarApp = onOpenCalendarApp,
-                                cardCornerRadius = innerRadius,
-                                onLongPress = onLongPressCard
-                            )
-                        }
-                        activeQuickContainers.forEach { container ->
-                            NotificationCardQuickContainerCard(
-                                container = container,
-                                bridge = quickHub,
-                                cardCornerRadius = innerRadius,
-                                onLongPressCard = onLongPressCard
-                            )
-                        }
-                    }
-                } else if (!hasTopSections) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .combinedClickable(onClick = {}, onLongClick = onLongPressCard)
-                            .padding(top = 12.dp, bottom = if (hasFloatingSearch) 52.dp else 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Enable Weather, Calendar, Notifications, or Quick Containers in Settings",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textMuted
-                        )
-                    }
-                }
-            } else {
-                // Pinned Weather + Calendar card stays fixed at top when pinWeatherCalendar is enabled
-                if (hasTopSections && pinWeatherCalendar) {
-                    WeatherCalendarCombinedCard(
-                        showWeather = showWeather,
-                        weatherState = weatherState,
-                        showCalendar = showCalendar,
-                        hasCalendarPermission = hasCalendarPermission,
-                        upcomingEvents = upcomingEvents,
-                        onRefreshWeather = onRefreshWeather,
-                        onConfigureWeather = onConfigureWeather,
-                        onRequestLocationPermission = onRequestLocationPermission,
-                        onOpenWeatherDetails = onOpenWeatherDetails,
-                        onRequestCalendarPermission = onRequestCalendarPermission,
-                        onOpenCalendarEvent = onOpenCalendarEvent,
-                        onOpenCalendarApp = onOpenCalendarApp,
-                        cardCornerRadius = innerRadius,
-                        onLongPress = onLongPressCard
-                    )
+            // Unified layout: pinned headers stay fixed above a single LazyColumn for both
+            // Notifications-on and Weather/Calendar/Quick-Containers-only hub configurations.
+            if (hasTopSections && pinWeatherCalendar) {
+                WeatherCalendarCombinedCard(
+                    showWeather = showWeather,
+                    weatherState = weatherState,
+                    showCalendar = showCalendar,
+                    hasCalendarPermission = hasCalendarPermission,
+                    upcomingEvents = upcomingEvents,
+                    onRefreshWeather = onRefreshWeather,
+                    onConfigureWeather = onConfigureWeather,
+                    onRequestLocationPermission = onRequestLocationPermission,
+                    onOpenWeatherDetails = onOpenWeatherDetails,
+                    onRequestCalendarPermission = onRequestCalendarPermission,
+                    onOpenCalendarEvent = onOpenCalendarEvent,
+                    onOpenCalendarApp = onOpenCalendarApp,
+                    cardCornerRadius = innerRadius,
+                    onLongPress = onLongPressCard
+                )
+                if (pinNotifHeaderAboveList || hasLazyListItems) {
                     Spacer(modifier = Modifier.height(6.dp))
                 }
+            }
 
-                // Pinned "Notifications (N)" + "Clear all" header when Weather+Calendar is pinned (or absent) and notifications aren't empty
-                if (pinNotifHeaderAboveList) {
-                    NotificationsSectionHeader(
-                        count = notifications.size,
-                        snoozedCount = behavior.snoozedCount,
-                        clearableCount = clearableCount,
-                        hasAccess = hasNotificationAccess,
-                        expanded = effectiveExpanded,
-                        onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
-                        badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
-                        onOpenSnoozedQueue = behavior.onOpenSnoozedQueue,
-                        onOpenHistory = behavior.onOpenNotificationHistory,
-                        onOpenRules = behavior.onOpenNotificationRules,
-                        onOpenSettings = behavior.onOpenSettings,
-                        onClearAll = onClearAllClearable,
-                        onLongPress = onLongPressCard
-                    )
-                    if (effectiveExpanded || activeQuickContainers.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                    }
-                }
-
-                val useStickyNotifHeader = !pinNotifHeaderAboveList && showHeaderRow
-                val hasLazyListItems = (hasTopSections && !pinWeatherCalendar) ||
-                    useStickyNotifHeader ||
-                    effectiveExpanded ||
-                    activeQuickContainers.isNotEmpty()
+            if (pinNotifHeaderAboveList) {
+                NotificationsSectionHeader(
+                    count = notifications.size,
+                    snoozedCount = behavior.snoozedCount,
+                    clearableCount = clearableCount,
+                    hasAccess = hasNotificationAccess,
+                    expanded = effectiveExpanded,
+                    onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
+                    badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
+                    onOpenSnoozedQueue = behavior.onOpenSnoozedQueue,
+                    onOpenHistory = behavior.onOpenNotificationHistory,
+                    onOpenRules = behavior.onOpenNotificationRules,
+                    onOpenSettings = behavior.onOpenSettings,
+                    onClearAll = onClearAllClearable,
+                    onLongPress = onLongPressCard
+                )
                 if (hasLazyListItems) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+            }
+
+            if (hasLazyListItems) {
                 val listModifier = if (useDynamicSizing) {
                     Modifier
                         .fillMaxWidth()
@@ -922,9 +922,22 @@ fun BuiltInNotificationCard(
                         }
                     }
                 }
-                } else if (hasFloatingSearch) {
-                    Spacer(modifier = Modifier.height(50.dp))
+            } else if (!showNotificationsSection && !hasTopSections) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .combinedClickable(onClick = {}, onLongClick = onLongPressCard)
+                        .padding(top = 12.dp, bottom = if (hasFloatingSearch) 52.dp else 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Enable Weather, Calendar, Notifications, or Quick Containers in Settings",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted
+                    )
                 }
+            } else if (hasFloatingSearch) {
+                Spacer(modifier = Modifier.height(50.dp))
             }
 
             menuNotification?.let { selected ->

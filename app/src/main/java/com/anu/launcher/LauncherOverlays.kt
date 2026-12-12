@@ -1241,6 +1241,10 @@ internal fun LauncherInWindowOverlays(
 
                 is HomeItem.NotificationCard -> {
                     val wcVisible = item.showWeatherCalendarOverride ?: launcherState.settings.showWeatherCalendarCard
+                    val hubCount = remember(launcherState.pages) {
+                        launcherState.pages.sumOf { p -> p.items.count { it is HomeItem.NotificationCard } }
+                    }
+                    val togglePerWidgetOverride = item.showWeatherCalendarOverride != null || hubCount > 1
                     WidgetOptionsOverlay(
                         title = "Notifications, Weather & Calendar",
                         spanSubtitle = if (item.hasCustomOverrides) "$spanSub • Custom" else spanSub,
@@ -1254,11 +1258,27 @@ internal fun LauncherInWindowOverlays(
                         onNotificationHistory = { ui.isNotificationHistoryOpen = true },
                         isWeatherCalendarVisible = wcVisible,
                         onToggleWeatherCalendarCard = {
-                            stateHolder.setShowWeatherCalendarCard(!wcVisible)
-                            callbacks.onShowToast(
-                                if (wcVisible) "Weather & Calendar card hidden"
-                                else "Weather & Calendar card shown"
-                            )
+                            val nextVisible = !wcVisible
+                            if (togglePerWidgetOverride) {
+                                stateHolder.updateNotificationCardOverrides(
+                                    itemId = item.id,
+                                    showNotificationsOverride = item.showNotificationsOverride,
+                                    showWeatherCalendarOverride = nextVisible,
+                                    pinWeatherCalendarOverride = item.pinWeatherCalendarOverride,
+                                    searchPositionOverride = item.searchPositionOverride,
+                                    enabledContainerIdsOverride = item.enabledContainerIdsOverride
+                                )
+                                callbacks.onShowToast(
+                                    if (nextVisible) "Weather & Calendar shown on this widget"
+                                    else "Weather & Calendar hidden on this widget"
+                                )
+                            } else {
+                                stateHolder.setShowWeatherCalendarCard(nextVisible)
+                                callbacks.onShowToast(
+                                    if (nextVisible) "Weather & Calendar card shown"
+                                    else "Weather & Calendar card hidden"
+                                )
+                            }
                         },
                         onRemove = {
                             if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null

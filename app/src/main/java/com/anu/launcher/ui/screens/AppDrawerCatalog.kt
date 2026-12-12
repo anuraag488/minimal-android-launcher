@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.anu.launcher.service.ActiveNotificationItem
+import com.anu.launcher.ui.components.computeNotifiedAppKeys
+import com.anu.launcher.ui.components.LocalNotifiedAppKeys
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.AvailableAppShortcutItem
@@ -505,23 +507,12 @@ internal fun rememberAppDrawerCatalogData(
         System.currentTimeMillis()
     }
 
-    val allNotifiedAppKeys = remember(notifications, allApps) {
-        if (notifications.isEmpty()) {
-            emptyList()
+    val providedNotifiedAppKeys = LocalNotifiedAppKeys.current
+    val allNotifiedAppKeys = remember(providedNotifiedAppKeys, notifications, allApps) {
+        if (providedNotifiedAppKeys.isNotEmpty() || notifications.isEmpty()) {
+            providedNotifiedAppKeys
         } else {
-            val latestByPkg = HashMap<String, Long>()
-            notifications.forEach { n ->
-                val prev = latestByPkg[n.packageName] ?: 0L
-                if (n.postTime > prev) latestByPkg[n.packageName] = n.postTime
-            }
-            allApps
-                .filter { it.packageName in latestByPkg }
-                .distinctBy { it.packageName }
-                .sortedWith(
-                    compareByDescending<AppInfo> { latestByPkg[it.packageName] ?: 0L }
-                        .thenBy { it.label.lowercase() }
-                )
-                .map { it.key }
+            computeNotifiedAppKeys(notifications, allApps)
         }
     }
 

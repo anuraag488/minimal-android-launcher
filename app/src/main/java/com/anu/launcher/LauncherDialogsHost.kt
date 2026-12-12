@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.anu.launcher.ui.components.NotificationCardContainersSheetDialog
 import com.anu.launcher.ui.components.SnoozedNotificationsSheetDialog
+import com.anu.launcher.ui.components.LocalNotifiedAppKeys
 import com.anu.launcher.ui.components.NotificationSnoozeStore
 import com.anu.launcher.ui.components.NotificationCardHubConfigDialog
 import com.anu.launcher.ui.components.NotificationCardContainerEditorDialog
@@ -841,7 +842,7 @@ private fun LauncherNotificationDialogsHost(
                 val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
                 if (ok) {
                     if (targetNotif != null) {
-                        NotificationSnoozeStore.recordSnooze(targetNotif, mins)
+                        NotificationSnoozeStore.recordSnooze(targetNotif, mins, context)
                     }
                     callbacks.onShowToast("Snoozed for ${NotificationWidgetConfig.formatSnoozeLabel(mins)}")
                 } else {
@@ -893,7 +894,7 @@ private fun LauncherNotificationDialogsHost(
                 val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
                 if (ok) {
                     if (targetNotif != null) {
-                        NotificationSnoozeStore.recordSnooze(targetNotif, mins)
+                        NotificationSnoozeStore.recordSnooze(targetNotif, mins, context)
                     }
                     callbacks.onShowToast("Snoozed for ${NotificationWidgetConfig.formatSnoozeLabel(mins)}")
                 } else {
@@ -1080,13 +1081,14 @@ private fun LauncherNotificationDialogsHost(
     }
 
     if (ui.isSnoozedQueueOpen) {
+        NotificationSnoozeStore.ensureLoaded(context)
         SnoozedNotificationsSheetDialog(
             entries = NotificationSnoozeStore.entries.toList(),
             appIconByPackage = appIconByPackage,
             onDismiss = { ui.isSnoozedQueueOpen = false },
             onRestoreNow = { entry ->
                 val ok = NotificationHub.snooze(entry.key, 100L)
-                NotificationSnoozeStore.removeByKey(entry.key)
+                NotificationSnoozeStore.removeByKey(entry.key, context)
                 NotificationHub.refresh()
                 callbacks.onShowToast(
                     if (ok) "Restoring '${entry.appName}' notification"
@@ -1106,7 +1108,7 @@ private fun LauncherNotificationDialogsHost(
                 }
             },
             onRemoveEntry = { key ->
-                NotificationSnoozeStore.removeByKey(key)
+                NotificationSnoozeStore.removeByKey(key, context)
             }
         )
     }
@@ -1124,25 +1126,7 @@ private fun LauncherFolderManagementDialogsHost(
     callbacks: LauncherActivityCallbacks
 ) {
     val launcherState = stateHolder.state
-    val notifiedAppKeys = remember(visibleNotifications, ui.allApps) {
-        if (visibleNotifications.isEmpty()) {
-            emptyList()
-        } else {
-            val latestByPkg = HashMap<String, Long>()
-            visibleNotifications.forEach { n ->
-                val prev = latestByPkg[n.packageName] ?: 0L
-                if (n.postTime > prev) latestByPkg[n.packageName] = n.postTime
-            }
-            ui.allApps
-                .filter { it.packageName in latestByPkg }
-                .distinctBy { it.packageName }
-                .sortedWith(
-                    compareByDescending<AppInfo> { latestByPkg[it.packageName] ?: 0L }
-                        .thenBy { it.label.lowercase() }
-                )
-                .map { it.key }
-        }
-    }
+    val notifiedAppKeys = LocalNotifiedAppKeys.current
 
     if (ui.isHomeAddItemPickerOpen) {
         val currentPageItems = launcherState.pages.getOrNull(currentPageIndex)?.items.orEmpty()

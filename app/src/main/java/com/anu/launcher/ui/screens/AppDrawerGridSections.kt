@@ -268,7 +268,7 @@ internal fun AppDrawerGridViewport(
                 val labelHeightDp = with(density) { (labelSizeSp + 3).sp.toDp() } + if (showLabelBg) 4.dp else 2.dp
                 val exactTileHeightDp = drawerIconSize + drawerLabelGap + labelHeightDp + (drawerTilePadding * 2)
                 val baseVerticalSpacing = (drawerTilePadding * 1.5f + 6.dp).coerceIn(4.dp, 26.dp)
-                val useWholeRowViewport = !catalog.isSearching
+                val useWholeRowViewport = !catalog.isSearching && state.settings.drawerScrollMode != DrawerScrollMode.CONTINUOUS
                 val gridTopPad = 4.dp
                 val gridBottomPad = if (useWholeRowViewport) 4.dp else if (isEmbeddedWidget) 6.dp else if (isBottomSearch) 12.dp else 24.dp
                 val availRowsHeightDp = (maxHeight - gridTopPad - gridBottomPad).coerceAtLeast(exactTileHeightDp)
