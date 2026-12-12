@@ -28,6 +28,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import com.anu.launcher.model.HomeItem
+import com.anu.launcher.model.AppSearchMatcher
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.lazy.items as lazyRowItems
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -285,6 +290,41 @@ internal fun resolveQuickHubItems(
                     if (tryAdd(QuickHubTileItem.AppTile(app, isPinned = state.isAppPinnedInDrawer(app.key)))) break
                 }
             }
+
+            NotificationCardContainerSource.MANUAL -> {
+                for (token in container.manualItemTokens) {
+                    val hitLimit = when {
+                        token.startsWith("app:") -> {
+                            val appKey = token.removePrefix("app:")
+                            appsByKey[appKey]?.let {
+                                tryAdd(QuickHubTileItem.AppTile(it, isPinned = state.isAppPinnedInDrawer(it.key)))
+                            } ?: false
+                        }
+                        token.startsWith("shortcut:") -> {
+                            val sid = token.removePrefix("shortcut:")
+                            state.pinnedShortcuts[sid]?.let {
+                                tryAdd(QuickHubTileItem.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id)))
+                            } ?: false
+                        }
+                        token.startsWith("contact:") -> {
+                            val lk = token.removePrefix("contact:")
+                            state.cachedContacts[lk]?.let { tryAdd(QuickHubTileItem.ContactTile(it)) } ?: false
+                        }
+                        token.startsWith("folder:") -> {
+                            val fid = token.removePrefix("folder:")
+                            state.resolveFolder(
+                                folderId = fid,
+                                availableAppKeys = appsByKey.keys,
+                                notifiedAppKeys = notifiedAppKeys
+                            )?.let { folder ->
+                                tryAdd(QuickHubTileItem.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))
+                            } ?: false
+                        }
+                        else -> false
+                    }
+                    if (hitLimit) break
+                }
+            }
         }
     }
     return result
@@ -426,7 +466,43 @@ internal fun NotificationCardQuickContainerCard(
         }
 
         if (expanded || !container.showHeader) {
-            if (container.style == NotificationCardContainerStyle.CHIPS) {
+            if (container.style == NotificationCardContainerStyle.HORIZONTAL_ROW) {
+                val iconSize = (42.dp * (state.settings.iconSizePercent / 100f)).coerceIn(28.dp, 54.dp)
+                val tileWidth = (iconSize + 18.dp).coerceIn(52.dp, 74.dp)
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    lazyRowItems(items, key = { "${container.id}_${it.uniqueKey}" }) { tile ->
+                        var tileBounds by remember(tile.uniqueKey) { mutableStateOf<Rect?>(null) }
+                        Column(
+                            modifier = Modifier
+                                .width(tileWidth)
+                                .onGloballyPositioned { tileBounds = it.boundsInRoot() }
+                                .clip(RoundedCornerShape(12.dp))
+                                .combinedClickable(
+                                    onClick = { triggerQuickHubTileClick(tile, tileBounds, bridge) },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        triggerQuickHubTileLongPress(tile, tileBounds, bridge)
+                                    }
+                                )
+                                .padding(vertical = 2.dp, horizontal = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            QuickHubTileIcon(
+                                tile = tile,
+                                size = iconSize,
+                                bridge = bridge,
+                                iconShape = iconShape,
+                                showBadges = true
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            GridTileLabel(tile.label, onWallpaper = onWallpaper)
+                        }
+                    }
+                }
+            } else if (container.style == NotificationCardContainerStyle.CHIPS) {
                 val chipShape = RoundedCornerShape((cardCornerRadius * 0.75f).coerceAtLeast(8.dp))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -1030,9 +1106,22 @@ fun NotificationCardContainersSheetDialog(
                             id = UUID.randomUUID().toString(),
                             title = "Folders",
                             sources = listOf(NotificationCardContainerSource.FOLDERS),
-                            style = NotificationCardContainerStyle.GRID,
+                            style = NotificationCardContainerStyle.HORIZONTAL_ROW,
                             columns = 5,
                             maxItems = 0
+                        )
+                    )
+                }
+                QuickContainerPresetChip("+ Pinned Strip") {
+                    onCreatePreset(
+                        NotificationCardItemContainer(
+                            id = UUID.randomUUID().toString(),
+                            title = "Quick Dock",
+                            sources = listOf(NotificationCardContainerSource.PINNED),
+                            style = NotificationCardContainerStyle.HORIZONTAL_ROW,
+                            columns = 5,
+                            maxItems = 0,
+                            showHeader = false
                         )
                     )
                 }
@@ -1088,10 +1177,10 @@ fun NotificationCardContainersSheetDialog(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     val sourcesDesc = container.sources.joinToString(" + ") { it.label }
-                                    val styleDesc = if (container.style == NotificationCardContainerStyle.GRID) {
-                                        "${container.columns} cols"
-                                    } else {
-                                        "Chips"
+                                    val styleDesc = when (container.style) {
+                                        NotificationCardContainerStyle.GRID -> "${container.columns} cols"
+                                        NotificationCardContainerStyle.HORIZONTAL_ROW -> "Horizontal strip"
+                                        NotificationCardContainerStyle.CHIPS -> "Chips"
                                     }
                                     val maxDesc = if (container.maxItems == 0) "All" else "Max ${container.maxItems}"
                                     Text(
@@ -1212,6 +1301,12 @@ private fun QuickContainerPresetChip(
 @Composable
 fun NotificationCardContainerEditorDialog(
     existing: NotificationCardItemContainer?,
+    launcherState: LauncherState,
+    allApps: List<AppInfo>,
+    appsByKey: Map<String, AppInfo>,
+    appIconByPackage: Map<String, ImageBitmap?>,
+    shortcutIcons: Map<String, ImageBitmap?>,
+    cachedContactPhotos: Map<String, ImageBitmap?>,
     onDismiss: () -> Unit,
     onSave: (NotificationCardItemContainer) -> Unit
 ) {
@@ -1231,6 +1326,8 @@ fun NotificationCardContainerEditorDialog(
         mutableIntStateOf(existing?.maxItems ?: NotificationCardContainerConfig.DEFAULT_MAX_ITEMS)
     }
     var showHeader by remember(existing) { mutableStateOf(existing?.showHeader ?: true) }
+    var manualTokens by remember(existing) { mutableStateOf(existing?.manualItemTokens ?: emptyList()) }
+    var manualSearch by remember { mutableStateOf("") }
 
     val resolvedTitle = title.trim().ifEmpty {
         selectedSources.joinToString(" & ") { it.label }.ifEmpty { "Quick Items" }
@@ -1319,6 +1416,145 @@ fun NotificationCardContainerEditorDialog(
                                 fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (isSel) palette.onPrimaryContainer else palette.textSecondary
                             )
+                        }
+                    }
+                }
+
+                if (NotificationCardContainerSource.MANUAL in selectedSources) {
+                    val manualCandidates = remember(launcherState, allApps) {
+                        buildList<Triple<String, String, String>> {
+                            launcherState.folders.values
+                                .sortedBy { it.name.lowercase() }
+                                .forEach { add(Triple("folder:${it.id}", it.name, "Folder")) }
+                            launcherState.pinnedShortcuts.values
+                                .sortedBy { it.label.lowercase() }
+                                .forEach { add(Triple("shortcut:${it.id}", it.label, "Shortcut")) }
+                            launcherState.cachedContacts.values
+                                .sortedBy { it.displayName.lowercase() }
+                                .forEach { add(Triple("contact:${it.lookupKey}", it.displayName, "Contact")) }
+                            allApps
+                                .sortedBy { it.label.lowercase() }
+                                .forEach { add(Triple("app:${it.key}", it.label, "App")) }
+                        }
+                    }
+                    val filteredCandidates = remember(manualCandidates, manualSearch) {
+                        val q = manualSearch.trim()
+                        if (q.isEmpty()) manualCandidates
+                        else manualCandidates.mapNotNull { cand ->
+                            val pkg = if (cand.first.startsWith("app:")) cand.first.removePrefix("app:").substringBefore('/') else ""
+                            val rank = AppSearchMatcher.labelOrPackageMatchRank(cand.second, pkg, q)
+                            if (rank >= 0) cand to rank else null
+                        }.sortedWith(compareBy<Pair<Triple<String, String, String>, Int>> { it.second }.thenBy { it.first.second.lowercase() })
+                            .map { it.first }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.cardSurfaceSubtle)
+                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Manual picks (${manualTokens.size} selected)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary
+                            )
+                            if (manualTokens.isNotEmpty()) {
+                                TextButton(onClick = { manualTokens = emptyList() }) {
+                                    Text("Clear", color = palette.danger, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = manualSearch,
+                            onValueChange = { manualSearch = it },
+                            placeholder = { Text("Search apps, folders, shortcuts, contacts…") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 180.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            filteredCandidates.take(80).forEach { (tok, lbl, kind) ->
+                                val isChecked = tok in manualTokens
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            manualTokens = if (isChecked) manualTokens - tok else manualTokens + tok
+                                        }
+                                        .padding(vertical = 3.dp, horizontal = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = isChecked,
+                                        onCheckedChange = {
+                                            manualTokens = if (it) (manualTokens + tok).distinct() else manualTokens - tok
+                                        }
+                                    )
+                                    val iconShape = launcherState.settings.iconShape
+                                    when {
+                                        tok.startsWith("app:") -> appsByKey[tok.removePrefix("app:")]?.let { app ->
+                                            AppIconImage(app = app, size = 22.dp, iconShape = iconShape)
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                        }
+                                        tok.startsWith("shortcut:") -> launcherState.pinnedShortcuts[tok.removePrefix("shortcut:")]?.let { sc ->
+                                            PinnedShortcutIcon(
+                                                shortcut = sc,
+                                                icon = shortcutIcons[sc.id],
+                                                parentAppIcon = appIconByPackage[sc.packageName],
+                                                size = 22.dp,
+                                                iconShape = iconShape
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                        }
+                                        tok.startsWith("contact:") -> launcherState.cachedContacts[tok.removePrefix("contact:")]?.let { c ->
+                                            ContactAvatarIcon(
+                                                displayName = c.displayName,
+                                                photo = cachedContactPhotos[c.lookupKey],
+                                                size = 22.dp,
+                                                iconShape = iconShape,
+                                                showBadge = false
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                        }
+                                        tok.startsWith("folder:") -> launcherState.folders[tok.removePrefix("folder:")]?.let { f ->
+                                            FolderPreviewIcon(
+                                                folder = f,
+                                                appsByKey = appsByKey,
+                                                isLinked = false,
+                                                size = 22.dp,
+                                                iconShape = iconShape
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                        }
+                                    }
+                                    Text(
+                                        text = lbl,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = kind,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textMuted
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1415,7 +1651,8 @@ fun NotificationCardContainerEditorDialog(
                                 style = style,
                                 columns = columns,
                                 maxItems = maxItems,
-                                showHeader = showHeader
+                                showHeader = showHeader,
+                                manualItemTokens = manualTokens
                             )
                         )
                     }
@@ -1424,6 +1661,363 @@ fun NotificationCardContainerEditorDialog(
                         text = stringResource(R.string.save),
                         fontWeight = FontWeight.SemiBold,
                         color = palette.primary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun NotificationCardHubConfigDialog(
+    card: HomeItem.NotificationCard,
+    allContainers: List<NotificationCardItemContainer>,
+    globalShowNotifications: Boolean,
+    globalShowWeatherCalendar: Boolean,
+    globalPinWeatherCalendar: Boolean,
+    globalSearchPosition: NotificationCardSearchPosition,
+    onDismiss: () -> Unit,
+    onManageGlobalContainers: () -> Unit,
+    onSave: (
+        showNotificationsOverride: Boolean?,
+        showWeatherCalendarOverride: Boolean?,
+        pinWeatherCalendarOverride: Boolean?,
+        searchPositionOverride: NotificationCardSearchPosition?,
+        enabledContainerIdsOverride: List<String>?
+    ) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    var showNotifOv by remember(card.id) { mutableStateOf(card.showNotificationsOverride) }
+    var showWcOv by remember(card.id) { mutableStateOf(card.showWeatherCalendarOverride) }
+    var pinWcOv by remember(card.id) { mutableStateOf(card.pinWeatherCalendarOverride) }
+    var searchPosOv by remember(card.id) { mutableStateOf(card.searchPositionOverride) }
+    var useCustomContainers by remember(card.id) { mutableStateOf(card.enabledContainerIdsOverride != null) }
+    var selectedContainerIds by remember(card.id) {
+        mutableStateOf(
+            card.enabledContainerIdsOverride ?: allContainers.filter { it.enabled }.map { it.id }
+        )
+    }
+
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.88f
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_settings),
+                            contentDescription = null,
+                            tint = palette.primary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "Customize This Hub Widget",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Override sections & containers for this widget instance only",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted
+                        )
+                    }
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.cancel),
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(color = palette.divider)
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(max = 480.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                HubTriStateRow(
+                    title = "Notifications section",
+                    globalLabel = if (globalShowNotifications) "Global (On)" else "Global (Off)",
+                    value = showNotifOv,
+                    onChange = { showNotifOv = it }
+                )
+
+                HubTriStateRow(
+                    title = "Weather & Calendar card",
+                    globalLabel = if (globalShowWeatherCalendar) "Global (On)" else "Global (Off)",
+                    value = showWcOv,
+                    onChange = { showWcOv = it }
+                )
+
+                HubTriStateRow(
+                    title = "Pin Weather & Calendar at top",
+                    globalLabel = if (globalPinWeatherCalendar) "Global (On)" else "Global (Off)",
+                    value = pinWcOv,
+                    onChange = { pinWcOv = it }
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Floating Search button",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary
+                    )
+                    val posOptions: List<Pair<NotificationCardSearchPosition?, String>> = listOf(
+                        null to "Global (${globalSearchPosition.label})",
+                        NotificationCardSearchPosition.OFF to "Off",
+                        NotificationCardSearchPosition.BOTTOM_LEFT to "Left",
+                        NotificationCardSearchPosition.BOTTOM_CENTER to "Center",
+                        NotificationCardSearchPosition.BOTTOM_RIGHT to "Right"
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        posOptions.forEach { (opt, lbl) ->
+                            val sel = searchPosOv == opt
+                            Box(
+                                modifier = Modifier
+                                    .weight(if (opt == null) 1.5f else 1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (sel) palette.primaryContainer else palette.cardSurfaceSubtle)
+                                    .border(
+                                        width = if (sel) 1.5.dp else 1.dp,
+                                        color = if (sel) palette.primary else palette.borderSubtle,
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { searchPosOv = opt }
+                                    .padding(vertical = 7.dp, horizontal = 3.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (opt == null) "Global" else lbl,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (sel) palette.onPrimaryContainer else palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = palette.divider)
+
+                SettingToggleRow(
+                    title = "Custom Quick Item Containers",
+                    subtitle = if (useCustomContainers) {
+                        "Choose exactly which containers appear in this widget"
+                    } else {
+                        "Showing all globally enabled containers (${allContainers.count { it.enabled }})"
+                    },
+                    checked = useCustomContainers,
+                    onCheckedChange = { useCustomContainers = it }
+                )
+
+                if (useCustomContainers) {
+                    if (allContainers.isEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "No containers created yet",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted
+                            )
+                            TextButton(
+                                onClick = {
+                                    onDismiss()
+                                    onManageGlobalContainers()
+                                }
+                            ) {
+                                Text("Create containers", color = palette.primary)
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.cardSurfaceSubtle)
+                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                .padding(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            allContainers.forEach { container ->
+                                val isSel = container.id in selectedContainerIds
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            selectedContainerIds = if (isSel) {
+                                                selectedContainerIds - container.id
+                                            } else {
+                                                selectedContainerIds + container.id
+                                            }
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = isSel,
+                                        onCheckedChange = { checked ->
+                                            selectedContainerIds = if (checked) {
+                                                (selectedContainerIds + container.id).distinct()
+                                            } else {
+                                                selectedContainerIds - container.id
+                                            }
+                                        }
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = container.title,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = palette.textPrimary
+                                        )
+                                        Text(
+                                            text = container.sources.joinToString(" + ") { it.label } + " • " + container.style.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = palette.divider)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = {
+                        showNotifOv = null
+                        showWcOv = null
+                        pinWcOv = null
+                        searchPosOv = null
+                        useCustomContainers = false
+                        selectedContainerIds = allContainers.filter { it.enabled }.map { it.id }
+                    }
+                ) {
+                    Text("Reset to global", color = palette.textSecondary)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    TextButton(
+                        onClick = {
+                            onSave(
+                                showNotifOv,
+                                showWcOv,
+                                pinWcOv,
+                                searchPosOv,
+                                if (useCustomContainers) selectedContainerIds else null
+                            )
+                        }
+                    ) {
+                        Text(
+                            text = stringResource(R.string.save),
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.primary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HubTriStateRow(
+    title: String,
+    globalLabel: String,
+    value: Boolean?,
+    onChange: (Boolean?) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.textPrimary
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            val options: List<Pair<Boolean?, String>> = listOf(
+                null to globalLabel,
+                true to "Show",
+                false to "Hide"
+            )
+            options.forEach { (opt, lbl) ->
+                val sel = value == opt
+                Box(
+                    modifier = Modifier
+                        .weight(if (opt == null) 1.4f else 1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (sel) palette.primaryContainer else palette.cardSurfaceSubtle)
+                        .border(
+                            width = if (sel) 1.5.dp else 1.dp,
+                            color = if (sel) palette.primary else palette.borderSubtle,
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        .clickable { onChange(opt) }
+                        .padding(vertical = 7.dp, horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = lbl,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (sel) palette.onPrimaryContainer else palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

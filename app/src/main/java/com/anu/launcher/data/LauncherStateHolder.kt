@@ -427,6 +427,10 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(autoCollapseEmptyNotifications = enabled)) }
     }
 
+    fun setGroupNotificationsByApp(enabled: Boolean) {
+        update { it.copy(settings = it.settings.copy(groupNotificationsByApp = enabled)) }
+    }
+
     fun setNotificationHistoryEnabled(enabled: Boolean) {
         update { it.copy(settings = it.settings.copy(notificationHistoryEnabled = enabled)) }
     }
@@ -473,6 +477,36 @@ class LauncherStateHolder(
 
     fun setNotificationCardSearchPosition(position: NotificationCardSearchPosition) {
         update { it.copy(settings = it.settings.copy(notificationCardSearchPosition = position)) }
+    }
+
+    fun updateNotificationCardOverrides(
+        itemId: String,
+        showNotificationsOverride: Boolean?,
+        showWeatherCalendarOverride: Boolean?,
+        pinWeatherCalendarOverride: Boolean?,
+        searchPositionOverride: NotificationCardSearchPosition?,
+        enabledContainerIdsOverride: List<String>?
+    ) {
+        update { current ->
+            val nextPages = current.pages.map { page ->
+                page.copy(
+                    items = page.items.map { item ->
+                        if (item is HomeItem.NotificationCard && item.id == itemId) {
+                            item.copy(
+                                showNotificationsOverride = showNotificationsOverride,
+                                showWeatherCalendarOverride = showWeatherCalendarOverride,
+                                pinWeatherCalendarOverride = pinWeatherCalendarOverride,
+                                searchPositionOverride = searchPositionOverride,
+                                enabledContainerIdsOverride = enabledContainerIdsOverride?.distinct()
+                            )
+                        } else {
+                            item
+                        }
+                    }
+                )
+            }
+            current.copy(pages = nextPages)
+        }
     }
 
     fun addOrUpdateNotificationCardContainer(container: NotificationCardItemContainer) {

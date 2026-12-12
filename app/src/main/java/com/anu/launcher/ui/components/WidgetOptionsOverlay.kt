@@ -33,6 +33,7 @@ fun WidgetOptionsOverlay(
     openAppLabel: String? = null,
     onOpenApp: (() -> Unit)? = null,
     onResizeAndMove: () -> Unit,
+    onCustomizeHubWidget: (() -> Unit)? = null,
     onWidgetSettings: (() -> Unit)? = null,
     widgetSettingsLabel: String = "Widget settings",
     onManageQuickContainers: (() -> Unit)? = null,
@@ -109,6 +110,17 @@ fun WidgetOptionsOverlay(
                 ) {
                     onDismiss()
                     onResizeAndMove()
+                }
+
+                if (onCustomizeHubWidget != null) {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_edit,
+                        label = "Customize this widget",
+                        tint = palette.primary
+                    ) {
+                        onDismiss()
+                        onCustomizeHubWidget()
+                    }
                 }
 
                 if (onRestoreWidget != null) {

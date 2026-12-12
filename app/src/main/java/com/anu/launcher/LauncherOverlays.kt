@@ -1240,13 +1240,14 @@ internal fun LauncherInWindowOverlays(
                 }
 
                 is HomeItem.NotificationCard -> {
-                    val wcVisible = launcherState.settings.showWeatherCalendarCard
+                    val wcVisible = item.showWeatherCalendarOverride ?: launcherState.settings.showWeatherCalendarCard
                     WidgetOptionsOverlay(
                         title = "Notifications, Weather & Calendar",
-                        spanSubtitle = spanSub,
+                        spanSubtitle = if (item.hasCustomOverrides) "$spanSub • Custom" else spanSub,
                         anchorRect = anchor,
                         onDismiss = { ui.widgetMenuTargetId = null },
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
+                        onCustomizeHubWidget = { ui.configuringNotificationCardId = item.id },
                         onWidgetSettings = { ui.openSettings(LauncherSettingsSection.NOTIFICATIONS) },
                         widgetSettingsLabel = "Notification & card settings",
                         onManageQuickContainers = { ui.isNotificationContainersOpen = true },

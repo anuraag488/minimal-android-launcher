@@ -127,6 +127,7 @@ import com.anu.launcher.ui.components.LocalNotificationBadgesByPackage
 import com.anu.launcher.ui.components.NotificationBadgeInfo
 import com.anu.launcher.ui.components.LocalWeatherDisplayOptions
 import com.anu.launcher.ui.components.NotificationCardBehaviorConfig
+import com.anu.launcher.ui.components.NotificationSnoozeStore
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.WeatherDisplayOptions
 import com.anu.launcher.ui.components.RuleEditorSheetSeed
@@ -276,6 +277,8 @@ internal class LauncherUiState {
     var isNotificationContainersOpen by mutableStateOf(false)
     var editingNotificationContainer by mutableStateOf<NotificationCardItemContainer?>(null)
     var isCreatingNotificationContainer by mutableStateOf(false)
+    var configuringNotificationCardId by mutableStateOf<String?>(null)
+    var isSnoozedQueueOpen by mutableStateOf(false)
     var appNotificationDialogTarget by mutableStateOf<AppInfo?>(null)
     var isAllNotificationsDialogOpen by mutableStateOf(false)
     var isNotificationHistoryOpen by mutableStateOf(false)
@@ -647,13 +650,59 @@ internal fun LauncherRoot(
             }
             true
         }
+        val activeKeySet = activeNotifications.mapTo(HashSet()) { it.key }
+        NotificationSnoozeStore.pruneExpiredOrReappeared(activeKeySet, nowMs)
+        val enabledRules = launcherState.notificationRules.filter { it.enabled }
+        val ruleMatchesByKey = if (enabledRules.isEmpty()) {
+            emptyMap()
+        } else {
+            buildMap<String, Pair<String, String>> {
+                historyEligible.forEach { notif ->
+                    val matchedNames = mutableListOf<String>()
+                    val matchedActions = LinkedHashSet<String>()
+                    enabledRules.forEach { rule ->
+                        val isMatch = NotificationRuleEngine.evaluateDisplay(
+                            notification = notif,
+                            rules = listOf(rule.copy(actionPinToTop = true)),
+                            nowMillis = nowMs
+                        ).isPinned
+                        if (isMatch) {
+                            matchedNames.add(rule.name)
+                            if (rule.actionPinToTop) matchedActions.add("Pin")
+                            if (rule.actionHighlight) matchedActions.add("Highlight")
+                            if (rule.actionAutoCopyOtp) matchedActions.add("OTP")
+                            if (rule.actionAutoTap) matchedActions.add("Auto-tap")
+                            if (rule.actionSnooze) {
+                                matchedActions.add("Snooze")
+                                NotificationSnoozeStore.recordSnooze(notif, rule.snoozeDurationMinutes)
+                            }
+                            if (rule.actionAutoDismiss) matchedActions.add("Dismiss")
+                            if (rule.actionIncludeInCard) matchedActions.add("Show")
+                        }
+                    }
+                    if (matchedNames.isNotEmpty()) {
+                        put(notif.key, matchedNames.joinToString(", ") to matchedActions.joinToString(", "))
+                    }
+                }
+            }
+        }
         NotificationHistoryStore.syncActiveNotifications(
             context = context,
             activeItems = historyEligible,
             enabled = launcherState.settings.notificationHistoryEnabled,
             maxEntries = launcherState.settings.notificationHistoryLimit,
-            allActiveKeys = activeNotifications.mapTo(HashSet()) { it.key }
+            allActiveKeys = activeKeySet,
+            ruleMatchesByKey = ruleMatchesByKey
         )
+    }
+
+    LaunchedEffect(NotificationSnoozeStore.entries.size) {
+        while (NotificationSnoozeStore.entries.isNotEmpty()) {
+            delay(15_000L)
+            NotificationSnoozeStore.pruneExpiredOrReappeared(
+                NotificationHub.notifications.value.mapTo(HashSet()) { it.key }
+            )
+        }
     }
     val visibleNotifications = remember(
         activeNotifications,
@@ -1098,7 +1147,9 @@ internal fun LauncherRoot(
         launcherState.settings.notificationCardPaddingDp,
         launcherState.settings.showNotificationCardHeader,
         launcherState.settings.notificationMaxVisibleCount,
-        launcherState.settings.autoCollapseEmptyNotifications
+        launcherState.settings.autoCollapseEmptyNotifications,
+        launcherState.settings.groupNotificationsByApp,
+        NotificationSnoozeStore.entries.size
     ) {
         NotificationCardBehaviorConfig(
             showNotifications = launcherState.settings.showNotificationsInNotificationCard,
@@ -1108,8 +1159,12 @@ internal fun LauncherRoot(
             swipeRightAction = launcherState.settings.notificationSwipeRightAction,
             defaultSnoozeMinutes = launcherState.settings.notificationSnoozeMinutes,
             onSnoozeNotification = { key, mins ->
+                val targetNotif = NotificationHub.notifications.value.firstOrNull { it.key == key }
                 val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
                 if (ok) {
+                    if (targetNotif != null) {
+                        NotificationSnoozeStore.recordSnooze(targetNotif, mins)
+                    }
                     callbacks.onShowToast("Snoozed for ${NotificationWidgetConfig.formatSnoozeLabel(mins)}")
                 } else {
                     callbacks.onShowToast("Unable to snooze notification")
@@ -1124,6 +1179,12 @@ internal fun LauncherRoot(
             showCardHeader = launcherState.settings.showNotificationCardHeader,
             maxVisibleCount = launcherState.settings.notificationMaxVisibleCount,
             autoCollapseWhenEmpty = launcherState.settings.autoCollapseEmptyNotifications,
+            groupNotificationsByApp = launcherState.settings.groupNotificationsByApp,
+            snoozedCount = NotificationSnoozeStore.entries.size,
+            onOpenSnoozedQueue = {
+                ui.openFolderTarget = null
+                ui.isSnoozedQueueOpen = true
+            },
             onOpenNotificationHistory = {
                 ui.openFolderTarget = null
                 ui.isNotificationHistoryOpen = true
@@ -1464,6 +1525,8 @@ internal fun LauncherRoot(
         ui.isNotificationContainersOpen ||
         ui.editingNotificationContainer != null ||
         ui.isCreatingNotificationContainer ||
+        ui.configuringNotificationCardId != null ||
+        ui.isSnoozedQueueOpen ||
         ui.appNotificationDialogTarget != null ||
         ui.isAllNotificationsDialogOpen ||
         ui.isNotificationHistoryOpen ||
@@ -1506,14 +1569,24 @@ internal fun LauncherRoot(
         callbacks.onUpdateWindowBackdropBlur(targetWindowBlurPx)
     }
 
+    val anyNotifCardHasSearch = remember(launcherState.settings.notificationCardSearchPosition, launcherState.pages) {
+        launcherState.settings.notificationCardSearchPosition != NotificationCardSearchPosition.OFF ||
+            launcherState.pages.any { p ->
+                p.items.any {
+                    it is HomeItem.NotificationCard &&
+                        it.searchPositionOverride != null &&
+                        it.searchPositionOverride != NotificationCardSearchPosition.OFF
+                }
+            }
+    }
     val notifCardAzPadRows = remember(
-        launcherState.settings.notificationCardSearchPosition,
+        anyNotifCardHasSearch,
         ui.allApps,
         launcherState.drawerFolderIds,
         launcherState.drawerShortcutIds,
         launcherState.drawerContactLookupKeys
     ) {
-        if (launcherState.settings.notificationCardSearchPosition == NotificationCardSearchPosition.OFF) {
+        if (!anyNotifCardHasSearch) {
             emptyList()
         } else {
             buildNotificationCardAzPadRows(launcherState, ui.allApps)
@@ -2281,6 +2354,7 @@ internal fun LauncherRoot(
         hasLockAccessibility = hasLockAccessibility,
         hasLocationPermission = hasLocationPermission,
         hasContactsPermission = hasContactsPermission,
+        allActiveNotifications = activeNotifications,
         visibleNotifications = visibleNotifications,
         callbacks = callbacks
     )

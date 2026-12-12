@@ -22,6 +22,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.anu.launcher.ui.components.NotificationCardContainersSheetDialog
+import com.anu.launcher.ui.components.SnoozedNotificationsSheetDialog
+import com.anu.launcher.ui.components.NotificationSnoozeStore
+import com.anu.launcher.ui.components.NotificationCardHubConfigDialog
 import com.anu.launcher.ui.components.NotificationCardContainerEditorDialog
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,6 +95,7 @@ internal fun LauncherDialogsHost(
     hasLockAccessibility: Boolean,
     hasLocationPermission: Boolean,
     hasContactsPermission: Boolean,
+    allActiveNotifications: List<ActiveNotificationItem>,
     visibleNotifications: List<ActiveNotificationItem>,
     callbacks: LauncherActivityCallbacks
 ) {
@@ -136,6 +140,7 @@ internal fun LauncherDialogsHost(
         appsByKey = appsByKey,
         appIconByPackage = appIconByPackage,
         hasNotificationAccess = hasNotificationAccess,
+        allActiveNotifications = allActiveNotifications,
         visibleNotifications = visibleNotifications,
         callbacks = callbacks
     )
@@ -671,6 +676,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
             onToggleShowNotificationCardHeader = { stateHolder.setShowNotificationCardHeader(it) },
             onNotificationMaxVisibleCountChange = { stateHolder.setNotificationMaxVisibleCount(it) },
             onToggleAutoCollapseEmptyNotifications = { stateHolder.setAutoCollapseEmptyNotifications(it) },
+            onToggleGroupNotificationsByApp = { stateHolder.setGroupNotificationsByApp(it) },
             onToggleNotificationHistoryEnabled = { stateHolder.setNotificationHistoryEnabled(it) },
             onNotificationHistoryLimitChange = { limit ->
                 stateHolder.setNotificationHistoryLimit(limit)
@@ -786,6 +792,7 @@ private fun LauncherNotificationDialogsHost(
     appsByKey: Map<String, AppInfo>,
     appIconByPackage: Map<String, ImageBitmap?>,
     hasNotificationAccess: Boolean,
+    allActiveNotifications: List<ActiveNotificationItem>,
     visibleNotifications: List<ActiveNotificationItem>,
     callbacks: LauncherActivityCallbacks
 ) {
@@ -830,8 +837,12 @@ private fun LauncherNotificationDialogsHost(
             onSendDirectReply = callbacks.onSendDirectReply,
             onDismissNotification = { key -> NotificationHub.dismiss(key) },
             onSnoozeNotification = { key, mins ->
+                val targetNotif = allActiveNotifications.firstOrNull { it.key == key }
                 val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
                 if (ok) {
+                    if (targetNotif != null) {
+                        NotificationSnoozeStore.recordSnooze(targetNotif, mins)
+                    }
                     callbacks.onShowToast("Snoozed for ${NotificationWidgetConfig.formatSnoozeLabel(mins)}")
                 } else {
                     callbacks.onShowToast("Unable to snooze notification")
@@ -878,8 +889,12 @@ private fun LauncherNotificationDialogsHost(
             onSendDirectReply = callbacks.onSendDirectReply,
             onDismissNotification = { key -> NotificationHub.dismiss(key) },
             onSnoozeNotification = { key, mins ->
+                val targetNotif = allActiveNotifications.firstOrNull { it.key == key }
                 val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
                 if (ok) {
+                    if (targetNotif != null) {
+                        NotificationSnoozeStore.recordSnooze(targetNotif, mins)
+                    }
                     callbacks.onShowToast("Snoozed for ${NotificationWidgetConfig.formatSnoozeLabel(mins)}")
                 } else {
                     callbacks.onShowToast("Unable to snooze notification")
@@ -969,6 +984,7 @@ private fun LauncherNotificationDialogsHost(
         NotificationRuleEditorSheetDialog(
             seed = seed,
             allApps = ui.allApps,
+            activeNotifications = allActiveNotifications,
             onDismiss = { ui.notificationRuleEditorSeed = null },
             onSave = { savedRule ->
                 stateHolder.addOrUpdateNotificationRule(savedRule)
@@ -1010,6 +1026,12 @@ private fun LauncherNotificationDialogsHost(
     if (ui.isCreatingNotificationContainer || ui.editingNotificationContainer != null) {
         NotificationCardContainerEditorDialog(
             existing = ui.editingNotificationContainer,
+            launcherState = launcherState,
+            allApps = ui.allApps,
+            appsByKey = appsByKey,
+            appIconByPackage = appIconByPackage,
+            shortcutIcons = ui.shortcutIcons,
+            cachedContactPhotos = ui.cachedContactPhotos,
             onDismiss = {
                 ui.isCreatingNotificationContainer = false
                 ui.editingNotificationContainer = null
@@ -1019,6 +1041,72 @@ private fun LauncherNotificationDialogsHost(
                 ui.isCreatingNotificationContainer = false
                 ui.editingNotificationContainer = null
                 callbacks.onShowToast("Saved '${saved.title}'")
+            }
+        )
+    }
+
+    ui.configuringNotificationCardId?.let { cardId ->
+        val card = launcherState.pages
+            .asSequence()
+            .flatMap { it.items.asSequence() }
+            .filterIsInstance<HomeItem.NotificationCard>()
+            .firstOrNull { it.id == cardId }
+        if (card == null) {
+            ui.configuringNotificationCardId = null
+        } else {
+            NotificationCardHubConfigDialog(
+                card = card,
+                allContainers = launcherState.notificationCardContainers,
+                globalShowNotifications = launcherState.settings.showNotificationsInNotificationCard,
+                globalShowWeatherCalendar = launcherState.settings.showWeatherCalendarCard,
+                globalPinWeatherCalendar = launcherState.settings.pinWeatherCalendarInNotificationCard,
+                globalSearchPosition = launcherState.settings.notificationCardSearchPosition,
+                onDismiss = { ui.configuringNotificationCardId = null },
+                onManageGlobalContainers = { ui.isNotificationContainersOpen = true },
+                onSave = { showNotifOv, showWcOv, pinWcOv, searchPosOv, containerIdsOv ->
+                    stateHolder.updateNotificationCardOverrides(
+                        itemId = card.id,
+                        showNotificationsOverride = showNotifOv,
+                        showWeatherCalendarOverride = showWcOv,
+                        pinWeatherCalendarOverride = pinWcOv,
+                        searchPositionOverride = searchPosOv,
+                        enabledContainerIdsOverride = containerIdsOv
+                    )
+                    ui.configuringNotificationCardId = null
+                    callbacks.onShowToast("Updated widget configuration")
+                }
+            )
+        }
+    }
+
+    if (ui.isSnoozedQueueOpen) {
+        SnoozedNotificationsSheetDialog(
+            entries = NotificationSnoozeStore.entries.toList(),
+            appIconByPackage = appIconByPackage,
+            onDismiss = { ui.isSnoozedQueueOpen = false },
+            onRestoreNow = { entry ->
+                val ok = NotificationHub.snooze(entry.key, 100L)
+                NotificationSnoozeStore.removeByKey(entry.key)
+                NotificationHub.refresh()
+                callbacks.onShowToast(
+                    if (ok) "Restoring '${entry.appName}' notification"
+                    else "Removed from snoozed queue"
+                )
+            },
+            onOpenAppPackage = { pkg ->
+                val app = appsByKey.values.firstOrNull { it.packageName == pkg }
+                if (app != null) {
+                    stateHolder.recordAppLaunch(app.key)
+                    callbacks.onLaunchApp(app)
+                } else {
+                    val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)
+                    if (launchIntent != null) {
+                        runCatching { context.startActivity(launchIntent) }
+                    }
+                }
+            },
+            onRemoveEntry = { key ->
+                NotificationSnoozeStore.removeByKey(key)
             }
         )
     }

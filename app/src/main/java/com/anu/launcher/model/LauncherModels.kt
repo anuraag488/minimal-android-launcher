@@ -727,7 +727,8 @@ enum class NotificationCardContainerSource(
     MOST_USED("most_used", "Most Used"),
     RECENT_SEARCHES("recent_searches", "Recently Searched"),
     FOLDERS("folders", "Folders"),
-    NOTIFICATIONS("notifications", "Notified Apps");
+    NOTIFICATIONS("notifications", "Notified Apps"),
+    MANUAL("manual", "Manual picks");
 
     companion object {
         fun fromStorageKeyOrNull(key: String?): NotificationCardContainerSource? {
@@ -741,6 +742,7 @@ enum class NotificationCardContainerStyle(
     val label: String
 ) {
     GRID("grid", "Grid rows"),
+    HORIZONTAL_ROW("horizontal_row", "Horizontal strip"),
     CHIPS("chips", "Compact chips");
 
     companion object {
@@ -783,7 +785,8 @@ data class NotificationCardItemContainer(
     val style: NotificationCardContainerStyle = NotificationCardContainerStyle.GRID,
     val columns: Int = NotificationCardContainerConfig.DEFAULT_COLUMNS,
     val maxItems: Int = NotificationCardContainerConfig.DEFAULT_MAX_ITEMS,
-    val showHeader: Boolean = true
+    val showHeader: Boolean = true,
+    val manualItemTokens: List<String> = emptyList()
 )
 
 object NotificationRuleDefaults {
@@ -956,12 +959,96 @@ object AppSearchMatcher {
     }
 
     /**
+     * Extracts word-start initials from [text], honoring non-alphanumeric separators and camelCase
+     * transitions (e.g. "HDFC Bank App" -> "hba", "Where is My Train" -> "wimt", "MyPortfolio" -> "mp").
+     */
+    private fun wordInitialsLower(text: String): String {
+        val trimmed = text.trimStart()
+        if (trimmed.isEmpty()) return ""
+        val sb = StringBuilder()
+        for (i in trimmed.indices) {
+            val ch = trimmed[i]
+            if (!ch.isLetterOrDigit()) continue
+            val isStart = if (i == 0) {
+                true
+            } else {
+                val prev = trimmed[i - 1]
+                !prev.isLetterOrDigit() || (ch.isUpperCase() && prev.isLowerCase())
+            }
+            if (isStart) sb.append(ch.lowercaseChar())
+        }
+        return sb.toString()
+    }
+
+    /**
+     * Acronym match on word initials (query length >= 2, alphanumeric only):
+     * 0 = initials start with query (e.g. "hb" -> "HDFC Bank", "wimt" -> "Where is My Train")
+     * 1 = query is an ordered subsequence of initials (e.g. "wm" -> "Where is My Train")
+     * -1 = no acronym match
+     */
+    fun acronymMatchRank(label: String, query: String): Int {
+        val q = query.trim().lowercase()
+        if (q.length < 2 || q.any { !it.isLetterOrDigit() }) return -1
+        val initials = wordInitialsLower(label)
+        if (initials.length < q.length) return -1
+        if (initials.startsWith(q)) return 0
+        var qi = 0
+        for (ch in initials) {
+            if (ch == q[qi]) {
+                qi++
+                if (qi == q.length) return 1
+            }
+        }
+        return -1
+    }
+
+    /**
+     * Ordered fuzzy subsequence match anchored to a word boundary for the first query character
+     * (e.g. "trmx" -> "Termux", "gpy" -> "GPay", "ffx" -> "Firefox", "wsp" -> "WhatsApp").
+     */
+    fun fuzzySubsequenceMatch(label: String, query: String): Boolean {
+        val q = query.trim().lowercase()
+        if (q.length < 2 || q.any { it.isWhitespace() }) return false
+        val trimmed = label.trimStart()
+        if (trimmed.length < q.length) return false
+        val lower = trimmed.lowercase()
+        val firstChar = q[0]
+        // Try starting from any word boundary (including index 0) where firstChar matches
+        for (start in lower.indices) {
+            if (lower[start] != firstChar) continue
+            val isBoundary = start == 0 ||
+                !trimmed[start - 1].isLetterOrDigit() ||
+                (trimmed[start].isUpperCase() && trimmed[start - 1].isLowerCase())
+            if (!isBoundary) continue
+            var qi = 1
+            var lastIdx = start
+            for (i in (start + 1) until lower.length) {
+                if (lower[i] == q[qi]) {
+                    qi++
+                    lastIdx = i
+                    if (qi == q.length) {
+                        // Keep fuzzy span reasonably tight so short queries don't produce noisy matches
+                        val span = lastIdx - start + 1
+                        val maxSpan = maxOf(q.length * 4, q.length + 6)
+                        if (span <= maxSpan) return true
+                        break
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    /**
      * Unified search relevance tier (lower is better, -1 means no match):
      * 0 = label starts with query
      * 1 = a word in label starts with query
      * 2 = label contains query
-     * 3 = packageName segment starts with query (e.g. "twitter" -> com.twitter.android)
-     * 4 = packageName segment contains query
+     * 3 = word-initial acronym prefix match (e.g. "hb" -> "HDFC Bank")
+     * 4 = word-initial acronym subsequence match (e.g. "wm" -> "Where is My Train")
+     * 5 = packageName segment starts with query (e.g. "twitter" -> com.twitter.android)
+     * 6 = packageName segment contains query
+     * 7 = word-anchored fuzzy subsequence match (e.g. "trmx" -> "Termux", "gpy" -> "GPay")
      */
     fun labelOrPackageMatchRank(label: String, packageName: String, query: String): Int {
         val q = query.trim()
@@ -970,11 +1057,16 @@ object AppSearchMatcher {
         if (trimmedLabel.startsWith(q, ignoreCase = true)) return 0
         if (hasWordStartingWith(trimmedLabel, q)) return 1
         if (trimmedLabel.contains(q, ignoreCase = true)) return 2
-        return when (packageMatchRank(packageName, q)) {
-            0 -> 3
-            1 -> 4
-            else -> -1
+        when (acronymMatchRank(trimmedLabel, q)) {
+            0 -> return 3
+            1 -> return 4
         }
+        when (packageMatchRank(packageName, q)) {
+            0 -> return 5
+            1 -> return 6
+        }
+        if (fuzzySubsequenceMatch(trimmedLabel, q)) return 7
+        return -1
     }
 }
 
@@ -1200,8 +1292,20 @@ sealed interface HomeItem {
         override val col: Int = 0,
         override val row: Int = 0,
         override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
-        override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE
-    ) : HomeItem
+        override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
+        val showNotificationsOverride: Boolean? = null,
+        val showWeatherCalendarOverride: Boolean? = null,
+        val pinWeatherCalendarOverride: Boolean? = null,
+        val searchPositionOverride: NotificationCardSearchPosition? = null,
+        val enabledContainerIdsOverride: List<String>? = null
+    ) : HomeItem {
+        val hasCustomOverrides: Boolean
+            get() = showNotificationsOverride != null ||
+                showWeatherCalendarOverride != null ||
+                pinWeatherCalendarOverride != null ||
+                searchPositionOverride != null ||
+                enabledContainerIdsOverride != null
+    }
 
     data class AppDrawerWidget(
         override val id: String,
@@ -1290,6 +1394,7 @@ data class LauncherSettings(
     val showNotificationCardHeader: Boolean = true,
     val notificationMaxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
     val autoCollapseEmptyNotifications: Boolean = false,
+    val groupNotificationsByApp: Boolean = false,
     val notificationHistoryEnabled: Boolean = true,
     val notificationHistoryLimit: Int = NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT,
     val notificationCardSearchPosition: NotificationCardSearchPosition = NotificationCardSearchPosition.OFF,

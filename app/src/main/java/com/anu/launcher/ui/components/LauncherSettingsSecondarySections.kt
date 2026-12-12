@@ -464,6 +464,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
     onToggleShowNotificationCardHeader: (Boolean) -> Unit,
     onNotificationMaxVisibleCountChange: (Int) -> Unit,
     onToggleAutoCollapseEmptyNotifications: (Boolean) -> Unit,
+    onToggleGroupNotificationsByApp: (Boolean) -> Unit,
     onToggleNotificationHistoryEnabled: (Boolean) -> Unit,
     onNotificationHistoryLimitChange: (Int) -> Unit,
     onOpenNotificationHistory: () -> Unit,
@@ -761,6 +762,15 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             subtitle = "Hide the empty placeholder message when there are no active notifications",
             checked = settings.autoCollapseEmptyNotifications,
             onCheckedChange = onToggleAutoCollapseEmptyNotifications
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        SettingToggleRow(
+            title = "Group notifications by app",
+            subtitle = "Combine multiple alerts from the same app into an expandable group card",
+            checked = settings.groupNotificationsByApp,
+            onCheckedChange = onToggleGroupNotificationsByApp
         )
 
         Spacer(modifier = Modifier.height(8.dp))

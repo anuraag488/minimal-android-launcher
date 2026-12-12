@@ -25,7 +25,9 @@ data class NotificationHistoryEntry(
     val postTime: Long,
     val recordedAtMillis: Long,
     val dismissed: Boolean = false,
-    val dismissedAtMillis: Long? = null
+    val dismissedAtMillis: Long? = null,
+    val matchedRuleName: String? = null,
+    val matchedRuleActions: String? = null
 ) {
     val dedupSignature: String
         get() = "$notificationKey|$postTime|${title.hashCode()}|${text.hashCode()}"
@@ -70,7 +72,8 @@ object NotificationHistoryStore {
         activeItems: List<ActiveNotificationItem>,
         enabled: Boolean,
         maxEntries: Int = NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT,
-        allActiveKeys: Set<String> = activeItems.mapTo(HashSet()) { it.key }
+        allActiveKeys: Set<String> = activeItems.mapTo(HashSet()) { it.key },
+        ruleMatchesByKey: Map<String, Pair<String, String>> = emptyMap()
     ) {
         val appCtx = context.applicationContext
         ensureLoaded(appCtx)
@@ -108,6 +111,7 @@ object NotificationHistoryStore {
                 val cleanText = item.text.trim()
                 if (cleanTitle.isEmpty() && cleanText.isEmpty()) return@forEach
                 val sig = "${item.key}|${item.postTime}|${cleanTitle.hashCode()}|${cleanText.hashCode()}"
+                val ruleMatch = ruleMatchesByKey[item.key]
                 if (sig !in existingSignatures) {
                     val entry = NotificationHistoryEntry(
                         id = UUID.randomUUID().toString(),
@@ -119,16 +123,31 @@ object NotificationHistoryStore {
                         postTime = item.postTime,
                         recordedAtMillis = nowMs,
                         dismissed = false,
-                        dismissedAtMillis = null
+                        dismissedAtMillis = null,
+                        matchedRuleName = ruleMatch?.first,
+                        matchedRuleActions = ruleMatch?.second
                     )
                     current.add(0, entry)
                     existingSignatures.add(sig)
                     changed = true
                 } else {
                     val idx = current.indexOfFirst { it.dedupSignature == sig }
-                    if (idx >= 0 && current[idx].dismissed) {
-                        current[idx] = current[idx].copy(dismissed = false, dismissedAtMillis = null)
-                        changed = true
+                    if (idx >= 0) {
+                        val existingEntry = current[idx]
+                        val needsUndismiss = existingEntry.dismissed
+                        val needsRuleUpdate = ruleMatch != null && (
+                            existingEntry.matchedRuleName != ruleMatch.first ||
+                                existingEntry.matchedRuleActions != ruleMatch.second
+                            )
+                        if (needsUndismiss || needsRuleUpdate) {
+                            current[idx] = existingEntry.copy(
+                                dismissed = false,
+                                dismissedAtMillis = null,
+                                matchedRuleName = ruleMatch?.first ?: existingEntry.matchedRuleName,
+                                matchedRuleActions = ruleMatch?.second ?: existingEntry.matchedRuleActions
+                            )
+                            changed = true
+                        }
                     }
                 }
             }
@@ -226,6 +245,8 @@ object NotificationHistoryStore {
                         put("recordedAtMillis", e.recordedAtMillis)
                         put("dismissed", e.dismissed)
                         if (e.dismissedAtMillis != null) put("dismissedAtMillis", e.dismissedAtMillis)
+                        if (!e.matchedRuleName.isNullOrBlank()) put("matchedRuleName", e.matchedRuleName)
+                        if (!e.matchedRuleActions.isNullOrBlank()) put("matchedRuleActions", e.matchedRuleActions)
                     }
                 )
             }
@@ -267,7 +288,9 @@ object NotificationHistoryStore {
                             obj.optLong("dismissedAtMillis")
                         } else {
                             null
-                        }
+                        },
+                        matchedRuleName = obj.optString("matchedRuleName").takeIf { it.isNotBlank() },
+                        matchedRuleActions = obj.optString("matchedRuleActions").takeIf { it.isNotBlank() }
                     )
                 )
             }

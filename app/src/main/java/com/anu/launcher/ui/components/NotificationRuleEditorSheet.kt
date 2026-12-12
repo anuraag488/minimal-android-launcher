@@ -58,6 +58,7 @@ import com.anu.launcher.model.NotificationRuleDefaults
 import com.anu.launcher.model.NotificationTextMatchMode
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
+import com.anu.launcher.service.NotificationRuleEngine
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import java.util.Locale
 import java.util.UUID
@@ -331,6 +332,7 @@ fun NotificationRulesSheetDialog(
 fun NotificationRuleEditorSheetDialog(
     seed: RuleEditorSheetSeed,
     allApps: List<AppInfo>,
+    activeNotifications: List<ActiveNotificationItem> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (NotificationRule) -> Unit
 ) {
@@ -841,6 +843,118 @@ fun NotificationRuleEditorSheetDialog(
                     checked = actionAutoDismiss,
                     onCheckedChange = { actionAutoDismiss = it }
                 )
+
+                HorizontalDivider(color = palette.divider)
+
+                var showTestResults by remember { mutableStateOf(false) }
+                val matchedActiveNotifs = remember(draftRule, activeNotifications) {
+                    if (activeNotifications.isEmpty()) emptyList()
+                    else {
+                        val probeRule = listOf(draftRule.copy(enabled = true, actionPinToTop = true))
+                        val nowMs = System.currentTimeMillis()
+                        activeNotifications.filter { notif ->
+                            NotificationRuleEngine.evaluateDisplay(
+                                notification = notif,
+                                rules = probeRule,
+                                nowMillis = nowMs
+                            ).isPinned
+                        }
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.cardSurfaceSubtle)
+                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                        .clickable { showTestResults = !showTestResults }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Test against active notifications",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.primary
+                            )
+                            Text(
+                                text = if (activeNotifications.isEmpty()) {
+                                    "No active notifications right now"
+                                } else {
+                                    "${matchedActiveNotifs.size} of ${activeNotifications.size} active notification${if (activeNotifications.size == 1) "" else "s"} match"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (matchedActiveNotifs.isNotEmpty()) palette.textPrimary else palette.textMuted
+                            )
+                        }
+                        Icon(
+                            painter = painterResource(if (showTestResults) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+                            contentDescription = if (showTestResults) "Hide test matches" else "Show test matches",
+                            tint = palette.textMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    if (showTestResults) {
+                        if (matchedActiveNotifs.isEmpty()) {
+                            Text(
+                                text = "None of the current notifications match these conditions.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted
+                            )
+                        } else {
+                            matchedActiveNotifs.take(8).forEach { m ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(palette.cardSurfaceElevated)
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = m.appName.ifBlank { m.packageName },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (m.title.isNotBlank()) {
+                                        Text(
+                                            text = m.title,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = palette.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (m.text.isNotBlank()) {
+                                        Text(
+                                            text = m.text,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textSecondary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                            if (matchedActiveNotifs.size > 8) {
+                                Text(
+                                    text = "+${matchedActiveNotifs.size - 8} more matches",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textMuted
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))

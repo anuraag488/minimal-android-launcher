@@ -697,12 +697,8 @@ internal fun rememberAppDrawerCatalogData(
                     val directRank = AppSearchMatcher.labelOrPackageMatchRank(sc.label, sc.packageName, q)
                     val parentLabel = appNameByPkg[sc.packageName]
                     val parentRank = if (!parentLabel.isNullOrBlank()) {
-                        when {
-                            parentLabel.startsWith(q, ignoreCase = true) ||
-                                AppSearchMatcher.hasWordStartingWith(parentLabel, q) -> 3
-                            parentLabel.contains(q, ignoreCase = true) -> 4
-                            else -> -1
-                        }
+                        val pRank = AppSearchMatcher.labelOrPackageMatchRank(parentLabel, "", q)
+                        if (pRank >= 0) (pRank + 4).coerceAtMost(8) else -1
                     } else {
                         -1
                     }
@@ -721,7 +717,7 @@ internal fun rememberAppDrawerCatalogData(
                 .mapNotNull { state.cachedContacts[it] }
                 .forEach { c ->
                     val nameRank = AppSearchMatcher.labelOrPackageMatchRank(c.displayName, "", q)
-                    val phoneRank = if (c.primaryPhone?.contains(q, ignoreCase = true) == true) 3 else -1
+                    val phoneRank = if (c.primaryPhone?.contains(q, ignoreCase = true) == true) 5 else -1
                     val bestRank = listOf(nameRank, phoneRank).filter { it >= 0 }.minOrNull()
                     if (bestRank != null) {
                         ranked.add(bestRank to DrawerUnifiedTile.ContactTile(c))

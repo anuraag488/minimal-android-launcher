@@ -30,6 +30,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,7 +58,8 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 private enum class NotificationHistoryFilter(val label: String) {
     ALL("All"),
     ACTIVE("Active"),
-    DISMISSED("Dismissed")
+    DISMISSED("Dismissed"),
+    RULE_MATCHED("Rules")
 }
 
 @Composable
@@ -83,12 +87,15 @@ fun NotificationHistoryDialog(
                 NotificationHistoryFilter.ALL -> true
                 NotificationHistoryFilter.ACTIVE -> !entry.dismissed
                 NotificationHistoryFilter.DISMISSED -> entry.dismissed
+                NotificationHistoryFilter.RULE_MATCHED -> !entry.matchedRuleName.isNullOrBlank()
             }
             if (!matchesStatus) return@filter false
             if (q.isEmpty()) true
             else entry.appName.contains(q, ignoreCase = true) ||
                 entry.title.contains(q, ignoreCase = true) ||
-                entry.text.contains(q, ignoreCase = true)
+                entry.text.contains(q, ignoreCase = true) ||
+                (entry.matchedRuleName?.contains(q, ignoreCase = true) == true) ||
+                (entry.matchedRuleActions?.contains(q, ignoreCase = true) == true)
         }
     }
 
@@ -212,6 +219,7 @@ fun NotificationHistoryDialog(
                         NotificationHistoryFilter.ALL -> entries.size
                         NotificationHistoryFilter.ACTIVE -> entries.count { !it.dismissed }
                         NotificationHistoryFilter.DISMISSED -> entries.count { it.dismissed }
+                        NotificationHistoryFilter.RULE_MATCHED -> entries.count { !it.matchedRuleName.isNullOrBlank() }
                     }
                     Box(
                         modifier = Modifier
@@ -364,6 +372,37 @@ fun NotificationHistoryDialog(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.textSecondary
                                 )
+                            }
+                            if (!entry.matchedRuleName.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(5.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(palette.primaryContainer.copy(alpha = 0.6f))
+                                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_rule),
+                                        contentDescription = null,
+                                        tint = palette.onPrimaryContainer,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    val ruleTag = if (!entry.matchedRuleActions.isNullOrBlank()) {
+                                        "${entry.matchedRuleName} • ${entry.matchedRuleActions}"
+                                    } else {
+                                        entry.matchedRuleName
+                                    }
+                                    Text(
+                                        text = ruleTag,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = palette.onPrimaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(
@@ -727,5 +766,242 @@ fun AllNotificationsSheetDialog(
             },
             onResizeWidget = { menuNotification = null }
         )
+    }
+}
+
+@Composable
+fun SnoozedNotificationsSheetDialog(
+    entries: List<SnoozedNotificationEntry>,
+    appIconByPackage: Map<String, ImageBitmap?>,
+    onDismiss: () -> Unit,
+    onRestoreNow: (SnoozedNotificationEntry) -> Unit,
+    onOpenAppPackage: (String) -> Unit,
+    onRemoveEntry: (String) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(entries.size) {
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            delay(15_000L)
+        }
+    }
+
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.80f
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_snooze),
+                            contentDescription = null,
+                            tint = palette.primary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "Snoozed Queue (${entries.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Tap Restore to wake a snoozed notification early",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted
+                        )
+                    }
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.done),
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = palette.divider)
+            Spacer(modifier = Modifier.height(8.dp))
+
+            if (entries.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No snoozed notifications right now",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textMuted
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(entries, key = { it.key }) { entry ->
+                        val remMs = (entry.wakeAtMillis - nowMillis).coerceAtLeast(0L)
+                        val remMin = ((remMs + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+                        val remainingLabel = if (remMs <= 0L) "Waking…" else "${NotificationWidgetConfig.formatSnoozeLabel(remMin)} left"
+                        val icon = appIconByPackage[entry.packageName]
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(palette.cardSurfaceSubtle)
+                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                                .clickable {
+                                    onDismiss()
+                                    onOpenAppPackage(entry.packageName)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (icon != null) {
+                                    Image(
+                                        bitmap = icon,
+                                        contentDescription = entry.appName,
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                    )
+                                } else {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_snooze),
+                                        contentDescription = null,
+                                        tint = palette.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = entry.appName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(palette.primaryContainer)
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = remainingLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = palette.onPrimaryContainer
+                                    )
+                                }
+                            }
+                            if (entry.title.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = entry.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = palette.textPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (entry.text.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = entry.text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(palette.primaryContainer)
+                                        .clickable { onRestoreNow(entry) }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_refresh),
+                                        contentDescription = "Restore now",
+                                        tint = palette.onPrimaryContainer,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Restore now",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.onPrimaryContainer
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onRemoveEntry(entry.key) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_close),
+                                        contentDescription = "Remove from queue",
+                                        tint = palette.textMuted,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.done))
+                }
+            }
+        }
     }
 }

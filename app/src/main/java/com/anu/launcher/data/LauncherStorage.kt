@@ -313,6 +313,7 @@ class LauncherStorage(context: Context) {
                     ?: NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT
                 ).coerceIn(NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT, NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT),
             autoCollapseEmptyNotifications = settingsObj?.optBoolean("autoCollapseEmptyNotifications", false) ?: false,
+            groupNotificationsByApp = settingsObj?.optBoolean("groupNotificationsByApp", false) ?: false,
             notificationHistoryEnabled = settingsObj?.optBoolean("notificationHistoryEnabled", true) ?: true,
             notificationHistoryLimit = (
                 settingsObj?.optInt("notificationHistoryLimit", NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT)
@@ -877,7 +878,16 @@ class LauncherStorage(context: Context) {
                             .coerceIn(NotificationCardContainerConfig.MIN_COLUMNS, NotificationCardContainerConfig.MAX_COLUMNS),
                         maxItems = obj.optInt("maxItems", NotificationCardContainerConfig.DEFAULT_MAX_ITEMS)
                             .coerceIn(NotificationCardContainerConfig.MIN_MAX_ITEMS, NotificationCardContainerConfig.MAX_MAX_ITEMS),
-                        showHeader = obj.optBoolean("showHeader", true)
+                        showHeader = obj.optBoolean("showHeader", true),
+                        manualItemTokens = buildList {
+                            val tokArr = obj.optJSONArray("manualItemTokens")
+                            if (tokArr != null) {
+                                for (j in 0 until tokArr.length()) {
+                                    val tok = tokArr.optString(j)
+                                    if (tok.isNotBlank()) add(tok)
+                                }
+                            }
+                        }.distinct()
                     )
                 )
             }
@@ -1029,13 +1039,41 @@ class LauncherStorage(context: Context) {
                     val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
                     val rowSpan = obj.optInt("rowSpan", 2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, subRows)
                     val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
+                    val showNotifOv = if (obj.has("showNotificationsOverride") && !obj.isNull("showNotificationsOverride")) {
+                        obj.optBoolean("showNotificationsOverride")
+                    } else null
+                    val showWcOv = if (obj.has("showWeatherCalendarOverride") && !obj.isNull("showWeatherCalendarOverride")) {
+                        obj.optBoolean("showWeatherCalendarOverride")
+                    } else null
+                    val pinWcOv = if (obj.has("pinWeatherCalendarOverride") && !obj.isNull("pinWeatherCalendarOverride")) {
+                        obj.optBoolean("pinWeatherCalendarOverride")
+                    } else null
+                    val searchPosOv = if (obj.has("searchPositionOverride") && !obj.isNull("searchPositionOverride")) {
+                        NotificationCardSearchPosition.fromStorageKey(obj.optString("searchPositionOverride"))
+                    } else null
+                    val containerIdsOv = if (obj.has("enabledContainerIdsOverride") && !obj.isNull("enabledContainerIdsOverride")) {
+                        val arrIds = obj.optJSONArray("enabledContainerIdsOverride")
+                        buildList {
+                            if (arrIds != null) {
+                                for (k in 0 until arrIds.length()) {
+                                    val cid = arrIds.optString(k)
+                                    if (cid.isNotBlank()) add(cid)
+                                }
+                            }
+                        }.distinct()
+                    } else null
                     placed.add(
                         HomeItem.NotificationCard(
                             id = id,
                             col = rect.col,
                             row = rect.row,
                             colSpan = rect.colSpan,
-                            rowSpan = rect.rowSpan
+                            rowSpan = rect.rowSpan,
+                            showNotificationsOverride = showNotifOv,
+                            showWeatherCalendarOverride = showWcOv,
+                            pinWeatherCalendarOverride = pinWcOv,
+                            searchPositionOverride = searchPosOv,
+                            enabledContainerIdsOverride = containerIdsOv
                         )
                     )
                 }
@@ -1156,6 +1194,7 @@ class LauncherStorage(context: Context) {
             put("showNotificationCardHeader", state.settings.showNotificationCardHeader)
             put("notificationMaxVisibleCount", state.settings.notificationMaxVisibleCount)
             put("autoCollapseEmptyNotifications", state.settings.autoCollapseEmptyNotifications)
+            put("groupNotificationsByApp", state.settings.groupNotificationsByApp)
             put("notificationHistoryEnabled", state.settings.notificationHistoryEnabled)
             put("notificationHistoryLimit", state.settings.notificationHistoryLimit)
             put("notificationCardSearchPosition", state.settings.notificationCardSearchPosition.storageKey)
@@ -1341,6 +1380,11 @@ class LauncherStorage(context: Context) {
                         obj.put("type", "notification_card")
                         obj.put("colSpan", item.colSpan)
                         obj.put("rowSpan", item.rowSpan)
+                        if (item.showNotificationsOverride != null) obj.put("showNotificationsOverride", item.showNotificationsOverride)
+                        if (item.showWeatherCalendarOverride != null) obj.put("showWeatherCalendarOverride", item.showWeatherCalendarOverride)
+                        if (item.pinWeatherCalendarOverride != null) obj.put("pinWeatherCalendarOverride", item.pinWeatherCalendarOverride)
+                        if (item.searchPositionOverride != null) obj.put("searchPositionOverride", item.searchPositionOverride.storageKey)
+                        if (item.enabledContainerIdsOverride != null) obj.put("enabledContainerIdsOverride", JSONArray(item.enabledContainerIdsOverride))
                     }
                     is HomeItem.AppDrawerWidget -> {
                         obj.put("type", "app_drawer_widget")
@@ -1489,6 +1533,9 @@ class LauncherStorage(context: Context) {
                 put("columns", container.columns)
                 put("maxItems", container.maxItems)
                 put("showHeader", container.showHeader)
+                if (container.manualItemTokens.isNotEmpty()) {
+                    put("manualItemTokens", JSONArray(container.manualItemTokens))
+                }
             }
             containersArr.put(cObj)
         }
