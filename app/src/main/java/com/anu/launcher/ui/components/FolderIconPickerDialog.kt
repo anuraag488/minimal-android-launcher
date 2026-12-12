@@ -327,7 +327,7 @@ fun FolderIconPickerDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "No icons match "${searchQuery.trim()}"",
+                                text = "No icons match '${searchQuery.trim()}'",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.textMuted
                             )
