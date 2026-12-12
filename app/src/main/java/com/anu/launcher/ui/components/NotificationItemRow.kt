@@ -51,6 +51,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -77,12 +78,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
@@ -130,7 +133,6 @@ private val ConsumeHorizontalNestedScroll = object : NestedScrollConnection {
     ): Velocity = Velocity(x = available.x, y = 0f)
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SwipeableNotificationRow(
     notification: ActiveNotificationItem,
@@ -147,6 +149,59 @@ internal fun SwipeableNotificationRow(
     onSnooze: (durationMinutes: Int) -> Unit = { mins ->
         NotificationHub.snooze(notification.key, mins.toLong() * 60_000L)
     },
+    onLongPress: () -> Unit
+) {
+    val alreadyScaled = LocalNotificationTextDensityApplied.current
+    val behavior = LocalNotificationCardBehavior.current
+    val baseDensity = LocalDensity.current
+    val rowDensity = remember(baseDensity, alreadyScaled, behavior.textScalePercent) {
+        if (alreadyScaled) {
+            baseDensity
+        } else {
+            val factor = behavior.textScalePercent.coerceIn(
+                NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT,
+                NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT
+            ) / 100f
+            Density(density = baseDensity.density, fontScale = baseDensity.fontScale * factor)
+        }
+    }
+    CompositionLocalProvider(
+        LocalDensity provides rowDensity,
+        LocalNotificationTextDensityApplied provides true
+    ) {
+        SwipeableNotificationRowContent(
+            notification = notification,
+            swipeLeftAction = swipeLeftAction,
+            swipeRightAction = swipeRightAction,
+            defaultSnoozeMinutes = defaultSnoozeMinutes,
+            showCloseButton = showCloseButton,
+            closeButtonOnLeft = closeButtonOnLeft,
+            cardCornerRadius = cardCornerRadius,
+            onOpen = onOpen,
+            onTriggerAction = onTriggerAction,
+            onSendDirectReply = onSendDirectReply,
+            onDismiss = onDismiss,
+            onSnooze = onSnooze,
+            onLongPress = onLongPress
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SwipeableNotificationRowContent(
+    notification: ActiveNotificationItem,
+    swipeLeftAction: NotificationSwipeAction,
+    swipeRightAction: NotificationSwipeAction,
+    defaultSnoozeMinutes: Int,
+    showCloseButton: Boolean,
+    closeButtonOnLeft: Boolean,
+    cardCornerRadius: Dp,
+    onOpen: () -> Unit,
+    onTriggerAction: (NotificationActionItem) -> Unit,
+    onSendDirectReply: (NotificationActionItem, String, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    onSnooze: (durationMinutes: Int) -> Unit,
     onLongPress: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current

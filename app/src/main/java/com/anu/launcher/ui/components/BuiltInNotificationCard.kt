@@ -403,6 +403,7 @@ data class NotificationCardBehaviorConfig(
 )
 
 val LocalNotificationCardBehavior = compositionLocalOf { NotificationCardBehaviorConfig() }
+internal val LocalNotificationTextDensityApplied = compositionLocalOf { false }
 val LocalIsLauncherStarted = compositionLocalOf { true }
 
 /**
@@ -569,7 +570,10 @@ fun BuiltInNotificationCard(
         (behavior.onSwipeUpHome != null || behavior.onSwipeDownHome != null)
 
     Box(modifier = outerSizeModifier) {
-        CompositionLocalProvider(LocalDensity provides scaledDensity) {
+        CompositionLocalProvider(
+            LocalDensity provides scaledDensity,
+            LocalNotificationTextDensityApplied provides true
+        ) {
         Column(
             modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
                 .padding(if (isResizing) 9.dp else outerPaddingDp.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP).dp)

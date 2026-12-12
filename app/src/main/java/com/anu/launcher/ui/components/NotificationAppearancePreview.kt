@@ -501,7 +501,8 @@ internal fun NotificationAppearanceLivePreviewCard(
         // Exact outer Notification card frame with scaledDensity + LocalNotificationCardBehavior
         CompositionLocalProvider(
             LocalNotificationCardBehavior provides previewBehavior,
-            LocalDensity provides scaledDensity
+            LocalDensity provides scaledDensity,
+            LocalNotificationTextDensityApplied provides true
         ) {
             Column(
                 modifier = Modifier

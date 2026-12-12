@@ -1921,7 +1921,6 @@ internal fun LauncherRoot(
             onEndDrag = onEndDragAction
         )
     }
-    }
 
     LauncherDialogsHost(
         ui = ui,
@@ -1941,4 +1940,5 @@ internal fun LauncherRoot(
         visibleNotifications = visibleNotifications,
         callbacks = callbacks
     )
+    }
 }
