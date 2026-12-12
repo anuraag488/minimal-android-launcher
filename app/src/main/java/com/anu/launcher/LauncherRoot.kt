@@ -74,6 +74,7 @@ import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.WeatherRepository
 import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.data.LauncherStateHolder
+import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.data.toImageBitmap
 import com.anu.launcher.data.toShapedIconBitmap
 import com.anu.launcher.model.ActiveDrag
@@ -84,6 +85,7 @@ import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.CreateShortcutActivityItem
 import com.anu.launcher.model.DragPayload
+import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGridConfig
@@ -107,6 +109,7 @@ import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.NotificationRuleEngine
 import com.anu.launcher.ui.components.AppDrawerWidgetHostBridge
 import com.anu.launcher.ui.components.LocalAppDrawerWidgetHostBridge
+import com.anu.launcher.ui.components.LocalIconLabelSizeSp
 import com.anu.launcher.ui.components.LocalLauncherFolders
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.ui.components.LocalIsLauncherStarted
@@ -220,13 +223,14 @@ internal class LauncherUiState {
     var drawerAutoFocusSearch by mutableStateOf(false)
     var drawerSearchQuery by mutableStateOf("")
     var drawerAzFilterLetter by mutableStateOf<String?>(null)
-    var drawerShowHiddenItems by mutableStateOf(false)
+    var drawerFilterMode by mutableStateOf(DrawerFilterMode.ALL)
     val widgetSearchQueries = mutableStateMapOf<String, String>()
     val widgetAzFilterLetters = mutableStateMapOf<String, String>()
-    val widgetShowHiddenItems = mutableStateMapOf<String, Boolean>()
+    val widgetFilterModes = mutableStateMapOf<String, DrawerFilterMode>()
     var focusedDrawerWidgetId by mutableStateOf<String?>(null)
     var activeWidgetAzPadOverlay by mutableStateOf<ActiveAzPadOverlayState?>(null)
     var resizingWidgetId by mutableStateOf<String?>(null)
+    var widgetMenuTargetId by mutableStateOf<String?>(null)
 
     var activeDrag by mutableStateOf<ActiveDrag?>(null)
     var rootSize by mutableStateOf(IntSize.Zero)
@@ -257,6 +261,7 @@ internal class LauncherUiState {
     var notificationRuleEditorSeed by mutableStateOf<NotificationRuleEditorSeed?>(null)
     var appNotificationDialogTarget by mutableStateOf<AppInfo?>(null)
     var isAllNotificationsDialogOpen by mutableStateOf(false)
+    var isNotificationHistoryOpen by mutableStateOf(false)
     var isReorderPinnedDrawerOpen by mutableStateOf(false)
     var openFolderStack by mutableStateOf<List<FolderContextTarget>>(emptyList())
     var openFolderTarget: FolderContextTarget?
@@ -334,6 +339,7 @@ internal class LauncherUiState {
         folderOptionsTarget = null
         shortcutMenuTarget = null
         contactMenuTarget = null
+        widgetMenuTargetId = null
     }
 
     private fun closestDrawerRect(candidates: List<Rect?>, touchPos: Offset?): Rect? {
@@ -581,6 +587,7 @@ internal fun LauncherRoot(
     LaunchedEffect(isEditLocked) {
         if (isEditLocked) {
             ui.resizingWidgetId = null
+            ui.widgetMenuTargetId = null
             ui.activeDrag = null
         }
     }
@@ -590,12 +597,24 @@ internal fun LauncherRoot(
             ui.activeWidgetAzPadOverlay = null
         } else {
             ui.drawerAzFilterLetter = null
-            ui.drawerShowHiddenItems = false
+            ui.drawerFilterMode = DrawerFilterMode.ALL
         }
     }
 
     val pendingLegacyPinRequest by LegacyPinShortcutHub.pendingRequest.collectAsState()
     val activeNotifications by NotificationHub.notifications.collectAsState()
+    LaunchedEffect(
+        activeNotifications,
+        launcherState.settings.notificationHistoryEnabled,
+        launcherState.settings.notificationHistoryLimit
+    ) {
+        NotificationHistoryStore.syncActiveNotifications(
+            context = context,
+            activeItems = activeNotifications,
+            enabled = launcherState.settings.notificationHistoryEnabled,
+            maxEntries = launcherState.settings.notificationHistoryLimit
+        )
+    }
     val visibleNotifications = remember(
         activeNotifications,
         launcherState.settings.hideOngoingNotifications,
@@ -719,8 +738,8 @@ internal fun LauncherRoot(
         ui.widgetAzFilterLetters.keys.toList().forEach { id ->
             if (id !in activeWidgetIds) ui.widgetAzFilterLetters.remove(id)
         }
-        ui.widgetShowHiddenItems.keys.toList().forEach { id ->
-            if (id !in activeWidgetIds) ui.widgetShowHiddenItems.remove(id)
+        ui.widgetFilterModes.keys.toList().forEach { id ->
+            if (id !in activeWidgetIds) ui.widgetFilterModes.remove(id)
         }
         ui.drawerWidgetScrollControllers.keys.toList().forEach { id ->
             if (id !in activeWidgetIds) ui.drawerWidgetScrollControllers.remove(id)
@@ -743,8 +762,9 @@ internal fun LauncherRoot(
         val activeAzWidgetId = currentPageDrawerWidgets.firstOrNull {
             !ui.widgetAzFilterLetters[it.id].isNullOrEmpty()
         }?.id
-        val activeHiddenWidgetId = currentPageDrawerWidgets.firstOrNull {
-            ui.widgetShowHiddenItems[it.id] == true
+        val activeFilteredWidgetId = currentPageDrawerWidgets.firstOrNull {
+            val m = ui.widgetFilterModes[it.id]
+            m != null && m != DrawerFilterMode.ALL
         }?.id
         val scrolledDrawerWidgetAction = currentPageDrawerWidgets.firstNotNullOfOrNull { widget ->
             val controller = ui.drawerWidgetScrollControllers[widget.id]
@@ -763,6 +783,7 @@ internal fun LauncherRoot(
                 ui.dismissImmediateOverlays()
             }
             ui.activeWidgetAzPadOverlay != null -> ui.activeWidgetAzPadOverlay = null
+            ui.widgetMenuTargetId != null -> ui.widgetMenuTargetId = null
             ui.contactMenuTarget != null -> ui.contactMenuTarget = null
             ui.shortcutMenuTarget != null -> ui.shortcutMenuTarget = null
             ui.appMenuTarget != null -> ui.appMenuTarget = null
@@ -772,7 +793,7 @@ internal fun LauncherRoot(
             ui.resizingWidgetId != null -> ui.resizingWidgetId = null
             ui.drawerSearchQuery.isNotEmpty() -> ui.drawerSearchQuery = ""
             ui.drawerAzFilterLetter != null -> ui.drawerAzFilterLetter = null
-            ui.drawerShowHiddenItems -> ui.drawerShowHiddenItems = false
+            ui.drawerFilterMode != DrawerFilterMode.ALL -> ui.drawerFilterMode = DrawerFilterMode.ALL
             ui.isDrawerOpen -> {
                 ui.drawerAutoFocusSearch = false
                 ui.isDrawerOpen = false
@@ -791,8 +812,8 @@ internal fun LauncherRoot(
             activeAzWidgetId != null -> {
                 ui.widgetAzFilterLetters.remove(activeAzWidgetId)
             }
-            activeHiddenWidgetId != null -> {
-                ui.widgetShowHiddenItems.remove(activeHiddenWidgetId)
+            activeFilteredWidgetId != null -> {
+                ui.widgetFilterModes.remove(activeFilteredWidgetId)
             }
             scrolledDrawerWidgetAction != null -> {
                 scrolledDrawerWidgetAction()
@@ -1020,7 +1041,13 @@ internal fun LauncherRoot(
         launcherState.settings.notificationSnoozeMinutes,
         launcherState.settings.swipeUpHomeAction,
         launcherState.settings.swipeDownHomeAction,
-        launcherState.settings.showWidgetBorders
+        launcherState.settings.showWidgetBorders,
+        launcherState.settings.notificationTextScalePercent,
+        launcherState.settings.notificationItemSpacingDp,
+        launcherState.settings.notificationCardPaddingDp,
+        launcherState.settings.showNotificationCardHeader,
+        launcherState.settings.notificationMaxVisibleCount,
+        launcherState.settings.autoCollapseEmptyNotifications
     ) {
         NotificationCardBehaviorConfig(
             showNotifications = launcherState.settings.showNotificationsInNotificationCard,
@@ -1038,7 +1065,21 @@ internal fun LauncherRoot(
             },
             onSwipeUpHome = homeSwipeUpCallback,
             onSwipeDownHome = homeSwipeDownCallback,
-            showWidgetBorders = launcherState.settings.showWidgetBorders
+            showWidgetBorders = launcherState.settings.showWidgetBorders,
+            textScalePercent = launcherState.settings.notificationTextScalePercent,
+            itemSpacingDp = launcherState.settings.notificationItemSpacingDp,
+            cardPaddingDp = launcherState.settings.notificationCardPaddingDp,
+            showCardHeader = launcherState.settings.showNotificationCardHeader,
+            maxVisibleCount = launcherState.settings.notificationMaxVisibleCount,
+            autoCollapseWhenEmpty = launcherState.settings.autoCollapseEmptyNotifications,
+            onOpenNotificationHistory = {
+                ui.openFolderTarget = null
+                ui.isNotificationHistoryOpen = true
+            },
+            onOpenAllNotifications = {
+                ui.openFolderTarget = null
+                ui.isAllNotificationsDialogOpen = true
+            }
         )
     }
 
@@ -1130,16 +1171,16 @@ internal fun LauncherRoot(
             onWidgetAzLetterChange = { id, letter ->
                 if (letter.isNullOrEmpty()) ui.widgetAzFilterLetters.remove(id) else ui.widgetAzFilterLetters[id] = letter
             },
-            getWidgetShowHidden = { id -> ui.widgetShowHiddenItems[id] == true },
-            onWidgetToggleShowHidden = { id ->
-                val next = ui.widgetShowHiddenItems[id] != true
-                if (next) {
-                    ui.widgetAzFilterLetters.remove(id)
-                    ui.widgetShowHiddenItems[id] = true
+            getWidgetFilterMode = { id -> ui.widgetFilterModes[id] ?: DrawerFilterMode.ALL },
+            onWidgetSelectFilterMode = { id, mode ->
+                if (mode == DrawerFilterMode.ALL) {
+                    ui.widgetFilterModes.remove(id)
                 } else {
-                    ui.widgetShowHiddenItems.remove(id)
+                    ui.widgetAzFilterLetters.remove(id)
+                    ui.widgetFilterModes[id] = mode
                 }
             },
+            onSelectSortMode = { mode -> stateHolder.setDrawerSortMode(mode) },
             isDraggingOverHome = isDraggingOverHomeGlobal,
             isDraggingDrawerAppInDrawer = isDraggingDrawerAppInDrawerGlobal,
             draggedAppKey = draggedDrawerAppKey,
@@ -1174,6 +1215,10 @@ internal fun LauncherRoot(
                     LauncherBuiltinShortcuts.isAllNotifications(sc) -> {
                         ui.openFolderTarget = null
                         ui.isAllNotificationsDialogOpen = true
+                    }
+                    LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
+                        ui.openFolderTarget = null
+                        ui.isNotificationHistoryOpen = true
                     }
                     else -> callbacks.onLaunchPinnedShortcut(sc)
                 }
@@ -1348,6 +1393,7 @@ internal fun LauncherRoot(
         ui.folderOptionsTarget != null ||
         ui.shortcutMenuTarget != null ||
         ui.contactMenuTarget != null ||
+        ui.widgetMenuTargetId != null ||
         ui.activeWidgetAzPadOverlay != null ||
         ui.isHomeMenuOpen ||
         ui.isHomeAddItemPickerOpen ||
@@ -1357,6 +1403,7 @@ internal fun LauncherRoot(
         ui.notificationRuleEditorSeed != null ||
         ui.appNotificationDialogTarget != null ||
         ui.isAllNotificationsDialogOpen ||
+        ui.isNotificationHistoryOpen ||
         ui.isReorderPinnedDrawerOpen ||
         ui.renameFolderId != null ||
         ui.manageAppsFolderId != null ||
@@ -1400,6 +1447,7 @@ internal fun LauncherRoot(
         LocalLauncherFolders provides launcherState.folders,
         LocalNotificationCardBehavior provides notificationCardBehavior,
         LocalNotificationBadgesByPackage provides notificationBadgesByPackage,
+        LocalIconLabelSizeSp provides launcherState.settings.iconLabelSizeSp,
         LocalAppDrawerWidgetHostBridge provides appDrawerWidgetBridge,
         LocalIsLauncherStarted provides isActivityStarted,
         LocalWidgetThemeEpoch provides themeConfigTick
@@ -1538,6 +1586,10 @@ internal fun LauncherRoot(
                         ui.openFolderTarget = null
                         ui.isAllNotificationsDialogOpen = true
                     }
+                    LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
+                        ui.openFolderTarget = null
+                        ui.isNotificationHistoryOpen = true
+                    }
                     else -> callbacks.onLaunchPinnedShortcut(sc)
                 }
             },
@@ -1592,7 +1644,9 @@ internal fun LauncherRoot(
                 if (isEditLocked) {
                     callbacks.onShowToast("Layout editing is locked")
                 } else {
-                    ui.resizingWidgetId = widgetId
+                    ui.dismissImmediateOverlays()
+                    ui.resizingWidgetId = null
+                    ui.widgetMenuTargetId = widgetId
                 }
             },
             onFinishResizeWidget = { ui.resizingWidgetId = null },
@@ -1675,12 +1729,12 @@ internal fun LauncherRoot(
                 notifications = visibleNotifications,
                 searchQuery = ui.drawerSearchQuery,
                 selectedAzLetter = ui.drawerAzFilterLetter,
-                showHiddenItems = ui.drawerShowHiddenItems,
-                onToggleShowHiddenItems = {
-                    val next = !ui.drawerShowHiddenItems
-                    ui.drawerShowHiddenItems = next
-                    if (next) ui.drawerAzFilterLetter = null
+                filterMode = ui.drawerFilterMode,
+                onSelectFilterMode = { mode ->
+                    ui.drawerFilterMode = mode
+                    if (mode != DrawerFilterMode.ALL) ui.drawerAzFilterLetter = null
                 },
+                onSelectSortMode = { mode -> stateHolder.setDrawerSortMode(mode) },
                 autoFocusSearch = ui.drawerAutoFocusSearch,
                 refreshKey = resumeTick,
                 isDraggingOverHome = isDraggingOverHome,
@@ -1731,6 +1785,10 @@ internal fun LauncherRoot(
                         LauncherBuiltinShortcuts.isAllNotifications(sc) -> {
                             ui.openFolderTarget = null
                             ui.isAllNotificationsDialogOpen = true
+                        }
+                        LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
+                            ui.openFolderTarget = null
+                            ui.isNotificationHistoryOpen = true
                         }
                         else -> callbacks.onLaunchPinnedShortcut(sc)
                     }

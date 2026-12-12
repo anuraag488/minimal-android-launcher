@@ -44,6 +44,7 @@ import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.HomeGridConfig
+import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherBuiltinShortcuts
@@ -59,6 +60,7 @@ data class NotificationBadgeInfo(
 )
 
 val LocalNotificationBadgesByPackage = compositionLocalOf<Map<String, NotificationBadgeInfo>> { emptyMap() }
+val LocalIconLabelSizeSp = compositionLocalOf { IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP }
 
 private val UnseenNotificationBadgeGreen = Color(0xFF16A34A)
 
@@ -254,6 +256,8 @@ fun FolderPreviewIcon(
                         add(MiniFolderPreviewItem.BuiltinIconBadge(R.drawable.ic_lock, sc.label))
                     LauncherBuiltinShortcuts.isAllNotifications(sc) ->
                         add(MiniFolderPreviewItem.BuiltinIconBadge(R.drawable.ic_notifications, sc.label))
+                    LauncherBuiltinShortcuts.isNotificationHistory(sc) ->
+                        add(MiniFolderPreviewItem.BuiltinIconBadge(R.drawable.ic_history, sc.label))
                     else ->
                         add(MiniFolderPreviewItem.BitmapOrInitial(shortcutIcons[sc.id], sc.label))
                 }
@@ -551,6 +555,15 @@ fun PinnedShortcutIcon(
         )
         return
     }
+    if (LauncherBuiltinShortcuts.isNotificationHistory(shortcut)) {
+        NotificationHistoryShortcutIcon(
+            size = size,
+            iconShape = iconShape,
+            isPinnedBadge = isPinnedBadge,
+            modifier = modifier
+        )
+        return
+    }
     val palette = LocalLauncherPalette.current
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
     val badgeSize = (size * 0.36f).coerceIn(14.dp, 22.dp)
@@ -811,13 +824,58 @@ fun AllNotificationsShortcutIcon(
 }
 
 @Composable
+fun NotificationHistoryShortcutIcon(
+    size: Dp = 50.dp,
+    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    isPinnedBadge: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val plateBg = if (palette.isDark) {
+        lerp(Color(0xFF151C28), palette.primaryContainer, 0.25f)
+    } else {
+        lerp(Color(0xFFF8FAFC), palette.primaryContainer, 0.35f)
+    }
+
+    Box(modifier = modifier.size(size)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(containerShape)
+                .background(plateBg)
+                .border(1.dp, palette.primary.copy(alpha = 0.65f), containerShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_history),
+                contentDescription = "Notification history",
+                tint = palette.primary,
+                modifier = Modifier.size(size * 0.52f)
+            )
+        }
+        if (isPinnedBadge) {
+            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.BottomEnd))
+        }
+    }
+}
+
+@Composable
 fun GridTileLabel(
     text: String,
     onWallpaper: Boolean = false
 ) {
     val palette = LocalLauncherPalette.current
+    val labelSizeSp = LocalIconLabelSizeSp.current.coerceIn(
+        IconAppearanceConfig.MIN_LABEL_SIZE_SP,
+        IconAppearanceConfig.MAX_LABEL_SIZE_SP
+    )
+    val baseStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = labelSizeSp.sp,
+        lineHeight = (labelSizeSp + 3).sp
+    )
     val labelStyle = if (onWallpaper) {
-        MaterialTheme.typography.labelSmall.copy(
+        baseStyle.copy(
             shadow = Shadow(
                 color = palette.homeTextShadow,
                 offset = Offset(0f, 1.4f),
@@ -825,7 +883,7 @@ fun GridTileLabel(
             )
         )
     } else {
-        MaterialTheme.typography.labelSmall
+        baseStyle
     }
     Text(
         text = text,

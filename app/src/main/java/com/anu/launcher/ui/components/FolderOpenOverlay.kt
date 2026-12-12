@@ -23,8 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -568,20 +566,15 @@ fun FolderOpenOverlay(
                             )
                         }
 
-                        DropdownMenu(
+                        LauncherPopupMenu(
                             expanded = overflowMenuExpanded,
-                            onDismissRequest = { overflowMenuExpanded = false }
+                            onDismissRequest = { overflowMenuExpanded = false },
+                            alignment = Alignment.TopEnd
                         ) {
                             if (isNotifSmart && onPreviewAllNotificationsClick != null) {
-                                DropdownMenuItem(
-                                    text = { Text("Preview all notifications") },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_notifications),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    },
+                                LauncherPopupMenuItem(
+                                    text = "Preview all notifications",
+                                    iconRes = R.drawable.ic_notifications,
                                     onClick = {
                                         overflowMenuExpanded = false
                                         onDismiss()
@@ -589,15 +582,9 @@ fun FolderOpenOverlay(
                                     }
                                 )
                             }
-                            DropdownMenuItem(
-                                text = { Text("Folder settings") },
-                                leadingIcon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_settings),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                },
+                            LauncherPopupMenuItem(
+                                text = "Folder settings",
+                                iconRes = R.drawable.ic_settings,
                                 onClick = {
                                     overflowMenuExpanded = false
                                     isReordering = false
@@ -608,15 +595,9 @@ fun FolderOpenOverlay(
 
                             if (!isSmart && !isEditLocked) {
                                 if (sortedUnifiedTiles.size >= 2) {
-                                    DropdownMenuItem(
-                                        text = { Text(if (isReordering) "Finish reordering" else "Reorder items") },
-                                        leadingIcon = {
-                                            Icon(
-                                                painter = painterResource(if (isReordering) R.drawable.ic_check else R.drawable.ic_drag_handle),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        },
+                                    LauncherPopupMenuItem(
+                                        text = if (isReordering) "Finish reordering" else "Reorder items",
+                                        iconRes = if (isReordering) R.drawable.ic_check else R.drawable.ic_drag_handle,
                                         onClick = {
                                             overflowMenuExpanded = false
                                             isReordering = !isReordering
@@ -624,31 +605,19 @@ fun FolderOpenOverlay(
                                         }
                                     )
                                 }
-                                HorizontalDivider(color = palette.divider)
-                                DropdownMenuItem(
-                                    text = { Text("Add / manage items") },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_add),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    },
+                                LauncherPopupMenuDivider()
+                                LauncherPopupMenuItem(
+                                    text = "Add / manage items",
+                                    iconRes = R.drawable.ic_add,
                                     onClick = {
                                         overflowMenuExpanded = false
                                         onManageAppsClick()
                                     }
                                 )
                                 if (onCreateSubfolderClick != null) {
-                                    DropdownMenuItem(
-                                        text = { Text("Create subfolder") },
-                                        leadingIcon = {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_folder),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        },
+                                    LauncherPopupMenuItem(
+                                        text = "Create subfolder",
+                                        iconRes = R.drawable.ic_folder,
                                         onClick = {
                                             overflowMenuExpanded = false
                                             onCreateSubfolderClick()
@@ -656,45 +625,27 @@ fun FolderOpenOverlay(
                                     )
                                 }
                                 if (onAddExistingSubfolderClick != null) {
-                                    DropdownMenuItem(
-                                        text = { Text("Add existing folder") },
-                                        leadingIcon = {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_folder),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        },
+                                    LauncherPopupMenuItem(
+                                        text = "Add existing folder",
+                                        iconRes = R.drawable.ic_folder,
                                         onClick = {
                                             overflowMenuExpanded = false
                                             onAddExistingSubfolderClick()
                                         }
                                     )
                                 }
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.add_widget_to_folder)) },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_widgets),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    },
+                                LauncherPopupMenuItem(
+                                    text = stringResource(R.string.add_widget_to_folder),
+                                    iconRes = R.drawable.ic_widgets,
                                     onClick = {
                                         overflowMenuExpanded = false
                                         onAddWidgetClick()
                                     }
                                 )
                                 if (onAddShortcutClick != null) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.add_shortcut)) },
-                                        leadingIcon = {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_shortcut),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        },
+                                    LauncherPopupMenuItem(
+                                        text = stringResource(R.string.add_shortcut),
+                                        iconRes = R.drawable.ic_shortcut,
                                         onClick = {
                                             overflowMenuExpanded = false
                                             onAddShortcutClick()
@@ -702,36 +653,24 @@ fun FolderOpenOverlay(
                                     )
                                 }
                                 if (onAddContactClick != null) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.add_contact)) },
-                                        leadingIcon = {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_person),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        },
+                                    LauncherPopupMenuItem(
+                                        text = stringResource(R.string.add_contact),
+                                        iconRes = R.drawable.ic_person,
                                         onClick = {
                                             overflowMenuExpanded = false
                                             onAddContactClick()
                                         }
                                     )
                                 }
-                                DropdownMenuItem(
-                                    text = { Text("Rename folder") },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_edit),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    },
+                                LauncherPopupMenuItem(
+                                    text = "Rename folder",
+                                    iconRes = R.drawable.ic_edit,
                                     onClick = {
                                         overflowMenuExpanded = false
                                         onRenameClick()
                                     }
                                 )
-                                HorizontalDivider(color = palette.divider)
+                                LauncherPopupMenuDivider()
                             }
 
                             if (!isEditLocked && !isLinked) {
@@ -745,15 +684,9 @@ fun FolderOpenOverlay(
                                     location == FolderLocation.DRAWER -> R.drawable.ic_home
                                     else -> R.drawable.ic_apps
                                 }
-                                DropdownMenuItem(
-                                    text = { Text(linkLabel) },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(linkIcon),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    },
+                                LauncherPopupMenuItem(
+                                    text = linkLabel,
+                                    iconRes = linkIcon,
                                     onClick = {
                                         overflowMenuExpanded = false
                                         onLinkToggle()
@@ -767,16 +700,10 @@ fun FolderOpenOverlay(
                                 } else {
                                     if (isSmart) "Hide in Drawer" else "Remove"
                                 }
-                                DropdownMenuItem(
-                                    text = { Text(unlinkLabel, color = palette.warning) },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_close),
-                                            contentDescription = null,
-                                            tint = palette.warning,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    },
+                                LauncherPopupMenuItem(
+                                    text = unlinkLabel,
+                                    iconRes = R.drawable.ic_close,
+                                    tint = palette.warning,
                                     onClick = {
                                         overflowMenuExpanded = false
                                         onDeleteOrUnlinkClick()
@@ -785,32 +712,20 @@ fun FolderOpenOverlay(
                             }
 
                             if (isNotifSmart && onClearAllNotificationsClick != null && hasAnyContent) {
-                                DropdownMenuItem(
-                                    text = { Text("Clear all notifications", color = palette.danger) },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_delete),
-                                            contentDescription = null,
-                                            tint = palette.danger,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    },
+                                LauncherPopupMenuItem(
+                                    text = "Clear all notifications",
+                                    iconRes = R.drawable.ic_delete,
+                                    tint = palette.danger,
                                     onClick = {
                                         overflowMenuExpanded = false
                                         onClearAllNotificationsClick()
                                     }
                                 )
                             } else if (isSmart && !isNotifSmart && onResetMostUsedClick != null && hasAnyContent) {
-                                DropdownMenuItem(
-                                    text = { Text("Reset most-used history", color = palette.danger) },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_delete),
-                                            contentDescription = null,
-                                            tint = palette.danger,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    },
+                                LauncherPopupMenuItem(
+                                    text = "Reset most-used history",
+                                    iconRes = R.drawable.ic_delete,
+                                    tint = palette.danger,
                                     onClick = {
                                         overflowMenuExpanded = false
                                         onResetMostUsedClick()
@@ -819,21 +734,10 @@ fun FolderOpenOverlay(
                             } else if (!isSmart && !isEditLocked) {
                                 val deleteAction = if (!isLinked) onDeleteOrUnlinkClick else onDeleteEverywhereClick
                                 if (deleteAction != null) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = "Delete",
-                                                color = palette.danger
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_delete),
-                                                contentDescription = null,
-                                                tint = palette.danger,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        },
+                                    LauncherPopupMenuItem(
+                                        text = "Delete",
+                                        iconRes = R.drawable.ic_delete,
+                                        tint = palette.danger,
                                         onClick = {
                                             overflowMenuExpanded = false
                                             deleteAction()

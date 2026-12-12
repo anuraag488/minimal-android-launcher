@@ -1,0 +1,165 @@
+package com.anu.launcher.ui.components
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.anu.launcher.R
+import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.frostedGlassSurface
+
+@Composable
+fun WidgetOptionsOverlay(
+    title: String,
+    spanSubtitle: String,
+    anchorRect: Rect?,
+    isZeroPadding: Boolean? = null,
+    onDismiss: () -> Unit,
+    onResizeAndMove: () -> Unit,
+    onWidgetSettings: (() -> Unit)? = null,
+    widgetSettingsLabel: String = "Widget settings",
+    onNotificationHistory: (() -> Unit)? = null,
+    onTogglePadding: (() -> Unit)? = null,
+    onMoveToFolder: (() -> Unit)? = null,
+    onRestoreWidget: (() -> Unit)? = null,
+    onRemove: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val popupShape = RoundedCornerShape(22.dp)
+
+    AnchoredOverlayBox(
+        anchorRect = anchorRect,
+        isPointerStillDown = false,
+        maxPopupWidth = 288.dp,
+        maxPopupHeightFraction = 0.64f,
+        onDismiss = onDismiss
+    ) { popupModifier ->
+        Surface(
+            modifier = popupModifier.fillMaxWidth(),
+            shape = popupShape,
+            color = Color.Transparent,
+            shadowElevation = 16.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .frostedGlassSurface(
+                        palette = palette,
+                        shape = popupShape,
+                        surfaceColor = palette.dialogSurface,
+                        borderWidth = 1.dp,
+                        elevatedSheen = true
+                    )
+                    .verticalScroll(rememberScrollState())
+                    .padding(14.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = spanSubtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.primary
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = palette.divider)
+                Spacer(modifier = Modifier.height(4.dp))
+
+                ActionMenuRow(
+                    iconRes = R.drawable.ic_resize,
+                    label = "Resize & move",
+                    tint = palette.primary
+                ) {
+                    onDismiss()
+                    onResizeAndMove()
+                }
+
+                if (onRestoreWidget != null) {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_refresh,
+                        label = "Restore widget",
+                        tint = palette.primary
+                    ) {
+                        onDismiss()
+                        onRestoreWidget()
+                    }
+                }
+
+                if (onWidgetSettings != null) {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_settings,
+                        label = widgetSettingsLabel
+                    ) {
+                        onDismiss()
+                        onWidgetSettings()
+                    }
+                }
+
+                if (onNotificationHistory != null) {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_history,
+                        label = "Notification history"
+                    ) {
+                        onDismiss()
+                        onNotificationHistory()
+                    }
+                }
+
+                if (onTogglePadding != null && isZeroPadding != null) {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_resize,
+                        label = if (isZeroPadding) "Restore widget padding" else "Remove widget padding (0dp)"
+                    ) {
+                        onDismiss()
+                        onTogglePadding()
+                    }
+                }
+
+                if (onMoveToFolder != null) {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_drive_file_move,
+                        label = "Move into folder"
+                    ) {
+                        onDismiss()
+                        onMoveToFolder()
+                    }
+                }
+
+                HorizontalDivider(
+                    color = palette.divider,
+                    modifier = Modifier.padding(vertical = 4.dp)
+                )
+
+                ActionMenuRow(
+                    iconRes = R.drawable.ic_delete,
+                    label = "Remove widget",
+                    tint = palette.danger
+                ) {
+                    onDismiss()
+                    onRemove()
+                }
+            }
+        }
+    }
+}

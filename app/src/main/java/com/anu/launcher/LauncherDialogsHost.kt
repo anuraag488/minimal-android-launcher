@@ -9,12 +9,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.LauncherStateHolder
+import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.data.toImageBitmap
 import com.anu.launcher.data.toShapedIconBitmap
 import com.anu.launcher.model.AppInfo
@@ -48,6 +51,7 @@ import com.anu.launcher.ui.components.LauncherSettingsDialog
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.NotificationRuleEditorDialog
 import com.anu.launcher.ui.components.NotificationRuleEditorSeed
+import com.anu.launcher.ui.components.NotificationHistoryDialog
 import com.anu.launcher.ui.components.NotificationRulesDialog
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.PickFolderForWidgetDialog
@@ -115,6 +119,8 @@ internal fun LauncherDialogsHost(
     LauncherNotificationDialogsHost(
         ui = ui,
         stateHolder = stateHolder,
+        appsByKey = appsByKey,
+        appIconByPackage = appIconByPackage,
         hasNotificationAccess = hasNotificationAccess,
         visibleNotifications = visibleNotifications,
         callbacks = callbacks
@@ -426,6 +432,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
     hasContactsPermission: Boolean,
     callbacks: LauncherActivityCallbacks
 ) {
+    val context = LocalContext.current
     val launcherState = stateHolder.state
 
     if (ui.isHomeMenuOpen) {
@@ -515,7 +522,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
             onToggleShowMostUsedFolderInDrawer = { stateHolder.setShowMostUsedFolderInDrawer(it) },
             onToggleShowNotificationsFolderInDrawer = { stateHolder.setShowNotificationsFolderInDrawer(it) },
             onToggleShowDrawerSections = { stateHolder.setShowDrawerSections(it) },
-            onMoveDrawerSection = { section, delta -> stateHolder.moveDrawerSection(section, delta) },
+            onReorderDrawerSections = { order -> stateHolder.setDrawerSectionOrder(order) },
             onToggleDrawerSectionVisibility = { section -> stateHolder.toggleDrawerSectionVisibility(section) },
             onResetDrawerSectionOrder = {
                 stateHolder.resetDrawerSectionOrder()
@@ -542,6 +549,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 callbacks.onShowToast("Most-used history cleared")
             },
             onIconSizePercentChange = { stateHolder.setIconSizePercent(it) },
+            onIconLabelSizeSpChange = { stateHolder.setIconLabelSizeSp(it) },
             onIconShapeChange = { stateHolder.setIconShape(it) },
             onToggleNormalizeIconSizes = { stateHolder.setNormalizeIconSizes(it) },
             onToggleReshapeLegacyIcons = { stateHolder.setReshapeLegacyIcons(it) },
@@ -568,6 +576,18 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 stateHolder.setNotificationCloseButtonMode(show, onLeft)
             },
             onNotificationCornerRadiusChange = { stateHolder.setNotificationCornerRadiusDp(it) },
+            onNotificationTextScaleChange = { stateHolder.setNotificationTextScalePercent(it) },
+            onNotificationItemSpacingChange = { stateHolder.setNotificationItemSpacingDp(it) },
+            onNotificationCardPaddingChange = { stateHolder.setNotificationCardPaddingDp(it) },
+            onToggleShowNotificationCardHeader = { stateHolder.setShowNotificationCardHeader(it) },
+            onNotificationMaxVisibleCountChange = { stateHolder.setNotificationMaxVisibleCount(it) },
+            onToggleAutoCollapseEmptyNotifications = { stateHolder.setAutoCollapseEmptyNotifications(it) },
+            onToggleNotificationHistoryEnabled = { stateHolder.setNotificationHistoryEnabled(it) },
+            onNotificationHistoryLimitChange = { limit ->
+                stateHolder.setNotificationHistoryLimit(limit)
+                NotificationHistoryStore.trimToLimit(context, limit)
+            },
+            onOpenNotificationHistory = { ui.isNotificationHistoryOpen = true },
             onOpenNotificationRules = { ui.isNotificationRulesOpen = true },
             onToggleShowWeatherInNotificationCard = { stateHolder.setShowWeatherInNotificationCard(it) },
             onConfigureWeatherClick = { ui.isWeatherConfigOpen = true },
@@ -616,7 +636,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
             pinnedShortcuts = launcherState.pinnedShortcuts,
             shortcutIcons = ui.shortcutIcons,
             iconShape = launcherState.settings.iconShape,
-            onMoveItem = { token, delta -> stateHolder.movePinnedDrawerItem(token, delta) },
+            onReorderTokens = { tokens -> stateHolder.setPinnedDrawerItemOrder(tokens) },
             onUnpinToken = { token ->
                 val appKey = DrawerPinnedItemKeys.appKeyFrom(token)
                 val scId = DrawerPinnedItemKeys.shortcutIdFrom(token)
@@ -669,10 +689,13 @@ private fun LauncherHomeAndSettingsDialogsHost(
 private fun LauncherNotificationDialogsHost(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
+    appsByKey: Map<String, AppInfo>,
+    appIconByPackage: Map<String, ImageBitmap?>,
     hasNotificationAccess: Boolean,
     visibleNotifications: List<ActiveNotificationItem>,
     callbacks: LauncherActivityCallbacks
 ) {
+    val context = LocalContext.current
     val launcherState = stateHolder.state
 
     ui.appNotificationDialogTarget?.let { targetApp ->
@@ -777,6 +800,39 @@ private fun LauncherNotificationDialogsHost(
                 ui.isAllNotificationsDialogOpen = false
                 ui.isNotificationRulesOpen = true
             }
+        )
+    }
+
+    if (ui.isNotificationHistoryOpen) {
+        NotificationHistoryStore.ensureLoaded(context)
+        val historyEntries by NotificationHistoryStore.entries.collectAsState()
+        NotificationHistoryDialog(
+            entries = historyEntries,
+            historyEnabled = launcherState.settings.notificationHistoryEnabled,
+            appIconByPackage = appIconByPackage,
+            onDismiss = { ui.isNotificationHistoryOpen = false },
+            onOpenAppPackage = { pkg ->
+                val app = appsByKey.values.firstOrNull { it.packageName == pkg }
+                if (app != null) {
+                    stateHolder.recordAppLaunch(app.key)
+                    callbacks.onLaunchApp(app)
+                } else {
+                    val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)
+                    if (launchIntent != null) {
+                        runCatching { context.startActivity(launchIntent) }
+                    } else {
+                        callbacks.onShowToast("App not installed")
+                    }
+                }
+            },
+            onDeleteEntry = { entryId ->
+                NotificationHistoryStore.deleteEntry(context, entryId)
+            },
+            onClearAll = {
+                NotificationHistoryStore.clearAll(context)
+                callbacks.onShowToast("Notification history cleared")
+            },
+            onCopiedToast = { msg -> callbacks.onShowToast(msg) }
         )
     }
 
@@ -1237,6 +1293,36 @@ private fun LauncherItemPickerDialogsHost(
                             callbacks.onShowToast(
                                 if (added) "Notifications shortcut added to App Drawer"
                                 else "Notifications shortcut is already in App Drawer"
+                            )
+                        }
+                    }
+                }
+            ),
+            LauncherBuiltinShortcutOption(
+                id = "launcher_notification_history",
+                label = "Notification History",
+                subtitle = "Search and review past notifications",
+                iconRes = R.drawable.ic_history,
+                searchKeywords = "notification history log past dismissed alerts",
+                onSelect = {
+                    ui.shortcutPickerDestination = null
+                    val histSc = LauncherBuiltinShortcuts.notificationHistoryShortcut()
+                    when (dest) {
+                        is PinDestination.HomePageTarget -> {
+                            stateHolder.addPinnedShortcutToHome(histSc, dest.pageIndex)
+                            callbacks.onShowToast("Notification History shortcut added to Page ${dest.pageIndex + 1}")
+                        }
+                        is PinDestination.FolderTarget -> {
+                            stateHolder.addPinnedShortcutToFolder(histSc, dest.folderId)
+                            val fName = launcherState.folders[dest.folderId]?.name ?: "folder"
+                            callbacks.onShowToast("Notification History shortcut added to $fName")
+                        }
+                        PinDestination.DrawerTarget -> {
+                            val (scId, added) = stateHolder.addPinnedShortcutToDrawerReturningId(histSc)
+                            ui.emitPickerAutoSelect("shortcut:$scId")
+                            callbacks.onShowToast(
+                                if (added) "Notification History shortcut added to App Drawer"
+                                else "Notification History shortcut is already in App Drawer"
                             )
                         }
                     }

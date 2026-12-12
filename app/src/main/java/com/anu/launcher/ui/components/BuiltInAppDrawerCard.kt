@@ -6,11 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,12 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -51,7 +45,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.AppRepository
@@ -61,6 +54,8 @@ import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.DragPayload
+import com.anu.launcher.model.DrawerFilterMode
+import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
@@ -87,8 +82,9 @@ class AppDrawerWidgetHostBridge(
     val onWidgetSearchQueryChange: (widgetId: String, query: String) -> Unit,
     val getWidgetAzLetter: (widgetId: String) -> String?,
     val onWidgetAzLetterChange: (widgetId: String, letter: String?) -> Unit,
-    val getWidgetShowHidden: (widgetId: String) -> Boolean = { false },
-    val onWidgetToggleShowHidden: (widgetId: String) -> Unit = {},
+    val getWidgetFilterMode: (widgetId: String) -> DrawerFilterMode = { DrawerFilterMode.ALL },
+    val onWidgetSelectFilterMode: (widgetId: String, mode: DrawerFilterMode) -> Unit = { _, _ -> },
+    val onSelectSortMode: (DrawerSortMode) -> Unit = {},
     val isDraggingOverHome: Boolean,
     val isDraggingDrawerAppInDrawer: Boolean,
     val draggedAppKey: String?,
@@ -207,19 +203,19 @@ fun BuiltInAppDrawerCard(
 
     var fallbackSearchQuery by remember(item.id) { mutableStateOf("") }
     var fallbackAzLetter by remember(item.id) { mutableStateOf<String?>(null) }
-    var fallbackShowHidden by remember(item.id) { mutableStateOf(false) }
+    var fallbackFilterMode by remember(item.id) { mutableStateOf(DrawerFilterMode.ALL) }
     var scrollToTopTrigger by remember(item.id) { mutableStateOf(0) }
     val widgetSearchQuery = bridge?.getWidgetSearchQuery?.invoke(item.id) ?: fallbackSearchQuery
     val widgetAzLetter = bridge?.getWidgetAzLetter?.invoke(item.id) ?: fallbackAzLetter
-    val widgetShowHidden = bridge?.getWidgetShowHidden?.invoke(item.id) ?: fallbackShowHidden
+    val widgetFilterMode = bridge?.getWidgetFilterMode?.invoke(item.id) ?: fallbackFilterMode
     val setWidgetSearchQuery: (String) -> Unit = { q ->
         if (bridge != null) bridge.onWidgetSearchQueryChange(item.id, q) else fallbackSearchQuery = q
     }
     val setWidgetAzLetter: (String?) -> Unit = { letter ->
         if (bridge != null) bridge.onWidgetAzLetterChange(item.id, letter) else fallbackAzLetter = letter
     }
-    val toggleWidgetShowHidden: () -> Unit = {
-        if (bridge != null) bridge.onWidgetToggleShowHidden(item.id) else fallbackShowHidden = !fallbackShowHidden
+    val selectWidgetFilterMode: (DrawerFilterMode) -> Unit = { mode ->
+        if (bridge != null) bridge.onWidgetSelectFilterMode(item.id, mode) else fallbackFilterMode = mode
     }
     var widgetAppShortcuts by remember(item.id) { mutableStateOf<List<AvailableAppShortcutItem>>(emptyList()) }
     var widgetContacts by remember(item.id) { mutableStateOf<List<ContactInfo>>(emptyList()) }
@@ -314,101 +310,7 @@ fun BuiltInAppDrawerCard(
                     bottom = if (isResizing) 10.dp else 6.dp
                 )
         ) {
-            if (isResizing) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onGloballyPositioned { coords ->
-                            barPosHolder.coords = coords
-                            barPosHolder.rootPos = coords.positionInRoot()
-                        }
-                        .clip(RoundedCornerShape(headerBarRadius))
-                        .background(palette.cardSurfaceElevated)
-                        .pointerInput(item.id) {
-                            var lastRootPos = Offset.Zero
-                            detectDragGestures(
-                                onDragStart = { localOffset ->
-                                    val cur = latestItem
-                                    val startRoot = barPosHolder.coords
-                                        ?.takeIf { it.isAttached }
-                                        ?.localToRoot(localOffset)
-                                        ?: (barPosHolder.rootPos + localOffset)
-                                    lastRootPos = startRoot
-                                    latestStartDrag(
-                                        DragPayload.HomeAppDrawerWidget(
-                                            itemId = cur.id,
-                                            colSpan = cur.colSpan,
-                                            rowSpan = cur.rowSpan,
-                                            sourcePageIndex = latestPage
-                                        ),
-                                        startRoot
-                                    )
-                                },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    val curRoot = barPosHolder.coords
-                                        ?.takeIf { it.isAttached }
-                                        ?.localToRoot(change.position)
-                                    val rootDelta = if (curRoot != null) {
-                                        val d = curRoot - lastRootPos
-                                        lastRootPos = curRoot
-                                        d
-                                    } else {
-                                        dragAmount
-                                    }
-                                    latestDragDelta(rootDelta)
-                                },
-                                onDragEnd = { latestEndDrag() },
-                                onDragCancel = { latestCancelDrag() }
-                            )
-                        }
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_drag_handle),
-                            contentDescription = "Drag to move",
-                            tint = palette.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "${HomeGridConfig.formatSubSpan(item.colSpan)}×${HomeGridConfig.formatSubSpan(item.rowSpan)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SubGridNudgePill("W−") { onResizeSpan(item.colSpan - 1, item.rowSpan) }
-                        SubGridNudgePill("W+") { onResizeSpan(item.colSpan + 1, item.rowSpan) }
-                        SubGridNudgePill("H−") { onResizeSpan(item.colSpan, item.rowSpan - 1) }
-                        SubGridNudgePill("H+") { onResizeSpan(item.colSpan, item.rowSpan + 1) }
-                        IconButton(onClick = onRemoveCard, modifier = Modifier.size(26.dp)) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_delete),
-                                contentDescription = "Remove App Drawer widget",
-                                tint = palette.danger,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        IconButton(onClick = onFinishResize, modifier = Modifier.size(28.dp)) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_check),
-                                contentDescription = "Done",
-                                tint = palette.secondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-            } else {
+            if (!isResizing) {
                 // Sleek App Drawer-style top handle strip: long-press or tap resize icon to resize/move; swipe down triggers Home swipe-down
                 val handleSwipeAction = bridge?.onSwipeDownAtTop
                 val handleSwipeThresholdPx = with(LocalDensity.current) { 44.dp.toPx() }
@@ -503,8 +405,9 @@ fun BuiltInAppDrawerCard(
                     notifications = notifications,
                     searchQuery = widgetSearchQuery,
                     selectedAzLetter = widgetAzLetter,
-                    showHiddenItems = widgetShowHidden,
-                    onToggleShowHiddenItems = toggleWidgetShowHidden,
+                    filterMode = widgetFilterMode,
+                    onSelectFilterMode = selectWidgetFilterMode,
+                    onSelectSortMode = { mode -> bridge?.onSelectSortMode?.invoke(mode) },
                     autoFocusSearch = false,
                     refreshKey = refreshKey,
                     scrollToTopTrigger = scrollToTopTrigger,
@@ -676,6 +579,54 @@ fun BuiltInAppDrawerCard(
         }
 
         if (isResizing) {
+            // Pure Option 2 resize overlay: drag anywhere inside to move, drag 8 border handles to resize, tap ✓ or outside to finish
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(14.dp)
+                    .onGloballyPositioned { coords ->
+                        barPosHolder.coords = coords
+                        barPosHolder.rootPos = coords.positionInRoot()
+                    }
+                    .pointerInput(item.id) {
+                        var lastRootPos = Offset.Zero
+                        detectDragGestures(
+                            onDragStart = { localOffset ->
+                                val cur = latestItem
+                                val startRoot = barPosHolder.coords
+                                    ?.takeIf { it.isAttached }
+                                    ?.localToRoot(localOffset)
+                                    ?: (barPosHolder.rootPos + localOffset)
+                                lastRootPos = startRoot
+                                latestStartDrag(
+                                    DragPayload.HomeAppDrawerWidget(
+                                        itemId = cur.id,
+                                        colSpan = cur.colSpan,
+                                        rowSpan = cur.rowSpan,
+                                        sourcePageIndex = latestPage
+                                    ),
+                                    startRoot
+                                )
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                val curRoot = barPosHolder.coords
+                                    ?.takeIf { it.isAttached }
+                                    ?.localToRoot(change.position)
+                                val rootDelta = if (curRoot != null) {
+                                    val d = curRoot - lastRootPos
+                                    lastRootPos = curRoot
+                                    d
+                                } else {
+                                    dragAmount
+                                }
+                                latestDragDelta(rootDelta)
+                            },
+                            onDragEnd = { latestEndDrag() },
+                            onDragCancel = { latestCancelDrag() }
+                        )
+                    }
+            )
             WidgetResizeHandlesOverlay(
                 itemId = item.id,
                 currentRect = item.gridRect(),
@@ -686,6 +637,13 @@ fun BuiltInAppDrawerCard(
                 subCellWidthPx = subCellWidthPx,
                 subCellHeightPx = subCellHeightPx,
                 onResizeRect = onResizeRect
+            )
+            WidgetResizeFloatingDoneChip(
+                spanLabel = "${HomeGridConfig.formatSubSpan(item.colSpan)}×${HomeGridConfig.formatSubSpan(item.rowSpan)}",
+                onFinish = onFinishResize,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 14.dp)
             )
         }
     }

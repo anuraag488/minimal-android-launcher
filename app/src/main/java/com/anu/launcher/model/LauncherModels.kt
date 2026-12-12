@@ -320,6 +320,31 @@ enum class DrawerAzPadPosition(
     }
 }
 
+enum class DrawerFilterMode(
+    val label: String
+) {
+    ALL("All"),
+    FOLDERS("Folders"),
+    ADDED("Added"),
+    HIDDEN("Hidden")
+}
+
+enum class DrawerSortMode(
+    val storageKey: String,
+    val label: String
+) {
+    SMART("smart", "Smart"),
+    NAME("name", "Name"),
+    RECENTLY_INSTALLED("recently_installed", "Recently Installed"),
+    RECENTLY_UPDATED("recently_updated", "Recently Updated");
+
+    companion object {
+        fun fromStorageKey(key: String?): DrawerSortMode {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SMART
+        }
+    }
+}
+
 enum class DrawerScrollTopPosition(
     val storageKey: String,
     val label: String
@@ -499,6 +524,11 @@ object IconAppearanceConfig {
     const val MIN_SIZE_PERCENT = 70
     const val MAX_SIZE_PERCENT = 180
     const val SIZE_STEP_PERCENT = 5
+
+    const val DEFAULT_LABEL_SIZE_SP = 11
+    const val MIN_LABEL_SIZE_SP = 8
+    const val MAX_LABEL_SIZE_SP = 18
+    const val LABEL_SIZE_STEP_SP = 1
 }
 
 object LayoutSpacingConfig {
@@ -550,6 +580,30 @@ object NotificationWidgetConfig {
     const val MIN_SNOOZE_MINUTES = 5
     const val MAX_SNOOZE_MINUTES = 240
     val SNOOZE_PRESETS_MINUTES = listOf(15, 30, 60, 120)
+
+    const val DEFAULT_TEXT_SCALE_PERCENT = 100
+    const val MIN_TEXT_SCALE_PERCENT = 80
+    const val MAX_TEXT_SCALE_PERCENT = 130
+    const val TEXT_SCALE_STEP_PERCENT = 5
+
+    const val DEFAULT_ITEM_SPACING_DP = 6
+    const val MIN_ITEM_SPACING_DP = 2
+    const val MAX_ITEM_SPACING_DP = 14
+    const val ITEM_SPACING_STEP_DP = 2
+
+    const val DEFAULT_CARD_PADDING_DP = 8
+    const val MIN_CARD_PADDING_DP = 2
+    const val MAX_CARD_PADDING_DP = 16
+    const val CARD_PADDING_STEP_DP = 2
+
+    const val DEFAULT_MAX_VISIBLE_COUNT = 0
+    const val MIN_MAX_VISIBLE_COUNT = 0
+    const val MAX_MAX_VISIBLE_COUNT = 20
+
+    const val DEFAULT_HISTORY_LIMIT = 100
+    const val MIN_HISTORY_LIMIT = 20
+    const val MAX_HISTORY_LIMIT = 500
+    const val HISTORY_LIMIT_STEP = 20
 
     fun formatSnoozeLabel(minutes: Int): String = when {
         minutes < 60 -> "${minutes}m"
@@ -844,7 +898,9 @@ data class AppInfo(
     val label: String,
     val packageName: String,
     val activityName: String,
-    val icon: ImageBitmap?
+    val icon: ImageBitmap?,
+    val firstInstallTime: Long = 0L,
+    val lastUpdateTime: Long = 0L
 ) {
     val key: String get() = "$packageName/$activityName"
 }
@@ -882,6 +938,8 @@ object LauncherBuiltinShortcuts {
     const val LOCK_SCREEN_URI = "launcher://builtin/lock_screen"
     const val ALL_NOTIFICATIONS_ID = "builtin_all_notifications"
     const val ALL_NOTIFICATIONS_URI = "launcher://builtin/all_notifications"
+    const val NOTIFICATION_HISTORY_ID = "builtin_notification_history"
+    const val NOTIFICATION_HISTORY_URI = "launcher://builtin/notification_history"
 
     fun lockScreenShortcut(): PinnedShortcut = PinnedShortcut(
         id = LOCK_SCREEN_ID,
@@ -900,11 +958,24 @@ object LauncherBuiltinShortcuts {
     fun isLockScreen(shortcut: PinnedShortcut): Boolean =
         shortcut.intentUri == LOCK_SCREEN_URI || shortcut.id == LOCK_SCREEN_ID
 
+    fun notificationHistoryShortcut(): PinnedShortcut = PinnedShortcut(
+        id = NOTIFICATION_HISTORY_ID,
+        label = "Notification History",
+        packageName = PACKAGE_NAME,
+        intentUri = NOTIFICATION_HISTORY_URI
+    )
+
     fun isAllNotifications(shortcut: PinnedShortcut): Boolean =
         shortcut.intentUri == ALL_NOTIFICATIONS_URI || shortcut.id == ALL_NOTIFICATIONS_ID
 
+    fun isNotificationHistory(shortcut: PinnedShortcut): Boolean =
+        shortcut.intentUri == NOTIFICATION_HISTORY_URI || shortcut.id == NOTIFICATION_HISTORY_ID
+
     fun isBuiltin(shortcut: PinnedShortcut): Boolean =
-        shortcut.packageName == PACKAGE_NAME || isLockScreen(shortcut) || isAllNotifications(shortcut)
+        shortcut.packageName == PACKAGE_NAME ||
+            isLockScreen(shortcut) ||
+            isAllNotifications(shortcut) ||
+            isNotificationHistory(shortcut)
 }
 
 data class PinnedShortcut(
@@ -1108,6 +1179,7 @@ data class LauncherSettings(
     val drawerAzPadWidthPercent: Int = DrawerLayoutConfig.DEFAULT_AZ_PAD_WIDTH_PERCENT,
     val drawerAzPadDimBackground: Boolean = false,
     val drawerScrollTopPosition: DrawerScrollTopPosition = DrawerScrollTopPosition.RIGHT,
+    val drawerSortMode: DrawerSortMode = DrawerSortMode.SMART,
     val subGridPositioning: Boolean = true,
     val lockLayoutEditing: Boolean = false,
     val showNotificationsInNotificationCard: Boolean = true,
@@ -1123,6 +1195,14 @@ data class LauncherSettings(
     val showNotificationCloseButton: Boolean = true,
     val notificationCloseButtonOnLeft: Boolean = false,
     val notificationCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
+    val notificationTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_TEXT_SCALE_PERCENT,
+    val notificationItemSpacingDp: Int = NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP,
+    val notificationCardPaddingDp: Int = NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP,
+    val showNotificationCardHeader: Boolean = true,
+    val notificationMaxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
+    val autoCollapseEmptyNotifications: Boolean = false,
+    val notificationHistoryEnabled: Boolean = true,
+    val notificationHistoryLimit: Int = NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT,
     val showMostUsedAppsInDrawer: Boolean = true,
     val showMostUsedFolderInDrawer: Boolean = true,
     val showNotificationsFolderInDrawer: Boolean = true,
@@ -1149,6 +1229,7 @@ data class LauncherSettings(
     val recentSearchStyle: RecentSearchStyleOption = RecentSearchStyleOption.ICON_GRID,
     val recentSearchCornerRadiusDp: Int = RecentSearchConfig.DEFAULT_CORNER_RADIUS_DP,
     val iconSizePercent: Int = IconAppearanceConfig.DEFAULT_SIZE_PERCENT,
+    val iconLabelSizeSp: Int = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP,
     val iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     val normalizeIconSizes: Boolean = true,
     val reshapeLegacyIcons: Boolean = true,

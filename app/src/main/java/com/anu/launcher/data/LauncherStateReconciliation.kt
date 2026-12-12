@@ -38,6 +38,7 @@ internal fun pruneEmptyPagesFromState(current: LauncherState): LauncherState {
 internal fun shortcutCanonicalKey(sc: PinnedShortcut): String = when {
     LauncherBuiltinShortcuts.isLockScreen(sc) -> "builtin:lock_screen"
     LauncherBuiltinShortcuts.isAllNotifications(sc) -> "builtin:all_notifications"
+    LauncherBuiltinShortcuts.isNotificationHistory(sc) -> "builtin:notification_history"
     !sc.shortcutId.isNullOrBlank() -> "sc:${sc.packageName}/${sc.shortcutId}"
     !sc.intentUri.isNullOrBlank() -> "uri:${sc.intentUri}"
     else -> "id:${sc.id}"

@@ -12,6 +12,8 @@ import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerAzRailPosition
+import com.anu.launcher.model.DrawerFilterMode
+import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
@@ -125,9 +127,14 @@ internal class AppDrawerCatalogData(
     val manuallyHiddenAppKeys: Set<String>,
     val manuallyHiddenShortcutIds: Set<String>,
     val manuallyHiddenContactKeys: Set<String>,
+    val totalCreatedFoldersCount: Int,
+    val totalAddedItemsCount: Int,
     val totalHiddenItemsCount: Int,
+    val filteredAllFolders: List<LauncherFolder>,
+    val filteredAddedTiles: List<DrawerUnifiedTile>,
     val filteredHiddenFolders: List<LauncherFolder>,
     val filteredHiddenTiles: List<DrawerUnifiedTile>,
+    val sortedFlatTiles: List<DrawerUnifiedTile>,
     val hasReorderablePinnedItems: Boolean,
     val showOtherAppsSection: Boolean,
     val pinnedDrawerTiles: List<ResolvedPinnedDrawerTile>,
@@ -161,7 +168,8 @@ internal fun rememberAppDrawerCatalogData(
     hasContactsPermission: Boolean,
     notifications: List<ActiveNotificationItem>,
     searchQuery: String,
-    showHiddenItems: Boolean,
+    filterMode: DrawerFilterMode,
+    sortMode: DrawerSortMode,
     refreshKey: Int,
     drawerCols: Int
 ): AppDrawerCatalogData {
@@ -214,16 +222,69 @@ internal fun rememberAppDrawerCatalogData(
     }
     val totalHiddenItemsCount = allHiddenDrawerFolders.size + allHiddenDrawerTiles.size
 
-    val filteredHiddenFolders = remember(allHiddenDrawerFolders, searchQuery, showHiddenItems) {
-        if (!showHiddenItems) emptyList()
+    val allCreatedFolders = remember(state.folders) {
+        state.folders.values
+            .filterNot { SmartFolders.isSmartFolder(it.id) }
+            .sortedBy { it.name.lowercase() }
+    }
+    val totalCreatedFoldersCount = allCreatedFolders.size
+
+    val allAddedTiles = remember(
+        state.pinnedShortcuts,
+        state.cachedContacts,
+        state.drawerShortcutIds,
+        state.drawerContactLookupKeys,
+        state.folders,
+        state.pages
+    ) {
+        val addedShortcuts = state.pinnedShortcuts.values
+            .distinctBy { sc ->
+                if (!sc.shortcutId.isNullOrBlank()) "${sc.packageName}/${sc.shortcutId}" else sc.id
+            }
+            .map { DrawerUnifiedTile.ShortcutTile(it) }
+        val addedContacts = state.cachedContacts.values
+            .map { DrawerUnifiedTile.ContactTile(it) }
+        (addedShortcuts + addedContacts).sortedBy { it.sortLabel.lowercase() }
+    }
+    val totalAddedItemsCount = allAddedTiles.size
+
+    val filteredAllFolders = remember(allCreatedFolders, searchQuery, filterMode) {
+        if (filterMode != DrawerFilterMode.FOLDERS) emptyList()
+        else {
+            val q = searchQuery.trim()
+            if (q.isEmpty()) allCreatedFolders
+            else allCreatedFolders.filter { it.name.contains(q, ignoreCase = true) }
+        }
+    }
+    val filteredAddedTiles = remember(allAddedTiles, searchQuery, filterMode) {
+        if (filterMode != DrawerFilterMode.ADDED) emptyList()
+        else {
+            val q = searchQuery.trim()
+            if (q.isEmpty()) allAddedTiles
+            else allAddedTiles.filter { tile ->
+                when (tile) {
+                    is DrawerUnifiedTile.AppTile ->
+                        AppSearchMatcher.labelOrPackageMatchRank(tile.app.label, tile.app.packageName, q) >= 0
+                    is DrawerUnifiedTile.ShortcutTile ->
+                        AppSearchMatcher.labelOrPackageMatchRank(tile.shortcut.label, tile.shortcut.packageName, q) >= 0
+                    is DrawerUnifiedTile.ContactTile ->
+                        AppSearchMatcher.labelOrPackageMatchRank(tile.contact.displayName, "", q) >= 0 ||
+                            tile.contact.primaryPhone?.contains(q, ignoreCase = true) == true
+                }
+            }
+        }
+    }
+
+    val filteredHiddenFolders = remember(allHiddenDrawerFolders, searchQuery, filterMode) {
+        if (filterMode != DrawerFilterMode.HIDDEN) emptyList()
         else {
             val q = searchQuery.trim()
             if (q.isEmpty()) allHiddenDrawerFolders
             else allHiddenDrawerFolders.filter { it.name.contains(q, ignoreCase = true) }
         }
     }
-    val filteredHiddenTiles = remember(allHiddenDrawerTiles, searchQuery, showHiddenItems) {
-        if (!showHiddenItems) emptyList()
+    val filteredHiddenTiles = remember(allHiddenDrawerTiles, searchQuery, filterMode) {
+        if (filterMode != DrawerFilterMode.HIDDEN) emptyList()
         else {
             val q = searchQuery.trim()
             if (q.isEmpty()) allHiddenDrawerTiles
@@ -745,13 +806,39 @@ internal fun rememberAppDrawerCatalogData(
     }
     val visibleContacts = if (isSearching && hasContactsPermission) contactSearchResults else emptyList()
 
+    val sortedFlatTiles = remember(unifiedTiles, sortMode, isSearching) {
+        if (isSearching || sortMode == DrawerSortMode.SMART) {
+            emptyList()
+        } else {
+            when (sortMode) {
+                DrawerSortMode.SMART -> emptyList()
+                DrawerSortMode.NAME -> unifiedTiles.sortedBy { it.sortLabel.lowercase() }
+                DrawerSortMode.RECENTLY_INSTALLED -> unifiedTiles.sortedWith(
+                    compareByDescending<DrawerUnifiedTile> { tile ->
+                        if (tile is DrawerUnifiedTile.AppTile) tile.app.firstInstallTime else -1L
+                    }.thenBy { it.sortLabel.lowercase() }
+                )
+                DrawerSortMode.RECENTLY_UPDATED -> unifiedTiles.sortedWith(
+                    compareByDescending<DrawerUnifiedTile> { tile ->
+                        if (tile is DrawerUnifiedTile.AppTile) tile.app.lastUpdateTime else -1L
+                    }.thenBy { it.sortLabel.lowercase() }
+                )
+            }
+        }
+    }
+
     return AppDrawerCatalogData(
         manuallyHiddenAppKeys = manuallyHiddenAppKeys,
         manuallyHiddenShortcutIds = manuallyHiddenShortcutIds,
         manuallyHiddenContactKeys = manuallyHiddenContactKeys,
+        totalCreatedFoldersCount = totalCreatedFoldersCount,
+        totalAddedItemsCount = totalAddedItemsCount,
         totalHiddenItemsCount = totalHiddenItemsCount,
+        filteredAllFolders = filteredAllFolders,
+        filteredAddedTiles = filteredAddedTiles,
         filteredHiddenFolders = filteredHiddenFolders,
         filteredHiddenTiles = filteredHiddenTiles,
+        sortedFlatTiles = sortedFlatTiles,
         hasReorderablePinnedItems = hasReorderablePinnedItems,
         showOtherAppsSection = showOtherAppsSection,
         pinnedDrawerTiles = pinnedDrawerTiles,
@@ -773,7 +860,7 @@ internal fun rememberAppDrawerAzData(
     allApps: List<AppInfo>,
     catalog: AppDrawerCatalogData,
     selectedAzLetter: String?,
-    showHiddenItems: Boolean,
+    filterMode: DrawerFilterMode,
     isAnyDragActive: Boolean,
     azRailPosition: DrawerAzRailPosition,
     isBottomAzPadMode: Boolean,
@@ -869,10 +956,10 @@ internal fun rememberAppDrawerAzData(
         manuallyHiddenShortcutIds,
         manuallyHiddenContactKeys,
         isSearching,
-        showHiddenItems,
+        filterMode,
         azRailPosition
     ) {
-        if (azRailPosition == DrawerAzRailPosition.OFF || isSearching || showHiddenItems) {
+        if (azRailPosition == DrawerAzRailPosition.OFF || isSearching || filterMode != DrawerFilterMode.ALL) {
             emptyList()
         } else {
             val shortcutIds = LinkedHashSet<String>().apply {
@@ -977,7 +1064,7 @@ internal fun rememberAppDrawerAzData(
 
     val showAzRail = (azRailPosition == DrawerAzRailPosition.LEFT || azRailPosition == DrawerAzRailPosition.RIGHT) &&
         !isSearching &&
-        !showHiddenItems &&
+        filterMode == DrawerFilterMode.ALL &&
         !isAnyDragActive &&
         azRailEntries.size >= 2
 

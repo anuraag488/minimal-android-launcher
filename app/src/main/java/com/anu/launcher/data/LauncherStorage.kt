@@ -11,6 +11,7 @@ import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerScrollTopPosition
+import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.FolderGridConfig
@@ -240,6 +241,9 @@ class LauncherStorage(context: Context) {
             drawerScrollTopPosition = DrawerScrollTopPosition.fromStorageKey(
                 settingsObj?.optString("drawerScrollTopPosition")
             ),
+            drawerSortMode = DrawerSortMode.fromStorageKey(
+                settingsObj?.optString("drawerSortMode")
+            ),
             subGridPositioning = settingsObj?.optBoolean("subGridPositioning", true) ?: true,
             lockLayoutEditing = settingsObj?.optBoolean("lockLayoutEditing", false) ?: false,
             showNotificationsInNotificationCard = settingsObj?.optBoolean("showNotificationsInNotificationCard", true) ?: true,
@@ -278,6 +282,29 @@ class LauncherStorage(context: Context) {
                 settingsObj?.optInt("notificationCornerRadiusDp", NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP)
                     ?: NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP
                 ).coerceIn(NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CORNER_RADIUS_DP),
+            notificationTextScalePercent = (
+                settingsObj?.optInt("notificationTextScalePercent", NotificationWidgetConfig.DEFAULT_TEXT_SCALE_PERCENT)
+                    ?: NotificationWidgetConfig.DEFAULT_TEXT_SCALE_PERCENT
+                ).coerceIn(NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT),
+            notificationItemSpacingDp = (
+                settingsObj?.optInt("notificationItemSpacingDp", NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP)
+                    ?: NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP
+                ).coerceIn(NotificationWidgetConfig.MIN_ITEM_SPACING_DP, NotificationWidgetConfig.MAX_ITEM_SPACING_DP),
+            notificationCardPaddingDp = (
+                settingsObj?.optInt("notificationCardPaddingDp", NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP)
+                    ?: NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP
+                ).coerceIn(NotificationWidgetConfig.MIN_CARD_PADDING_DP, NotificationWidgetConfig.MAX_CARD_PADDING_DP),
+            showNotificationCardHeader = settingsObj?.optBoolean("showNotificationCardHeader", true) ?: true,
+            notificationMaxVisibleCount = (
+                settingsObj?.optInt("notificationMaxVisibleCount", NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT)
+                    ?: NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT
+                ).coerceIn(NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT, NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT),
+            autoCollapseEmptyNotifications = settingsObj?.optBoolean("autoCollapseEmptyNotifications", false) ?: false,
+            notificationHistoryEnabled = settingsObj?.optBoolean("notificationHistoryEnabled", true) ?: true,
+            notificationHistoryLimit = (
+                settingsObj?.optInt("notificationHistoryLimit", NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT)
+                    ?: NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT
+                ).coerceIn(NotificationWidgetConfig.MIN_HISTORY_LIMIT, NotificationWidgetConfig.MAX_HISTORY_LIMIT),
             showMostUsedAppsInDrawer = DrawerSectionOption.MOST_USED !in parsedHiddenDrawerSections,
             showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
             showNotificationsFolderInDrawer = settingsObj?.optBoolean("showNotificationsFolderInDrawer", true) ?: true,
@@ -358,6 +385,10 @@ class LauncherStorage(context: Context) {
                 settingsObj?.optInt("iconSizePercent", IconAppearanceConfig.DEFAULT_SIZE_PERCENT)
                     ?: IconAppearanceConfig.DEFAULT_SIZE_PERCENT
                 ).coerceIn(IconAppearanceConfig.MIN_SIZE_PERCENT, IconAppearanceConfig.MAX_SIZE_PERCENT),
+            iconLabelSizeSp = (
+                settingsObj?.optInt("iconLabelSizeSp", IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP)
+                    ?: IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP
+                ).coerceIn(IconAppearanceConfig.MIN_LABEL_SIZE_SP, IconAppearanceConfig.MAX_LABEL_SIZE_SP),
             iconShape = IconShapeOption.fromStorageKey(settingsObj?.optString("iconShape")),
             normalizeIconSizes = settingsObj?.optBoolean("normalizeIconSizes", true) ?: true,
             reshapeLegacyIcons = settingsObj?.optBoolean("reshapeLegacyIcons", true) ?: true,
@@ -1048,6 +1079,7 @@ class LauncherStorage(context: Context) {
             put("drawerAzPadWidthPercent", state.settings.drawerAzPadWidthPercent)
             put("drawerAzPadDimBackground", state.settings.drawerAzPadDimBackground)
             put("drawerScrollTopPosition", state.settings.drawerScrollTopPosition.storageKey)
+            put("drawerSortMode", state.settings.drawerSortMode.storageKey)
             put("subGridPositioning", state.settings.subGridPositioning)
             put("lockLayoutEditing", state.settings.lockLayoutEditing)
             put("showNotificationsInNotificationCard", state.settings.showNotificationsInNotificationCard)
@@ -1063,6 +1095,14 @@ class LauncherStorage(context: Context) {
             put("showNotificationCloseButton", state.settings.showNotificationCloseButton)
             put("notificationCloseButtonOnLeft", state.settings.notificationCloseButtonOnLeft)
             put("notificationCornerRadiusDp", state.settings.notificationCornerRadiusDp)
+            put("notificationTextScalePercent", state.settings.notificationTextScalePercent)
+            put("notificationItemSpacingDp", state.settings.notificationItemSpacingDp)
+            put("notificationCardPaddingDp", state.settings.notificationCardPaddingDp)
+            put("showNotificationCardHeader", state.settings.showNotificationCardHeader)
+            put("notificationMaxVisibleCount", state.settings.notificationMaxVisibleCount)
+            put("autoCollapseEmptyNotifications", state.settings.autoCollapseEmptyNotifications)
+            put("notificationHistoryEnabled", state.settings.notificationHistoryEnabled)
+            put("notificationHistoryLimit", state.settings.notificationHistoryLimit)
             put("showMostUsedAppsInDrawer", state.settings.showMostUsedAppsInDrawer)
             put("showMostUsedFolderInDrawer", state.settings.showMostUsedFolderInDrawer)
             put("showNotificationsFolderInDrawer", state.settings.showNotificationsFolderInDrawer)
@@ -1107,6 +1147,7 @@ class LauncherStorage(context: Context) {
             put("recentSearchStyle", state.settings.recentSearchStyle.storageKey)
             put("recentSearchCornerRadiusDp", state.settings.recentSearchCornerRadiusDp)
             put("iconSizePercent", state.settings.iconSizePercent)
+            put("iconLabelSizeSp", state.settings.iconLabelSizeSp)
             put("iconShape", state.settings.iconShape.storageKey)
             put("normalizeIconSizes", state.settings.normalizeIconSizes)
             put("reshapeLegacyIcons", state.settings.reshapeLegacyIcons)

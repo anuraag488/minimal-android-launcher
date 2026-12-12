@@ -32,6 +32,16 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1629,11 +1639,12 @@ fun ReorderPinnedDrawerItemsDialog(
     pinnedShortcuts: Map<String, PinnedShortcut>,
     shortcutIcons: Map<String, ImageBitmap?>,
     iconShape: IconShapeOption,
-    onMoveItem: (token: String, delta: Int) -> Unit,
+    onReorderTokens: (List<String>) -> Unit,
     onUnpinToken: (token: String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val haptic = LocalHapticFeedback.current
     val resolvedRows = remember(orderedTokens, appsByKey, pinnedShortcuts) {
         orderedTokens.mapNotNull { token ->
             val appKey = DrawerPinnedItemKeys.appKeyFrom(token)
@@ -1645,6 +1656,13 @@ fun ReorderPinnedDrawerItemsDialog(
             }
         }
     }
+
+    var localTokens by remember(orderedTokens) { mutableStateOf(resolvedRows.map { it.first }) }
+    val rowsByToken = remember(resolvedRows) { resolvedRows.associateBy { it.first } }
+    var draggingToken by remember { mutableStateOf<String?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var rowHeightPx by remember { mutableIntStateOf(0) }
+    val latestOnReorder by rememberUpdatedState(onReorderTokens)
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
@@ -1683,7 +1701,7 @@ fun ReorderPinnedDrawerItemsDialog(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Use arrows to arrange pinned apps & shortcuts",
+                            text = "Drag the handle up or down to arrange pinned items",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted
                         )
@@ -1703,7 +1721,7 @@ fun ReorderPinnedDrawerItemsDialog(
             HorizontalDivider(color = palette.divider)
             Spacer(modifier = Modifier.height(10.dp))
 
-            if (resolvedRows.isEmpty()) {
+            if (localTokens.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1722,19 +1740,87 @@ fun ReorderPinnedDrawerItemsDialog(
                         .fillMaxWidth()
                         .weight(1f, fill = false)
                         .heightIn(max = 380.dp),
+                    userScrollEnabled = draggingToken == null,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(resolvedRows.size, key = { resolvedRows[it].first }) { idx ->
-                        val (token, entity, label) = resolvedRows[idx]
+                    items(localTokens.size, key = { localTokens[it] }) { idx ->
+                        val token = localTokens[idx]
+                        val rowData = rowsByToken[token] ?: return@items
+                        val (_, entity, label) = rowData
+                        val isDragging = draggingToken == token
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .zIndex(if (isDragging) 2f else 0f)
+                                .graphicsLayer {
+                                    translationY = if (isDragging) dragOffsetY else 0f
+                                    scaleX = if (isDragging) 1.02f else 1f
+                                    scaleY = if (isDragging) 1.02f else 1f
+                                }
+                                .onSizeChanged { if (it.height > 0) rowHeightPx = it.height }
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
-                                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                .background(if (isDragging) palette.cardSurfaceElevated else palette.cardSurfaceSubtle)
+                                .border(
+                                    width = if (isDragging) 1.5.dp else 0.75.dp,
+                                    color = if (isDragging) palette.primary else palette.borderSubtle,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .padding(start = 6.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .pointerInput(token) {
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                draggingToken = token
+                                                dragOffsetY = 0f
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragOffsetY += dragAmount.y
+                                                val stepPx = (rowHeightPx + 12).coerceAtLeast(48).toFloat()
+                                                val curIdx = localTokens.indexOf(token)
+                                                if (curIdx >= 0) {
+                                                    if (dragOffsetY > stepPx * 0.55f && curIdx < localTokens.lastIndex) {
+                                                        val mutable = localTokens.toMutableList()
+                                                        mutable.add(curIdx + 1, mutable.removeAt(curIdx))
+                                                        localTokens = mutable
+                                                        dragOffsetY -= stepPx
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    } else if (dragOffsetY < -stepPx * 0.55f && curIdx > 0) {
+                                                        val mutable = localTokens.toMutableList()
+                                                        mutable.add(curIdx - 1, mutable.removeAt(curIdx))
+                                                        localTokens = mutable
+                                                        dragOffsetY += stepPx
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    }
+                                                }
+                                            },
+                                            onDragEnd = {
+                                                draggingToken = null
+                                                dragOffsetY = 0f
+                                                latestOnReorder(localTokens)
+                                            },
+                                            onDragCancel = {
+                                                draggingToken = null
+                                                dragOffsetY = 0f
+                                                latestOnReorder(localTokens)
+                                            }
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_drag_handle),
+                                    contentDescription = "Drag $label to reorder",
+                                    tint = if (isDragging) palette.primary else palette.textMuted,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                             Text(
                                 text = "${idx + 1}.",
                                 style = MaterialTheme.typography.labelMedium,
@@ -1770,30 +1856,6 @@ fun ReorderPinnedDrawerItemsDialog(
                                     text = if (entity is AppInfo) "App" else "Shortcut",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.textMuted
-                                )
-                            }
-                            IconButton(
-                                onClick = { onMoveItem(token, -1) },
-                                enabled = idx > 0,
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_arrow_up),
-                                    contentDescription = "Move $label up",
-                                    tint = if (idx > 0) palette.textPrimary else palette.borderSubtle,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = { onMoveItem(token, +1) },
-                                enabled = idx < resolvedRows.lastIndex,
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_arrow_down),
-                                    contentDescription = "Move $label down",
-                                    tint = if (idx < resolvedRows.lastIndex) palette.textPrimary else palette.borderSubtle,
-                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                             IconButton(

@@ -14,6 +14,7 @@ import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerScrollTopPosition
+import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.FolderGridConfig
@@ -375,6 +376,58 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(notificationCornerRadiusDp = clamped)) }
     }
 
+    fun setNotificationTextScalePercent(percent: Int) {
+        val clamped = percent.coerceIn(
+            NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT
+        )
+        update { it.copy(settings = it.settings.copy(notificationTextScalePercent = clamped)) }
+    }
+
+    fun setNotificationItemSpacingDp(spacingDp: Int) {
+        val clamped = spacingDp.coerceIn(
+            NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
+            NotificationWidgetConfig.MAX_ITEM_SPACING_DP
+        )
+        update { it.copy(settings = it.settings.copy(notificationItemSpacingDp = clamped)) }
+    }
+
+    fun setNotificationCardPaddingDp(paddingDp: Int) {
+        val clamped = paddingDp.coerceIn(
+            NotificationWidgetConfig.MIN_CARD_PADDING_DP,
+            NotificationWidgetConfig.MAX_CARD_PADDING_DP
+        )
+        update { it.copy(settings = it.settings.copy(notificationCardPaddingDp = clamped)) }
+    }
+
+    fun setShowNotificationCardHeader(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showNotificationCardHeader = show)) }
+    }
+
+    fun setNotificationMaxVisibleCount(count: Int) {
+        val clamped = count.coerceIn(
+            NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
+            NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
+        )
+        update { it.copy(settings = it.settings.copy(notificationMaxVisibleCount = clamped)) }
+    }
+
+    fun setAutoCollapseEmptyNotifications(enabled: Boolean) {
+        update { it.copy(settings = it.settings.copy(autoCollapseEmptyNotifications = enabled)) }
+    }
+
+    fun setNotificationHistoryEnabled(enabled: Boolean) {
+        update { it.copy(settings = it.settings.copy(notificationHistoryEnabled = enabled)) }
+    }
+
+    fun setNotificationHistoryLimit(limit: Int) {
+        val clamped = limit.coerceIn(
+            NotificationWidgetConfig.MIN_HISTORY_LIMIT,
+            NotificationWidgetConfig.MAX_HISTORY_LIMIT
+        )
+        update { it.copy(settings = it.settings.copy(notificationHistoryLimit = clamped)) }
+    }
+
 
 
     fun addOrUpdateNotificationRule(rule: NotificationRule) {
@@ -561,6 +614,14 @@ class LauncherStateHolder(
             IconAppearanceConfig.MAX_SIZE_PERCENT
         )
         update { it.copy(settings = it.settings.copy(iconSizePercent = clamped)) }
+    }
+
+    fun setIconLabelSizeSp(sizeSp: Int) {
+        val clamped = sizeSp.coerceIn(
+            IconAppearanceConfig.MIN_LABEL_SIZE_SP,
+            IconAppearanceConfig.MAX_LABEL_SIZE_SP
+        )
+        update { it.copy(settings = it.settings.copy(iconLabelSizeSp = clamped)) }
     }
 
     fun setIconShape(shape: IconShapeOption) {
@@ -845,6 +906,10 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(drawerScrollTopPosition = position)) }
     }
 
+    fun setDrawerSortMode(mode: DrawerSortMode) {
+        update { it.copy(settings = it.settings.copy(drawerSortMode = mode)) }
+    }
+
     fun togglePinAppInDrawer(appKey: String): Boolean {
         if (appKey.isBlank()) return false
         var nowPinned = false
@@ -901,6 +966,20 @@ class LauncherStateHolder(
         return nowPinned
     }
 
+    fun setPinnedDrawerItemOrder(orderedTokens: List<String>) {
+        val clean = orderedTokens.distinct()
+        update { current ->
+            val currentTokens = current.orderedPinnedDrawerItemTokens()
+            val currentSet = currentTokens.toSet()
+            val sanitized = (clean.filter { it in currentSet } + currentTokens.filterNot { it in clean }).distinct()
+            current.copy(
+                pinnedDrawerItemOrder = sanitized,
+                pinnedDrawerAppKeys = sanitized.mapNotNull { DrawerPinnedItemKeys.appKeyFrom(it) },
+                pinnedDrawerShortcutIds = sanitized.mapNotNull { DrawerPinnedItemKeys.shortcutIdFrom(it) }
+            )
+        }
+    }
+
     fun movePinnedDrawerItem(token: String, delta: Int) {
         val ordered = state.orderedPinnedDrawerItemTokens().toMutableList()
         val idx = ordered.indexOf(token)
@@ -908,13 +987,7 @@ class LauncherStateHolder(
         if (idx < 0 || idx == targetIdx) return
         val moved = ordered.removeAt(idx)
         ordered.add(targetIdx, moved)
-        update { current ->
-            current.copy(
-                pinnedDrawerItemOrder = ordered,
-                pinnedDrawerAppKeys = ordered.mapNotNull { DrawerPinnedItemKeys.appKeyFrom(it) },
-                pinnedDrawerShortcutIds = ordered.mapNotNull { DrawerPinnedItemKeys.shortcutIdFrom(it) }
-            )
-        }
+        setPinnedDrawerItemOrder(ordered)
     }
 
     fun toggleHideDrawerItem(hiddenKey: String): Boolean {

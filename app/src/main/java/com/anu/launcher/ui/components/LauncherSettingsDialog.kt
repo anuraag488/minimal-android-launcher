@@ -97,7 +97,7 @@ fun LauncherSettingsDialog(
     onToggleShowMostUsedFolderInDrawer: (Boolean) -> Unit,
     onToggleShowNotificationsFolderInDrawer: (Boolean) -> Unit = {},
     onToggleShowDrawerSections: (Boolean) -> Unit,
-    onMoveDrawerSection: (DrawerSectionOption, Int) -> Unit = { _, _ -> },
+    onReorderDrawerSections: (List<DrawerSectionOption>) -> Unit = {},
     onToggleDrawerSectionVisibility: (DrawerSectionOption) -> Unit = {},
     onResetDrawerSectionOrder: () -> Unit = {},
     onToggleShowMostUsedFolderSections: (Boolean) -> Unit,
@@ -115,6 +115,7 @@ fun LauncherSettingsDialog(
     onClearRecentSearches: () -> Unit,
     onResetMostUsedHistory: () -> Unit,
     onIconSizePercentChange: (Int) -> Unit,
+    onIconLabelSizeSpChange: (Int) -> Unit = {},
     onIconShapeChange: (IconShapeOption) -> Unit,
     onToggleNormalizeIconSizes: (Boolean) -> Unit = {},
     onToggleReshapeLegacyIcons: (Boolean) -> Unit,
@@ -139,6 +140,15 @@ fun LauncherSettingsDialog(
     onNotificationSnoozeMinutesChange: (Int) -> Unit = {},
     onSetNotificationCloseButtonMode: (show: Boolean, onLeft: Boolean) -> Unit,
     onNotificationCornerRadiusChange: (Int) -> Unit,
+    onNotificationTextScaleChange: (Int) -> Unit = {},
+    onNotificationItemSpacingChange: (Int) -> Unit = {},
+    onNotificationCardPaddingChange: (Int) -> Unit = {},
+    onToggleShowNotificationCardHeader: (Boolean) -> Unit = {},
+    onNotificationMaxVisibleCountChange: (Int) -> Unit = {},
+    onToggleAutoCollapseEmptyNotifications: (Boolean) -> Unit = {},
+    onToggleNotificationHistoryEnabled: (Boolean) -> Unit = {},
+    onNotificationHistoryLimitChange: (Int) -> Unit = {},
+    onOpenNotificationHistory: () -> Unit = {},
     onOpenNotificationRules: () -> Unit,
     onToggleShowWeatherInNotificationCard: (Boolean) -> Unit,
     onConfigureWeatherClick: () -> Unit,
@@ -238,7 +248,7 @@ fun LauncherSettingsDialog(
     val spacingSummary = "Side ${settings.homeHorizontalMarginDp}dp • Vert ${settings.homeVerticalMarginDp}dp • Icon ${settings.iconTilePaddingDp}dp • Widget ${settings.widgetPaddingDp}dp"
 
     val iconsSummary = buildString {
-        append("${settings.iconSizePercent}% • ${settings.iconShape.label}")
+        append("${settings.iconSizePercent}% • ${settings.iconLabelSizeSp}sp • ${settings.iconShape.label}")
         if (settings.normalizeIconSizes) append(" • Normalized")
         if (settings.reshapeLegacyIcons) append(" • Legacy reshaped")
     }
@@ -406,7 +416,7 @@ fun LauncherSettingsDialog(
                         onDrawerScrollTopPositionChange = onDrawerScrollTopPositionChange,
                         onToggleHideHomeAppsInDrawer = onToggleHideHomeAppsInDrawer,
                         onToggleShowDrawerSections = onToggleShowDrawerSections,
-                        onMoveDrawerSection = onMoveDrawerSection,
+                        onReorderDrawerSections = onReorderDrawerSections,
                         onToggleDrawerSectionVisibility = onToggleDrawerSectionVisibility,
                         onResetDrawerSectionOrder = onResetDrawerSectionOrder,
                         onOpenReorderPinnedItems = onOpenReorderPinnedItems,
@@ -469,6 +479,7 @@ fun LauncherSettingsDialog(
                         expanded = SettingsSectionId.ICONS in expandedSections,
                         onToggle = { toggleSection(SettingsSectionId.ICONS) },
                         onIconSizePercentChange = onIconSizePercentChange,
+                        onIconLabelSizeSpChange = onIconLabelSizeSpChange,
                         onIconShapeChange = onIconShapeChange,
                         onToggleNormalizeIconSizes = onToggleNormalizeIconSizes,
                         onToggleReshapeLegacyIcons = onToggleReshapeLegacyIcons
@@ -505,6 +516,15 @@ fun LauncherSettingsDialog(
                         onNotificationSnoozeMinutesChange = onNotificationSnoozeMinutesChange,
                         onSetNotificationCloseButtonMode = onSetNotificationCloseButtonMode,
                         onNotificationCornerRadiusChange = onNotificationCornerRadiusChange,
+                        onNotificationTextScaleChange = onNotificationTextScaleChange,
+                        onNotificationItemSpacingChange = onNotificationItemSpacingChange,
+                        onNotificationCardPaddingChange = onNotificationCardPaddingChange,
+                        onToggleShowNotificationCardHeader = onToggleShowNotificationCardHeader,
+                        onNotificationMaxVisibleCountChange = onNotificationMaxVisibleCountChange,
+                        onToggleAutoCollapseEmptyNotifications = onToggleAutoCollapseEmptyNotifications,
+                        onToggleNotificationHistoryEnabled = onToggleNotificationHistoryEnabled,
+                        onNotificationHistoryLimitChange = onNotificationHistoryLimitChange,
+                        onOpenNotificationHistory = onOpenNotificationHistory,
                         onOpenNotificationRules = onOpenNotificationRules,
                         onToggleShowWeatherInNotificationCard = onToggleShowWeatherInNotificationCard,
                         onConfigureWeatherClick = onConfigureWeatherClick,

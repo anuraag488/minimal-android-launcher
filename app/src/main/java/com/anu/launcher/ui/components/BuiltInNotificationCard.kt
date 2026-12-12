@@ -8,7 +8,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import android.content.Context
 import android.graphics.Color as AndroidColor
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +61,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
@@ -190,7 +191,15 @@ data class NotificationCardBehaviorConfig(
     },
     val onSwipeUpHome: (() -> Unit)? = null,
     val onSwipeDownHome: (() -> Unit)? = null,
-    val showWidgetBorders: Boolean = true
+    val showWidgetBorders: Boolean = true,
+    val textScalePercent: Int = NotificationWidgetConfig.DEFAULT_TEXT_SCALE_PERCENT,
+    val itemSpacingDp: Int = NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP,
+    val cardPaddingDp: Int = NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP,
+    val showCardHeader: Boolean = true,
+    val maxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
+    val autoCollapseWhenEmpty: Boolean = false,
+    val onOpenNotificationHistory: (() -> Unit)? = null,
+    val onOpenAllNotifications: (() -> Unit)? = null
 )
 
 val LocalNotificationCardBehavior = compositionLocalOf { NotificationCardBehaviorConfig() }
@@ -284,10 +293,38 @@ fun BuiltInNotificationCard(
     )
     val outerRadius = safeRadiusDp.dp
     val innerRadius = (safeRadiusDp * 0.72f).roundToInt().coerceIn(0, safeRadiusDp).dp
-    val headerBarRadius = (safeRadiusDp * 0.6f).roundToInt().coerceIn(0, safeRadiusDp).dp
     val outerShape = RoundedCornerShape(outerRadius)
+    val baseDensity = LocalDensity.current
+    val scaledDensity = remember(baseDensity, behavior.textScalePercent) {
+        val factor = behavior.textScalePercent.coerceIn(
+            NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT
+        ) / 100f
+        Density(density = baseDensity.density, fontScale = baseDensity.fontScale * factor)
+    }
+    val innerPadDp = behavior.cardPaddingDp.coerceIn(
+        NotificationWidgetConfig.MIN_CARD_PADDING_DP,
+        NotificationWidgetConfig.MAX_CARD_PADDING_DP
+    ).dp
+    val itemSpacingDp = behavior.itemSpacingDp.coerceIn(
+        NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
+        NotificationWidgetConfig.MAX_ITEM_SPACING_DP
+    ).dp
+    val maxVisibleCap = behavior.maxVisibleCount.coerceIn(
+        NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
+        NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
+    )
+    val displayedNotifications = remember(notifications, maxVisibleCap) {
+        if (maxVisibleCap > 0 && notifications.size > maxVisibleCap) {
+            notifications.take(maxVisibleCap)
+        } else {
+            notifications
+        }
+    }
+    val truncatedCount = (notifications.size - displayedNotifications.size).coerceAtLeast(0)
 
     Box(modifier = outerSizeModifier) {
+        CompositionLocalProvider(LocalDensity provides scaledDensity) {
         Column(
             modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
                 .padding(if (isResizing) 9.dp else outerPaddingDp.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP).dp)
@@ -295,7 +332,7 @@ fun BuiltInNotificationCard(
                     when {
                         isResizing -> Modifier
                             .clip(outerShape)
-                            .background(palette.dialogSurface)
+                            .background(palette.cardSurface)
                             .border(2.dp, palette.primary, outerShape)
                         showFrostedFrame -> Modifier.frostedGlassSurface(
                             palette = palette,
@@ -315,12 +352,7 @@ fun BuiltInNotificationCard(
                             .background(palette.cardSurface)
                     }
                 )
-                .padding(
-                    start = if (isResizing) 10.dp else 8.dp,
-                    end = if (isResizing) 10.dp else 8.dp,
-                    top = if (isResizing) 11.dp else 8.dp,
-                    bottom = if (isResizing) 10.dp else 8.dp
-                )
+                .padding(innerPadDp)
         ) {
             val cardContext = LocalContext.current
             val showNotificationsSection = behavior.showNotifications
@@ -332,105 +364,11 @@ fun BuiltInNotificationCard(
             var menuNotification by remember(item.id) { mutableStateOf<ActiveNotificationItem?>(null) }
             val hasTopSections = showWeather || showCalendar
 
-            // Card Header (long-press to resize/move; drag grip when in resize mode)
-            if (isResizing) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onGloballyPositioned { coords ->
-                            barPosHolder.coords = coords
-                            barPosHolder.rootPos = coords.positionInRoot()
-                        }
-                        .clip(RoundedCornerShape(headerBarRadius))
-                        .background(palette.cardSurfaceElevated)
-                        .pointerInput(item.id) {
-                            var lastRootPos = Offset.Zero
-                            detectDragGestures(
-                                onDragStart = { localOffset ->
-                                    val cur = latestItem
-                                    val startRoot = barPosHolder.coords
-                                        ?.takeIf { it.isAttached }
-                                        ?.localToRoot(localOffset)
-                                        ?: (barPosHolder.rootPos + localOffset)
-                                    lastRootPos = startRoot
-                                    latestStartDrag(
-                                        DragPayload.HomeNotificationCard(
-                                            itemId = cur.id,
-                                            colSpan = cur.colSpan,
-                                            rowSpan = cur.rowSpan,
-                                            sourcePageIndex = latestPage
-                                        ),
-                                        startRoot
-                                    )
-                                },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    val curRoot = barPosHolder.coords
-                                        ?.takeIf { it.isAttached }
-                                        ?.localToRoot(change.position)
-                                    val rootDelta = if (curRoot != null) {
-                                        val d = curRoot - lastRootPos
-                                        lastRootPos = curRoot
-                                        d
-                                    } else {
-                                        dragAmount
-                                    }
-                                    latestDragDelta(rootDelta)
-                                },
-                                onDragEnd = { latestEndDrag() },
-                                onDragCancel = { latestCancelDrag() }
-                            )
-                        }
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_drag_handle),
-                            contentDescription = "Drag to move",
-                            tint = palette.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "${HomeGridConfig.formatSubSpan(item.colSpan)}×${HomeGridConfig.formatSubSpan(item.rowSpan)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SubGridNudgePill("W−") { onResizeSpan(item.colSpan - 1, item.rowSpan) }
-                        SubGridNudgePill("W+") { onResizeSpan(item.colSpan + 1, item.rowSpan) }
-                        SubGridNudgePill("H−") { onResizeSpan(item.colSpan, item.rowSpan - 1) }
-                        SubGridNudgePill("H+") { onResizeSpan(item.colSpan, item.rowSpan + 1) }
-                        IconButton(onClick = onRemoveCard, modifier = Modifier.size(26.dp)) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_delete),
-                                contentDescription = "Remove notification widget",
-                                tint = palette.danger,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        IconButton(onClick = onFinishResize, modifier = Modifier.size(28.dp)) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_check),
-                                contentDescription = "Done",
-                                tint = palette.secondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-            }
-
             val headerBgColor = if (isResizing) palette.dialogSurface else palette.cardSurface
+            val showHeaderRow = behavior.showCardHeader
+            val effectiveExpanded = notificationsExpanded && !(behavior.autoCollapseWhenEmpty && hasNotificationAccess && notifications.isEmpty())
             val pinNotifHeaderAboveList = showNotificationsSection &&
+                showHeaderRow &&
                 notifications.isNotEmpty() &&
                 (pinWeatherCalendar || !hasTopSections)
 
@@ -548,9 +486,10 @@ fun BuiltInNotificationCard(
                         count = notifications.size,
                         clearableCount = clearableCount,
                         hasAccess = hasNotificationAccess,
-                        expanded = notificationsExpanded,
+                        expanded = effectiveExpanded,
                         onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
                         badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
+                        onOpenHistory = behavior.onOpenNotificationHistory,
                         onClearAll = onClearAllClearable,
                         onLongPress = onLongPressCard
                     )
@@ -571,7 +510,7 @@ fun BuiltInNotificationCard(
 
                 LazyColumn(
                     modifier = listModifier,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(itemSpacingDp),
                     contentPadding = PaddingValues(bottom = 4.dp)
                 ) {
                     if (hasTopSections && !pinWeatherCalendar) {
@@ -595,7 +534,7 @@ fun BuiltInNotificationCard(
                         }
                     }
 
-                    if (!pinNotifHeaderAboveList) {
+                    if (!pinNotifHeaderAboveList && showHeaderRow) {
                         if (notifications.isNotEmpty()) {
                             stickyHeader(key = "notifications_divider") {
                                 Box(
@@ -608,9 +547,10 @@ fun BuiltInNotificationCard(
                                         count = notifications.size,
                                         clearableCount = clearableCount,
                                         hasAccess = hasNotificationAccess,
-                                        expanded = notificationsExpanded,
+                                        expanded = effectiveExpanded,
                                         onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
                                         badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
+                                        onOpenHistory = behavior.onOpenNotificationHistory,
                                         onClearAll = onClearAllClearable,
                                         onLongPress = onLongPressCard
                                     )
@@ -622,9 +562,10 @@ fun BuiltInNotificationCard(
                                     count = notifications.size,
                                     clearableCount = clearableCount,
                                     hasAccess = hasNotificationAccess,
-                                    expanded = notificationsExpanded,
+                                    expanded = effectiveExpanded,
                                     onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
                                     badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
+                                    onOpenHistory = behavior.onOpenNotificationHistory,
                                     onClearAll = onClearAllClearable,
                                     onLongPress = onLongPressCard
                                 )
@@ -632,7 +573,7 @@ fun BuiltInNotificationCard(
                         }
                     }
 
-                    if (notificationsExpanded) {
+                    if (effectiveExpanded) {
                         when {
                             !hasNotificationAccess -> {
                                 item(key = "notif_permission_prompt") {
@@ -654,7 +595,7 @@ fun BuiltInNotificationCard(
                             }
                             else -> {
                                 items(
-                                    items = notifications,
+                                    items = displayedNotifications,
                                     key = { it.key }
                                 ) { notif ->
                                     SwipeableNotificationRow(
@@ -674,6 +615,27 @@ fun BuiltInNotificationCard(
                                         onSnooze = { mins -> behavior.onSnoozeNotification(notif.key, mins) },
                                         onLongPress = { menuNotification = notif }
                                     )
+                                }
+                                if (truncatedCount > 0 && behavior.onOpenAllNotifications != null) {
+                                    item(key = "notif_more_footer") {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(innerRadius))
+                                                .background(palette.cardSurfaceSubtle)
+                                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(innerRadius))
+                                                .clickable { behavior.onOpenAllNotifications.invoke() }
+                                                .padding(vertical = 7.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "+$truncatedCount more • View all",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = palette.primary
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -706,8 +668,57 @@ fun BuiltInNotificationCard(
             }
         }
 
-        // 8-direction resize handles (all 4 corners + all 4 edges) straddling the active frame
+        }
+
+        // Pure Option 2 resize overlay: drag anywhere inside to move, drag 8 border handles to resize, tap ✓ or outside to finish
         if (isResizing) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(14.dp)
+                    .onGloballyPositioned { coords ->
+                        barPosHolder.coords = coords
+                        barPosHolder.rootPos = coords.positionInRoot()
+                    }
+                    .pointerInput(item.id) {
+                        var lastRootPos = Offset.Zero
+                        detectDragGestures(
+                            onDragStart = { localOffset ->
+                                val cur = latestItem
+                                val startRoot = barPosHolder.coords
+                                    ?.takeIf { it.isAttached }
+                                    ?.localToRoot(localOffset)
+                                    ?: (barPosHolder.rootPos + localOffset)
+                                lastRootPos = startRoot
+                                latestStartDrag(
+                                    DragPayload.HomeNotificationCard(
+                                        itemId = cur.id,
+                                        colSpan = cur.colSpan,
+                                        rowSpan = cur.rowSpan,
+                                        sourcePageIndex = latestPage
+                                    ),
+                                    startRoot
+                                )
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                val curRoot = barPosHolder.coords
+                                    ?.takeIf { it.isAttached }
+                                    ?.localToRoot(change.position)
+                                val rootDelta = if (curRoot != null) {
+                                    val d = curRoot - lastRootPos
+                                    lastRootPos = curRoot
+                                    d
+                                } else {
+                                    dragAmount
+                                }
+                                latestDragDelta(rootDelta)
+                            },
+                            onDragEnd = { latestEndDrag() },
+                            onDragCancel = { latestCancelDrag() }
+                        )
+                    }
+            )
             WidgetResizeHandlesOverlay(
                 itemId = item.id,
                 currentRect = item.gridRect(),
@@ -718,6 +729,13 @@ fun BuiltInNotificationCard(
                 subCellWidthPx = subCellWidthPx,
                 subCellHeightPx = subCellHeightPx,
                 onResizeRect = onResizeRect
+            )
+            WidgetResizeFloatingDoneChip(
+                spanLabel = "${HomeGridConfig.formatSubSpan(item.colSpan)}×${HomeGridConfig.formatSubSpan(item.rowSpan)}",
+                onFinish = onFinishResize,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 14.dp)
             )
         }
     }
@@ -732,6 +750,7 @@ private fun NotificationsSectionHeader(
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
     badgeCornerRadius: Dp = 10.dp,
+    onOpenHistory: (() -> Unit)? = null,
     onClearAll: () -> Unit,
     onLongPress: () -> Unit
 ) {
@@ -797,6 +816,20 @@ private fun NotificationsSectionHeader(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onOpenHistory != null) {
+                IconButton(
+                    onClick = onOpenHistory,
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_history),
+                        contentDescription = "Notification history",
+                        tint = palette.textMuted,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+            }
             if (hasAccess && expanded && clearableCount > 0) {
                 Box(
                     modifier = Modifier

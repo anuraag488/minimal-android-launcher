@@ -49,7 +49,7 @@ object AppRepository {
     private var cachedIconStyle: AppIconStyleKey? = null
     private val renderedAppIconCache = ConcurrentHashMap<String, CachedRenderedAppIcon>()
 
-    private fun readPackageStamp(pm: PackageManager, packageName: String): Pair<Long, Long> {
+    private fun readPackageStamp(pm: PackageManager, packageName: String): Triple<Long, Long, Long> {
         return runCatching {
             val pi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0L))
@@ -63,8 +63,8 @@ object AppRepository {
                 @Suppress("DEPRECATION")
                 pi.versionCode.toLong()
             }
-            pi.lastUpdateTime to version
-        }.getOrDefault(0L to 0L)
+            Triple(pi.firstInstallTime, pi.lastUpdateTime, version)
+        }.getOrDefault(Triple(0L, 0L, 0L))
     }
 
     suspend fun loadLaunchableApps(
@@ -101,7 +101,7 @@ object AppRepository {
             }
         }
 
-        val pkgStampCache = HashMap<String, Pair<Long, Long>>()
+        val pkgStampCache = HashMap<String, Triple<Long, Long, Long>>()
         val activeKeys = HashSet<String>(resolveInfos.size)
 
         val apps = resolveInfos
@@ -116,7 +116,7 @@ object AppRepository {
 
                 val label = info.loadLabel(pm)?.toString()?.trim().orEmpty()
                     .ifEmpty { pkg }
-                val (lastUpdateTime, versionCode) = pkgStampCache.getOrPut(pkg) {
+                val (firstInstallTime, lastUpdateTime, versionCode) = pkgStampCache.getOrPut(pkg) {
                     readPackageStamp(pm, pkg)
                 }
                 val cached = renderedAppIconCache[appKey]
@@ -150,7 +150,9 @@ object AppRepository {
                     label = label,
                     packageName = pkg,
                     activityName = act,
-                    icon = iconBitmap
+                    icon = iconBitmap,
+                    firstInstallTime = firstInstallTime,
+                    lastUpdateTime = lastUpdateTime
                 )
             }
             .sortedBy { it.label.lowercase() }

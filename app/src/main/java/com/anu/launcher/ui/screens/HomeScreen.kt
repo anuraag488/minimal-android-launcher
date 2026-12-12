@@ -568,10 +568,16 @@ fun HomeScreen(
                                 when (item) {
                                     is HomeItem.Widget -> {
                                         val isWidgetResizing = resizingWidgetId == item.id
+                                        DisposableEffect(pageIndex, item.id) {
+                                            onDispose { onUnregisterTileBounds(pageIndex, item.id) }
+                                        }
                                         Box(
                                             modifier = itemModifier
                                                 .zIndex(if (isWidgetResizing) 10f else 0f)
                                                 .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
+                                                .onGloballyPositioned { coords ->
+                                                    onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
+                                                }
                                         ) {
                                             GridWidgetCard(
                                                 widgetItem = item,
@@ -753,10 +759,16 @@ fun HomeScreen(
                                         } else {
                                             itemModifier
                                         }
+                                        DisposableEffect(pageIndex, item.id) {
+                                            onDispose { onUnregisterTileBounds(pageIndex, item.id) }
+                                        }
                                         Box(
                                             modifier = cardContainerModifier
                                                 .zIndex(if (isCardResizing) 10f else 0f)
                                                 .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
+                                                .onGloballyPositioned { coords ->
+                                                    onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
+                                                }
                                         ) {
                                             BuiltInNotificationCard(
                                                 item = item,
@@ -815,10 +827,16 @@ fun HomeScreen(
 
                                     is HomeItem.AppDrawerWidget -> {
                                         val isDrawerCardResizing = resizingWidgetId == item.id
+                                        DisposableEffect(pageIndex, item.id) {
+                                            onDispose { onUnregisterTileBounds(pageIndex, item.id) }
+                                        }
                                         Box(
                                             modifier = itemModifier
                                                 .zIndex(if (isDrawerCardResizing) 10f else 0f)
                                                 .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
+                                                .onGloballyPositioned { coords ->
+                                                    onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
+                                                }
                                         ) {
                                             BuiltInAppDrawerCard(
                                                 item = item,

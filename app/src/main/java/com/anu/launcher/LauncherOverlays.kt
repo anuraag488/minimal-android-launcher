@@ -43,6 +43,8 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.FolderLocation
+import com.anu.launcher.model.HomeGridConfig
+import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LauncherFolder
@@ -57,7 +59,9 @@ import com.anu.launcher.ui.components.ContactOptionsOverlay
 import com.anu.launcher.ui.components.DragFloatingPreview
 import com.anu.launcher.ui.components.FolderOpenOverlay
 import com.anu.launcher.ui.components.FolderOptionsOverlay
+import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.PinnedShortcutOptionsOverlay
+import com.anu.launcher.ui.components.WidgetOptionsOverlay
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlin.math.roundToInt
@@ -378,6 +382,10 @@ internal fun LauncherInWindowOverlays(
                         LauncherBuiltinShortcuts.isAllNotifications(sc) -> {
                             ui.openFolderTarget = null
                             ui.isAllNotificationsDialogOpen = true
+                        }
+                        LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
+                            ui.openFolderTarget = null
+                            ui.isNotificationHistoryOpen = true
                         }
                         else -> callbacks.onLaunchPinnedShortcut(sc)
                     }
@@ -816,6 +824,7 @@ internal fun LauncherInWindowOverlays(
                     when {
                         LauncherBuiltinShortcuts.isLockScreen(sc) -> callbacks.onLockScreen()
                         LauncherBuiltinShortcuts.isAllNotifications(sc) -> ui.isAllNotificationsDialogOpen = true
+                        LauncherBuiltinShortcuts.isNotificationHistory(sc) -> ui.isNotificationHistoryOpen = true
                         else -> callbacks.onLaunchPinnedShortcut(sc)
                     }
                 },
@@ -1112,6 +1121,109 @@ internal fun LauncherInWindowOverlays(
             },
             isEditLocked = launcherState.settings.lockLayoutEditing
         )
+    }
+
+    // Option 2: Contextual Popup Menu on long-pressing any Home widget
+    ui.widgetMenuTargetId?.let { targetId ->
+        val page = launcherState.pages.getOrNull(currentPageIndex)
+        val item = page?.items?.firstOrNull { it.id == targetId }
+            ?: launcherState.pages.asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.id == targetId }
+        if (item == null) {
+            ui.widgetMenuTargetId = null
+        } else {
+            val anchor = ui.homeTileBounds["$currentPageIndex:$targetId"]
+            val spanSub = "${HomeGridConfig.formatSubSpan(item.colSpan)}×${HomeGridConfig.formatSubSpan(item.rowSpan)} cells"
+            when (item) {
+                is HomeItem.Widget -> {
+                    val info = remember(item.appWidgetId) {
+                        if (item.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) null
+                        else appWidgetManager.getAppWidgetInfo(item.appWidgetId)
+                    }
+                    val label = remember(info, item.providerComponent) {
+                        runCatching { info?.loadLabel(context.packageManager)?.trim() }.getOrNull()
+                            ?.takeIf { it.isNotEmpty() }
+                            ?: item.providerComponent?.substringAfterLast('/')?.substringAfterLast('.')
+                            ?: "App Widget"
+                    }
+                    val hasConfigure = info?.configure != null
+                    val canRestore = info == null && !item.providerComponent.isNullOrBlank()
+                    val effectivePad = when (item.removePadding) {
+                        true -> 0
+                        false -> launcherState.settings.widgetPaddingDp.takeIf { it > 0 } ?: 4
+                        null -> launcherState.settings.widgetPaddingDp
+                    }
+                    WidgetOptionsOverlay(
+                        title = label,
+                        spanSubtitle = spanSub,
+                        anchorRect = anchor,
+                        isZeroPadding = effectivePad == 0,
+                        onDismiss = { ui.widgetMenuTargetId = null },
+                        onResizeAndMove = { ui.resizingWidgetId = item.id },
+                        onWidgetSettings = if (hasConfigure) {
+                            { callbacks.onOpenWidgetSettings(item.appWidgetId) }
+                        } else {
+                            null
+                        },
+                        onTogglePadding = { stateHolder.toggleHomeWidgetPadding(item.id) },
+                        onMoveToFolder = { ui.movingWidgetToFolderId = item.id },
+                        onRestoreWidget = if (canRestore) {
+                            {
+                                item.providerComponent?.let { comp ->
+                                    callbacks.onRequestRebindWidget(comp, WidgetDestination.RebindHomeWidget(item.id))
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        onRemove = {
+                            if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
+                            stateHolder.removeHomeItem(item.id)
+                            callbacks.onShowToast("Widget removed")
+                        }
+                    )
+                }
+
+                is HomeItem.NotificationCard -> {
+                    WidgetOptionsOverlay(
+                        title = "Notifications, Weather & Calendar",
+                        spanSubtitle = spanSub,
+                        anchorRect = anchor,
+                        onDismiss = { ui.widgetMenuTargetId = null },
+                        onResizeAndMove = { ui.resizingWidgetId = item.id },
+                        onWidgetSettings = { ui.isSettingsOpen = true },
+                        widgetSettingsLabel = "Notification & card settings",
+                        onNotificationHistory = { ui.isNotificationHistoryOpen = true },
+                        onRemove = {
+                            if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
+                            NotificationUiRuntimeStore.clearCard(context, item.id)
+                            stateHolder.removeHomeItem(item.id)
+                            callbacks.onShowToast("Notification widget removed")
+                        }
+                    )
+                }
+
+                is HomeItem.AppDrawerWidget -> {
+                    WidgetOptionsOverlay(
+                        title = "App Drawer Widget",
+                        spanSubtitle = spanSub,
+                        anchorRect = anchor,
+                        onDismiss = { ui.widgetMenuTargetId = null },
+                        onResizeAndMove = { ui.resizingWidgetId = item.id },
+                        onWidgetSettings = { ui.isSettingsOpen = true },
+                        widgetSettingsLabel = "App Drawer settings",
+                        onRemove = {
+                            if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
+                            stateHolder.removeHomeItem(item.id)
+                            callbacks.onShowToast("App Drawer widget removed")
+                        }
+                    )
+                }
+
+                else -> {
+                    ui.widgetMenuTargetId = null
+                }
+            }
+        }
     }
 }
 

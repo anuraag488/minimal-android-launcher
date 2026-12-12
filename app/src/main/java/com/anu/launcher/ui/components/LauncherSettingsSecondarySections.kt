@@ -270,6 +270,7 @@ internal fun IconsAppearanceSettingsSection(
     expanded: Boolean,
     onToggle: () -> Unit,
     onIconSizePercentChange: (Int) -> Unit,
+    onIconLabelSizeSpChange: (Int) -> Unit,
     onIconShapeChange: (IconShapeOption) -> Unit,
     onToggleNormalizeIconSizes: (Boolean) -> Unit,
     onToggleReshapeLegacyIcons: (Boolean) -> Unit
@@ -291,6 +292,17 @@ internal fun IconsAppearanceSettingsSection(
             step = IconAppearanceConfig.SIZE_STEP_PERCENT,
             valueSuffix = "%",
             onValueChange = onIconSizePercentChange
+        )
+
+        SettingSliderRow(
+            title = "Icon label size",
+            subtitle = "Adjust app, folder, shortcut, and contact label text size everywhere",
+            value = settings.iconLabelSizeSp,
+            min = IconAppearanceConfig.MIN_LABEL_SIZE_SP,
+            max = IconAppearanceConfig.MAX_LABEL_SIZE_SP,
+            step = IconAppearanceConfig.LABEL_SIZE_STEP_SP,
+            valueSuffix = "sp",
+            onValueChange = onIconLabelSizeSpChange
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -432,6 +444,15 @@ internal fun NotificationsWeatherCalendarSettingsSection(
     onNotificationSnoozeMinutesChange: (Int) -> Unit,
     onSetNotificationCloseButtonMode: (show: Boolean, onLeft: Boolean) -> Unit,
     onNotificationCornerRadiusChange: (Int) -> Unit,
+    onNotificationTextScaleChange: (Int) -> Unit,
+    onNotificationItemSpacingChange: (Int) -> Unit,
+    onNotificationCardPaddingChange: (Int) -> Unit,
+    onToggleShowNotificationCardHeader: (Boolean) -> Unit,
+    onNotificationMaxVisibleCountChange: (Int) -> Unit,
+    onToggleAutoCollapseEmptyNotifications: (Boolean) -> Unit,
+    onToggleNotificationHistoryEnabled: (Boolean) -> Unit,
+    onNotificationHistoryLimitChange: (Int) -> Unit,
+    onOpenNotificationHistory: () -> Unit,
     onOpenNotificationRules: () -> Unit,
     onToggleShowWeatherInNotificationCard: (Boolean) -> Unit,
     onConfigureWeatherClick: () -> Unit,
@@ -648,7 +669,100 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             onValueChange = onNotificationCornerRadiusChange
         )
 
+        SettingSliderRow(
+            title = "Notification text size",
+            subtitle = "Scale notification titles, message bodies, and timestamps inside the card",
+            value = settings.notificationTextScalePercent,
+            min = NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT,
+            max = NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT,
+            step = NotificationWidgetConfig.TEXT_SCALE_STEP_PERCENT,
+            valueSuffix = "%",
+            onValueChange = onNotificationTextScaleChange
+        )
 
+        SettingSliderRow(
+            title = "Notification item spacing",
+            subtitle = "Vertical gap between notification rows in the card",
+            value = settings.notificationItemSpacingDp,
+            min = NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
+            max = NotificationWidgetConfig.MAX_ITEM_SPACING_DP,
+            step = NotificationWidgetConfig.ITEM_SPACING_STEP_DP,
+            valueSuffix = "dp",
+            onValueChange = onNotificationItemSpacingChange
+        )
+
+        SettingSliderRow(
+            title = "Notification card padding",
+            subtitle = "Inner padding around content inside the Notification widget",
+            value = settings.notificationCardPaddingDp,
+            min = NotificationWidgetConfig.MIN_CARD_PADDING_DP,
+            max = NotificationWidgetConfig.MAX_CARD_PADDING_DP,
+            step = NotificationWidgetConfig.CARD_PADDING_STEP_DP,
+            valueSuffix = "dp",
+            onValueChange = onNotificationCardPaddingChange
+        )
+
+        SettingSliderRow(
+            title = "Max visible notifications",
+            subtitle = "Limit rows shown inside the card (0 = unlimited; extra items show a View all button)",
+            value = settings.notificationMaxVisibleCount,
+            min = NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
+            max = NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT,
+            step = 1,
+            valueSuffix = "",
+            onValueChange = onNotificationMaxVisibleCountChange
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        SettingToggleRow(
+            title = "Show Notifications header bar",
+            subtitle = "Display the Notifications (count), History, Clear all, and collapse toggle bar",
+            checked = settings.showNotificationCardHeader,
+            onCheckedChange = onToggleShowNotificationCardHeader
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        SettingToggleRow(
+            title = "Auto-collapse when empty",
+            subtitle = "Hide the empty placeholder message when there are no active notifications",
+            checked = settings.autoCollapseEmptyNotifications,
+            onCheckedChange = onToggleAutoCollapseEmptyNotifications
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+        HorizontalDivider(color = palette.divider)
+        Spacer(modifier = Modifier.height(8.dp))
+
+        SettingToggleRow(
+            title = "Record notification history",
+            subtitle = "Keep a local searchable log of received and dismissed notifications",
+            checked = settings.notificationHistoryEnabled,
+            onCheckedChange = onToggleNotificationHistoryEnabled
+        )
+
+        if (settings.notificationHistoryEnabled) {
+            SettingSliderRow(
+                title = "History retention limit",
+                subtitle = "Maximum saved notification history entries",
+                value = settings.notificationHistoryLimit,
+                min = NotificationWidgetConfig.MIN_HISTORY_LIMIT,
+                max = NotificationWidgetConfig.MAX_HISTORY_LIMIT,
+                step = NotificationWidgetConfig.HISTORY_LIMIT_STEP,
+                valueSuffix = "",
+                onValueChange = onNotificationHistoryLimitChange
+            )
+        }
+
+        ActionMenuRow(
+            iconRes = R.drawable.ic_history,
+            label = "View notification history",
+            tint = palette.primary
+        ) {
+            onDismiss()
+            onOpenNotificationHistory()
+        }
 
         ActionMenuRow(
             iconRes = R.drawable.ic_rule,

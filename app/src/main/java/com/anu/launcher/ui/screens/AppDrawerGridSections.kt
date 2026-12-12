@@ -67,6 +67,8 @@ import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerAzRailPosition
+import com.anu.launcher.model.DrawerFilterMode
+import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.HoverTarget
@@ -111,7 +113,10 @@ internal class DrawerGridRenderEnv(
     val draggedShortcutId: String?,
     val draggedContactLookupKey: String?,
     val hoverTarget: HoverTarget?,
-    val onToggleShowHiddenItems: () -> Unit,
+    val filterMode: DrawerFilterMode,
+    val sortMode: DrawerSortMode,
+    val onSelectFilterMode: (DrawerFilterMode) -> Unit,
+    val onSelectSortMode: (DrawerSortMode) -> Unit,
     val onSelectAzLetter: (String?) -> Unit,
     val onRegisterDrawerBounds: (key: String, rect: Rect) -> Unit,
     val onUnregisterDrawerBounds: (key: String) -> Unit,
@@ -153,7 +158,8 @@ internal fun AppDrawerGridViewport(
     isBottomSearch: Boolean,
     isTransparentDrawerSurface: Boolean,
     showSections: Boolean,
-    showHiddenItems: Boolean,
+    filterMode: DrawerFilterMode,
+    sortMode: DrawerSortMode,
     showContactsPermissionBanner: Boolean,
     isAnyDragActive: Boolean,
     azRailPosition: DrawerAzRailPosition,
@@ -167,7 +173,8 @@ internal fun AppDrawerGridViewport(
     draggedContactLookupKey: String?,
     hoverTarget: HoverTarget?,
     clearSearchFocus: () -> Unit,
-    onToggleShowHiddenItems: () -> Unit,
+    onSelectFilterMode: (DrawerFilterMode) -> Unit,
+    onSelectSortMode: (DrawerSortMode) -> Unit,
     onSelectAzLetter: (String?) -> Unit,
     onRegisterDrawerBounds: (key: String, rect: Rect) -> Unit,
     onUnregisterDrawerBounds: (key: String) -> Unit,
@@ -260,7 +267,10 @@ internal fun AppDrawerGridViewport(
                     draggedShortcutId = draggedShortcutId,
                     draggedContactLookupKey = draggedContactLookupKey,
                     hoverTarget = hoverTarget,
-                    onToggleShowHiddenItems = onToggleShowHiddenItems,
+                    filterMode = filterMode,
+                    sortMode = sortMode,
+                    onSelectFilterMode = onSelectFilterMode,
+                    onSelectSortMode = onSelectSortMode,
                     onSelectAzLetter = onSelectAzLetter,
                     onRegisterDrawerBounds = onRegisterDrawerBounds,
                     onUnregisterDrawerBounds = onUnregisterDrawerBounds,
@@ -309,23 +319,36 @@ internal fun AppDrawerGridViewport(
                     verticalArrangement = Arrangement.spacedBy((drawerTilePadding * 1.5f + 6.dp).coerceIn(4.dp, 26.dp)),
                     horizontalArrangement = Arrangement.spacedBy(drawerHorizontalSpacing)
                 ) {
-                    if (showHiddenItems) {
-                        drawerHiddenItemsSection(renderEnv, catalog)
-                    } else if (azFilterResult != null) {
-                        drawerAzFilterSection(renderEnv, azFilterResult)
-                    } else {
-                        azData.activeOrderedSections.forEachIndexed { sectionIndex, section ->
-                            val hasNextSection = sectionIndex < azData.activeOrderedSections.lastIndex
-                            when (section) {
-                                DrawerSectionOption.PINNED -> drawerPinnedSection(renderEnv, catalog, hasNextSection)
-                                DrawerSectionOption.FOLDERS -> drawerFoldersSection(renderEnv, catalog, hasNextSection)
-                                DrawerSectionOption.NOTIFICATIONS -> drawerNotificationsSection(renderEnv, catalog, hasNextSection)
-                                DrawerSectionOption.MOST_USED -> drawerMostUsedSection(renderEnv, catalog, hasNextSection)
-                                DrawerSectionOption.RECENT_SEARCHES -> drawerRecentSearchesSection(renderEnv, catalog, hasNextSection)
-                                DrawerSectionOption.OTHER_APPS -> drawerOtherAppsSection(renderEnv, catalog, hasNextSection)
-                            }
+                    when {
+                        filterMode == DrawerFilterMode.HIDDEN -> {
+                            drawerHiddenItemsSection(renderEnv, catalog)
                         }
-                        drawerSearchExtraSections(renderEnv, catalog, showContactsPermissionBanner)
+                        filterMode == DrawerFilterMode.FOLDERS -> {
+                            drawerFilteredFoldersSection(renderEnv, catalog)
+                        }
+                        filterMode == DrawerFilterMode.ADDED -> {
+                            drawerFilteredAddedSection(renderEnv, catalog)
+                        }
+                        azFilterResult != null -> {
+                            drawerAzFilterSection(renderEnv, azFilterResult)
+                        }
+                        !catalog.isSearching && sortMode != DrawerSortMode.SMART -> {
+                            drawerSortedFlatSection(renderEnv, catalog)
+                        }
+                        else -> {
+                            azData.activeOrderedSections.forEachIndexed { sectionIndex, section ->
+                                val hasNextSection = sectionIndex < azData.activeOrderedSections.lastIndex
+                                when (section) {
+                                    DrawerSectionOption.PINNED -> drawerPinnedSection(renderEnv, catalog, hasNextSection)
+                                    DrawerSectionOption.FOLDERS -> drawerFoldersSection(renderEnv, catalog, hasNextSection)
+                                    DrawerSectionOption.NOTIFICATIONS -> drawerNotificationsSection(renderEnv, catalog, hasNextSection)
+                                    DrawerSectionOption.MOST_USED -> drawerMostUsedSection(renderEnv, catalog, hasNextSection)
+                                    DrawerSectionOption.RECENT_SEARCHES -> drawerRecentSearchesSection(renderEnv, catalog, hasNextSection)
+                                    DrawerSectionOption.OTHER_APPS -> drawerOtherAppsSection(renderEnv, catalog, hasNextSection)
+                                }
+                            }
+                            drawerSearchExtraSections(renderEnv, catalog, showContactsPermissionBanner)
+                        }
                     }
                 }
             }
@@ -445,7 +468,7 @@ private fun LazyGridScope.drawerHiddenItemsSection(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(palette.dialogSurface)
-                        .clickable(onClick = onToggleShowHiddenItems)
+                        .clickable(onClick = { onSelectFilterMode(DrawerFilterMode.ALL) })
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
@@ -564,6 +587,351 @@ private fun LazyGridScope.drawerHiddenItemsSection(
                     onCancelDrag = onCancelDrag
                 )
             }
+        }
+    }
+}
+
+private fun LazyGridScope.drawerFilteredFoldersSection(
+    env: DrawerGridRenderEnv,
+    catalog: AppDrawerCatalogData
+) {
+    val folders = catalog.filteredAllFolders
+    with(env) {
+        item(span = { GridItemSpan(drawerCols) }, key = "folders_filter_banner", contentType = "az_banner") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.primaryContainer.copy(alpha = 0.72f))
+                    .border(0.75.dp, palette.primary.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_folder),
+                        contentDescription = null,
+                        tint = palette.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "All Folders (${folders.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.onPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Show all",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.dialogSurface)
+                        .clickable { onSelectFilterMode(DrawerFilterMode.ALL) }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        if (folders.isEmpty()) {
+            item(span = { GridItemSpan(drawerCols) }, key = "folders_filter_empty", contentType = "section_header") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 36.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_folder),
+                        contentDescription = null,
+                        tint = palette.textHint,
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = if (isSearching) "No matching folders" else "No folders created yet",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = palette.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Create folders from the 3-dot menu or drag one app onto another",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted
+                    )
+                }
+            }
+        } else {
+            items(
+                items = folders,
+                key = { "filter_folder_${it.id}" },
+                contentType = { "folder" }
+            ) { folder ->
+                DraggableDrawerTile(
+                    payload = DragPayload.DrawerFolder(folder.id),
+                    isBeingDragged = false,
+                    isMergeHighlighted = hoverTarget is HoverTarget.DrawerFolder && hoverTarget.folderId == folder.id,
+                    tilePadding = drawerTilePadding,
+                    boundsKey = "folder:${folder.id}",
+                    onBoundsChanged = { rect ->
+                        onRegisterDrawerBounds("folder:${folder.id}", rect)
+                    },
+                    onDisposeBounds = {
+                        onUnregisterDrawerBounds("folder:${folder.id}")
+                    },
+                    onClick = {
+                        keyboardController?.hide()
+                        onFolderClick(folder)
+                    },
+                    onStartDrag = onStartDrag,
+                    onDragDelta = onDragDelta,
+                    onEndDrag = onEndDrag,
+                    onCancelDrag = onCancelDrag
+                ) {
+                    FolderPreviewIcon(
+                        folder = folder,
+                        appsByKey = appsByKey,
+                        isLinked = state.isFolderLinked(folder.id),
+                        size = drawerIconSize,
+                        iconShape = iconShape,
+                        pinnedShortcuts = state.pinnedShortcuts,
+                        shortcutIcons = shortcutIcons,
+                        cachedContacts = state.cachedContacts,
+                        cachedContactPhotos = cachedContactPhotos,
+                        showNotificationBadge = true
+                    )
+                    Spacer(modifier = Modifier.height(drawerLabelGap))
+                    GridTileLabel(folder.name, onWallpaper = isTransparentDrawerSurface)
+                }
+            }
+        }
+    }
+}
+
+private fun LazyGridScope.drawerFilteredAddedSection(
+    env: DrawerGridRenderEnv,
+    catalog: AppDrawerCatalogData
+) {
+    val tiles = catalog.filteredAddedTiles
+    with(env) {
+        item(span = { GridItemSpan(drawerCols) }, key = "added_filter_banner", contentType = "az_banner") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.primaryContainer.copy(alpha = 0.72f))
+                    .border(0.75.dp, palette.primary.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_shortcut),
+                        contentDescription = null,
+                        tint = palette.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Added Shortcuts & Contacts (${tiles.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.onPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Show all",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.dialogSurface)
+                        .clickable { onSelectFilterMode(DrawerFilterMode.ALL) }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        if (tiles.isEmpty()) {
+            item(span = { GridItemSpan(drawerCols) }, key = "added_filter_empty", contentType = "section_header") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 36.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_shortcut),
+                        contentDescription = null,
+                        tint = palette.textHint,
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = if (isSearching) "No matching added items" else "No shortcuts or contacts added",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = palette.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Add shortcuts or contacts from the 3-dot menu to see them here",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted
+                    )
+                }
+            }
+        } else {
+            items(
+                items = tiles,
+                key = { "added_${it.stableKey}" },
+                contentType = { drawerUnifiedContentType(it) }
+            ) { tile ->
+                DrawerUnifiedTileCell(
+                    tile = tile,
+                    onWallpaper = isTransparentDrawerSurface,
+                    appIconByPackage = appIconByPackage,
+                    shortcutIcons = shortcutIcons,
+                    cachedContactPhotos = cachedContactPhotos,
+                    draggedAppKey = draggedAppKey,
+                    draggedShortcutId = draggedShortcutId,
+                    draggedContactLookupKey = draggedContactLookupKey,
+                    hoverTarget = hoverTarget,
+                    drawerIconSize = drawerIconSize,
+                    drawerTilePadding = drawerTilePadding,
+                    drawerLabelGap = drawerLabelGap,
+                    iconShape = iconShape,
+                    onRegisterDrawerBounds = onRegisterDrawerBounds,
+                    onUnregisterDrawerBounds = onUnregisterDrawerBounds,
+                    onLaunchApp = { app ->
+                        keyboardController?.hide()
+                        onLaunchApp(app)
+                    },
+                    onLaunchPinnedShortcut = { sc ->
+                        keyboardController?.hide()
+                        onLaunchPinnedShortcut(sc)
+                    },
+                    onOpenContact = { contact ->
+                        keyboardController?.hide()
+                        onOpenContact(contact)
+                    },
+                    onStartDrag = onStartDrag,
+                    onDragDelta = onDragDelta,
+                    onEndDrag = onEndDrag,
+                    onCancelDrag = onCancelDrag
+                )
+            }
+        }
+    }
+}
+
+private fun LazyGridScope.drawerSortedFlatSection(
+    env: DrawerGridRenderEnv,
+    catalog: AppDrawerCatalogData
+) {
+    val tiles = catalog.sortedFlatTiles
+    with(env) {
+        item(span = { GridItemSpan(drawerCols) }, key = "sort_mode_banner", contentType = "az_banner") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.cardSurfaceSubtle)
+                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_sort),
+                        contentDescription = null,
+                        tint = palette.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text(
+                        text = "Sorted by: ${sortMode.label}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Smart",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.primaryContainer)
+                        .clickable { onSelectSortMode(DrawerSortMode.SMART) }
+                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                )
+            }
+        }
+
+        items(
+            items = tiles,
+            key = { "sorted_${it.stableKey}" },
+            contentType = { drawerUnifiedContentType(it) }
+        ) { tile ->
+            DrawerUnifiedTileCell(
+                tile = tile,
+                onWallpaper = isTransparentDrawerSurface,
+                appIconByPackage = appIconByPackage,
+                shortcutIcons = shortcutIcons,
+                cachedContactPhotos = cachedContactPhotos,
+                draggedAppKey = draggedAppKey,
+                draggedShortcutId = draggedShortcutId,
+                draggedContactLookupKey = draggedContactLookupKey,
+                hoverTarget = hoverTarget,
+                drawerIconSize = drawerIconSize,
+                drawerTilePadding = drawerTilePadding,
+                drawerLabelGap = drawerLabelGap,
+                iconShape = iconShape,
+                onRegisterDrawerBounds = onRegisterDrawerBounds,
+                onUnregisterDrawerBounds = onUnregisterDrawerBounds,
+                onLaunchApp = { app ->
+                    keyboardController?.hide()
+                    onLaunchApp(app)
+                },
+                onLaunchPinnedShortcut = { sc ->
+                    keyboardController?.hide()
+                    onLaunchPinnedShortcut(sc)
+                },
+                onOpenContact = { contact ->
+                    keyboardController?.hide()
+                    onOpenContact(contact)
+                },
+                onStartDrag = onStartDrag,
+                onDragDelta = onDragDelta,
+                onEndDrag = onEndDrag,
+                onCancelDrag = onCancelDrag
+            )
         }
     }
 }

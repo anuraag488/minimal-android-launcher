@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -194,7 +195,6 @@ fun GridWidgetCard(
             appWidgetManager.getAppWidgetInfo(widgetItem.appWidgetId)
         }
     }
-    val hasWidgetSettings = providerInfo?.configure != null
     val spanLabel = "${HomeGridConfig.formatSubSpan(widgetItem.colSpan)}×${HomeGridConfig.formatSubSpan(widgetItem.rowSpan)}"
     val barPosHolder = remember(widgetItem.id) { WidgetBarOffsetHolder() }
     val latestWidget by rememberUpdatedState(widgetItem)
@@ -208,7 +208,6 @@ fun GridWidgetCard(
         LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
         LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
     )
-    val isZeroPadding = safePadDp == 0
     val cardShape = RoundedCornerShape(18.dp)
     val outerPad = if (isResizing) 9.dp else safePadDp.dp
 
@@ -221,149 +220,13 @@ fun GridWidgetCard(
                     if (isResizing) {
                         Modifier
                             .clip(cardShape)
-                            .background(palette.cardSurface)
+                            .background(palette.cardSurface.copy(alpha = 0.24f))
                             .border(2.dp, palette.primary, cardShape)
-                            .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 8.dp)
                     } else {
                         Modifier
                     }
                 )
         ) {
-            if (isResizing) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onGloballyPositioned { coords ->
-                            barPosHolder.coords = coords
-                            barPosHolder.rootPos = coords.positionInRoot()
-                        }
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(palette.cardSurfaceElevated)
-                        .pointerInput(widgetItem.id) {
-                            var lastRootPos = Offset.Zero
-                            detectDragGestures(
-                                onDragStart = { localOffset ->
-                                    val w = latestWidget
-                                    val startRoot = barPosHolder.coords
-                                        ?.takeIf { it.isAttached }
-                                        ?.localToRoot(localOffset)
-                                        ?: (barPosHolder.rootPos + localOffset)
-                                    lastRootPos = startRoot
-                                    latestStartDrag(
-                                        DragPayload.HomeWidget(
-                                            itemId = w.id,
-                                            appWidgetId = w.appWidgetId,
-                                            colSpan = w.colSpan,
-                                            rowSpan = w.rowSpan,
-                                            sourcePageIndex = latestPage
-                                        ),
-                                        startRoot
-                                    )
-                                },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    val curRoot = barPosHolder.coords
-                                        ?.takeIf { it.isAttached }
-                                        ?.localToRoot(change.position)
-                                    val rootDelta = if (curRoot != null) {
-                                        val d = curRoot - lastRootPos
-                                        lastRootPos = curRoot
-                                        d
-                                    } else {
-                                        dragAmount
-                                    }
-                                    latestDragDelta(rootDelta)
-                                },
-                                onDragEnd = { latestEndDrag() },
-                                onDragCancel = { latestCancelDrag() }
-                            )
-                        }
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_drag_handle),
-                            contentDescription = "Drag to move widget",
-                            tint = palette.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = spanLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SubGridNudgePill("W−") { onResizeSpan(widgetItem.colSpan - 1, widgetItem.rowSpan) }
-                        SubGridNudgePill("W+") { onResizeSpan(widgetItem.colSpan + 1, widgetItem.rowSpan) }
-                        SubGridNudgePill("H−") { onResizeSpan(widgetItem.colSpan, widgetItem.rowSpan - 1) }
-                        SubGridNudgePill("H+") { onResizeSpan(widgetItem.colSpan, widgetItem.rowSpan + 1) }
-                        SubGridNudgePill(
-                            label = if (isZeroPadding) "0dp" else "${safePadDp}dp",
-                            highlighted = isZeroPadding,
-                            onClick = onToggleRemovePadding
-                        )
-                        if (hasWidgetSettings) {
-                            IconButton(
-                                onClick = onWidgetSettingsClick,
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_settings),
-                                    contentDescription = "Widget settings",
-                                    tint = palette.primary,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-                        if (hasFolders) {
-                            IconButton(
-                                onClick = onMoveToFolderClick,
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_drive_file_move),
-                                    contentDescription = "Move to folder",
-                                    tint = palette.textPrimary,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = onRemove,
-                            modifier = Modifier.size(26.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_delete),
-                                contentDescription = "Remove widget",
-                                tint = palette.danger,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = onFinishResize,
-                            modifier = Modifier.size(26.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_check),
-                                contentDescription = "Done",
-                                tint = palette.secondary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-            }
-
             if (providerInfo == null) {
                 val canRestore = !widgetItem.providerComponent.isNullOrBlank()
                 val shortProvider = widgetItem.providerComponent
@@ -420,8 +283,56 @@ fun GridWidgetCard(
             }
         }
 
-        // 8-direction resize handles (all 4 corners + all 4 edges) straddling the active frame
+        // Pure Option 2 resize overlay: drag anywhere inside to move, drag 8 border handles to resize, tap ✓ or outside to finish
         if (isResizing) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(14.dp)
+                    .onGloballyPositioned { coords ->
+                        barPosHolder.coords = coords
+                        barPosHolder.rootPos = coords.positionInRoot()
+                    }
+                    .pointerInput(widgetItem.id) {
+                        var lastRootPos = Offset.Zero
+                        detectDragGestures(
+                            onDragStart = { localOffset ->
+                                val w = latestWidget
+                                val startRoot = barPosHolder.coords
+                                    ?.takeIf { it.isAttached }
+                                    ?.localToRoot(localOffset)
+                                    ?: (barPosHolder.rootPos + localOffset)
+                                lastRootPos = startRoot
+                                latestStartDrag(
+                                    DragPayload.HomeWidget(
+                                        itemId = w.id,
+                                        appWidgetId = w.appWidgetId,
+                                        colSpan = w.colSpan,
+                                        rowSpan = w.rowSpan,
+                                        sourcePageIndex = latestPage
+                                    ),
+                                    startRoot
+                                )
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                val curRoot = barPosHolder.coords
+                                    ?.takeIf { it.isAttached }
+                                    ?.localToRoot(change.position)
+                                val rootDelta = if (curRoot != null) {
+                                    val d = curRoot - lastRootPos
+                                    lastRootPos = curRoot
+                                    d
+                                } else {
+                                    dragAmount
+                                }
+                                latestDragDelta(rootDelta)
+                            },
+                            onDragEnd = { latestEndDrag() },
+                            onDragCancel = { latestCancelDrag() }
+                        )
+                    }
+            )
             WidgetResizeHandlesOverlay(
                 itemId = widgetItem.id,
                 currentRect = widgetItem.gridRect(),
@@ -432,6 +343,13 @@ fun GridWidgetCard(
                 subCellWidthPx = subCellWidthPx,
                 subCellHeightPx = subCellHeightPx,
                 onResizeRect = onResizeRect
+            )
+            WidgetResizeFloatingDoneChip(
+                spanLabel = spanLabel,
+                onFinish = onFinishResize,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 14.dp)
             )
         }
     }
@@ -1027,5 +945,50 @@ private class WidgetViewAppliedState {
         lastWidthInt = -1
         lastHeightInt = -1
         lastIsDark = null
+    }
+}
+
+@Composable
+internal fun WidgetResizeFloatingDoneChip(
+    spanLabel: String,
+    onFinish: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = palette.dialogSurface,
+        shadowElevation = 6.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(shape)
+                .border(1.dp, palette.primary, shape)
+                .clickable(onClick = onFinish)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_drag_handle),
+                contentDescription = "Drag widget to move",
+                tint = palette.primary,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = spanLabel,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_check),
+                contentDescription = "Done resizing",
+                tint = palette.secondary,
+                modifier = Modifier.size(15.dp)
+            )
+        }
     }
 }

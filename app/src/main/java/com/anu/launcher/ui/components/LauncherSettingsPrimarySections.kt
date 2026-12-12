@@ -23,6 +23,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -360,7 +373,7 @@ internal fun AppDrawerSettingsSection(
     onDrawerScrollTopPositionChange: (DrawerScrollTopPosition) -> Unit,
     onToggleHideHomeAppsInDrawer: (Boolean) -> Unit,
     onToggleShowDrawerSections: (Boolean) -> Unit,
-    onMoveDrawerSection: (DrawerSectionOption, Int) -> Unit,
+    onReorderDrawerSections: (List<DrawerSectionOption>) -> Unit,
     onToggleDrawerSectionVisibility: (DrawerSectionOption) -> Unit,
     onResetDrawerSectionOrder: () -> Unit,
     onOpenReorderPinnedItems: (() -> Unit)?,
@@ -643,7 +656,7 @@ internal fun AppDrawerSettingsSection(
                     color = palette.textPrimary
                 )
                 Text(
-                    text = "Reorder or hide Pinned, Folders, Notifications, Most Used, Recently Searched, and Other Apps",
+                    text = "Drag handles up or down to reorder, or tap the eye icon to hide sections",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textMuted
                 )
@@ -658,9 +671,17 @@ internal fun AppDrawerSettingsSection(
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
+        val haptic = LocalHapticFeedback.current
+        var localOrder by remember(orderedDrawerSections) { mutableStateOf(orderedDrawerSections) }
+        var draggingSection by remember { mutableStateOf<DrawerSectionOption?>(null) }
+        var dragOffsetY by remember { mutableFloatStateOf(0f) }
+        var sectionRowHeightPx by remember { mutableIntStateOf(0) }
+        val latestOnReorderSections by rememberUpdatedState(onReorderDrawerSections)
+
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            orderedDrawerSections.forEachIndexed { idx, section ->
+            localOrder.forEachIndexed { idx, section ->
                 val isHidden = !settings.isDrawerSectionVisible(section)
+                val isDragging = draggingSection == section
                 val iconRes = when (section) {
                     DrawerSectionOption.PINNED -> R.drawable.ic_pin
                     DrawerSectionOption.FOLDERS -> R.drawable.ic_folder
@@ -672,12 +693,81 @@ internal fun AppDrawerSettingsSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .zIndex(if (isDragging) 2f else 0f)
+                        .graphicsLayer {
+                            translationY = if (isDragging) dragOffsetY else 0f
+                            scaleX = if (isDragging) 1.02f else 1f
+                            scaleY = if (isDragging) 1.02f else 1f
+                        }
+                        .onSizeChanged { if (it.height > 0) sectionRowHeightPx = it.height }
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (isHidden) palette.cardSurfaceSubtle else palette.cardSurfaceElevated)
-                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
-                        .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        .background(
+                            when {
+                                isDragging -> palette.primaryContainer.copy(alpha = 0.45f)
+                                isHidden -> palette.cardSurfaceSubtle
+                                else -> palette.cardSurfaceElevated
+                            }
+                        )
+                        .border(
+                            width = if (isDragging) 1.5.dp else 0.75.dp,
+                            color = if (isDragging) palette.primary else palette.borderSubtle,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .pointerInput(section) {
+                                detectDragGestures(
+                                    onDragStart = {
+                                        draggingSection = section
+                                        dragOffsetY = 0f
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragOffsetY += dragAmount.y
+                                        val stepPx = (sectionRowHeightPx + 12).coerceAtLeast(44).toFloat()
+                                        val curIdx = localOrder.indexOf(section)
+                                        if (curIdx >= 0) {
+                                            if (dragOffsetY > stepPx * 0.52f && curIdx < localOrder.lastIndex) {
+                                                val mutable = localOrder.toMutableList()
+                                                mutable.add(curIdx + 1, mutable.removeAt(curIdx))
+                                                localOrder = mutable
+                                                dragOffsetY -= stepPx
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            } else if (dragOffsetY < -stepPx * 0.52f && curIdx > 0) {
+                                                val mutable = localOrder.toMutableList()
+                                                mutable.add(curIdx - 1, mutable.removeAt(curIdx))
+                                                localOrder = mutable
+                                                dragOffsetY += stepPx
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        draggingSection = null
+                                        dragOffsetY = 0f
+                                        latestOnReorderSections(localOrder)
+                                    },
+                                    onDragCancel = {
+                                        draggingSection = null
+                                        dragOffsetY = 0f
+                                        latestOnReorderSections(localOrder)
+                                    }
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_drag_handle),
+                            contentDescription = "Drag ${section.label} to reorder",
+                            tint = if (isDragging) palette.primary else palette.textMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                     Text(
                         text = "${idx + 1}.",
                         style = MaterialTheme.typography.labelMedium,
@@ -709,30 +799,6 @@ internal fun AppDrawerSettingsSection(
                             painter = painterResource(if (isHidden) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
                             contentDescription = if (isHidden) "Show ${section.label}" else "Hide ${section.label}",
                             tint = if (isHidden) palette.textHint else palette.primary,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = { onMoveDrawerSection(section, -1) },
-                        enabled = idx > 0,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_up),
-                            contentDescription = "Move ${section.label} up",
-                            tint = if (idx > 0) palette.textPrimary else palette.borderSubtle,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = { onMoveDrawerSection(section, +1) },
-                        enabled = idx < orderedDrawerSections.lastIndex,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_down),
-                            contentDescription = "Move ${section.label} down",
-                            tint = if (idx < orderedDrawerSections.lastIndex) palette.textPrimary else palette.borderSubtle,
                             modifier = Modifier.size(17.dp)
                         )
                     }

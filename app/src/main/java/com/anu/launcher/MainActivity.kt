@@ -371,6 +371,7 @@ class MainActivity : ComponentActivity() {
                             when {
                                 LauncherBuiltinShortcuts.isLockScreen(pinned) -> performLockScreen()
                                 LauncherBuiltinShortcuts.isAllNotifications(pinned) -> Unit
+                                LauncherBuiltinShortcuts.isNotificationHistory(pinned) -> Unit
                                 !AppRepository.launchPinnedShortcut(this@MainActivity, pinned) -> {
                                     showToast("Unable to open shortcut")
                                 }
