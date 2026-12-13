@@ -524,6 +524,10 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(notificationCardPaddingDp = clamped)) }
     }
 
+    fun setHideNotificationCardBackground(hide: Boolean) {
+        update { it.copy(settings = it.settings.copy(hideNotificationCardBackground = hide)) }
+    }
+
     fun setShowNotificationCardHeader(show: Boolean) {
         update { it.copy(settings = it.settings.copy(showNotificationCardHeader = show)) }
     }

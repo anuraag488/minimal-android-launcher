@@ -391,6 +391,7 @@ data class NotificationCardBehaviorConfig(
     val actionButtonScalePercent: Int = NotificationWidgetConfig.DEFAULT_ACTION_BUTTON_SCALE_PERCENT,
     val itemSpacingDp: Int = NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP,
     val cardPaddingDp: Int = NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP,
+    val hideCardBackground: Boolean = false,
     val showCardHeader: Boolean = true,
     val maxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
     val autoCollapseWhenEmpty: Boolean = false,
@@ -496,8 +497,10 @@ fun BuiltInNotificationCard(
     }
     val hasFloatingSearch = effectiveSearchPosition != NotificationCardSearchPosition.OFF && !isResizing
     val floatingBottomPad = if (hasFloatingSearch) 54.dp else 4.dp
-    val showFrostedFrame = palette.isTransparentTheme && behavior.showWidgetBorders
-    val showWidgetBorder = behavior.showWidgetBorders &&
+    val hideOuterBackground = behavior.hideCardBackground
+    val showFrostedFrame = !hideOuterBackground && palette.isTransparentTheme && behavior.showWidgetBorders
+    val showWidgetBorder = !hideOuterBackground &&
+        behavior.showWidgetBorders &&
         !palette.isTransparentTheme &&
         palette.cardSurface.alpha > 0.02f
     val barPosHolder = remember(item.id) { NotificationBarOffsetHolder() }
@@ -586,6 +589,8 @@ fun BuiltInNotificationCard(
                             .clip(outerShape)
                             .background(palette.cardSurface)
                             .border(2.dp, palette.primary, outerShape)
+                        hideOuterBackground -> Modifier
+                            .clip(outerShape)
                         showFrostedFrame -> Modifier.frostedGlassSurface(
                             palette = palette,
                             shape = outerShape,
@@ -676,6 +681,24 @@ fun BuiltInNotificationCard(
                 useStickyNotifHeader ||
                 effectiveExpanded ||
                 visibleQuickContainers.isNotEmpty()
+            val notifListState = rememberLazyListState()
+            val notifListScope = rememberCoroutineScope()
+            val notifSectionListIndex = if (useStickyNotifHeader && hasTopSections && !pinWeatherCalendar) 1 else 0
+            val scrollToNotifications: () -> Unit = {
+                val wasCollapsed = !notificationsExpanded
+                if (wasCollapsed) {
+                    NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, true)
+                }
+                if (hasLazyListItems) {
+                    notifListScope.launch {
+                        if (wasCollapsed) {
+                            delay(16L)
+                        }
+                        val maxIdx = (notifListState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                        notifListState.animateScrollToItem(notifSectionListIndex.coerceIn(0, maxIdx))
+                    }
+                }
+            }
 
             // Unified layout: pinned headers stay fixed above a single LazyColumn for both
             // Notifications-on and Weather/Calendar/Quick-Containers-only hub configurations.
@@ -708,6 +731,8 @@ fun BuiltInNotificationCard(
                     clearableCount = clearableCount,
                     hasAccess = hasNotificationAccess,
                     expanded = effectiveExpanded,
+                    transparentBackground = hideOuterBackground,
+                    onHeaderClick = scrollToNotifications,
                     onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
                     badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
                     onOpenSnoozedQueue = behavior.onOpenSnoozedQueue,
@@ -732,8 +757,6 @@ fun BuiltInNotificationCard(
                         .fillMaxWidth()
                         .weight(1f)
                 }
-                val notifListState = rememberLazyListState()
-                val notifListScope = rememberCoroutineScope()
                 DisposableEffect(
                     item.id,
                     notifListState,
@@ -823,6 +846,8 @@ fun BuiltInNotificationCard(
                                     clearableCount = clearableCount,
                                     hasAccess = hasNotificationAccess,
                                     expanded = effectiveExpanded,
+                                    transparentBackground = hideOuterBackground,
+                                    onHeaderClick = scrollToNotifications,
                                     onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
                                     badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
                                     onOpenSnoozedQueue = behavior.onOpenSnoozedQueue,
@@ -984,13 +1009,24 @@ fun BuiltInNotificationCard(
                             items = visibleQuickContainers,
                             key = { "quick_container_${it.id}" }
                         ) { container ->
-                            NotificationCardQuickContainerCard(
-                                container = container,
-                                bridge = quickHub,
-                                cardCornerRadius = innerRadius,
-                                onLongPressCard = onLongPressCard,
-                                preResolvedItems = resolvedQuickContainerItems[container.id]
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clipBelowStickyHeader(
+                                        listState = notifListState,
+                                        itemKey = "quick_container_${container.id}",
+                                        gapPx = itemSpacingPx,
+                                        enabled = useStickyNotifHeader
+                                    )
+                            ) {
+                                NotificationCardQuickContainerCard(
+                                    container = container,
+                                    bridge = quickHub,
+                                    cardCornerRadius = innerRadius,
+                                    onLongPressCard = onLongPressCard,
+                                    preResolvedItems = resolvedQuickContainerItems[container.id]
+                                )
+                            }
                         }
                     }
                 }
@@ -1135,6 +1171,8 @@ private fun NotificationsSectionHeader(
     clearableCount: Int,
     hasAccess: Boolean,
     expanded: Boolean,
+    transparentBackground: Boolean = false,
+    onHeaderClick: () -> Unit,
     onToggleExpanded: () -> Unit,
     badgeCornerRadius: Dp = 10.dp,
     onOpenSnoozedQueue: (() -> Unit)? = null,
@@ -1156,7 +1194,21 @@ private fun NotificationsSectionHeader(
         }
     }
 
-    val useGlassHeaderPill = palette.isTransparentTheme || palette.cardSurface.alpha < 0.05f
+    val useGlassHeaderPill = !transparentBackground &&
+        (palette.isTransparentTheme || palette.cardSurface.alpha < 0.05f)
+    val headerTextColor = if (transparentBackground) palette.homeTextPrimary else palette.textPrimary
+    val headerMutedColor = if (transparentBackground) palette.homeTextMuted else palette.textMuted
+    val headerTitleStyle = if (transparentBackground) {
+        MaterialTheme.typography.labelMedium.copy(
+            shadow = Shadow(
+                color = palette.homeTextShadow,
+                offset = Offset(0f, 1.2f),
+                blurRadius = 4f
+            )
+        )
+    } else {
+        MaterialTheme.typography.labelMedium
+    }
     val headerPillShape = RoundedCornerShape(badgeCornerRadius)
     Row(
         modifier = Modifier
@@ -1177,7 +1229,7 @@ private fun NotificationsSectionHeader(
             .combinedClickable(
                 onClick = {
                     pendingClearConfirm = false
-                    onToggleExpanded()
+                    onHeaderClick()
                 },
                 onLongClick = onLongPress
             )
@@ -1199,8 +1251,8 @@ private fun NotificationsSectionHeader(
                 } else {
                     stringResource(R.string.notifications_title)
                 },
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.textPrimary,
+                style = headerTitleStyle,
+                color = headerTextColor,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -1239,7 +1291,7 @@ private fun NotificationsSectionHeader(
                     Icon(
                         painter = painterResource(R.drawable.ic_history),
                         contentDescription = "Notification history",
-                        tint = palette.textMuted,
+                        tint = headerMutedColor,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -1253,7 +1305,7 @@ private fun NotificationsSectionHeader(
                     Icon(
                         painter = painterResource(R.drawable.ic_filter_list),
                         contentDescription = "Notification filters & rules",
-                        tint = palette.textMuted,
+                        tint = headerMutedColor,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -1267,7 +1319,7 @@ private fun NotificationsSectionHeader(
                     Icon(
                         painter = painterResource(R.drawable.ic_settings),
                         contentDescription = "Notification settings",
-                        tint = palette.textMuted,
+                        tint = headerMutedColor,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -1296,14 +1348,22 @@ private fun NotificationsSectionHeader(
                         color = if (pendingClearConfirm) Color.White else palette.primary
                     )
                 }
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(2.dp))
             }
-            Icon(
-                painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
-                contentDescription = if (expanded) "Collapse notifications" else "Expand notifications",
-                tint = palette.textMuted,
-                modifier = Modifier.size(16.dp)
-            )
+            IconButton(
+                onClick = {
+                    pendingClearConfirm = false
+                    onToggleExpanded()
+                },
+                modifier = Modifier.size(26.dp)
+            ) {
+                Icon(
+                    painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+                    contentDescription = if (expanded) "Collapse notifications" else "Expand notifications",
+                    tint = headerMutedColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }
@@ -1393,7 +1453,9 @@ private fun EmptyNotificationsRow(
             .padding(vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
-        val onClearBg = palette.isTransparentTheme || palette.cardSurface.alpha < 0.05f
+        val onClearBg = palette.isTransparentTheme ||
+            palette.cardSurface.alpha < 0.05f ||
+            LocalNotificationCardBehavior.current.hideCardBackground
         Text(
             text = if (hiddenOngoingCount > 0) {
                 "No clearable notifications ($hiddenOngoingCount ongoing hidden)"

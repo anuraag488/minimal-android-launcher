@@ -447,6 +447,7 @@ internal fun NotificationAppearanceLivePreviewCard(
             actionButtonScalePercent = settings.notificationActionButtonScalePercent,
             itemSpacingDp = settings.notificationItemSpacingDp,
             cardPaddingDp = settings.notificationCardPaddingDp,
+            hideCardBackground = settings.hideNotificationCardBackground,
             showCardHeader = settings.showNotificationCardHeader,
             maxVisibleCount = settings.notificationMaxVisibleCount,
             autoCollapseWhenEmpty = settings.autoCollapseEmptyNotifications,
@@ -476,8 +477,10 @@ internal fun NotificationAppearanceLivePreviewCard(
         NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
         NotificationWidgetConfig.MAX_ITEM_SPACING_DP
     ).dp
-    val showFrostedFrame = palette.isTransparentTheme && settings.showWidgetBorders
-    val showWidgetBorder = settings.showWidgetBorders &&
+    val hideOuterBackground = settings.hideNotificationCardBackground
+    val showFrostedFrame = !hideOuterBackground && palette.isTransparentTheme && settings.showWidgetBorders
+    val showWidgetBorder = !hideOuterBackground &&
+        settings.showWidgetBorders &&
         !palette.isTransparentTheme &&
         palette.cardSurface.alpha > 0.02f
 
@@ -605,6 +608,8 @@ internal fun NotificationAppearanceLivePreviewCard(
                     .fillMaxWidth()
                     .then(
                         when {
+                            hideOuterBackground -> Modifier
+                                .clip(outerShape)
                             showFrostedFrame -> Modifier.frostedGlassSurface(
                                 palette = palette,
                                 shape = outerShape,
@@ -1032,13 +1037,22 @@ internal fun NotificationAppearanceControls(
 
     SettingSliderRow(
         title = "Notification card padding",
-        subtitle = "Inner padding around content inside the Notification widget",
+        subtitle = "Inner padding around content inside the Notification widget (0dp = flush edges)",
         value = settings.notificationCardPaddingDp,
         min = NotificationWidgetConfig.MIN_CARD_PADDING_DP,
         max = NotificationWidgetConfig.MAX_CARD_PADDING_DP,
         step = NotificationWidgetConfig.CARD_PADDING_STEP_DP,
         valueSuffix = "dp",
         onValueChange = { stateHolder.setNotificationCardPaddingDp(it) }
+    )
+
+    Spacer(modifier = Modifier.height(6.dp))
+
+    SettingToggleRow(
+        title = "Hide Notification widget background",
+        subtitle = "Remove the outer widget frame & border and make the Notifications header row background transparent",
+        checked = settings.hideNotificationCardBackground,
+        onCheckedChange = { stateHolder.setHideNotificationCardBackground(it) }
     )
 
     if (includeHeaderToggle) {

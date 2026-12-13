@@ -923,7 +923,7 @@ object NotificationWidgetConfig {
     const val ITEM_SPACING_STEP_DP = 2
 
     const val DEFAULT_CARD_PADDING_DP = 8
-    const val MIN_CARD_PADDING_DP = 2
+    const val MIN_CARD_PADDING_DP = 0
     const val MAX_CARD_PADDING_DP = 16
     const val CARD_PADDING_STEP_DP = 2
 
@@ -1886,6 +1886,7 @@ data class LauncherSettings(
     val notificationChatPhotoScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
     val notificationItemSpacingDp: Int = NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP,
     val notificationCardPaddingDp: Int = NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP,
+    val hideNotificationCardBackground: Boolean = false,
     val showNotificationCardHeader: Boolean = true,
     val notificationMaxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
     val autoCollapseEmptyNotifications: Boolean = false,

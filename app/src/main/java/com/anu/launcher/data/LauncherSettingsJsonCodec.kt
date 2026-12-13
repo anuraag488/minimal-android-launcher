@@ -262,6 +262,7 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             settingsObj?.optInt("notificationCardPaddingDp", NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP)
                 ?: NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP
             ).coerceIn(NotificationWidgetConfig.MIN_CARD_PADDING_DP, NotificationWidgetConfig.MAX_CARD_PADDING_DP),
+        hideNotificationCardBackground = settingsObj?.optBoolean("hideNotificationCardBackground", false) ?: false,
         showNotificationCardHeader = settingsObj?.optBoolean("showNotificationCardHeader", true) ?: true,
         notificationMaxVisibleCount = (
             settingsObj?.optInt("notificationMaxVisibleCount", NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT)
@@ -532,6 +533,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("notificationChatPhotoScalePercent", settings.notificationChatPhotoScalePercent)
         put("notificationItemSpacingDp", settings.notificationItemSpacingDp)
         put("notificationCardPaddingDp", settings.notificationCardPaddingDp)
+        put("hideNotificationCardBackground", settings.hideNotificationCardBackground)
         put("showNotificationCardHeader", settings.showNotificationCardHeader)
         put("notificationMaxVisibleCount", settings.notificationMaxVisibleCount)
         put("autoCollapseEmptyNotifications", settings.autoCollapseEmptyNotifications)

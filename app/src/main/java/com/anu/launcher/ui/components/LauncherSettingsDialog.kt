@@ -169,7 +169,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Swipe left/right & snooze duration", "dismiss snooze queue"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Dismiss ×, snooze & action button size", "close snooze action reply media call button left right hidden scale size"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification live preview & studio", "preview studio sample live pin card look"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification radius, text & image sizes, spacing & padding", "corner scale individual header title body app icon avatar big picture chat photo thumbnail preview gap"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification radius, background, text & image sizes, spacing & padding", "corner scale individual header title body app icon avatar big picture chat photo thumbnail preview gap transparent hide widget background 0dp"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Max visible notifications & header bar", "view all auto collapse empty"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Group notifications by app", "bundled app group expand"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification history & rules", "otp auto tap dismiss log"),
@@ -395,6 +395,9 @@ fun LauncherSettingsDialog(
         }
         if (settings.showCalendarInNotificationCard) {
             add("Calendar (${settings.calendarEventCount})")
+        }
+        if (settings.hideNotificationCardBackground) {
+            add("No bg")
         }
         add("${settings.notificationCornerRadiusDp}dp radius")
     }.joinToString(" • ")
