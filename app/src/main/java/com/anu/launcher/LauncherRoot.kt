@@ -1323,20 +1323,31 @@ internal fun LauncherRoot(
             onBackupLayout = callbacks.onBackupLayout,
             onRestoreLayout = callbacks.onRestoreLayout,
             onManageContainers = { ui.isNotificationContainersOpen = true },
-            onSetEditingSmartHubWidgetId = { hwId -> ui.editingSmartHubWidgetId = hwId },
-            onResizeSmartHubWidget = { hwId, delta -> stateHolder.resizeSmartHubWidget(hwId, delta) },
-            onToggleSmartHubWidgetPadding = { hwId -> stateHolder.toggleSmartHubWidgetPadding(hwId) },
-            onUpdateSmartHubWidget = { hw -> stateHolder.updateSmartHubWidget(hw) },
+            onSetEditingSmartHubWidgetId = { tok -> ui.editingSmartHubWidgetId = tok },
+            onAddWidgetToSmartHubContainer = { containerId ->
+                ui.widgetPickerDestination = WidgetDestination.SmartHubContainerTarget(containerId)
+            },
+            onResizeSmartHubWidgetSlot = { containerId, slotId, delta ->
+                stateHolder.resizeSmartHubWidgetSlot(containerId, slotId, delta)
+            },
+            onCycleSmartHubWidgetSlotWidth = { containerId, slotId, nextSpan ->
+                stateHolder.setSmartHubWidgetSlotWidth(containerId, slotId, nextSpan)
+            },
+            onToggleSmartHubWidgetSlotPadding = { containerId, slotId ->
+                stateHolder.toggleSmartHubWidgetSlotPadding(containerId, slotId)
+            },
             onOpenSmartHubWidgetSettings = { appWidgetId -> callbacks.onOpenWidgetSettings(appWidgetId) },
-            onRebindSmartHubWidget = { hw ->
-                hw.providerComponent?.let { comp ->
-                    callbacks.onRequestRebindWidget(comp, WidgetDestination.RebindSmartHubWidget(hw.id))
+            onRebindSmartHubWidgetSlot = { containerId, slot ->
+                slot.providerComponent?.let { comp ->
+                    callbacks.onRequestRebindWidget(comp, WidgetDestination.RebindSmartHubWidget(containerId, slot.id))
                 }
             },
-            onDeleteSmartHubWidget = { hwId ->
-                if (ui.editingSmartHubWidgetId == hwId) ui.editingSmartHubWidgetId = null
-                stateHolder.deleteSmartHubWidget(hwId)
-                callbacks.onShowToast("Removed widget from Smart Hub")
+            onDeleteSmartHubWidgetSlot = { containerId, slotId ->
+                if (ui.editingSmartHubWidgetId == "$containerId:$slotId") {
+                    ui.editingSmartHubWidgetId = null
+                }
+                stateHolder.deleteSmartHubWidgetSlot(containerId, slotId)
+                callbacks.onShowToast("Removed widget from container")
             }
         )
     }

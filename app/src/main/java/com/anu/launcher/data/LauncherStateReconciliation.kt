@@ -343,17 +343,20 @@ internal fun prepareRestoredState(
     }
 
     val cleanedSmartHubWidgets = restoredRaw.smartHubWidgets.mapNotNull { hw ->
-        when {
-            hw.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && isWidgetBound(hw.appWidgetId) -> hw
-            hw.providerComponent != null && isProviderInstalled(hw.providerComponent) -> {
-                widgetsNeedRebind++
-                hw.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
-            }
-            else -> {
-                skippedUnavailable++
-                null
+        val keptSlots = hw.slots.mapNotNull { slot ->
+            when {
+                slot.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && isWidgetBound(slot.appWidgetId) -> slot
+                slot.providerComponent != null && isProviderInstalled(slot.providerComponent) -> {
+                    widgetsNeedRebind++
+                    slot.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
+                }
+                else -> {
+                    skippedUnavailable++
+                    null
+                }
             }
         }
+        if (keptSlots.isEmpty()) null else hw.copy(slots = keptSlots)
     }
 
     val restoredWidgetIds = buildSet {
@@ -368,9 +371,11 @@ internal fun prepareRestoredState(
                 .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
                 .forEach { add(it) }
         }
-        cleanedSmartHubWidgets.map { it.appWidgetId }
-            .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-            .forEach { add(it) }
+        cleanedSmartHubWidgets.forEach { hw ->
+            hw.slots.map { it.appWidgetId }
+                .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+                .forEach { add(it) }
+        }
     }
 
     val existingWidgetIds = buildSet {
@@ -385,9 +390,11 @@ internal fun prepareRestoredState(
                 .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
                 .forEach { add(it) }
         }
-        currentState.smartHubWidgets.map { it.appWidgetId }
-            .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-            .forEach { add(it) }
+        currentState.smartHubWidgets.forEach { hw ->
+            hw.slots.map { it.appWidgetId }
+                .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+                .forEach { add(it) }
+        }
     }
     val widgetIdsToDelete = existingWidgetIds.filterNot { it in restoredWidgetIds }
 

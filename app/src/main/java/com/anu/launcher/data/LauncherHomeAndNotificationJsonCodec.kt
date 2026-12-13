@@ -6,7 +6,6 @@ import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
-import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.CompactChipConfig
@@ -27,6 +26,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 import com.anu.launcher.model.SmartHubWidget
+import com.anu.launcher.model.SmartHubWidgetSlot
+import com.anu.launcher.model.SmartHubWidgetSlotConfig
 
 
 internal fun parseHomePagesJson(
@@ -234,19 +235,6 @@ internal fun parseHomeItemsJson(
                     )
                 )
             }
-            "lock_shortcut" -> {
-                val lockSc = LauncherBuiltinShortcuts.lockScreenShortcut()
-                shortcutsMap.putIfAbsent(lockSc.id, lockSc)
-                val rect = allocateRect(reqCol, reqRow, iconSpan, iconSpan)
-                placed.add(
-                    HomeItem.PinnedShortcutRef(
-                        id = id,
-                        shortcutId = lockSc.id,
-                        col = rect.col,
-                        row = rect.row
-                    )
-                )
-            }
             "shortcut" -> {
                 val shortcutId = obj.optString("shortcutId")
                 if (shortcutId in shortcutsMap) {
@@ -360,8 +348,6 @@ internal fun parseNotificationRulesJson(arr: JSONArray?): List<NotificationRule>
             val obj = rulesArr.optJSONObject(i) ?: continue
             val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
             val name = obj.optString("name").ifBlank { "Rule" }
-            val legacyPkg = obj.optString("packageName").takeIf { it.isNotBlank() }
-            val legacyLabel = obj.optString("appLabel").takeIf { it.isNotBlank() }
             val parsedPkgs = buildList {
                 val arr = obj.optJSONArray("packageNames")
                 if (arr != null) {
@@ -369,9 +355,6 @@ internal fun parseNotificationRulesJson(arr: JSONArray?): List<NotificationRule>
                         val p = arr.optString(j)
                         if (p.isNotBlank()) add(p)
                     }
-                }
-                if (isEmpty() && legacyPkg != null) {
-                    add(legacyPkg)
                 }
             }.distinct()
             val parsedLabels = buildList {
@@ -381,9 +364,6 @@ internal fun parseNotificationRulesJson(arr: JSONArray?): List<NotificationRule>
                         val lbl = arr.optString(j)
                         if (lbl.isNotBlank()) add(lbl)
                     }
-                }
-                if (isEmpty() && legacyLabel != null) {
-                    add(legacyLabel)
                 }
             }
             add(
@@ -434,11 +414,9 @@ internal fun notificationRulesToJson(rules: List<NotificationRule>): JSONArray {
             val pkgs = rule.effectivePackageNames
             val labels = rule.effectiveAppLabels
             if (pkgs.isNotEmpty()) {
-                put("packageName", pkgs.first())
                 put("packageNames", JSONArray(pkgs))
             }
             if (labels.isNotEmpty()) {
-                put("appLabel", labels.first())
                 put("appLabels", JSONArray(labels))
             }
             put("titleMatchMode", rule.titleMatchMode.storageKey)
@@ -671,13 +649,42 @@ internal fun parseSmartHubWidgetsJson(arr: JSONArray?): List<SmartHubWidget> {
         for (i in 0 until wArr.length()) {
             val obj = wArr.optJSONObject(i) ?: continue
             val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
-            val appWidgetId = obj.optInt("appWidgetId", AppWidgetManager.INVALID_APPWIDGET_ID)
-            val providerComponent = obj.optString("providerComponent").takeIf { it.isNotBlank() }
-            if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID && providerComponent == null) continue
-            val title = obj.optString("title").ifBlank {
-                providerComponent?.substringAfterLast('/')?.substringAfterLast('.') ?: "Widget"
+            val slotsArr = obj.optJSONArray("slots") ?: continue
+            val parsedSlots = buildList {
+                for (j in 0 until slotsArr.length()) {
+                    val sObj = slotsArr.optJSONObject(j) ?: continue
+                    val appWidgetId = sObj.optInt("appWidgetId", AppWidgetManager.INVALID_APPWIDGET_ID)
+                    val providerComponent = sObj.optString("providerComponent").takeIf { it.isNotBlank() }
+                    if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID && providerComponent == null) continue
+                    val slotId = sObj.optString("id").ifBlank { UUID.randomUUID().toString() }
+                    val label = sObj.optString("label").ifBlank {
+                        providerComponent?.substringAfterLast('/')?.substringAfterLast('.') ?: "Widget"
+                    }
+                    val widthSpan = SmartHubWidgetSlotConfig.sanitizeWidthSpan(
+                        sObj.optInt("widthSpan", SmartHubWidgetSlotConfig.ROW_UNITS)
+                    )
+                    val heightDp = sObj.optInt("heightDp", SmartHubWidgetSlotConfig.DEFAULT_HEIGHT_DP)
+                        .coerceIn(SmartHubWidgetSlotConfig.MIN_HEIGHT_DP, SmartHubWidgetSlotConfig.MAX_HEIGHT_DP)
+                    val slotRemovePadding = if (sObj.has("removePadding") && !sObj.isNull("removePadding")) {
+                        sObj.optBoolean("removePadding")
+                    } else {
+                        null
+                    }
+                    add(
+                        SmartHubWidgetSlot(
+                            id = slotId,
+                            label = label,
+                            appWidgetId = appWidgetId,
+                            providerComponent = providerComponent,
+                            widthSpan = widthSpan,
+                            heightDp = heightDp,
+                            removePadding = slotRemovePadding
+                        )
+                    )
+                }
             }
-            val heightDp = obj.optInt("heightDp", 180).coerceIn(90, 600)
+            if (parsedSlots.isEmpty()) continue
+            val title = obj.optString("title").ifBlank { parsedSlots.first().label }
             val removePadding = if (obj.has("removePadding") && !obj.isNull("removePadding")) {
                 obj.optBoolean("removePadding")
             } else {
@@ -687,9 +694,7 @@ internal fun parseSmartHubWidgetsJson(arr: JSONArray?): List<SmartHubWidget> {
                 SmartHubWidget(
                     id = id,
                     title = title,
-                    appWidgetId = appWidgetId,
-                    heightDp = heightDp,
-                    providerComponent = providerComponent,
+                    slots = parsedSlots,
                     removePadding = removePadding,
                     enabled = obj.optBoolean("enabled", true),
                     showHeader = obj.optBoolean("showHeader", true),
@@ -707,15 +712,29 @@ internal fun smartHubWidgetsToJson(
 ): JSONArray {
     val arr = JSONArray()
     widgets.forEach { w ->
-        val provider = w.providerComponent ?: resolveProvider?.invoke(w.appWidgetId)
+        if (w.slots.isEmpty()) return@forEach
+        val slotsArr = JSONArray()
+        w.slots.forEach { slot ->
+            val provider = slot.providerComponent ?: resolveProvider?.invoke(slot.appWidgetId)
+            val sObj = JSONObject().apply {
+                put("id", slot.id)
+                put("label", slot.label)
+                put("appWidgetId", slot.appWidgetId)
+                if (!provider.isNullOrBlank()) {
+                    put("providerComponent", provider)
+                }
+                put("widthSpan", SmartHubWidgetSlotConfig.sanitizeWidthSpan(slot.widthSpan))
+                put("heightDp", slot.heightDp.coerceIn(SmartHubWidgetSlotConfig.MIN_HEIGHT_DP, SmartHubWidgetSlotConfig.MAX_HEIGHT_DP))
+                if (slot.removePadding != null) {
+                    put("removePadding", slot.removePadding)
+                }
+            }
+            slotsArr.put(sObj)
+        }
         val obj = JSONObject().apply {
             put("id", w.id)
             put("title", w.title)
-            put("appWidgetId", w.appWidgetId)
-            put("heightDp", w.heightDp.coerceIn(90, 600))
-            if (!provider.isNullOrBlank()) {
-                put("providerComponent", provider)
-            }
+            put("slots", slotsArr)
             if (w.removePadding != null) {
                 put("removePadding", w.removePadding)
             }

@@ -875,10 +875,15 @@ enum class NotificationSwipeAction(
 }
 
 object NotificationWidgetConfig {
+    const val MAX_HEIGHT_AUTO = 0
     const val DEFAULT_MAX_HEIGHT_DP = 360
     const val MIN_MAX_HEIGHT_DP = 160
     const val MAX_MAX_HEIGHT_DP = 2000
     const val HEIGHT_STEP_DP = 40
+
+    fun sanitizeMaxHeightDp(heightDp: Int): Int =
+        if (heightDp <= MAX_HEIGHT_AUTO) MAX_HEIGHT_AUTO
+        else heightDp.coerceIn(MIN_MAX_HEIGHT_DP, MAX_MAX_HEIGHT_DP)
 
     const val DEFAULT_CORNER_RADIUS_DP = 20
     const val MIN_CORNER_RADIUS_DP = 0
@@ -1309,12 +1314,48 @@ object SmartHubSectionKeys {
     }
 }
 
+object SmartHubWidgetSlotConfig {
+    const val ROW_UNITS = 12
+    const val MIN_HEIGHT_DP = 70
+    const val MAX_HEIGHT_DP = 600
+    const val DEFAULT_HEIGHT_DP = 180
+
+    val WIDTH_OPTIONS: List<Pair<Int, String>> = listOf(
+        3 to "1/4",
+        4 to "1/3",
+        6 to "1/2",
+        8 to "2/3",
+        9 to "3/4",
+        12 to "Full"
+    )
+
+    fun sanitizeWidthSpan(span: Int): Int =
+        WIDTH_OPTIONS.minByOrNull { kotlin.math.abs(it.first - span) }?.first ?: ROW_UNITS
+
+    fun formatWidthLabel(span: Int): String =
+        WIDTH_OPTIONS.firstOrNull { it.first == sanitizeWidthSpan(span) }?.second ?: "Full"
+
+    fun nextWidthSpan(currentSpan: Int): Int {
+        val safe = sanitizeWidthSpan(currentSpan)
+        val idx = WIDTH_OPTIONS.indexOfFirst { it.first == safe }.coerceAtLeast(0)
+        return WIDTH_OPTIONS[(idx + 1) % WIDTH_OPTIONS.size].first
+    }
+}
+
+data class SmartHubWidgetSlot(
+    val id: String,
+    val label: String,
+    val appWidgetId: Int,
+    val providerComponent: String? = null,
+    val widthSpan: Int = SmartHubWidgetSlotConfig.ROW_UNITS,
+    val heightDp: Int = SmartHubWidgetSlotConfig.DEFAULT_HEIGHT_DP,
+    val removePadding: Boolean? = null
+)
+
 data class SmartHubWidget(
     val id: String,
     val title: String,
-    val appWidgetId: Int,
-    val heightDp: Int = 180,
-    val providerComponent: String? = null,
+    val slots: List<SmartHubWidgetSlot> = emptyList(),
     val removePadding: Boolean? = null,
     val enabled: Boolean = true,
     val showHeader: Boolean = true,
@@ -2373,9 +2414,10 @@ sealed interface WidgetDestination {
     data class HomePageTarget(val pageIndex: Int) : WidgetDestination
     data class FolderTarget(val folderId: String) : WidgetDestination
     data object SmartHubTarget : WidgetDestination
+    data class SmartHubContainerTarget(val containerId: String) : WidgetDestination
     data class RebindHomeWidget(val itemId: String) : WidgetDestination
     data class RebindFolderWidget(val folderId: String, val folderWidgetId: String) : WidgetDestination
-    data class RebindSmartHubWidget(val hubWidgetId: String) : WidgetDestination
+    data class RebindSmartHubWidget(val hubWidgetId: String, val slotId: String) : WidgetDestination
 }
 
 sealed interface DragPayload {

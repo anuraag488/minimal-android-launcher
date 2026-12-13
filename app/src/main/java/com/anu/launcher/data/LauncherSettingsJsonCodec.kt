@@ -41,23 +41,21 @@ import com.anu.launcher.model.IconBadgeType
 
 
 internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettings {
-    val legacyShowMostUsed = settingsObj?.optBoolean("showMostUsedAppsInDrawer", true) ?: true
-    val legacyShowRecentSearches = settingsObj?.optBoolean("showRecentSearchesInDrawer", true) ?: true
-    val parsedHiddenDrawerSections = if (settingsObj != null && settingsObj.has("hiddenDrawerSections")) {
-        buildSet {
-            val arr = settingsObj.optJSONArray("hiddenDrawerSections")
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    DrawerSectionOption.fromStorageKeyOrNull(arr.optString(i))?.let { add(it) }
-                }
+    val parsedHiddenDrawerSections = buildSet {
+        val arr = settingsObj?.optJSONArray("hiddenDrawerSections")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                DrawerSectionOption.fromStorageKeyOrNull(arr.optString(i))?.let { add(it) }
             }
         }
-    } else {
-        buildSet {
-            if (!legacyShowMostUsed) add(DrawerSectionOption.MOST_USED)
-            if (!legacyShowRecentSearches) add(DrawerSectionOption.RECENT_SEARCHES)
-        }
     }
+    val parsedWidgetPaddingDp = (
+        settingsObj?.optInt("widgetPaddingDp", LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP)
+            ?: LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
+        ).coerceIn(
+            LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
+            LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
+        )
     return LauncherSettings(
         showPageIndicator = settingsObj?.optBoolean("showPageIndicator", true) ?: true,
         autoRemoveEmptyPages = settingsObj?.optBoolean("autoRemoveEmptyPages", false) ?: false,
@@ -82,19 +80,7 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
                 LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP,
                 LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP
             ),
-        widgetPaddingDp = run {
-            val legacyRemove = settingsObj?.optBoolean("removeWidgetPadding", false) ?: false
-            val fallback = if (legacyRemove) 0 else LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
-            val raw = if (settingsObj != null && settingsObj.has("widgetPaddingDp")) {
-                settingsObj.optInt("widgetPaddingDp", fallback)
-            } else {
-                fallback
-            }
-            raw.coerceIn(
-                LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
-                LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
-            )
-        },
+        widgetPaddingDp = parsedWidgetPaddingDp,
         hideFolderAppsMode = HideFolderAppsMode.fromStorageKey(
             settingsObj?.optString("hideFolderAppsMode")
         ),
@@ -173,25 +159,17 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         hideOngoingNotifications = settingsObj?.optBoolean("hideOngoingNotifications", false) ?: false,
         notificationDynamicHeight = settingsObj?.optBoolean("notificationDynamicHeight", false) ?: false,
         notificationPushContentBelow = settingsObj?.optBoolean("notificationPushContentBelow", false) ?: false,
-        notificationMaxHeightDp = (
+        notificationMaxHeightDp = NotificationWidgetConfig.sanitizeMaxHeightDp(
             settingsObj?.optInt("notificationMaxHeightDp", NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP)
                 ?: NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP
-            ).coerceIn(NotificationWidgetConfig.MIN_MAX_HEIGHT_DP, NotificationWidgetConfig.MAX_MAX_HEIGHT_DP),
+        ),
         notificationSwipeLeftAction = NotificationSwipeAction.fromStorageKey(
             settingsObj?.optString("notificationSwipeLeftAction"),
-            if (settingsObj?.optBoolean("notificationSwipeToCancel", true) != false) {
-                NotificationSwipeAction.DISMISS
-            } else {
-                NotificationSwipeAction.OFF
-            }
+            NotificationSwipeAction.DISMISS
         ),
         notificationSwipeRightAction = NotificationSwipeAction.fromStorageKey(
             settingsObj?.optString("notificationSwipeRightAction"),
-            if (settingsObj?.optBoolean("notificationSwipeToCancel", true) != false) {
-                NotificationSwipeAction.DISMISS
-            } else {
-                NotificationSwipeAction.OFF
-            }
+            NotificationSwipeAction.DISMISS
         ),
         notificationSnoozeMinutes = (
             settingsObj?.optInt("notificationSnoozeMinutes", NotificationWidgetConfig.DEFAULT_SNOOZE_MINUTES)
@@ -400,13 +378,8 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         normalizeIconSizes = settingsObj?.optBoolean("normalizeIconSizes", true) ?: true,
         reshapeLegacyIcons = settingsObj?.optBoolean("reshapeLegacyIcons", true) ?: true,
         iconBadgeSizePercent = IconBadgeConfig.sanitizeSizePercent(
-            when {
-                settingsObj == null -> IconBadgeConfig.DEFAULT_SIZE_PERCENT
-                settingsObj.has("iconBadgeSizePercent") -> settingsObj.optInt("iconBadgeSizePercent", IconBadgeConfig.DEFAULT_SIZE_PERCENT)
-                settingsObj.has("countBadgeSizePercent") -> settingsObj.optInt("countBadgeSizePercent", IconBadgeConfig.DEFAULT_SIZE_PERCENT)
-                settingsObj.has("pinBadgeSizePercent") -> settingsObj.optInt("pinBadgeSizePercent", IconBadgeConfig.DEFAULT_SIZE_PERCENT)
-                else -> IconBadgeConfig.DEFAULT_SIZE_PERCENT
-            }
+            settingsObj?.optInt("iconBadgeSizePercent", IconBadgeConfig.DEFAULT_SIZE_PERCENT)
+                ?: IconBadgeConfig.DEFAULT_SIZE_PERCENT
         ),
         iconBadgeOrder = IconBadgeType.sanitizeOrder(
             settingsObj?.optJSONArray("iconBadgeOrder")?.let { arr ->
@@ -434,7 +407,7 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             IconBadgeConfig.DEFAULT_SHORTCUT_CORNER
         ),
         showShortcutOwnerBadge = settingsObj?.optBoolean("showShortcutOwnerBadge", true) ?: true,
-        removeWidgetPadding = settingsObj?.optBoolean("removeWidgetPadding", false) ?: false,
+        removeWidgetPadding = parsedWidgetPaddingDp == 0,
         transparentStatusBar = settingsObj?.optBoolean("transparentStatusBar", true) ?: true,
         transparentNavigationBar = settingsObj?.optBoolean("transparentNavigationBar", true) ?: true,
         themeMode = ThemeModeOption.fromStorageKey(settingsObj?.optString("themeMode")),
@@ -574,7 +547,6 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         if (settings.notificationExcludePackages.isNotEmpty()) {
             put("notificationExcludePackages", JSONArray(settings.notificationExcludePackages.distinct()))
         }
-        put("showMostUsedAppsInDrawer", settings.showMostUsedAppsInDrawer)
         put("showMostUsedFolderInDrawer", settings.showMostUsedFolderInDrawer)
         put("showNotificationsFolderInDrawer", settings.showNotificationsFolderInDrawer)
         if (settings.notificationsFolderSortMode != null) {
@@ -610,7 +582,6 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("mostUsedIncludeContacts", settings.mostUsedIncludeContacts)
         put("mostUsedDrawerLimit", settings.mostUsedDrawerLimit)
         put("mostUsedFolderLimit", settings.mostUsedFolderLimit)
-        put("showRecentSearchesInDrawer", settings.showRecentSearchesInDrawer)
         put("recentSearchIncludeApps", settings.recentSearchIncludeApps)
         put("recentSearchIncludeShortcuts", settings.recentSearchIncludeShortcuts)
         put("recentSearchIncludeContacts", settings.recentSearchIncludeContacts)
@@ -634,7 +605,6 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("linkBadgeCorner", settings.linkBadgeCorner.storageKey)
         put("shortcutBadgeCorner", settings.shortcutBadgeCorner.storageKey)
         put("showShortcutOwnerBadge", settings.showShortcutOwnerBadge)
-        put("removeWidgetPadding", settings.removeWidgetPadding)
         put("transparentStatusBar", settings.transparentStatusBar)
         put("transparentNavigationBar", settings.transparentNavigationBar)
         put("themeMode", settings.themeMode.storageKey)

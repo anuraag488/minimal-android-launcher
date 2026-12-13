@@ -61,6 +61,8 @@ import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.model.SmartHubWidget
+import com.anu.launcher.model.SmartHubWidgetSlot
+import com.anu.launcher.model.SmartHubWidgetSlotConfig
 
 data class RestoreSummary(
     val pageCount: Int,
@@ -327,11 +329,8 @@ class LauncherStateHolder(
     }
 
     fun setNotificationMaxHeightDp(maxHeightDp: Int) {
-        val clamped = maxHeightDp.coerceIn(
-            NotificationWidgetConfig.MIN_MAX_HEIGHT_DP,
-            NotificationWidgetConfig.MAX_MAX_HEIGHT_DP
-        )
-        update { it.copy(settings = it.settings.copy(notificationMaxHeightDp = clamped)) }
+        val sanitized = NotificationWidgetConfig.sanitizeMaxHeightDp(maxHeightDp)
+        update { it.copy(settings = it.settings.copy(notificationMaxHeightDp = sanitized)) }
     }
 
     fun setShowNotificationsInNotificationCard(show: Boolean) {
@@ -752,12 +751,19 @@ class LauncherStateHolder(
         heightDp: Int,
         providerComponent: String?
     ): SmartHubWidget {
+        val cleanTitle = title.trim().ifEmpty { "Widget" }
+        val slot = SmartHubWidgetSlot(
+            id = UUID.randomUUID().toString(),
+            label = cleanTitle,
+            appWidgetId = appWidgetId,
+            providerComponent = providerComponent,
+            widthSpan = SmartHubWidgetSlotConfig.ROW_UNITS,
+            heightDp = heightDp.coerceIn(SmartHubWidgetSlotConfig.MIN_HEIGHT_DP, SmartHubWidgetSlotConfig.MAX_HEIGHT_DP)
+        )
         val hw = SmartHubWidget(
             id = UUID.randomUUID().toString(),
-            title = title.trim().ifEmpty { "Widget" },
-            appWidgetId = appWidgetId,
-            heightDp = heightDp.coerceIn(90, 600),
-            providerComponent = providerComponent
+            title = cleanTitle,
+            slots = listOf(slot)
         )
         update { current ->
             val nextWidgets = current.smartHubWidgets + hw
@@ -778,8 +784,63 @@ class LauncherStateHolder(
         return hw
     }
 
-    fun updateBoundSmartHubWidgetId(
+    fun addWidgetSlotToSmartHubContainer(
+        containerId: String,
+        label: String,
+        appWidgetId: Int,
+        heightDp: Int,
+        providerComponent: String?
+    ): Boolean {
+        if (state.smartHubWidgets.none { it.id == containerId }) return false
+        val cleanLabel = label.trim().ifEmpty { "Widget" }
+        val clampedHeight = heightDp.coerceIn(SmartHubWidgetSlotConfig.MIN_HEIGHT_DP, SmartHubWidgetSlotConfig.MAX_HEIGHT_DP)
+        update { current ->
+            current.copy(
+                smartHubWidgets = current.smartHubWidgets.map { hw ->
+                    if (hw.id != containerId) {
+                        hw
+                    } else if (hw.slots.size == 1 && hw.slots.first().widthSpan == SmartHubWidgetSlotConfig.ROW_UNITS) {
+                        val firstHalf = hw.slots.first().copy(widthSpan = 6)
+                        val addedHalf = SmartHubWidgetSlot(
+                            id = UUID.randomUUID().toString(),
+                            label = cleanLabel,
+                            appWidgetId = appWidgetId,
+                            providerComponent = providerComponent,
+                            widthSpan = 6,
+                            heightDp = clampedHeight
+                        )
+                        hw.copy(slots = listOf(firstHalf, addedHalf))
+                    } else {
+                        var rowUsed = 0
+                        hw.slots.forEach { s ->
+                            val span = SmartHubWidgetSlotConfig.sanitizeWidthSpan(s.widthSpan)
+                            if (rowUsed + span > SmartHubWidgetSlotConfig.ROW_UNITS) {
+                                rowUsed = span
+                            } else {
+                                rowUsed += span
+                            }
+                        }
+                        val remaining = SmartHubWidgetSlotConfig.ROW_UNITS - rowUsed
+                        val defaultSpan = if (remaining in setOf(3, 4, 6, 8, 9)) remaining else 6
+                        val added = SmartHubWidgetSlot(
+                            id = UUID.randomUUID().toString(),
+                            label = cleanLabel,
+                            appWidgetId = appWidgetId,
+                            providerComponent = providerComponent,
+                            widthSpan = defaultSpan,
+                            heightDp = clampedHeight
+                        )
+                        hw.copy(slots = hw.slots + added)
+                    }
+                }
+            )
+        }
+        return true
+    }
+
+    fun updateBoundSmartHubWidgetSlotId(
         hubWidgetId: String,
+        slotId: String,
         newAppWidgetId: Int,
         providerComponent: String?
     ) {
@@ -788,8 +849,16 @@ class LauncherStateHolder(
                 smartHubWidgets = current.smartHubWidgets.map { hw ->
                     if (hw.id == hubWidgetId) {
                         hw.copy(
-                            appWidgetId = newAppWidgetId,
-                            providerComponent = providerComponent ?: hw.providerComponent
+                            slots = hw.slots.map { slot ->
+                                if (slot.id == slotId) {
+                                    slot.copy(
+                                        appWidgetId = newAppWidgetId,
+                                        providerComponent = providerComponent ?: slot.providerComponent
+                                    )
+                                } else {
+                                    slot
+                                }
+                            }
                         )
                     } else {
                         hw
@@ -800,13 +869,24 @@ class LauncherStateHolder(
     }
 
     fun updateSmartHubWidget(widget: SmartHubWidget) {
+        val sanitizedSlots = widget.slots.map { slot ->
+            slot.copy(
+                label = slot.label.trim().ifEmpty { "Widget" },
+                widthSpan = SmartHubWidgetSlotConfig.sanitizeWidthSpan(slot.widthSpan),
+                heightDp = slot.heightDp.coerceIn(SmartHubWidgetSlotConfig.MIN_HEIGHT_DP, SmartHubWidgetSlotConfig.MAX_HEIGHT_DP)
+            )
+        }
+        if (sanitizedSlots.isEmpty()) {
+            deleteSmartHubWidget(widget.id)
+            return
+        }
         update { current ->
             current.copy(
                 smartHubWidgets = current.smartHubWidgets.map { hw ->
                     if (hw.id == widget.id) {
                         widget.copy(
                             title = widget.title.trim().ifEmpty { hw.title },
-                            heightDp = widget.heightDp.coerceIn(90, 600)
+                            slots = sanitizedSlots
                         )
                     } else {
                         hw
@@ -826,12 +906,25 @@ class LauncherStateHolder(
         }
     }
 
-    fun resizeSmartHubWidget(hubWidgetId: String, deltaDp: Int) {
+    fun resizeSmartHubWidgetSlot(hubWidgetId: String, slotId: String, deltaDp: Int) {
         update { current ->
             current.copy(
                 smartHubWidgets = current.smartHubWidgets.map { hw ->
                     if (hw.id == hubWidgetId) {
-                        hw.copy(heightDp = (hw.heightDp + deltaDp).coerceIn(90, 600))
+                        hw.copy(
+                            slots = hw.slots.map { slot ->
+                                if (slot.id == slotId) {
+                                    slot.copy(
+                                        heightDp = (slot.heightDp + deltaDp).coerceIn(
+                                            SmartHubWidgetSlotConfig.MIN_HEIGHT_DP,
+                                            SmartHubWidgetSlotConfig.MAX_HEIGHT_DP
+                                        )
+                                    )
+                                } else {
+                                    slot
+                                }
+                            }
+                        )
                     } else {
                         hw
                     }
@@ -840,15 +933,80 @@ class LauncherStateHolder(
         }
     }
 
-    fun toggleSmartHubWidgetPadding(hubWidgetId: String) {
+    fun setSmartHubWidgetSlotWidth(hubWidgetId: String, slotId: String, widthSpan: Int) {
+        val safeSpan = SmartHubWidgetSlotConfig.sanitizeWidthSpan(widthSpan)
+        update { current ->
+            current.copy(
+                smartHubWidgets = current.smartHubWidgets.map { hw ->
+                    if (hw.id == hubWidgetId) {
+                        hw.copy(
+                            slots = hw.slots.map { slot ->
+                                if (slot.id == slotId) slot.copy(widthSpan = safeSpan) else slot
+                            }
+                        )
+                    } else {
+                        hw
+                    }
+                }
+            )
+        }
+    }
+
+    fun moveSmartHubWidgetSlot(hubWidgetId: String, slotId: String, delta: Int) {
+        update { current ->
+            current.copy(
+                smartHubWidgets = current.smartHubWidgets.map { hw ->
+                    if (hw.id != hubWidgetId) return@map hw
+                    val list = hw.slots.toMutableList()
+                    val idx = list.indexOfFirst { it.id == slotId }
+                    val targetIdx = (idx + delta).coerceIn(0, list.lastIndex)
+                    if (idx < 0 || idx == targetIdx) return@map hw
+                    val moved = list.removeAt(idx)
+                    list.add(targetIdx, moved)
+                    hw.copy(slots = list)
+                }
+            )
+        }
+    }
+
+    fun toggleSmartHubWidgetSlotPadding(hubWidgetId: String, slotId: String) {
         update { current ->
             val defaultZero = current.settings.widgetPaddingDp == 0
             current.copy(
                 smartHubWidgets = current.smartHubWidgets.map { hw ->
                     if (hw.id == hubWidgetId) {
-                        val currentlyRemoved = hw.removePadding ?: defaultZero
-                        val nextRemove = !currentlyRemoved
-                        hw.copy(removePadding = if (nextRemove == defaultZero) null else nextRemove)
+                        hw.copy(
+                            slots = hw.slots.map { slot ->
+                                if (slot.id == slotId) {
+                                    val currentlyRemoved = slot.removePadding ?: hw.removePadding ?: defaultZero
+                                    val nextRemove = !currentlyRemoved
+                                    slot.copy(removePadding = if (nextRemove == defaultZero) null else nextRemove)
+                                } else {
+                                    slot
+                                }
+                            }
+                        )
+                    } else {
+                        hw
+                    }
+                }
+            )
+        }
+    }
+
+    fun deleteSmartHubWidgetSlot(hubWidgetId: String, slotId: String) {
+        val container = state.smartHubWidgets.firstOrNull { it.id == hubWidgetId } ?: return
+        val targetSlot = container.slots.firstOrNull { it.id == slotId } ?: return
+        if (container.slots.size <= 1) {
+            deleteSmartHubWidget(hubWidgetId)
+            return
+        }
+        safeDeleteWidgetId(targetSlot.appWidgetId)
+        update { current ->
+            current.copy(
+                smartHubWidgets = current.smartHubWidgets.map { hw ->
+                    if (hw.id == hubWidgetId) {
+                        hw.copy(slots = hw.slots.filterNot { it.id == slotId })
                     } else {
                         hw
                     }
@@ -859,7 +1017,7 @@ class LauncherStateHolder(
 
     fun deleteSmartHubWidget(hubWidgetId: String) {
         val target = state.smartHubWidgets.firstOrNull { it.id == hubWidgetId } ?: return
-        safeDeleteWidgetId(target.appWidgetId)
+        target.slots.forEach { slot -> safeDeleteWidgetId(slot.appWidgetId) }
         update { current ->
             val nextWidgets = current.smartHubWidgets.filterNot { it.id == hubWidgetId }
             val token = SmartHubSectionKeys.forWidget(hubWidgetId)

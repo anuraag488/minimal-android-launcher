@@ -825,7 +825,28 @@ class MainActivity : ComponentActivity() {
                     heightDp = heightDp,
                     providerComponent = providerComponent
                 )
-                showToast("Added '$widgetLabel' to Smart Hub")
+                showToast("Added '$widgetLabel' widget container to Smart Hub")
+            }
+            is WidgetDestination.SmartHubContainerTarget -> {
+                val info = appWidgetManager.getAppWidgetInfo(widgetId)
+                val widgetLabel = runCatching { info?.loadLabel(packageManager)?.trim() }.getOrNull()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: providerComponent?.substringAfterLast('/')?.substringAfterLast('.')
+                    ?: "Widget"
+                val added = stateHolder.addWidgetSlotToSmartHubContainer(
+                    containerId = destination.containerId,
+                    label = widgetLabel,
+                    appWidgetId = widgetId,
+                    heightDp = heightDp,
+                    providerComponent = providerComponent
+                )
+                if (!added) {
+                    runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                } else {
+                    val containerTitle = stateHolder.state.smartHubWidgets
+                        .firstOrNull { it.id == destination.containerId }?.title ?: "widget container"
+                    showToast("Added '$widgetLabel' to $containerTitle")
+                }
             }
             is WidgetDestination.RebindFolderWidget -> {
                 stateHolder.updateBoundFolderWidgetId(
@@ -837,8 +858,9 @@ class MainActivity : ComponentActivity() {
                 showToast("Folder widget restored")
             }
             is WidgetDestination.RebindSmartHubWidget -> {
-                stateHolder.updateBoundSmartHubWidgetId(
+                stateHolder.updateBoundSmartHubWidgetSlotId(
                     hubWidgetId = destination.hubWidgetId,
+                    slotId = destination.slotId,
                     newAppWidgetId = widgetId,
                     providerComponent = providerComponent
                 )

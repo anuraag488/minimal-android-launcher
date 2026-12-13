@@ -103,6 +103,7 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.anu.launcher.model.NotificationWidgetConfig
 
 @Composable
 fun HomeScreen(
@@ -843,15 +844,21 @@ fun HomeScreen(
                                     is HomeItem.NotificationCard -> {
                                         val isCardResizing = resizingWidgetId == item.id
                                         val useDynamic = state.settings.notificationDynamicHeight && !isCardResizing
+                                        val isAutoMaxHeight = state.settings.notificationMaxHeightDp <= NotificationWidgetConfig.MAX_HEIGHT_AUTO
                                         val availableBelowDp = if (state.settings.notificationPushContentBelow) {
-                                            state.settings.notificationMaxHeightDp.dp
+                                            if (isAutoMaxHeight) {
+                                                maxOf(baseCanvasHeightDp, 2400.dp)
+                                            } else {
+                                                state.settings.notificationMaxHeightDp.dp
+                                            }
                                         } else {
                                             (baseCanvasHeightDp - (subCellHeightDp * item.row)).coerceAtLeast(120.dp)
                                         }
-                                        val effectiveMaxHeightDp = minOf(
-                                            state.settings.notificationMaxHeightDp.dp,
+                                        val effectiveMaxHeightDp = if (isAutoMaxHeight) {
                                             availableBelowDp
-                                        )
+                                        } else {
+                                            minOf(state.settings.notificationMaxHeightDp.dp, availableBelowDp)
+                                        }
                                         val cardContainerModifier = if (useDynamic) {
                                             Modifier
                                                 .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row + animatedPushDp)

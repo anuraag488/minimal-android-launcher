@@ -68,6 +68,7 @@ import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.model.CalendarWidgetConfig
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.WeatherConfig
+import com.anu.launcher.model.SmartHubWidgetSlotConfig
 
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -89,9 +90,11 @@ fun NotificationCardContainersSheetDialog(
     onMoveSection: (String, Int) -> Unit = { _, _ -> },
     onResetSectionOrder: () -> Unit = {},
     onAddThirdPartyWidget: () -> Unit = {},
+    onAddWidgetToHubContainer: (String) -> Unit = {},
     onUpdateHubWidget: (SmartHubWidget) -> Unit = {},
     onToggleHubWidget: (String, Boolean) -> Unit = { _, _ -> },
     onDeleteHubWidget: (String) -> Unit = {},
+    onDeleteHubWidgetSlot: (containerId: String, slotId: String) -> Unit = { _, _ -> },
     onOpenHubWidgetSettings: (Int) -> Unit = {},
     onDismiss: () -> Unit,
     onCreatePreset: (NotificationCardItemContainer) -> Unit,
@@ -715,8 +718,13 @@ fun NotificationCardContainersSheetDialog(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             val wMeta = buildList {
-                                                add("3rd-party widget")
-                                                add("${hw.heightDp}dp")
+                                                if (hw.slots.size == 1) {
+                                                    val s = hw.slots.first()
+                                                    add("Widget container")
+                                                    add("${SmartHubWidgetSlotConfig.formatWidthLabel(s.widthSpan)} • ${s.heightDp}dp")
+                                                } else {
+                                                    add("Widget container (${hw.slots.size} widgets)")
+                                                }
                                                 if (hw.pinnedAtTop) add("Pinned")
                                                 if (!hw.showHeader) add("No header")
                                                 if (hw.autoCollapse && hw.showHeader) add("Auto-collapse")
@@ -825,9 +833,16 @@ fun NotificationCardContainersSheetDialog(
             SmartHubWidgetEditorDialog(
                 widget = targetWidget,
                 onDismiss = { editingHubWidgetId = null },
-                onOpenWidgetSettings = {
+                onAddWidgetToContainer = {
                     editingHubWidgetId = null
-                    onOpenHubWidgetSettings(targetWidget.appWidgetId)
+                    onDismiss()
+                    onAddWidgetToHubContainer(targetWidget.id)
+                },
+                onOpenSlotSettings = { appWidgetId ->
+                    onOpenHubWidgetSettings(appWidgetId)
+                },
+                onDeleteSlot = { slotId ->
+                    onDeleteHubWidgetSlot(targetWidget.id, slotId)
                 },
                 onSave = { updated ->
                     onUpdateHubWidget(updated)
@@ -842,12 +857,14 @@ fun NotificationCardContainersSheetDialog(
 private fun SmartHubWidgetEditorDialog(
     widget: SmartHubWidget,
     onDismiss: () -> Unit,
-    onOpenWidgetSettings: () -> Unit,
+    onAddWidgetToContainer: () -> Unit,
+    onOpenSlotSettings: (Int) -> Unit,
+    onDeleteSlot: (String) -> Unit,
     onSave: (SmartHubWidget) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     var title by remember(widget.id) { mutableStateOf(widget.title) }
-    var heightDp by remember(widget.id) { mutableIntStateOf(widget.heightDp.coerceIn(90, 600)) }
+    var slots by remember(widget.id, widget.slots) { mutableStateOf(widget.slots) }
     var showHeader by remember(widget.id) { mutableStateOf(widget.showHeader) }
     var autoCollapse by remember(widget.id) { mutableStateOf(widget.autoCollapse && widget.showHeader) }
     var zeroPadding by remember(widget.id) { mutableStateOf(widget.removePadding == true) }
@@ -856,13 +873,12 @@ private fun SmartHubWidgetEditorDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.80f
+        maxHeightFraction = 0.88f
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -870,7 +886,7 @@ private fun SmartHubWidgetEditorDialog(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Edit Smart Hub Widget",
+                    text = "Edit Widget Container",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.textPrimary
@@ -884,95 +900,255 @@ private fun SmartHubWidgetEditorDialog(
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(8.dp))
             HorizontalDivider(color = palette.divider)
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("Widget header title") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            SettingSliderRow(
-                title = "Widget height",
-                subtitle = "Vertical height of this widget inside Smart Hub",
-                value = heightDp,
-                min = 90,
-                max = 600,
-                step = 15,
-                valueSuffix = "dp",
-                onValueChange = { heightDp = it }
-            )
-            SettingToggleRow(
-                title = "Show widget header",
-                subtitle = "Display collapsible title bar above this widget",
-                checked = showHeader,
-                onCheckedChange = {
-                    showHeader = it
-                    if (!it) autoCollapse = false
-                }
-            )
-            SettingToggleRow(
-                title = "Auto-collapse widget",
-                subtitle = "Start collapsed and fold back automatically when returning Home",
-                checked = autoCollapse,
-                onCheckedChange = {
-                    autoCollapse = it
-                    if (it) showHeader = true
-                }
-            )
-            SettingToggleRow(
-                title = "Pin at top",
-                subtitle = "Keep this widget fixed at the top of Smart Hub while scrolling other sections",
-                checked = pinnedAtTop,
-                onCheckedChange = { pinnedAtTop = it }
-            )
-            SettingToggleRow(
-                title = "Edge-to-edge (0dp padding)",
-                subtitle = "Remove inner frame padding around this widget",
-                checked = zeroPadding,
-                onCheckedChange = { zeroPadding = it }
-            )
-            SettingToggleRow(
-                title = "Enabled",
-                subtitle = "Show this widget inside Smart Hub",
-                checked = enabled,
-                onCheckedChange = { enabled = it }
-            )
-            HorizontalDivider(color = palette.divider)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(max = 500.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                TextButton(onClick = onOpenWidgetSettings) {
-                    Text("Widget settings", color = palette.primary)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.cancel))
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Container header title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Widgets in container (${slots.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary
+                    )
+                    TextButton(onClick = onAddWidgetToContainer) {
+                        Text("+ Add widget", color = palette.primary, fontWeight = FontWeight.SemiBold)
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    TextButton(
-                        onClick = {
-                            onSave(
-                                widget.copy(
-                                    title = title.trim().ifEmpty { widget.title },
-                                    heightDp = heightDp.coerceIn(90, 600),
-                                    showHeader = showHeader,
-                                    autoCollapse = autoCollapse && showHeader,
-                                    removePadding = if (zeroPadding) true else null,
-                                    pinnedAtTop = pinnedAtTop,
-                                    enabled = enabled
-                                )
-                            )
-                        }
+                }
+
+                slots.forEachIndexed { idx, slot ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.cardSurfaceSubtle)
+                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = slot.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (idx > 0) {
+                                IconButton(
+                                    onClick = {
+                                        val mut = slots.toMutableList()
+                                        mut.add(idx - 1, mut.removeAt(idx))
+                                        slots = mut
+                                    },
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_arrow_up),
+                                        contentDescription = "Move widget earlier",
+                                        tint = palette.textSecondary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                            if (idx < slots.lastIndex) {
+                                IconButton(
+                                    onClick = {
+                                        val mut = slots.toMutableList()
+                                        mut.add(idx + 1, mut.removeAt(idx))
+                                        slots = mut
+                                    },
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_arrow_down),
+                                        contentDescription = "Move widget later",
+                                        tint = palette.textSecondary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { onOpenSlotSettings(slot.appWidgetId) },
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_settings),
+                                    contentDescription = "Widget settings",
+                                    tint = palette.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    slots = slots.filterNot { it.id == slot.id }
+                                    onDeleteSlot(slot.id)
+                                },
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_delete),
+                                    contentDescription = "Remove widget",
+                                    tint = palette.danger,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+
                         Text(
-                            text = stringResource(R.string.save),
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.primary
+                            text = "Width in row (widgets pack side-by-side automatically)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            SmartHubWidgetSlotConfig.WIDTH_OPTIONS.forEach { (span, lbl) ->
+                                val isSel = SmartHubWidgetSlotConfig.sanitizeWidthSpan(slot.widthSpan) == span
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isSel) palette.primaryContainer else palette.cardSurfaceElevated)
+                                        .border(
+                                            width = if (isSel) 1.5.dp else 0.75.dp,
+                                            color = if (isSel) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(8.dp)
+                                        )
+                                        .clickable {
+                                            slots = slots.map { s ->
+                                                if (s.id == slot.id) s.copy(widthSpan = span) else s
+                                            }
+                                        }
+                                        .padding(vertical = 5.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = lbl,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSel) palette.onPrimaryContainer else palette.textSecondary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        SettingSliderRow(
+                            title = "Height",
+                            subtitle = "",
+                            value = slot.heightDp,
+                            min = SmartHubWidgetSlotConfig.MIN_HEIGHT_DP,
+                            max = SmartHubWidgetSlotConfig.MAX_HEIGHT_DP,
+                            step = 10,
+                            valueSuffix = "dp",
+                            onValueChange = { nextH ->
+                                slots = slots.map { s ->
+                                    if (s.id == slot.id) s.copy(heightDp = nextH) else s
+                                }
+                            }
                         )
                     }
+                }
+
+                HorizontalDivider(color = palette.divider)
+
+                SettingToggleRow(
+                    title = "Show container header",
+                    subtitle = "Display collapsible title bar above this widget container",
+                    checked = showHeader,
+                    onCheckedChange = {
+                        showHeader = it
+                        if (!it) autoCollapse = false
+                    }
+                )
+                SettingToggleRow(
+                    title = "Pin at top",
+                    subtitle = "Keep this widget container fixed at the top of Smart Hub while scrolling other sections",
+                    checked = pinnedAtTop,
+                    onCheckedChange = { pinnedAtTop = it }
+                )
+                SettingToggleRow(
+                    title = "Auto-collapse container",
+                    subtitle = "Start collapsed and fold back automatically on Back press or returning Home",
+                    checked = autoCollapse,
+                    onCheckedChange = {
+                        autoCollapse = it
+                        if (it) showHeader = true
+                    }
+                )
+                SettingToggleRow(
+                    title = "Edge-to-edge (0dp padding)",
+                    subtitle = "Remove inner frame padding around widgets in this container",
+                    checked = zeroPadding,
+                    onCheckedChange = { zeroPadding = it }
+                )
+                SettingToggleRow(
+                    title = "Enabled",
+                    subtitle = "Show this widget container inside Smart Hub",
+                    checked = enabled,
+                    onCheckedChange = { enabled = it }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = palette.divider)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.cancel))
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                TextButton(
+                    onClick = {
+                        onSave(
+                            widget.copy(
+                                title = title.trim().ifEmpty { widget.title },
+                                slots = slots,
+                                showHeader = showHeader,
+                                autoCollapse = autoCollapse && showHeader,
+                                removePadding = if (zeroPadding) true else null,
+                                pinnedAtTop = pinnedAtTop,
+                                enabled = enabled
+                            )
+                        )
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.save),
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary
+                    )
                 }
             }
         }
@@ -2812,7 +2988,7 @@ fun NotificationCardHubConfigDialog(
                                             color = palette.textPrimary
                                         )
                                         Text(
-                                            text = "3rd-party widget • ${hw.heightDp}dp",
+                                            text = if (hw.slots.size == 1) "Widget container • ${hw.slots.first().heightDp}dp" else "Widget container • ${hw.slots.size} widgets",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = palette.textMuted
                                         )

@@ -99,6 +99,7 @@ import com.anu.launcher.model.FolderSortMode
 import androidx.compose.runtime.LaunchedEffect
 import com.anu.launcher.model.SmartHubWidget
 import androidx.compose.runtime.DisposableEffect
+import com.anu.launcher.model.SmartHubWidgetSlot
 
 
 class NotificationCardQuickHubBridge(
@@ -142,12 +143,13 @@ class NotificationCardQuickHubBridge(
     val onRestoreLayout: () -> Unit = {},
     val onManageContainers: () -> Unit = {},
     val onSetEditingSmartHubWidgetId: (String?) -> Unit = {},
-    val onResizeSmartHubWidget: (String, Int) -> Unit = { _, _ -> },
-    val onToggleSmartHubWidgetPadding: (String) -> Unit = {},
-    val onUpdateSmartHubWidget: (SmartHubWidget) -> Unit = {},
+    val onAddWidgetToSmartHubContainer: (String) -> Unit = {},
+    val onResizeSmartHubWidgetSlot: (containerId: String, slotId: String, deltaDp: Int) -> Unit = { _, _, _ -> },
+    val onCycleSmartHubWidgetSlotWidth: (containerId: String, slotId: String, nextSpan: Int) -> Unit = { _, _, _ -> },
+    val onToggleSmartHubWidgetSlotPadding: (containerId: String, slotId: String) -> Unit = { _, _ -> },
     val onOpenSmartHubWidgetSettings: (Int) -> Unit = {},
-    val onRebindSmartHubWidget: (SmartHubWidget) -> Unit = {},
-    val onDeleteSmartHubWidget: (String) -> Unit = {}
+    val onRebindSmartHubWidgetSlot: (containerId: String, slot: SmartHubWidgetSlot) -> Unit = { _, _ -> },
+    val onDeleteSmartHubWidgetSlot: (containerId: String, slotId: String) -> Unit = { _, _ -> }
 )
 
 val LocalNotificationCardQuickHubBridge = compositionLocalOf { NotificationCardQuickHubBridge() }

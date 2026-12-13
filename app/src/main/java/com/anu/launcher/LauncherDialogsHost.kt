@@ -902,6 +902,9 @@ private fun LauncherNotificationDialogsHost(
             onAddThirdPartyWidget = {
                 ui.widgetPickerDestination = WidgetDestination.SmartHubTarget
             },
+            onAddWidgetToHubContainer = { containerId ->
+                ui.widgetPickerDestination = WidgetDestination.SmartHubContainerTarget(containerId)
+            },
             onUpdateHubWidget = { updated ->
                 stateHolder.updateSmartHubWidget(updated)
                 callbacks.onShowToast("Updated '${updated.title}'")
@@ -911,7 +914,11 @@ private fun LauncherNotificationDialogsHost(
             },
             onDeleteHubWidget = { id ->
                 stateHolder.deleteSmartHubWidget(id)
-                callbacks.onShowToast("Removed widget from Smart Hub")
+                callbacks.onShowToast("Removed widget container from Smart Hub")
+            },
+            onDeleteHubWidgetSlot = { containerId, slotId ->
+                stateHolder.deleteSmartHubWidgetSlot(containerId, slotId)
+                callbacks.onShowToast("Removed widget from container")
             },
             onOpenHubWidgetSettings = { appWidgetId ->
                 callbacks.onOpenWidgetSettings(appWidgetId)
@@ -1406,6 +1413,7 @@ private fun LauncherItemPickerDialogsHost(
             is WidgetDestination.HomePageTarget -> "Add Widget to Page ${dest.pageIndex + 1}"
             is WidgetDestination.FolderTarget -> "Add Widget to ${launcherState.folders[dest.folderId]?.name ?: "Folder"}"
             WidgetDestination.SmartHubTarget -> "Add Widget to Smart Hub"
+            is WidgetDestination.SmartHubContainerTarget -> "Add Widget to ${launcherState.smartHubWidgets.firstOrNull { it.id == dest.containerId }?.title ?: "Widget Container"}"
             is WidgetDestination.RebindHomeWidget -> "Restore Widget"
             is WidgetDestination.RebindFolderWidget -> "Restore Folder Widget"
             is WidgetDestination.RebindSmartHubWidget -> "Restore Smart Hub Widget"

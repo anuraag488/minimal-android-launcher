@@ -865,36 +865,30 @@ fun BuiltInNotificationCard(
                                         appWidgetManager = appWidgetManager,
                                         cardCornerRadius = innerRadius,
                                         cardId = item.id,
-                                        isEditing = quickHub.editingSmartHubWidgetId == hubWidget.id,
-                                        onSetEditing = { edit ->
-                                            quickHub.onSetEditingSmartHubWidgetId(if (edit) hubWidget.id else null)
-                                        },
+                                        editingSlotToken = quickHub.editingSmartHubWidgetId,
+                                        onSetEditingSlotToken = { tok -> quickHub.onSetEditingSmartHubWidgetId(tok) },
                                         defaultPaddingDp = quickHub.launcherState.settings.widgetPaddingDp,
                                         onLongPressCard = onLongPressCard,
-                                        onResizeDeltaDp = { delta ->
-                                            quickHub.onResizeSmartHubWidget(hubWidget.id, delta)
+                                        onAddWidgetToContainer = {
+                                            quickHub.onAddWidgetToSmartHubContainer(hubWidget.id)
                                         },
-                                        onWidgetSettingsClick = {
-                                            quickHub.onOpenSmartHubWidgetSettings(hubWidget.appWidgetId)
+                                        onResizeSlotDeltaDp = { slotId, delta ->
+                                            quickHub.onResizeSmartHubWidgetSlot(hubWidget.id, slotId, delta)
                                         },
-                                        onToggleRemovePadding = {
-                                            quickHub.onToggleSmartHubWidgetPadding(hubWidget.id)
+                                        onCycleSlotWidth = { slotId, nextSpan ->
+                                            quickHub.onCycleSmartHubWidgetSlotWidth(hubWidget.id, slotId, nextSpan)
                                         },
-                                        onToggleAutoCollapse = {
-                                            quickHub.onUpdateSmartHubWidget(
-                                                hubWidget.copy(autoCollapse = !hubWidget.autoCollapse)
-                                            )
+                                        onWidgetSettingsClick = { appWidgetId ->
+                                            quickHub.onOpenSmartHubWidgetSettings(appWidgetId)
                                         },
-                                        onTogglePinAtTop = {
-                                            quickHub.onUpdateSmartHubWidget(
-                                                hubWidget.copy(pinnedAtTop = !hubWidget.pinnedAtTop)
-                                            )
+                                        onToggleSlotRemovePadding = { slotId ->
+                                            quickHub.onToggleSmartHubWidgetSlotPadding(hubWidget.id, slotId)
                                         },
-                                        onRebindWidgetClick = {
-                                            quickHub.onRebindSmartHubWidget(hubWidget)
+                                        onRebindSlotClick = { slot ->
+                                            quickHub.onRebindSmartHubWidgetSlot(hubWidget.id, slot)
                                         },
-                                        onRemove = {
-                                            quickHub.onDeleteSmartHubWidget(hubWidget.id)
+                                        onRemoveSlot = { slotId ->
+                                            quickHub.onDeleteSmartHubWidgetSlot(hubWidget.id, slotId)
                                         }
                                     )
                                 }
@@ -1252,36 +1246,30 @@ fun BuiltInNotificationCard(
                                                 appWidgetManager = appWidgetManager,
                                                 cardCornerRadius = innerRadius,
                                                 cardId = item.id,
-                                                isEditing = quickHub.editingSmartHubWidgetId == hubWidget.id,
-                                                onSetEditing = { edit ->
-                                                    quickHub.onSetEditingSmartHubWidgetId(if (edit) hubWidget.id else null)
-                                                },
+                                                editingSlotToken = quickHub.editingSmartHubWidgetId,
+                                                onSetEditingSlotToken = { tok -> quickHub.onSetEditingSmartHubWidgetId(tok) },
                                                 defaultPaddingDp = quickHub.launcherState.settings.widgetPaddingDp,
                                                 onLongPressCard = onLongPressCard,
-                                                onResizeDeltaDp = { delta ->
-                                                    quickHub.onResizeSmartHubWidget(hubWidget.id, delta)
+                                                onAddWidgetToContainer = {
+                                                    quickHub.onAddWidgetToSmartHubContainer(hubWidget.id)
                                                 },
-                                                onWidgetSettingsClick = {
-                                                    quickHub.onOpenSmartHubWidgetSettings(hubWidget.appWidgetId)
+                                                onResizeSlotDeltaDp = { slotId, delta ->
+                                                    quickHub.onResizeSmartHubWidgetSlot(hubWidget.id, slotId, delta)
                                                 },
-                                                onToggleRemovePadding = {
-                                                    quickHub.onToggleSmartHubWidgetPadding(hubWidget.id)
+                                                onCycleSlotWidth = { slotId, nextSpan ->
+                                                    quickHub.onCycleSmartHubWidgetSlotWidth(hubWidget.id, slotId, nextSpan)
                                                 },
-                                                onToggleAutoCollapse = {
-                                                    quickHub.onUpdateSmartHubWidget(
-                                                        hubWidget.copy(autoCollapse = !hubWidget.autoCollapse)
-                                                    )
+                                                onWidgetSettingsClick = { appWidgetId ->
+                                                    quickHub.onOpenSmartHubWidgetSettings(appWidgetId)
                                                 },
-                                                onTogglePinAtTop = {
-                                                    quickHub.onUpdateSmartHubWidget(
-                                                        hubWidget.copy(pinnedAtTop = !hubWidget.pinnedAtTop)
-                                                    )
+                                                onToggleSlotRemovePadding = { slotId ->
+                                                    quickHub.onToggleSmartHubWidgetSlotPadding(hubWidget.id, slotId)
                                                 },
-                                                onRebindWidgetClick = {
-                                                    quickHub.onRebindSmartHubWidget(hubWidget)
+                                                onRebindSlotClick = { slot ->
+                                                    quickHub.onRebindSmartHubWidgetSlot(hubWidget.id, slot)
                                                 },
-                                                onRemove = {
-                                                    quickHub.onDeleteSmartHubWidget(hubWidget.id)
+                                                onRemoveSlot = { slotId ->
+                                                    quickHub.onDeleteSmartHubWidgetSlot(hubWidget.id, slotId)
                                                 }
                                             )
                                         }

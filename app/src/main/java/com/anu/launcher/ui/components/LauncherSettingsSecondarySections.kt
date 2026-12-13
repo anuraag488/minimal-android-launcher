@@ -696,17 +696,74 @@ internal fun NotificationsWeatherCalendarSettingsSection(
         )
 
         if (settings.notificationDynamicHeight) {
-            Spacer(modifier = Modifier.height(4.dp))
-            SettingSliderRow(
-                title = "Smart Hub max height",
-                subtitle = "Maximum auto-expanding height before internal scrolling kicks in",
-                value = settings.notificationMaxHeightDp,
-                min = NotificationWidgetConfig.MIN_MAX_HEIGHT_DP,
-                max = NotificationWidgetConfig.MAX_MAX_HEIGHT_DP,
-                step = NotificationWidgetConfig.HEIGHT_STEP_DP,
-                valueSuffix = "dp",
-                onValueChange = { stateHolder.setNotificationMaxHeightDp(it) }
+            val isAutoMaxHeight = settings.notificationMaxHeightDp <= NotificationWidgetConfig.MAX_HEIGHT_AUTO
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Smart Hub max height",
+                style = MaterialTheme.typography.titleSmall,
+                color = palette.textPrimary
             )
+            Text(
+                text = if (isAutoMaxHeight) {
+                    "Auto — expands to fit available space (or full content when Push content below is on)"
+                } else {
+                    "Custom cap (${settings.notificationMaxHeightDp}dp) before internal scrolling kicks in"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    true to "Auto",
+                    false to "Custom"
+                ).forEach { (selectAuto, lbl) ->
+                    val isSel = selectAuto == isAutoMaxHeight
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSel) palette.primaryContainer else palette.cardSurfaceElevated)
+                            .border(
+                                width = if (isSel) 1.5.dp else 1.dp,
+                                color = if (isSel) palette.primary else palette.borderSubtle,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable {
+                                if (selectAuto) {
+                                    stateHolder.setNotificationMaxHeightDp(NotificationWidgetConfig.MAX_HEIGHT_AUTO)
+                                } else if (isAutoMaxHeight) {
+                                    stateHolder.setNotificationMaxHeightDp(NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP)
+                                }
+                            }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = lbl,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSel) palette.onPrimaryContainer else palette.textPrimary
+                        )
+                    }
+                }
+            }
+            if (!isAutoMaxHeight) {
+                Spacer(modifier = Modifier.height(4.dp))
+                SettingSliderRow(
+                    title = "Custom max height",
+                    subtitle = "Maximum auto-expanding height before internal scrolling kicks in",
+                    value = settings.notificationMaxHeightDp,
+                    min = NotificationWidgetConfig.MIN_MAX_HEIGHT_DP,
+                    max = NotificationWidgetConfig.MAX_MAX_HEIGHT_DP,
+                    step = NotificationWidgetConfig.HEIGHT_STEP_DP,
+                    valueSuffix = "dp",
+                    onValueChange = { stateHolder.setNotificationMaxHeightDp(it) }
+                )
+            }
             Spacer(modifier = Modifier.height(6.dp))
             SettingToggleRow(
                 title = "Push content below down",
