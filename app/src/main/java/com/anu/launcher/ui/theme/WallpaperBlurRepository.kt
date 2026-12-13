@@ -204,11 +204,16 @@ object WallpaperBlurRepository {
             ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
             ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT
         )
-        val backdropCacheKey = "$systemWallpaperId|$wallpaperVersionKey|$screenW|$screenH|$blurRadiusDp|$clampedVibrancy|$grainEnabled"
+        val wallpaperKey = if (systemWallpaperId >= 0) {
+            "id:$systemWallpaperId"
+        } else {
+            "ver:$wallpaperVersionKey"
+        }
+        val backdropCacheKey = "$wallpaperKey|$screenW|$screenH|$blurRadiusDp|$clampedVibrancy|$grainEnabled"
         cachedBackdrop?.takeIf { it.key == backdropCacheKey }?.let { hit ->
             return@withContext hit.backdrop to WallpaperBlurStatus.ACTIVE
         }
-        val cacheKey = "$systemWallpaperId|$wallpaperVersionKey|$screenW|$screenH"
+        val cacheKey = "$wallpaperKey|$screenW|$screenH"
 
         val baseCrop = cachedCrop?.takeIf { it.key == cacheKey }?.bitmap ?: run {
             val drawable = try {
