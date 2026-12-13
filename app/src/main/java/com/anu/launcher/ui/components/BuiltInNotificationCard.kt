@@ -118,6 +118,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.Shape
+import com.anu.launcher.ui.theme.LauncherPalette
 
 /**
  * Local runtime store for Notification card expand/collapse state and expanded messaging threads.
@@ -1082,8 +1084,8 @@ fun BuiltInNotificationCard(
             )
             val otherPinnedHeightsPx = remember(item.id) { mutableStateMapOf<String, Int>() }
             var notifHeaderHeightPx by remember(item.id) { mutableIntStateOf(0) }
-            var pinnedGroup1HeightPx by remember(item.id) { mutableIntStateOf(0) }
-            var pinnedNotifBodyHeightPx by remember(item.id) { mutableIntStateOf(0) }
+            var pinnedBeforeHeightPx by remember(item.id) { mutableIntStateOf(0) }
+            var pinnedNotifCardHeightPx by remember(item.id) { mutableIntStateOf(0) }
             var pinnedAfterNotifHeightPx by remember(item.id) { mutableIntStateOf(0) }
             val bottomNaturalHeightPx by remember(notifListState) {
                 derivedStateOf {
@@ -1108,13 +1110,21 @@ fun BuiltInNotificationCard(
                 LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
                 LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
             ).dp
+            val notifContainerPadH = 6.dp
+            val notifContainerPadV = 5.dp
+            val notifContainerGapDp = maxOf(itemSpacingDp, 4.dp)
             val otherPinnedSumPx = pinnedTopBlockTokens
                 .filter { it != SmartHubSectionKeys.NOTIFICATIONS }
                 .sumOf { otherPinnedHeightsPx[it] ?: 0 }
             val pinnedSpacingCount = (pinnedTopBlockTokens.size - 1).coerceAtLeast(0) +
-                (if (showHeaderRow && effectiveExpanded) 1 else 0) +
                 (if (hasLazyListItems) 1 else 0)
+            val notifCardExtraChromeDp = if (showPinnedNotificationsBlock) {
+                (notifContainerPadV * 2) + (if (showHeaderRow && effectiveExpanded) notifContainerGapDp else 0.dp)
+            } else {
+                0.dp
+            }
             val fixedAboveListsDp = (outerPadDpVal * 2) + (innerPadDp * 2) +
+                notifCardExtraChromeDp +
                 with(baseDensity) { (otherPinnedSumPx + if (showHeaderRow) notifHeaderHeightPx else 0).toDp() } +
                 (itemSpacingDp * pinnedSpacingCount)
             val effectiveViewportDp = minOf(cardMaxHeightDp, resolvedViewportHeightDp)
@@ -1132,11 +1142,16 @@ fun BuiltInNotificationCard(
                 (availableInViewportDp - effectiveBottomReserve).coerceAtLeast(96.dp)
             }
 
+            // Unified Notifications container card styling (matches Quick Containers & Weather/Calendar)
+            val notifCardShape = RoundedCornerShape(innerRadius)
+            val highlightCollapsedNotifCard = hasNotificationAccess && unseenContainerCount > 0 && !effectiveExpanded
+            val notifCardProvidesBlur = LocalParentHasWallpaperBlur.current || LocalWallpaperBlurBackdrop.current != null
+
             // When Dynamic Smart Hub height is Auto on a vertically scrollable / push-below page,
-            // expand pinned Notifications to its full natural height (no fixed viewport cutoff).
-            // While scrolling down, Weather/Calendar + Notifications header stay pinned at top,
-            // any excess notification rows glide smoothly under the header, and then the pinned
-            // notifications band locks into place while unpinned containers scroll underneath.
+            // expand the unified Notifications container to its full natural height. While scrolling,
+            // Weather/Calendar + the Notifications container's top edge & header stay pinned at top,
+            // excess notification rows glide cleanly underneath the header inside the same unified
+            // container card, and then the remaining pinned band locks while unpinned sections scroll.
             val isUnconstrainedDynamic = useDynamicSizing && cardMaxHeightDp > resolvedViewportHeightDp
             val useFullExpandPinnedNotif = isUnconstrainedDynamic && showPinnedNotificationsBlock
             val pinnedNotifIdx = pinnedTopBlockTokens.indexOf(SmartHubSectionKeys.NOTIFICATIONS)
@@ -1156,6 +1171,7 @@ fun BuiltInNotificationCard(
             }
 
             val viewportPx = with(baseDensity) { resolvedViewportHeightDp.toPx() }
+            val notifPadVPx = with(baseDensity) { notifContainerPadV.toPx() }.roundToInt()
             val extraChromePx = with(baseDensity) {
                 ((outerPadDpVal * 2) + (innerPadDp * 2) + (itemSpacingDp * 2)).toPx()
             }
@@ -1166,17 +1182,20 @@ fun BuiltInNotificationCard(
             val computePinnedBodyOverflowPx: () -> Int = {
                 if (!useFullExpandPinnedNotif || !effectiveExpanded) {
                     0
-                } else if (!hasLazyListItems) {
-                    pinnedNotifBodyHeightPx
                 } else {
-                    val maxStickyBodyPx = (
-                        viewportPx -
-                            pinnedGroup1HeightPx.toFloat() -
-                            pinnedAfterNotifHeightPx.toFloat() -
-                            extraChromePx -
-                            bottomScrollReservePx
-                        ).roundToInt().coerceAtLeast(minStickyBodyPx)
-                    (pinnedNotifBodyHeightPx - maxStickyBodyPx).coerceAtLeast(0)
+                    val minHeaderBandPx = (if (showHeaderRow) notifHeaderHeightPx else 0) + (notifPadVPx * 2)
+                    if (!hasLazyListItems) {
+                        (pinnedNotifCardHeightPx - minHeaderBandPx).coerceAtLeast(0)
+                    } else {
+                        val maxStickyNotifCardPx = (
+                            viewportPx -
+                                pinnedBeforeHeightPx.toFloat() -
+                                pinnedAfterNotifHeightPx.toFloat() -
+                                extraChromePx -
+                                bottomScrollReservePx
+                            ).roundToInt().coerceAtLeast(minHeaderBandPx + minStickyBodyPx)
+                        (pinnedNotifCardHeightPx - maxStickyNotifCardPx).coerceAtLeast(0)
+                    }
                 }
             }
 
@@ -1189,8 +1208,8 @@ fun BuiltInNotificationCard(
                         0
                     } else if (useFullExpandPinnedNotif) {
                         val overflowPx = computePinnedBodyOverflowPx()
-                        val visiblePinnedHeightPx = pinnedGroup1HeightPx +
-                            (pinnedNotifBodyHeightPx - overflowPx).coerceAtLeast(0) +
+                        val visiblePinnedHeightPx = pinnedBeforeHeightPx +
+                            (pinnedNotifCardHeightPx - overflowPx).coerceAtLeast(0) +
                             pinnedAfterNotifHeightPx
                         val maxTravel = (cardInnerHeightPx - visiblePinnedHeightPx).coerceAtLeast(0)
                         scrolledPast.roundToInt().coerceIn(0, maxTravel)
@@ -1208,6 +1227,15 @@ fun BuiltInNotificationCard(
                     0
                 } else {
                     (computeHeaderStickyOffsetPx() - computePinnedBodyOverflowPx()).coerceAtLeast(0)
+                }
+            }
+
+            val computeNotifHeaderRelOffsetPx: () -> Int = {
+                if (!useFullExpandPinnedNotif || !effectiveExpanded) {
+                    0
+                } else {
+                    (computeHeaderStickyOffsetPx() - computeBodyStickyOffsetPx())
+                        .coerceIn(0, computePinnedBodyOverflowPx())
                 }
             }
 
@@ -1319,15 +1347,15 @@ fun BuiltInNotificationCard(
             // (both when scrolling inside Smart Hub and when scrolling vertically on a scrollable Home page).
             if (pinnedTopBlockTokens.isNotEmpty()) {
                 if (useFullExpandPinnedNotif) {
-                    // Group 1 (zIndex 6): Pinned sections before Notifications + Notifications header
-                    if (pinnedBeforeNotifTokens.isNotEmpty() || showHeaderRow) {
+                    // Group 1 (zIndex 6): Pinned sections before Notifications (e.g. Weather & Calendar)
+                    if (pinnedBeforeNotifTokens.isNotEmpty()) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .zIndex(6f)
                                 .offset { IntOffset(0, computeHeaderStickyOffsetPx()) }
                                 .onSizeChanged { sz ->
-                                    if (pinnedGroup1HeightPx != sz.height) pinnedGroup1HeightPx = sz.height
+                                    if (pinnedBeforeHeightPx != sz.height) pinnedBeforeHeightPx = sz.height
                                 }
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -1339,106 +1367,149 @@ fun BuiltInNotificationCard(
                                 if (idx > 0) Spacer(modifier = Modifier.height(itemSpacingDp))
                                 RenderPinnedNonNotifToken(tok)
                             }
-                            if (showHeaderRow) {
-                                if (pinnedBeforeNotifTokens.isNotEmpty()) {
-                                    Spacer(modifier = Modifier.height(itemSpacingDp))
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .onSizeChanged { sz ->
-                                            if (notifHeaderHeightPx != sz.height) {
-                                                notifHeaderHeightPx = sz.height
-                                            }
-                                        }
-                                ) {
-                                    NotificationsSectionHeader(
-                                        count = containerNotifications.size,
-                                        unseenCount = unseenContainerCount,
-                                        onMarkAllSeen = { NotificationUiRuntimeStore.markNotificationsSeen(containerNotifications) },
-                                        snoozedCount = behavior.snoozedCount,
-                                        clearableCount = clearableCount,
-                                        hasAccess = hasNotificationAccess,
-                                        expanded = effectiveExpanded,
-                                        transparentBackground = hideOuterBackground,
-                                        onToggleExpanded = onToggleNotificationsExpanded,
-                                        cardCornerRadius = innerRadius,
-                                        badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
-                                        onOpenSnoozedQueue = behavior.onOpenSnoozedQueue,
-                                        onOpenHistory = behavior.onOpenNotificationHistory,
-                                        onOpenRules = behavior.onOpenNotificationRules,
-                                        onOpenSettings = behavior.onOpenSettings,
-                                        onClearAll = onClearAllClearable,
-                                        onLongPress = onLongPressCard
-                                    )
-                                }
-                            }
                         }
-                    } else if (pinnedGroup1HeightPx != 0) {
-                        pinnedGroup1HeightPx = 0
+                        Spacer(modifier = Modifier.height(itemSpacingDp))
+                    } else if (pinnedBeforeHeightPx != 0) {
+                        pinnedBeforeHeightPx = 0
                     }
 
-                    // Group 2 (zIndex 4): Completely expanded Notifications body + any pinned sections after it
-                    if (effectiveExpanded) {
-                        if (pinnedBeforeNotifTokens.isNotEmpty() || showHeaderRow) {
-                            Spacer(modifier = Modifier.height(itemSpacingDp))
-                        }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .zIndex(4f)
-                                .offset { IntOffset(0, computeBodyStickyOffsetPx()) }
-                                .drawWithContent {
-                                    val clipTop = (computeHeaderStickyOffsetPx() - computeBodyStickyOffsetPx())
-                                        .coerceAtLeast(0)
-                                        .toFloat()
-                                    if (clipTop > 0f) {
-                                        clipRect(top = clipTop) {
-                                            this@drawWithContent.drawContent()
-                                        }
-                                    } else {
-                                        drawContent()
-                                    }
-                                }
-                                .onSizeChanged { sz ->
-                                    if (pinnedNotifBodyHeightPx != sz.height) {
-                                        pinnedNotifBodyHeightPx = sz.height
-                                    }
-                                }
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = {}
-                                )
-                        ) {
-                            NotificationSectionColumnContent(
-                                cardId = item.id,
-                                hasNotificationAccess = hasNotificationAccess,
-                                hasTopSections = hasTopSections,
-                                containerNotifications = containerNotifications,
-                                hiddenOngoingCount = hiddenOngoingCount,
-                                groupedSlots = groupedSlots,
-                                truncatedCount = truncatedCount,
-                                behavior = behavior,
-                                quickHub = quickHub,
-                                showCloseButton = showCloseButton,
-                                closeButtonOnLeft = closeButtonOnLeft,
-                                innerRadius = innerRadius,
-                                itemSpacingDp = itemSpacingDp,
-                                onRequestNotificationAccess = onRequestNotificationAccess,
-                                onOpenNotification = onOpenNotificationWithAutoCollapse,
-                                onTriggerAction = onTriggerAction,
-                                onSendDirectReply = onSendDirectReply,
-                                onDismissNotification = onDismissNotification,
-                                onSelectMenuNotification = { menuNotification = it },
-                                onLongPressCard = onLongPressCard
+                    // Group 2 (zIndex 5): Unified Notifications container card (single card surface
+                    // wrapping header + expanded body / empty state, with sticky top cap on overflow)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .zIndex(5f)
+                            .offset { IntOffset(0, computeBodyStickyOffsetPx()) }
+                            .onSizeChanged { sz ->
+                                if (pinnedNotifCardHeightPx != sz.height) pinnedNotifCardHeightPx = sz.height
+                            }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = {}
                             )
-                            if (!hasLazyListItems && hasFloatingSearch && pinnedAfterNotifTokens.isEmpty()) {
-                                Spacer(modifier = Modifier.height(floatingBottomPad))
+                    ) {
+                        // Stationary/shrinking unified container background behind header + body
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .layout { measurable, constraints ->
+                                    val totalH = constraints.maxHeight
+                                    val relTop = computeNotifHeaderRelOffsetPx().coerceIn(0, totalH)
+                                    val visH = (totalH - relTop).coerceAtLeast(0)
+                                    if (relTop == 0) {
+                                        val placeable = measurable.measure(constraints)
+                                        layout(constraints.maxWidth, totalH) {
+                                            placeable.placeRelative(0, 0)
+                                        }
+                                    } else if (visH <= 0) {
+                                        layout(constraints.maxWidth, totalH) {}
+                                    } else {
+                                        val placeable = measurable.measure(
+                                            constraints.copy(minHeight = visH, maxHeight = visH)
+                                        )
+                                        layout(constraints.maxWidth, totalH) {
+                                            placeable.placeRelative(0, relTop)
+                                        }
+                                    }
+                                }
+                                .unifiedNotifContainerSurface(
+                                    palette = palette,
+                                    shape = notifCardShape,
+                                    highlightUnseen = highlightCollapsedNotifCard
+                                )
+                        )
+                        CompositionLocalProvider(
+                            LocalParentHasWallpaperBlur provides notifCardProvidesBlur
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = notifContainerPadH, vertical = notifContainerPadV)
+                            ) {
+                                if (showHeaderRow) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .zIndex(2f)
+                                            .offset { IntOffset(0, computeNotifHeaderRelOffsetPx()) }
+                                            .onSizeChanged { sz ->
+                                                if (notifHeaderHeightPx != sz.height) {
+                                                    notifHeaderHeightPx = sz.height
+                                                }
+                                            }
+                                    ) {
+                                        NotificationsSectionHeader(
+                                            count = containerNotifications.size,
+                                    unseenCount = unseenContainerCount,
+                                    onMarkAllSeen = { NotificationUiRuntimeStore.markNotificationsSeen(containerNotifications) },
+                                            snoozedCount = behavior.snoozedCount,
+                                            clearableCount = clearableCount,
+                                            hasAccess = hasNotificationAccess,
+                                            expanded = effectiveExpanded,
+                                            transparentBackground = false,
+                                            onToggleExpanded = onToggleNotificationsExpanded,
+                                            cardCornerRadius = innerRadius,
+                                            badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
+                                            onOpenSnoozedQueue = behavior.onOpenSnoozedQueue,
+                                            onOpenHistory = behavior.onOpenNotificationHistory,
+                                            onOpenRules = behavior.onOpenNotificationRules,
+                                            onOpenSettings = behavior.onOpenSettings,
+                                            onClearAll = onClearAllClearable,
+                                            onLongPress = onLongPressCard,
+                                            embeddedInContainer = true
+                                        )
+                                    }
+                                }
+                                if (effectiveExpanded) {
+                                    if (showHeaderRow) {
+                                        Spacer(modifier = Modifier.height(notifContainerGapDp))
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .drawWithContent {
+                                                val clipTop = computeNotifHeaderRelOffsetPx().toFloat()
+                                                if (clipTop > 0f) {
+                                                    clipRect(top = clipTop) {
+                                                        this@drawWithContent.drawContent()
+                                                    }
+                                                } else {
+                                                    drawContent()
+                                                }
+                                            }
+                                    ) {
+                                        NotificationSectionColumnContent(
+                                            cardId = item.id,
+                                            hasNotificationAccess = hasNotificationAccess,
+                                            hasTopSections = hasTopSections,
+                                            containerNotifications = containerNotifications,
+                                            hiddenOngoingCount = hiddenOngoingCount,
+                                            groupedSlots = groupedSlots,
+                                            truncatedCount = truncatedCount,
+                                            behavior = behavior,
+                                            quickHub = quickHub,
+                                            showCloseButton = showCloseButton,
+                                            closeButtonOnLeft = closeButtonOnLeft,
+                                            innerRadius = innerRadius,
+                                            itemSpacingDp = itemSpacingDp,
+                                            onRequestNotificationAccess = onRequestNotificationAccess,
+                                            onOpenNotification = onOpenNotificationWithAutoCollapse,
+                                            onTriggerAction = onTriggerAction,
+                                            onSendDirectReply = onSendDirectReply,
+                                            onDismissNotification = onDismissNotification,
+                                            onSelectMenuNotification = { menuNotification = it },
+                                            onLongPressCard = onLongPressCard,
+                                            embeddedInContainer = true
+                                        )
+                                    }
+                                }
                             }
                         }
-                    } else if (pinnedNotifBodyHeightPx != 0) {
-                        pinnedNotifBodyHeightPx = 0
+                    }
+
+                    if (!hasLazyListItems && hasFloatingSearch && pinnedAfterNotifTokens.isEmpty() && effectiveExpanded) {
+                        Spacer(modifier = Modifier.height(floatingBottomPad))
                     }
 
                     if (pinnedAfterNotifTokens.isNotEmpty()) {
@@ -1496,96 +1567,119 @@ fun BuiltInNotificationCard(
                                 Spacer(modifier = Modifier.height(itemSpacingDp))
                             }
                             if (pinnedTok == SmartHubSectionKeys.NOTIFICATIONS) {
-                                if (showHeaderRow) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .onSizeChanged { sz ->
-                                                if (notifHeaderHeightPx != sz.height) {
-                                                    notifHeaderHeightPx = sz.height
-                                                }
-                                            }
-                                    ) {
-                                        NotificationsSectionHeader(
-                                            count = containerNotifications.size,
-                                            unseenCount = unseenContainerCount,
-                                            onMarkAllSeen = { NotificationUiRuntimeStore.markNotificationsSeen(containerNotifications) },
-                                            snoozedCount = behavior.snoozedCount,
-                                            clearableCount = clearableCount,
-                                            hasAccess = hasNotificationAccess,
-                                            expanded = effectiveExpanded,
-                                            transparentBackground = hideOuterBackground,
-                                            onToggleExpanded = onToggleNotificationsExpanded,
-                                            cardCornerRadius = innerRadius,
-                                            badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
-                                            onOpenSnoozedQueue = behavior.onOpenSnoozedQueue,
-                                            onOpenHistory = behavior.onOpenNotificationHistory,
-                                            onOpenRules = behavior.onOpenNotificationRules,
-                                            onOpenSettings = behavior.onOpenSettings,
-                                            onClearAll = onClearAllClearable,
-                                            onLongPress = onLongPressCard
-                                        )
-                                    }
+                                val unifiedPinnedNotifCardMod = if (!hasLazyListItems && !useDynamicSizing && effectiveExpanded) {
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f, fill = true)
+                                } else {
+                                    Modifier.fillMaxWidth()
                                 }
-                                if (effectiveExpanded) {
-                                    if (showHeaderRow) {
-                                        Spacer(modifier = Modifier.height(itemSpacingDp))
-                                    }
-                                    val pinnedNotifModifier = if (!hasLazyListItems && !useDynamicSizing) {
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .weight(1f, fill = true)
-                                    } else {
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(max = pinnedNotifMaxHeightDp)
-                                    }
-                                    LazyColumn(
-                                        state = pinnedNotifListState,
-                                        userScrollEnabled = !isResizing,
-                                        modifier = pinnedNotifModifier
-                                            .pointerInput(pinnedNotifListState, hubGesturesEnabled, hasLazyListItems) {
-                                                awaitEachGesture {
-                                                    awaitFirstDown(
-                                                        requireUnconsumed = false,
-                                                        pass = PointerEventPass.Initial
-                                                    )
-                                                    pinnedNotifTracker.onTouchDown(
-                                                        isRestingAtTop = pinnedNotifListState.firstVisibleItemIndex == 0 &&
-                                                            pinnedNotifListState.firstVisibleItemScrollOffset == 0 &&
-                                                            !pinnedNotifListState.isScrollInProgress,
-                                                        isRestingAtBottom = !hasLazyListItems &&
-                                                            !pinnedNotifListState.canScrollForward &&
-                                                            !pinnedNotifListState.isScrollInProgress
-                                                    )
-                                                }
-                                            }
-                                            .nestedScroll(pinnedNotifBoundarySwipe),
-                                        verticalArrangement = Arrangement.spacedBy(itemSpacingDp),
-                                        contentPadding = PaddingValues(bottom = if (!hasLazyListItems) floatingBottomPad else 0.dp)
-                                    ) {
-                                        notificationSectionItems(
-                                            cardId = item.id,
-                                            hasNotificationAccess = hasNotificationAccess,
-                                            hasTopSections = hasTopSections,
-                                            containerNotifications = containerNotifications,
-                                            hiddenOngoingCount = hiddenOngoingCount,
-                                            groupedSlots = groupedSlots,
-                                            truncatedCount = truncatedCount,
-                                            behavior = behavior,
-                                            quickHub = quickHub,
-                                            showCloseButton = showCloseButton,
-                                            closeButtonOnLeft = closeButtonOnLeft,
-                                            innerRadius = innerRadius,
-                                            itemSpacingDp = itemSpacingDp,
-                                            onRequestNotificationAccess = onRequestNotificationAccess,
-                                            onOpenNotification = onOpenNotificationWithAutoCollapse,
-                                            onTriggerAction = onTriggerAction,
-                                            onSendDirectReply = onSendDirectReply,
-                                            onDismissNotification = onDismissNotification,
-                                            onSelectMenuNotification = { menuNotification = it },
-                                            onLongPressCard = onLongPressCard
+                                Column(
+                                    modifier = unifiedPinnedNotifCardMod
+                                        .unifiedNotifContainerSurface(
+                                            palette = palette,
+                                            shape = notifCardShape,
+                                            highlightUnseen = highlightCollapsedNotifCard
                                         )
+                                        .padding(horizontal = notifContainerPadH, vertical = notifContainerPadV)
+                                ) {
+                                    CompositionLocalProvider(
+                                        LocalParentHasWallpaperBlur provides notifCardProvidesBlur
+                                    ) {
+                                        if (showHeaderRow) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .onSizeChanged { sz ->
+                                                        if (notifHeaderHeightPx != sz.height) {
+                                                            notifHeaderHeightPx = sz.height
+                                                        }
+                                                    }
+                                            ) {
+                                                NotificationsSectionHeader(
+                                                    count = containerNotifications.size,
+                                                    unseenCount = unseenContainerCount,
+                                                    onMarkAllSeen = { NotificationUiRuntimeStore.markNotificationsSeen(containerNotifications) },
+                                                    snoozedCount = behavior.snoozedCount,
+                                                    clearableCount = clearableCount,
+                                                    hasAccess = hasNotificationAccess,
+                                                    expanded = effectiveExpanded,
+                                                    transparentBackground = false,
+                                                    onToggleExpanded = onToggleNotificationsExpanded,
+                                                    cardCornerRadius = innerRadius,
+                                                    badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
+                                                    onOpenSnoozedQueue = behavior.onOpenSnoozedQueue,
+                                                    onOpenHistory = behavior.onOpenNotificationHistory,
+                                                    onOpenRules = behavior.onOpenNotificationRules,
+                                                    onOpenSettings = behavior.onOpenSettings,
+                                                    onClearAll = onClearAllClearable,
+                                                    onLongPress = onLongPressCard,
+                                                    embeddedInContainer = true
+                                                )
+                                            }
+                                        }
+                                        if (effectiveExpanded) {
+                                            if (showHeaderRow) {
+                                                Spacer(modifier = Modifier.height(notifContainerGapDp))
+                                            }
+                                            val pinnedNotifModifier = if (!hasLazyListItems && !useDynamicSizing) {
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .weight(1f, fill = true)
+                                            } else {
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(max = pinnedNotifMaxHeightDp)
+                                            }
+                                            LazyColumn(
+                                                state = pinnedNotifListState,
+                                                userScrollEnabled = !isResizing,
+                                                modifier = pinnedNotifModifier
+                                                    .pointerInput(pinnedNotifListState, hubGesturesEnabled, hasLazyListItems) {
+                                                        awaitEachGesture {
+                                                            awaitFirstDown(
+                                                                requireUnconsumed = false,
+                                                                pass = PointerEventPass.Initial
+                                                            )
+                                                            pinnedNotifTracker.onTouchDown(
+                                                                isRestingAtTop = pinnedNotifListState.firstVisibleItemIndex == 0 &&
+                                                                    pinnedNotifListState.firstVisibleItemScrollOffset == 0 &&
+                                                                    !pinnedNotifListState.isScrollInProgress,
+                                                                isRestingAtBottom = !hasLazyListItems &&
+                                                                    !pinnedNotifListState.canScrollForward &&
+                                                                    !pinnedNotifListState.isScrollInProgress
+                                                            )
+                                                        }
+                                                    }
+                                                    .nestedScroll(pinnedNotifBoundarySwipe),
+                                                verticalArrangement = Arrangement.spacedBy(itemSpacingDp),
+                                                contentPadding = PaddingValues(bottom = if (!hasLazyListItems) floatingBottomPad else 0.dp)
+                                            ) {
+                                                notificationSectionItems(
+                                                    cardId = item.id,
+                                                    hasNotificationAccess = hasNotificationAccess,
+                                                    hasTopSections = hasTopSections,
+                                                    containerNotifications = containerNotifications,
+                                                    hiddenOngoingCount = hiddenOngoingCount,
+                                                    groupedSlots = groupedSlots,
+                                                    truncatedCount = truncatedCount,
+                                                    behavior = behavior,
+                                                    quickHub = quickHub,
+                                                    showCloseButton = showCloseButton,
+                                                    closeButtonOnLeft = closeButtonOnLeft,
+                                                    innerRadius = innerRadius,
+                                                    itemSpacingDp = itemSpacingDp,
+                                                    onRequestNotificationAccess = onRequestNotificationAccess,
+                                                    onOpenNotification = onOpenNotificationWithAutoCollapse,
+                                                    onTriggerAction = onTriggerAction,
+                                                    onSendDirectReply = onSendDirectReply,
+                                                    onDismissNotification = onDismissNotification,
+                                                    onSelectMenuNotification = { menuNotification = it },
+                                                    onLongPressCard = onLongPressCard,
+                                                    embeddedInContainer = true
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             } else {
@@ -1681,53 +1775,72 @@ fun BuiltInNotificationCard(
                             }
 
                             token == SmartHubSectionKeys.NOTIFICATIONS -> {
-                                if (showHeaderRow) {
-                                    item(key = "notifications_divider") {
-                                        NotificationsSectionHeader(
-                                            count = containerNotifications.size,
-                                            unseenCount = unseenContainerCount,
-                                            onMarkAllSeen = { NotificationUiRuntimeStore.markNotificationsSeen(containerNotifications) },
-                                            snoozedCount = behavior.snoozedCount,
-                                            clearableCount = clearableCount,
-                                            hasAccess = hasNotificationAccess,
-                                            expanded = effectiveExpanded,
-                                            transparentBackground = hideOuterBackground,
-                                            onToggleExpanded = onToggleNotificationsExpanded,
-                                            cardCornerRadius = innerRadius,
-                                            badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
-                                            onOpenSnoozedQueue = behavior.onOpenSnoozedQueue,
-                                            onOpenHistory = behavior.onOpenNotificationHistory,
-                                            onOpenRules = behavior.onOpenNotificationRules,
-                                            onOpenSettings = behavior.onOpenSettings,
-                                            onClearAll = onClearAllClearable,
-                                            onLongPress = onLongPressCard
-                                        )
+                                item(key = "notifications_container_card") {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .unifiedNotifContainerSurface(
+                                                palette = palette,
+                                                shape = notifCardShape,
+                                                highlightUnseen = highlightCollapsedNotifCard
+                                            )
+                                            .padding(horizontal = notifContainerPadH, vertical = notifContainerPadV)
+                                    ) {
+                                        CompositionLocalProvider(
+                                            LocalParentHasWallpaperBlur provides notifCardProvidesBlur
+                                        ) {
+                                            if (showHeaderRow) {
+                                                NotificationsSectionHeader(
+                                                    count = containerNotifications.size,
+                                                    unseenCount = unseenContainerCount,
+                                                    onMarkAllSeen = { NotificationUiRuntimeStore.markNotificationsSeen(containerNotifications) },
+                                                    snoozedCount = behavior.snoozedCount,
+                                                    clearableCount = clearableCount,
+                                                    hasAccess = hasNotificationAccess,
+                                                    expanded = effectiveExpanded,
+                                                    transparentBackground = false,
+                                                    onToggleExpanded = onToggleNotificationsExpanded,
+                                                    cardCornerRadius = innerRadius,
+                                                    badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
+                                                    onOpenSnoozedQueue = behavior.onOpenSnoozedQueue,
+                                                    onOpenHistory = behavior.onOpenNotificationHistory,
+                                                    onOpenRules = behavior.onOpenNotificationRules,
+                                                    onOpenSettings = behavior.onOpenSettings,
+                                                    onClearAll = onClearAllClearable,
+                                                    onLongPress = onLongPressCard,
+                                                    embeddedInContainer = true
+                                                )
+                                            }
+                                            if (effectiveExpanded) {
+                                                if (showHeaderRow) {
+                                                    Spacer(modifier = Modifier.height(notifContainerGapDp))
+                                                }
+                                                NotificationSectionColumnContent(
+                                                    cardId = item.id,
+                                                    hasNotificationAccess = hasNotificationAccess,
+                                                    hasTopSections = hasTopSections,
+                                                    containerNotifications = containerNotifications,
+                                                    hiddenOngoingCount = hiddenOngoingCount,
+                                                    groupedSlots = groupedSlots,
+                                                    truncatedCount = truncatedCount,
+                                                    behavior = behavior,
+                                                    quickHub = quickHub,
+                                                    showCloseButton = showCloseButton,
+                                                    closeButtonOnLeft = closeButtonOnLeft,
+                                                    innerRadius = innerRadius,
+                                                    itemSpacingDp = itemSpacingDp,
+                                                    onRequestNotificationAccess = onRequestNotificationAccess,
+                                                    onOpenNotification = onOpenNotificationWithAutoCollapse,
+                                                    onTriggerAction = onTriggerAction,
+                                                    onSendDirectReply = onSendDirectReply,
+                                                    onDismissNotification = onDismissNotification,
+                                                    onSelectMenuNotification = { menuNotification = it },
+                                                    onLongPressCard = onLongPressCard,
+                                                    embeddedInContainer = true
+                                                )
+                                            }
+                                        }
                                     }
-                                }
-
-                                if (effectiveExpanded) {
-                                    notificationSectionItems(
-                                        cardId = item.id,
-                                        hasNotificationAccess = hasNotificationAccess,
-                                        hasTopSections = hasTopSections,
-                                        containerNotifications = containerNotifications,
-                                        hiddenOngoingCount = hiddenOngoingCount,
-                                        groupedSlots = groupedSlots,
-                                        truncatedCount = truncatedCount,
-                                        behavior = behavior,
-                                        quickHub = quickHub,
-                                        showCloseButton = showCloseButton,
-                                        closeButtonOnLeft = closeButtonOnLeft,
-                                        innerRadius = innerRadius,
-                                        itemSpacingDp = itemSpacingDp,
-                                        onRequestNotificationAccess = onRequestNotificationAccess,
-                                        onOpenNotification = onOpenNotificationWithAutoCollapse,
-                                        onTriggerAction = onTriggerAction,
-                                        onSendDirectReply = onSendDirectReply,
-                                        onDismissNotification = onDismissNotification,
-                                        onSelectMenuNotification = { menuNotification = it },
-                                        onLongPressCard = onLongPressCard
-                                    )
                                 }
                             }
 
@@ -1962,7 +2075,8 @@ private fun NotificationsSectionHeader(
     onOpenRules: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
     onClearAll: () -> Unit,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    embeddedInContainer: Boolean = false
 ) {
     val palette = LocalLauncherPalette.current
     var pendingClearConfirm by remember { mutableStateOf(false) }
@@ -1995,32 +2109,34 @@ private fun NotificationsSectionHeader(
     }
     val hasUnseen = hasAccess && unseenCount > 0
     val highlightCollapsedUnseen = hasUnseen && !expanded
+    val drawHeaderCardSurface = !embeddedInContainer && useContainerCardSurface
+    val highlightHeaderBorder = !embeddedInContainer && highlightCollapsedUnseen
     val headerCardShape = RoundedCornerShape(cardCornerRadius)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .wallpaperBlurBackdrop(shape = headerCardShape, enabled = useContainerCardSurface)
+            .wallpaperBlurBackdrop(shape = headerCardShape, enabled = drawHeaderCardSurface)
             .then(
                 when {
-                    useContainerCardSurface && palette.isTransparentTheme -> Modifier.frostedGlassSurface(
+                    drawHeaderCardSurface && palette.isTransparentTheme -> Modifier.frostedGlassSurface(
                         palette = palette,
                         shape = headerCardShape,
                         surfaceColor = palette.cardSurfaceSubtle,
-                        borderWidth = if (highlightCollapsedUnseen) 1.25.dp else 0.75.dp,
+                        borderWidth = if (highlightHeaderBorder) 1.25.dp else 0.75.dp,
                         elevatedSheen = false
                     ).then(
-                        if (highlightCollapsedUnseen) {
+                        if (highlightHeaderBorder) {
                             Modifier.border(1.25.dp, Color(0xFF16A34A).copy(alpha = 0.75f), headerCardShape)
                         } else {
                             Modifier
                         }
                     )
-                    useContainerCardSurface -> Modifier
+                    drawHeaderCardSurface -> Modifier
                         .clip(headerCardShape)
                         .background(palette.cardSurfaceSubtle)
                         .border(
-                            width = if (highlightCollapsedUnseen) 1.25.dp else 0.75.dp,
-                            color = if (highlightCollapsedUnseen) Color(0xFF16A34A).copy(alpha = 0.75f) else palette.borderSubtle,
+                            width = if (highlightHeaderBorder) 1.25.dp else 0.75.dp,
+                            color = if (highlightHeaderBorder) Color(0xFF16A34A).copy(alpha = 0.75f) else palette.borderSubtle,
                             shape = headerCardShape
                         )
                     else -> Modifier.clip(headerCardShape)
@@ -2033,7 +2149,7 @@ private fun NotificationsSectionHeader(
                 },
                 onLongClick = onLongPress
             )
-            .padding(horizontal = if (useContainerCardSurface) 10.dp else 4.dp, vertical = if (useContainerCardSurface) 6.dp else 2.dp),
+            .padding(horizontal = if (drawHeaderCardSurface) 10.dp else 4.dp, vertical = if (drawHeaderCardSurface) 6.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -2269,25 +2385,26 @@ private fun NotificationAccessPromptRow(
 private fun EmptyNotificationsRow(
     hiddenOngoingCount: Int,
     onLongPress: () -> Unit,
-    cardCornerRadius: Dp = 10.dp
+    cardCornerRadius: Dp = 10.dp,
+    embeddedInContainer: Boolean = false
 ) {
     val emptyCardPalette = LocalLauncherPalette.current
     val emptyCardShape = RoundedCornerShape(cardCornerRadius)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .wallpaperBlurBackdrop(shape = emptyCardShape)
+            .wallpaperBlurBackdrop(shape = emptyCardShape, enabled = !embeddedInContainer)
             .then(
-                if (emptyCardPalette.isTransparentTheme) {
-                    Modifier.frostedGlassSurface(
+                when {
+                    embeddedInContainer -> Modifier
+                    emptyCardPalette.isTransparentTheme -> Modifier.frostedGlassSurface(
                         palette = emptyCardPalette,
                         shape = emptyCardShape,
                         surfaceColor = emptyCardPalette.cardSurfaceSubtle,
                         borderWidth = 0.75.dp,
                         elevatedSheen = false
                     )
-                } else {
-                    Modifier
+                    else -> Modifier
                         .clip(emptyCardShape)
                         .background(emptyCardPalette.cardSurfaceSubtle)
                         .border(0.75.dp, emptyCardPalette.borderSubtle, emptyCardShape)
@@ -2356,6 +2473,40 @@ private class NotificationBarOffsetHolder {
 }
 
 @Composable
+private fun Modifier.unifiedNotifContainerSurface(
+    palette: LauncherPalette,
+    shape: Shape,
+    highlightUnseen: Boolean
+): Modifier = this
+    .wallpaperBlurBackdrop(shape = shape)
+    .then(
+        if (palette.isTransparentTheme) {
+            Modifier.frostedGlassSurface(
+                palette = palette,
+                shape = shape,
+                surfaceColor = palette.cardSurfaceSubtle,
+                borderWidth = if (highlightUnseen) 1.25.dp else 0.75.dp,
+                elevatedSheen = false
+            ).then(
+                if (highlightUnseen) {
+                    Modifier.border(1.25.dp, Color(0xFF16A34A).copy(alpha = 0.75f), shape)
+                } else {
+                    Modifier
+                }
+            )
+        } else {
+            Modifier
+                .clip(shape)
+                .background(palette.cardSurfaceSubtle)
+                .border(
+                    width = if (highlightUnseen) 1.25.dp else 0.75.dp,
+                    color = if (highlightUnseen) Color(0xFF16A34A).copy(alpha = 0.75f) else palette.borderSubtle,
+                    shape = shape
+                )
+        }
+    )
+
+@Composable
 private fun NotificationSectionColumnContent(
     cardId: String,
     hasNotificationAccess: Boolean,
@@ -2376,7 +2527,8 @@ private fun NotificationSectionColumnContent(
     onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
     onDismissNotification: (String) -> Unit,
     onSelectMenuNotification: (ActiveNotificationItem) -> Unit,
-    onLongPressCard: () -> Unit
+    onLongPressCard: () -> Unit,
+    embeddedInContainer: Boolean = false
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -2395,6 +2547,7 @@ private fun NotificationSectionColumnContent(
                 EmptyNotificationsRow(
                     hiddenOngoingCount = hiddenOngoingCount,
                     cardCornerRadius = innerRadius,
+                    embeddedInContainer = embeddedInContainer,
                     onLongPress = onLongPressCard
                 )
             }
@@ -2516,7 +2669,8 @@ private fun LazyListScope.notificationSectionItems(
     onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
     onDismissNotification: (String) -> Unit,
     onSelectMenuNotification: (ActiveNotificationItem) -> Unit,
-    onLongPressCard: () -> Unit
+    onLongPressCard: () -> Unit,
+    embeddedInContainer: Boolean = false
 ) {
     when {
         !hasNotificationAccess -> {
@@ -2534,6 +2688,7 @@ private fun LazyListScope.notificationSectionItems(
                 EmptyNotificationsRow(
                     hiddenOngoingCount = hiddenOngoingCount,
                     cardCornerRadius = innerRadius,
+                    embeddedInContainer = embeddedInContainer,
                     onLongPress = onLongPressCard
                 )
             }
