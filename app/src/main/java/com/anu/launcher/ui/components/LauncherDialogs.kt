@@ -704,7 +704,7 @@ fun AppLongPressMenuOverlay(
                         Spacer(modifier = Modifier.height(4.dp))
                         ActionMenuRow(
                             iconRes = R.drawable.ic_close,
-                            label = "Remove from recently searched",
+                            label = "Remove from recently used",
                             tint = palette.warning
                         ) {
                             onDismiss()
@@ -1192,7 +1192,7 @@ fun PinnedShortcutOptionsOverlay(
                         if (onRemoveFromRecentSearches != null) {
                             ActionMenuRow(
                                 iconRes = R.drawable.ic_close,
-                                label = "Remove from recently searched",
+                                label = "Remove from recently used",
                                 tint = palette.warning
                             ) {
                                 onDismiss()
@@ -1471,7 +1471,7 @@ fun ContactOptionsOverlay(
                         }
                         ActionMenuRow(
                             iconRes = R.drawable.ic_close,
-                            label = "Remove from recently searched",
+                            label = "Remove from recently used",
                             tint = palette.warning
                         ) {
                             onDismiss()

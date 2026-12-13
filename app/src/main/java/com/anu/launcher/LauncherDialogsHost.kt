@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -154,7 +155,6 @@ internal fun LauncherDialogsHost(
         stateHolder = stateHolder,
         appsByKey = appsByKey,
         appIconByPackage = appIconByPackage,
-        visibleNotifications = visibleNotifications,
         currentPageIndex = currentPageIndex,
         createFolderForPicker = createFolderForPicker,
         callbacks = callbacks
@@ -809,7 +809,9 @@ private fun LauncherNotificationDialogsHost(
     }
 
     if (ui.isNotificationHistoryOpen) {
-        NotificationHistoryStore.ensureLoaded(context)
+        LaunchedEffect(Unit) {
+            NotificationHistoryStore.ensureLoadedAsync(context)
+        }
         val historyEntries by NotificationHistoryStore.entries.collectAsState()
         NotificationHistoryDialog(
             entries = historyEntries,
@@ -939,9 +941,6 @@ private fun LauncherNotificationDialogsHost(
             onToggleContainer = { id, enabled ->
                 stateHolder.toggleNotificationCardContainerEnabled(id, enabled)
             },
-            onMoveContainer = { id, delta ->
-                stateHolder.moveNotificationCardContainer(id, delta)
-            },
             onDeleteContainer = { id ->
                 stateHolder.deleteNotificationCardContainer(id)
                 callbacks.onShowToast("Container deleted")
@@ -1026,7 +1025,9 @@ private fun LauncherNotificationDialogsHost(
     }
 
     if (ui.isSnoozedQueueOpen) {
-        NotificationSnoozeStore.ensureLoaded(context)
+        LaunchedEffect(Unit) {
+            NotificationSnoozeStore.ensureLoadedAsync(context)
+        }
         SnoozedNotificationsSheetDialog(
             entries = NotificationSnoozeStore.entries.toList(),
             appIconByPackage = appIconByPackage,
@@ -1065,7 +1066,6 @@ private fun LauncherFolderManagementDialogsHost(
     stateHolder: LauncherStateHolder,
     appsByKey: Map<String, AppInfo>,
     appIconByPackage: Map<String, ImageBitmap?>,
-    visibleNotifications: List<ActiveNotificationItem>,
     currentPageIndex: Int,
     createFolderForPicker: (String, FolderLocation) -> LauncherFolder,
     callbacks: LauncherActivityCallbacks

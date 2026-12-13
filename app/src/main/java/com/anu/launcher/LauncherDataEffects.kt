@@ -54,8 +54,18 @@ internal fun LauncherDataEffects(
     val context = LocalContext.current
     val palette = LocalLauncherPalette.current
 
-    LaunchedEffect(launcherState.notificationRules) {
-        NotificationHub.updateRules(launcherState.notificationRules)
+    LaunchedEffect(
+        launcherState.notificationRules,
+        launcherState.settings.notificationHistoryEnabled,
+        launcherState.settings.notificationHistoryLimit,
+        launcherState.settings.hideOngoingNotifications
+    ) {
+        NotificationHub.updateConfig(
+            newRules = launcherState.notificationRules,
+            historyEnabled = launcherState.settings.notificationHistoryEnabled,
+            historyLimit = launcherState.settings.notificationHistoryLimit,
+            hideOngoing = launcherState.settings.hideOngoingNotifications
+        )
     }
 
     val hasNotificationCardOnHome = remember(launcherState.pages) {

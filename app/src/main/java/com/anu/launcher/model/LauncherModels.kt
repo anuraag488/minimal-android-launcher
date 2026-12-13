@@ -2011,7 +2011,6 @@ data class LauncherSettings(
     val pinNotificationsInSmartHub: Boolean = false,
     val notificationIncludePackages: List<String> = emptyList(),
     val notificationExcludePackages: List<String> = emptyList(),
-    val showMostUsedAppsInDrawer: Boolean = true,
     val showMostUsedFolderInDrawer: Boolean = true,
     val showNotificationsFolderInDrawer: Boolean = true,
     val notificationsFolderSortMode: FolderSortMode? = null,
@@ -2029,7 +2028,6 @@ data class LauncherSettings(
     val mostUsedIncludeContacts: Boolean = true,
     val mostUsedDrawerLimit: Int = MostUsedConfig.DEFAULT_DRAWER_LIMIT,
     val mostUsedFolderLimit: Int = SmartFolders.SMART_FOLDER_APP_LIMIT,
-    val showRecentSearchesInDrawer: Boolean = true,
     val recentSearchIncludeApps: Boolean = true,
     val recentSearchIncludeShortcuts: Boolean = true,
     val recentSearchIncludeContacts: Boolean = true,
@@ -2049,7 +2047,6 @@ data class LauncherSettings(
     val linkBadgeCorner: BadgeCornerPosition = IconBadgeConfig.DEFAULT_LINK_CORNER,
     val shortcutBadgeCorner: BadgeCornerPosition = IconBadgeConfig.DEFAULT_SHORTCUT_CORNER,
     val showShortcutOwnerBadge: Boolean = true,
-    val removeWidgetPadding: Boolean = false,
     val transparentStatusBar: Boolean = true,
     val transparentNavigationBar: Boolean = true,
     val themeMode: ThemeModeOption = ThemeModeOption.DARK,
@@ -2397,8 +2394,6 @@ data class LauncherState(
             nestedFolderIds = nestedFolderIds
         )
     }
-
-    fun folderAppsHiddenInDrawer(): Set<String> = folderItemsHiddenInDrawer().appKeys
 
 }
 

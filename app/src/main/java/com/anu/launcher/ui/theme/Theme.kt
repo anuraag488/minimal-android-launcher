@@ -605,8 +605,6 @@ private fun doesWallpaperSupportDarkText(wallpaperColors: WallpaperColors?): Boo
     return luminance > 0.72
 }
 
-val LocalWallpaperChangeTick = staticCompositionLocalOf { 0 }
-
 val LocalLauncherPalette = staticCompositionLocalOf {
     buildPaletteFromColorScheme(
         scheme = ClassicDarkColorScheme,
@@ -743,8 +741,7 @@ fun MinimalLauncherTheme(
     }
 
     CompositionLocalProvider(
-        LocalLauncherPalette provides palette,
-        LocalWallpaperChangeTick provides wallpaperTick
+        LocalLauncherPalette provides palette
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

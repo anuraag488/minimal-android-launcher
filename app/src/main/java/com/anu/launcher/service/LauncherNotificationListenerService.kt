@@ -1,6 +1,5 @@
 package com.anu.launcher.service
 
-import android.app.ActivityOptions
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Person
@@ -41,8 +40,11 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.anu.launcher.data.LauncherLogger
 import com.anu.launcher.data.LauncherStorage
+import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.data.toImageBitmap
 import com.anu.launcher.model.NotificationRule
+import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.ui.components.NotificationSnoozeStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -184,8 +186,25 @@ object NotificationHub {
     @Volatile
     internal var rulesLoaded: Boolean = false
 
-    fun updateRules(newRules: List<NotificationRule>) {
+    @Volatile
+    internal var historyEnabled: Boolean = true
+
+    @Volatile
+    internal var historyLimit: Int = NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT
+
+    @Volatile
+    internal var hideOngoingNotifications: Boolean = false
+
+    fun updateConfig(
+        newRules: List<NotificationRule>,
+        historyEnabled: Boolean,
+        historyLimit: Int,
+        hideOngoing: Boolean
+    ) {
         rules = newRules
+        this.historyEnabled = historyEnabled
+        this.historyLimit = historyLimit
+        this.hideOngoingNotifications = hideOngoing
         rulesLoaded = true
         activeService?.scheduleSync(0L)
     }
@@ -440,7 +459,11 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         ensureSyncHandler().post {
             if (!NotificationHub.rulesLoaded) {
                 runCatching {
-                    NotificationHub.rules = LauncherStorage(applicationContext).load().notificationRules
+                    val savedState = LauncherStorage(applicationContext).load()
+                    NotificationHub.rules = savedState.notificationRules
+                    NotificationHub.historyEnabled = savedState.settings.notificationHistoryEnabled
+                    NotificationHub.historyLimit = savedState.settings.notificationHistoryLimit
+                    NotificationHub.hideOngoingNotifications = savedState.settings.hideOngoingNotifications
                     NotificationHub.rulesLoaded = true
                 }.onFailure { err ->
                     LauncherLogger.e(TAG, "Failed to load notification rules on listener connect", err)
@@ -789,6 +812,10 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         val attachmentPreviewMaxPx = (180 * density).toInt().coerceIn(140, 360)
 
         val activeMediaKeys = HashSet<String>()
+        val hideOngoingForHistory = NotificationHub.hideOngoingNotifications
+        val ruleHandledForHistory = mutableListOf<ActiveNotificationItem>()
+        val ruleMatchesByKey = HashMap<String, Pair<String, String>>()
+        val skipHistoryKeys = HashSet<String>()
 
         // Identify groups that already have non-summary children so we hide redundant group headers
         val groupsWithChildren = rawList
@@ -881,7 +908,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         null
                     }
                     val largeIconPx = (48 * density).toInt().coerceIn(48, 128)
-                    val largeIconBitmap = if (messages.isEmpty() && !hasCustomView) {
+                    val largeIconBitmap = if (messages.isEmpty() && (isMedia || !hasCustomView)) {
                         loadNotificationIconBitmap(notification.getLargeIcon(), sbn.packageName, largeIconPx)
                             ?: callPersonIcon?.let { loadNotificationIconBitmap(it, sbn.packageName, largeIconPx) }
                     } else {
@@ -972,7 +999,13 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
                     if (matchedRules.isNotEmpty()) {
                         val nowRuleMs = System.currentTimeMillis()
+                        val effectiveTitle = resolvedTitle.ifEmpty { appName }
                         val fingerprint = "${sbn.key}|${sbn.postTime}|${resolvedTitle.hashCode()}|${text.hashCode()}"
+                        val shouldSkipHistory = matchedRules.any { it.actionSkipHistory }
+                        if (shouldSkipHistory) {
+                            skipHistoryKeys.add(sbn.key)
+                        }
+                        summarizeRuleMatches(matchedRules)?.let { ruleMatchesByKey[sbn.key] = it }
 
                         // 1. Auto-copy OTP (runs before snooze/dismiss so code is copied first!)
                         if (matchedRules.any { it.actionAutoCopyOtp }) {
@@ -1020,10 +1053,45 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                             val snoozeKey = "$fingerprint|${snoozeRule.id}"
                             if (processedSnoozeFingerprints.putIfAbsent(snoozeKey, nowRuleMs) == null) {
                                 pruneFingerprintMap(processedSnoozeFingerprints)
-                                val durationMs = snoozeRule.snoozeDurationMinutes.coerceIn(5, 240) * 60_000L
+                                val durationMinutes = snoozeRule.snoozeDurationMinutes.coerceIn(5, 240)
+                                val durationMs = durationMinutes * 60_000L
                                 pendingCancelKeys[sbn.key] = nowRuleMs
-                                runCatching { snoozeNotification(sbn.key, durationMs) }.onFailure { err ->
+                                val snoozedOk = runCatching { snoozeNotification(sbn.key, durationMs); true }.onFailure { err ->
                                     LauncherLogger.e(TAG, "Failed to snooze notification ${sbn.packageName}", err)
+                                }.getOrDefault(false)
+                                if (snoozedOk) {
+                                    val appCtx = applicationContext
+                                    val keyCopy = sbn.key
+                                    val pkgCopy = sbn.packageName
+                                    mainHandler.post {
+                                        NotificationSnoozeStore.recordSnooze(
+                                            key = keyCopy,
+                                            packageName = pkgCopy,
+                                            appName = appName,
+                                            title = effectiveTitle,
+                                            text = text,
+                                            durationMinutes = durationMinutes,
+                                            context = appCtx
+                                        )
+                                    }
+                                }
+                                if (!shouldSkipHistory && !(hideOngoingForHistory && (isOngoing || !sbn.isClearable))) {
+                                    ruleHandledForHistory.add(
+                                        ActiveNotificationItem(
+                                            key = sbn.key,
+                                            packageName = sbn.packageName,
+                                            appName = appName,
+                                            title = effectiveTitle,
+                                            text = text,
+                                            postTime = sbn.postTime,
+                                            isClearable = sbn.isClearable,
+                                            isOngoing = isOngoing,
+                                            isMedia = isMedia,
+                                            appIcon = null,
+                                            contentIntent = null,
+                                            actions = emptyList()
+                                        )
+                                    )
                                 }
                                 return@mapNotNull null
                             }
@@ -1034,6 +1102,24 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                             if (sbn.isClearable) {
                                 pendingCancelKeys[sbn.key] = nowRuleMs
                                 runCatching { cancelNotification(sbn.key) }
+                            }
+                            if (!shouldSkipHistory && !(hideOngoingForHistory && (isOngoing || !sbn.isClearable))) {
+                                ruleHandledForHistory.add(
+                                    ActiveNotificationItem(
+                                        key = sbn.key,
+                                        packageName = sbn.packageName,
+                                        appName = appName,
+                                        title = effectiveTitle,
+                                        text = text,
+                                        postTime = sbn.postTime,
+                                        isClearable = sbn.isClearable,
+                                        isOngoing = isOngoing,
+                                        isMedia = isMedia,
+                                        appIcon = null,
+                                        contentIntent = null,
+                                        actions = emptyList()
+                                    )
+                                )
                             }
                             return@mapNotNull null
                         }
@@ -1119,6 +1205,43 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         }
 
         NotificationHub.publish(mapped)
+
+        val activeKeySet = mapped.mapTo(HashSet()) { it.key }
+        val historyEligible = mapped.filter { notif ->
+            !(hideOngoingForHistory && (notif.isOngoing || !notif.isClearable)) &&
+                notif.key !in skipHistoryKeys
+        }
+        NotificationHistoryStore.syncActiveNotifications(
+            context = applicationContext,
+            activeItems = historyEligible,
+            enabled = NotificationHub.historyEnabled,
+            maxEntries = NotificationHub.historyLimit,
+            allActiveKeys = activeKeySet,
+            ruleMatchesByKey = ruleMatchesByKey,
+            dismissedItems = ruleHandledForHistory
+        )
+        val appCtx = applicationContext
+        val nowSyncMs = System.currentTimeMillis()
+        mainHandler.post {
+            NotificationSnoozeStore.ensureLoaded(appCtx)
+            NotificationSnoozeStore.pruneExpiredOrReappeared(activeKeySet, nowSyncMs, appCtx)
+        }
+    }
+
+    private fun summarizeRuleMatches(matchedRules: List<NotificationRule>): Pair<String, String>? {
+        if (matchedRules.isEmpty()) return null
+        val names = matchedRules.map { it.name }.distinct()
+        val actions = LinkedHashSet<String>()
+        matchedRules.forEach { rule ->
+            if (rule.actionPinToTop) actions.add("Pin")
+            if (rule.actionHighlight) actions.add("Highlight")
+            if (rule.actionAutoCopyOtp) actions.add("OTP")
+            if (rule.actionAutoTap) actions.add("Auto-tap")
+            if (rule.actionSnooze) actions.add("Snooze")
+            if (rule.actionAutoDismiss) actions.add("Dismiss")
+            if (rule.actionIncludeInCard) actions.add("Show")
+        }
+        return names.joinToString(", ") to actions.joinToString(", ")
     }
 
     @Suppress("DEPRECATION")
@@ -1640,19 +1763,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     private fun triggerActionPendingIntent(pendingIntent: PendingIntent) {
         runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                val options = ActivityOptions.makeBasic()
-                val mode = if (Build.VERSION.SDK_INT >= 36) {
-                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
-                } else {
-                    @Suppress("DEPRECATION")
-                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
-                }
-                options.setPendingIntentBackgroundActivityStartMode(mode)
-                pendingIntent.send(options.toBundle())
-            } else {
-                pendingIntent.send()
-            }
+            PendingIntentCompat.send(pendingIntent)
         }.onFailure { err ->
             LauncherLogger.e(TAG, "Auto-tap notification PendingIntent failed", err)
         }

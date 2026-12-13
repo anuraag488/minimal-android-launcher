@@ -53,6 +53,7 @@ import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.WeatherConfig
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import com.anu.launcher.model.MostUsedConfig
@@ -83,9 +84,16 @@ class LauncherStateHolder(
     }
     private val pendingSaveState = AtomicReference<LauncherState?>(null)
     private val saveScheduled = AtomicBoolean(false)
+    private val saveWriteLock = Any()
 
     @Volatile
     private var lastKnownDiskTimestamp: Long = storage.lastModifiedMillis()
+
+    private fun commitNextPendingSave(): Boolean = synchronized(saveWriteLock) {
+        val snapshot = pendingSaveState.getAndSet(null) ?: return false
+        lastKnownDiskTimestamp = storage.save(snapshot)
+        true
+    }
 
     private fun enqueueSave(nextState: LauncherState) {
         pendingSaveState.set(nextState)
@@ -95,39 +103,62 @@ class LauncherStateHolder(
             }.onFailure { err ->
                 LauncherLogger.e("LauncherStateHolder", "Async save scheduling failed; falling back to sync save", err)
                 saveScheduled.set(false)
-                val fallback = pendingSaveState.getAndSet(null)
-                if (fallback != null) {
-                    lastKnownDiskTimestamp = storage.save(fallback)
-                }
+                commitNextPendingSave()
             }
         }
     }
 
     private fun drainPendingSaves() {
         try {
-            while (true) {
-                val snapshot = pendingSaveState.getAndSet(null) ?: break
-                lastKnownDiskTimestamp = storage.save(snapshot)
+            while (commitNextPendingSave()) {
+                // Continue until no newer state snapshot is queued.
             }
         } finally {
             saveScheduled.set(false)
             if (pendingSaveState.get() != null && saveScheduled.compareAndSet(false, true)) {
                 runCatching { saveExecutor.execute { drainPendingSaves() } }.onFailure { err ->
                     LauncherLogger.e("LauncherStateHolder", "Failed to re-enqueue pending state save", err)
+                    saveScheduled.set(false)
                 }
             }
         }
     }
 
-    fun flushPendingSave() {
-        val snapshot = pendingSaveState.getAndSet(null)
-        if (snapshot != null) {
-            lastKnownDiskTimestamp = storage.save(snapshot)
+    fun flushPendingSave(awaitCompletion: Boolean = false) {
+        if (!awaitCompletion) {
+            if (pendingSaveState.get() != null && saveScheduled.compareAndSet(false, true)) {
+                runCatching { saveExecutor.execute { drainPendingSaves() } }.onFailure { err ->
+                    LauncherLogger.e("LauncherStateHolder", "Async flush scheduling failed; falling back to sync save", err)
+                    saveScheduled.set(false)
+                    while (commitNextPendingSave()) {
+                        // Fallback sync flush only if executor is unavailable.
+                    }
+                }
+            }
+            return
+        }
+        val barrier = runCatching {
+            saveExecutor.submit {
+                while (commitNextPendingSave()) {
+                    // Drain all pending state writes in order.
+                }
+            }
+        }.getOrNull()
+        if (barrier != null) {
+            runCatching { barrier.get(1500L, TimeUnit.MILLISECONDS) }.onFailure {
+                while (commitNextPendingSave()) {
+                    // Fallback if awaiting executor timed out or was interrupted.
+                }
+            }
+        } else {
+            while (commitNextPendingSave()) {
+                // Executor already shut down; commit synchronously.
+            }
         }
     }
 
     fun shutdown() {
-        flushPendingSave()
+        flushPendingSave(awaitCompletion = true)
         runCatching { saveExecutor.shutdown() }
     }
 
@@ -207,8 +238,10 @@ class LauncherStateHolder(
         )
         prepared.widgetIdsToDelete.forEach { safeDeleteWidgetId(it) }
         state = prepared.cleanedState
-        pendingSaveState.set(null)
-        lastKnownDiskTimestamp = storage.save(prepared.cleanedState)
+        synchronized(saveWriteLock) {
+            pendingSaveState.set(null)
+            lastKnownDiskTimestamp = storage.save(prepared.cleanedState)
+        }
         return Result.success(prepared.summary)
     }
     // -----------------------------------------------------------------------
@@ -257,8 +290,7 @@ class LauncherStateHolder(
         update {
             it.copy(
                 settings = it.settings.copy(
-                    widgetPaddingDp = clamped,
-                    removeWidgetPadding = clamped == 0
+                    widgetPaddingDp = clamped
                 )
             )
         }
@@ -271,8 +303,7 @@ class LauncherStateHolder(
                     homeHorizontalMarginDp = LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP,
                     homeVerticalMarginDp = LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP,
                     iconTilePaddingDp = LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP,
-                    widgetPaddingDp = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
-                    removeWidgetPadding = false
+                    widgetPaddingDp = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
                 )
             )
         }
@@ -709,10 +740,6 @@ class LauncherStateHolder(
         }
     }
 
-    fun moveNotificationCardContainer(containerId: String, delta: Int) {
-        moveSmartHubSection(SmartHubSectionKeys.forContainer(containerId), delta)
-    }
-
     fun moveSmartHubSection(token: String, delta: Int) {
         update { current ->
             val sanitized = SmartHubSectionKeys.sanitizeOrder(
@@ -952,23 +979,6 @@ class LauncherStateHolder(
         }
     }
 
-    fun moveSmartHubWidgetSlot(hubWidgetId: String, slotId: String, delta: Int) {
-        update { current ->
-            current.copy(
-                smartHubWidgets = current.smartHubWidgets.map { hw ->
-                    if (hw.id != hubWidgetId) return@map hw
-                    val list = hw.slots.toMutableList()
-                    val idx = list.indexOfFirst { it.id == slotId }
-                    val targetIdx = (idx + delta).coerceIn(0, list.lastIndex)
-                    if (idx < 0 || idx == targetIdx) return@map hw
-                    val moved = list.removeAt(idx)
-                    list.add(targetIdx, moved)
-                    hw.copy(slots = list)
-                }
-            )
-        }
-    }
-
     fun toggleSmartHubWidgetSlotPadding(hubWidgetId: String, slotId: String) {
         update { current ->
             val defaultZero = current.settings.widgetPaddingDp == 0
@@ -1046,16 +1056,6 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(drawerSectionOrder = sanitized)) }
     }
 
-    fun moveDrawerSection(section: DrawerSectionOption, delta: Int) {
-        val currentOrder = DrawerSectionOption.sanitizeOrder(state.settings.drawerSectionOrder).toMutableList()
-        val idx = currentOrder.indexOf(section)
-        val targetIdx = (idx + delta).coerceIn(0, currentOrder.lastIndex)
-        if (idx < 0 || idx == targetIdx) return
-        val moved = currentOrder.removeAt(idx)
-        currentOrder.add(targetIdx, moved)
-        setDrawerSectionOrder(currentOrder)
-    }
-
     fun toggleDrawerSectionVisibility(section: DrawerSectionOption) {
         update { current ->
             val nextHidden = if (section in current.settings.hiddenDrawerSections) {
@@ -1065,9 +1065,7 @@ class LauncherStateHolder(
             }
             current.copy(
                 settings = current.settings.copy(
-                    hiddenDrawerSections = nextHidden,
-                    showMostUsedAppsInDrawer = DrawerSectionOption.MOST_USED !in nextHidden,
-                    showRecentSearchesInDrawer = DrawerSectionOption.RECENT_SEARCHES !in nextHidden
+                    hiddenDrawerSections = nextHidden
                 )
             )
         }
@@ -1078,9 +1076,7 @@ class LauncherStateHolder(
             current.copy(
                 settings = current.settings.copy(
                     drawerSectionOrder = DrawerSectionOption.DEFAULT_ORDER,
-                    hiddenDrawerSections = emptySet(),
-                    showMostUsedAppsInDrawer = true,
-                    showRecentSearchesInDrawer = true
+                    hiddenDrawerSections = emptySet()
                 )
             )
         }
@@ -1150,19 +1146,6 @@ class LauncherStateHolder(
             val next = (listOf(item) + current.recentSearchItems.filterNot { it.id == item.id })
                 .take(RecentSearchConfig.STORAGE_MAX_ITEMS)
             current.copy(recentSearchItems = next)
-        }
-    }
-
-    fun recordRecentSearchContact(contact: CachedContact) {
-        if (contact.lookupKey.isBlank()) return
-        val entry = RecentSearchItem.Contact(contact.lookupKey)
-        update { current ->
-            val next = (listOf(entry) + current.recentSearchItems.filterNot { it.id == entry.id })
-                .take(RecentSearchConfig.STORAGE_MAX_ITEMS)
-            current.copy(
-                cachedContacts = current.cachedContacts + (contact.lookupKey to contact),
-                recentSearchItems = next
-            )
         }
     }
 
@@ -1648,16 +1631,6 @@ class LauncherStateHolder(
         }
     }
 
-    fun movePinnedDrawerItem(token: String, delta: Int) {
-        val ordered = state.orderedPinnedDrawerItemTokens().toMutableList()
-        val idx = ordered.indexOf(token)
-        val targetIdx = (idx + delta).coerceIn(0, ordered.lastIndex)
-        if (idx < 0 || idx == targetIdx) return
-        val moved = ordered.removeAt(idx)
-        ordered.add(targetIdx, moved)
-        setPinnedDrawerItemOrder(ordered)
-    }
-
     fun toggleHideDrawerItem(hiddenKey: String): Boolean {
         if (hiddenKey.isBlank()) return false
         var nowHidden = false
@@ -2095,16 +2068,6 @@ class LauncherStateHolder(
     fun addNotificationCardToHome(pageIndex: Int) = addNotificationCardToHomeImpl(pageIndex)
 
     fun addAppDrawerWidgetToHome(pageIndex: Int) = addAppDrawerWidgetToHomeImpl(pageIndex)
-
-    /**
-     * Resizes a Home widget or built-in Notification card in half-cell sub-grid units.
-     * Supports 0.5-cell precision (e.g. 1.5 x 2.5 cells).
-     */
-    fun resizeWidgetSpan(
-        itemId: String,
-        newSubColSpan: Int,
-        newSubRowSpan: Int
-    ): Boolean = resizeWidgetSpanImpl(itemId, newSubColSpan, newSubRowSpan)
 
     /**
      * Resizes a Home widget or built-in Notification card to an explicit sub-grid [GridRect],

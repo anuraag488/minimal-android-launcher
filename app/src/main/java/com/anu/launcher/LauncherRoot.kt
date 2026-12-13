@@ -58,7 +58,6 @@ import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.WeatherRepository
 import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.data.LauncherStateHolder
-import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.model.ActiveDrag
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
@@ -174,76 +173,11 @@ internal fun LauncherRoot(
 
     val pendingLegacyPinRequest by LegacyPinShortcutHub.pendingRequest.collectAsState()
     val activeNotifications by NotificationHub.notifications.collectAsState()
-    LaunchedEffect(
-        activeNotifications,
-        launcherState.settings.notificationHistoryEnabled,
-        launcherState.settings.notificationHistoryLimit,
-        launcherState.settings.hideOngoingNotifications,
-        launcherState.notificationRules
-    ) {
-        val nowMs = System.currentTimeMillis()
-        val skipHistoryRules = launcherState.notificationRules
-            .filter { it.enabled && it.actionSkipHistory }
-            .map { it.copy(actionPinToTop = true) }
-        val hideOngoing = launcherState.settings.hideOngoingNotifications
-        val historyEligible = activeNotifications.filter { notif ->
-            if (hideOngoing && (notif.isOngoing || !notif.isClearable)) {
-                return@filter false
-            }
-            if (skipHistoryRules.isNotEmpty()) {
-                val shouldSkip = NotificationRuleEngine.evaluateDisplay(
-                    notification = notif,
-                    rules = skipHistoryRules,
-                    nowMillis = nowMs
-                ).isPinned
-                if (shouldSkip) return@filter false
-            }
-            true
-        }
-        val activeKeySet = activeNotifications.mapTo(HashSet()) { it.key }
-        NotificationSnoozeStore.ensureLoaded(context)
-        NotificationSnoozeStore.pruneExpiredOrReappeared(activeKeySet, nowMs, context)
-        val enabledRules = launcherState.notificationRules.filter { it.enabled }
-        val ruleMatchesByKey = if (enabledRules.isEmpty()) {
-            emptyMap()
-        } else {
-            buildMap<String, Pair<String, String>> {
-                historyEligible.forEach { notif ->
-                    val matchedNames = mutableListOf<String>()
-                    val matchedActions = LinkedHashSet<String>()
-                    enabledRules.forEach { rule ->
-                        val isMatch = NotificationRuleEngine.evaluateDisplay(
-                            notification = notif,
-                            rules = listOf(rule.copy(actionPinToTop = true)),
-                            nowMillis = nowMs
-                        ).isPinned
-                        if (isMatch) {
-                            matchedNames.add(rule.name)
-                            if (rule.actionPinToTop) matchedActions.add("Pin")
-                            if (rule.actionHighlight) matchedActions.add("Highlight")
-                            if (rule.actionAutoCopyOtp) matchedActions.add("OTP")
-                            if (rule.actionAutoTap) matchedActions.add("Auto-tap")
-                            if (rule.actionSnooze) {
-                                matchedActions.add("Snooze")
-                                NotificationSnoozeStore.recordSnooze(notif, rule.snoozeDurationMinutes, context)
-                            }
-                            if (rule.actionAutoDismiss) matchedActions.add("Dismiss")
-                            if (rule.actionIncludeInCard) matchedActions.add("Show")
-                        }
-                    }
-                    if (matchedNames.isNotEmpty()) {
-                        put(notif.key, matchedNames.joinToString(", ") to matchedActions.joinToString(", "))
-                    }
-                }
-            }
-        }
-        NotificationHistoryStore.syncActiveNotifications(
-            context = context,
-            activeItems = historyEligible,
-            enabled = launcherState.settings.notificationHistoryEnabled,
-            maxEntries = launcherState.settings.notificationHistoryLimit,
-            allActiveKeys = activeKeySet,
-            ruleMatchesByKey = ruleMatchesByKey
+    LaunchedEffect(activeNotifications) {
+        NotificationSnoozeStore.ensureLoadedAsync(context)
+        NotificationSnoozeStore.pruneExpiredOrReappeared(
+            activeKeys = activeNotifications.mapTo(HashSet()) { it.key },
+            context = context
         )
     }
 
@@ -370,6 +304,9 @@ internal fun LauncherRoot(
         ui.drawerWidgetScrollControllers.keys.toList().forEach { id ->
             if (id !in activeWidgetIds) ui.drawerWidgetScrollControllers.remove(id)
         }
+        ui.drawerWidgetSearchOverlayClosers.keys.toList().forEach { id ->
+            if (id !in activeWidgetIds) ui.drawerWidgetSearchOverlayClosers.remove(id)
+        }
         val activeNotifCardIds = launcherState.pages
             .asSequence()
             .flatMap { it.items.asSequence() }
@@ -400,6 +337,13 @@ internal fun LauncherRoot(
             val m = ui.widgetFilterModes[it.id]
             m != null && m != DrawerFilterMode.ALL
         }?.id
+        val closeFullDrawerSearchOverlayAction = ui.fullDrawerSearchOverlayCloser
+            ?.takeIf { ui.isDrawerOpen && it.first() }
+            ?.second
+        val closeWidgetSearchOverlayAction = currentPageDrawerWidgets.firstNotNullOfOrNull { widget ->
+            val closer = ui.drawerWidgetSearchOverlayClosers[widget.id]
+            if (closer != null && closer.first()) closer.second else null
+        }
         val scrolledFullDrawerAction = ui.fullDrawerScrollController
             ?.takeIf { ui.isDrawerOpen && it.first() }
             ?.second
@@ -423,7 +367,6 @@ internal fun LauncherRoot(
                 if (controller != null && controller.first()) controller.second else null
             }
         val scrolledVerticalPageAction = currentPage
-            ?.takeIf { it.verticalScrollEnabled }
             ?.let { page ->
                 val controller = ui.pageScrollControllers[page.id]
                 if (controller != null && controller.first()) controller.second else null
@@ -445,6 +388,7 @@ internal fun LauncherRoot(
             ui.editingSmartHubWidgetId != null -> ui.editingSmartHubWidgetId = null
             ui.resizingWidgetId != null -> ui.resizingWidgetId = null
             ui.drawerSearchQuery.isNotEmpty() -> ui.drawerSearchQuery = ""
+            closeFullDrawerSearchOverlayAction != null -> closeFullDrawerSearchOverlayAction()
             ui.drawerAzFilterLetter != null -> ui.drawerAzFilterLetter = null
             ui.drawerFilterMode != DrawerFilterMode.ALL -> ui.drawerFilterMode = DrawerFilterMode.ALL
             ui.isDrawerOpen &&
@@ -470,6 +414,7 @@ internal fun LauncherRoot(
                 keyboardController?.hide()
                 focusManager.clearFocus()
             }
+            closeWidgetSearchOverlayAction != null -> closeWidgetSearchOverlayAction()
             activeAzWidgetId != null -> {
                 ui.widgetAzFilterLetters.remove(activeAzWidgetId)
             }
@@ -585,7 +530,10 @@ internal fun LauncherRoot(
         }
     }
     val drawerDropExtraPx = with(density) { 88.dp.toPx() }
-    val getDrawerHomeDropY: () -> Float = { maxOf(effectiveTopRemoveBottomY, ui.drawerTopY + drawerDropExtraPx) }
+    val getDrawerHomeDropY: () -> Float = {
+        val activeDrawerTopY = if (ui.isDrawerOpen) ui.fullDrawerTopY else ui.embeddedDrawerTopY
+        maxOf(effectiveTopRemoveBottomY, activeDrawerTopY + drawerDropExtraPx)
+    }
     val currentPageIndex = pagerState.currentPage.coerceIn(0, (launcherState.pages.size - 1).coerceAtLeast(0))
 
     val activeDrag = ui.activeDrag
@@ -875,17 +823,17 @@ internal fun LauncherRoot(
     val latestAppsByKey by rememberUpdatedState(appsByKey)
     val latestHomeSwipeDown by rememberUpdatedState(homeSwipeDownCallback)
     val latestHomeSwipeUp by rememberUpdatedState(homeSwipeUpCallback)
+    val latestIsDraggingOverHomeState = rememberUpdatedState(isDraggingOverHomeGlobal)
+    val latestIsDraggingDrawerAppState = rememberUpdatedState(isDraggingDrawerAppInDrawerGlobal)
+    val latestDraggedAppKeyState = rememberUpdatedState(draggedDrawerAppKey)
+    val latestDraggedShortcutIdState = rememberUpdatedState(draggedDrawerShortcutId)
+    val latestDraggedContactKeyState = rememberUpdatedState(draggedDrawerContactLookupKey)
+    val latestHoverTargetState = rememberUpdatedState(hoverTarget)
 
     val appDrawerWidgetBridge = remember(
         ui.isDrawerOpen,
         hasContactsPermission,
         resumeTick,
-        isDraggingOverHomeGlobal,
-        isDraggingDrawerAppInDrawerGlobal,
-        draggedDrawerAppKey,
-        draggedDrawerShortcutId,
-        draggedDrawerContactLookupKey,
-        hoverTarget,
         homeSwipeDownCallback != null,
         homeSwipeUpCallback != null
     ) {
@@ -911,15 +859,15 @@ internal fun LauncherRoot(
                 }
             },
             onSelectSortMode = { mode -> stateHolder.setDrawerSortMode(mode) },
-            isDraggingOverHome = isDraggingOverHomeGlobal,
-            isDraggingDrawerAppInDrawer = isDraggingDrawerAppInDrawerGlobal,
-            draggedAppKey = draggedDrawerAppKey,
-            draggedShortcutId = draggedDrawerShortcutId,
-            draggedContactLookupKey = draggedDrawerContactLookupKey,
-            hoverTarget = hoverTarget,
+            getIsDraggingOverHome = { latestIsDraggingOverHomeState.value },
+            getIsDraggingDrawerAppInDrawer = { latestIsDraggingDrawerAppState.value },
+            getDraggedAppKey = { latestDraggedAppKeyState.value },
+            getDraggedShortcutId = { latestDraggedShortcutIdState.value },
+            getDraggedContactLookupKey = { latestDraggedContactKeyState.value },
+            getHoverTarget = { latestHoverTargetState.value },
             onRegisterDrawerBounds = { key, rect -> ui.drawerTileBounds[key] = rect },
             onUnregisterDrawerBounds = { key -> ui.drawerTileBounds.remove(key) },
-            onRegisterDrawerTopY = { topY -> ui.drawerTopY = topY },
+            onRegisterDrawerTopY = { topY -> ui.embeddedDrawerTopY = topY },
             onCreateDrawerFolder = { ui.creatingFolderLocation = FolderLocation.DRAWER },
             onReorderPinnedItems = { ui.isReorderPinnedDrawerOpen = true },
             onAddDrawerShortcut = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
@@ -1093,6 +1041,12 @@ internal fun LauncherRoot(
             },
             onUnregisterWidgetScrollController = { widgetId ->
                 ui.drawerWidgetScrollControllers.remove(widgetId)
+            },
+            onRegisterWidgetSearchOverlayCloser = { widgetId, isOpen, close ->
+                ui.drawerWidgetSearchOverlayClosers[widgetId] = isOpen to close
+            },
+            onUnregisterWidgetSearchOverlayCloser = { widgetId ->
+                ui.drawerWidgetSearchOverlayClosers.remove(widgetId)
             }
         )
     }
@@ -1585,27 +1539,11 @@ internal fun LauncherRoot(
                 }
             },
             onFinishResizeWidget = { ui.resizingWidgetId = null },
-            onResizeWidgetSpan = { id, newColSpan, newRowSpan ->
-                if (!stateHolder.resizeWidgetSpan(id, newColSpan, newRowSpan)) {
-                    callbacks.onShowToast("Not enough grid space to resize")
-                }
-            },
             onResizeWidgetRect = { id, newRect -> stateHolder.resizeWidgetRect(id, newRect) },
-            onOpenWidgetSettings = { appWidgetId ->
-                ui.resizingWidgetId = null
-                callbacks.onOpenWidgetSettings(appWidgetId)
-            },
-            onToggleHomeWidgetPadding = { itemId -> stateHolder.toggleHomeWidgetPadding(itemId) },
-            onMoveWidgetToFolderClick = { widgetItemId -> ui.movingWidgetToFolderId = widgetItemId },
             onRebindHomeWidgetClick = { widgetItem ->
                 widgetItem.providerComponent?.let { comp ->
                     callbacks.onRequestRebindWidget(comp, WidgetDestination.RebindHomeWidget(widgetItem.id))
                 }
-            },
-            onRemoveHomeItem = { id ->
-                if (ui.resizingWidgetId == id) ui.resizingWidgetId = null
-                NotificationUiRuntimeStore.clearCard(context, id)
-                stateHolder.removeHomeItem(id)
             },
             onRefreshWeather = { ui.weatherRefreshTick++ },
             onConfigureWeather = { ui.isWeatherConfigOpen = true },
@@ -1682,7 +1620,7 @@ internal fun LauncherRoot(
                 onSearchAutoFocusConsumed = { ui.drawerAutoFocusSearch = false },
                 onRegisterDrawerBounds = { key, rect -> ui.drawerTileBounds[key] = rect },
                 onUnregisterDrawerBounds = { key -> ui.drawerTileBounds.remove(key) },
-                onRegisterDrawerTopY = { topY -> ui.drawerTopY = topY },
+                onRegisterDrawerTopY = { topY -> ui.fullDrawerTopY = topY },
                 onSearchQueryChange = { q ->
                     ui.drawerSearchQuery = q
                     if (q.isNotBlank()) ui.drawerAzFilterLetter = null
@@ -1867,6 +1805,12 @@ internal fun LauncherRoot(
                 },
                 onUnregisterScrollController = {
                     ui.fullDrawerScrollController = null
+                },
+                onRegisterSearchOverlayCloser = { isOpen, close ->
+                    ui.fullDrawerSearchOverlayCloser = isOpen to close
+                },
+                onUnregisterSearchOverlayCloser = {
+                    ui.fullDrawerSearchOverlayCloser = null
                 }
             )
         }

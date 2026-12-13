@@ -2,6 +2,7 @@ package com.anu.launcher.data
 
 import android.appwidget.AppWidgetManager
 import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.AppUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerHiddenItemKeys
@@ -157,6 +158,38 @@ internal fun deduplicateDrawerShortcutsAndContacts(raw: LauncherState): Launcher
             else -> item
         }
     }.distinctBy { it.id }
+    fun remapContainerToken(tok: String): String = when {
+        tok.startsWith("shortcut:") -> "shortcut:${mapSc(tok.removePrefix("shortcut:"))}"
+        tok.startsWith("contact:") -> "contact:${mapContact(tok.removePrefix("contact:"))}"
+        else -> tok
+    }
+    val nextContainers = raw.notificationCardContainers.map { container ->
+        container.copy(
+            manualItemTokens = container.manualItemTokens.map(::remapContainerToken).distinct(),
+            customItemOrder = container.customItemOrder.map(::remapContainerToken).distinct(),
+            excludedItemTokens = container.excludedItemTokens.map(::remapContainerToken).distinct()
+        )
+    }
+    val nextUsageStats = LinkedHashMap<String, AppUsageStats>(raw.appUsageStats.size)
+    raw.appUsageStats.forEach { (key, stats) ->
+        val sid = MostUsedKeys.shortcutIdFromKey(key)
+        val lk = MostUsedKeys.contactLookupKeyFromKey(key)
+        val mappedKey = when {
+            sid != null -> MostUsedKeys.forShortcut(mapSc(sid))
+            lk != null -> MostUsedKeys.forContact(mapContact(lk))
+            else -> key
+        }
+        val prev = nextUsageStats[mappedKey]
+        nextUsageStats[mappedKey] = if (prev == null) {
+            stats
+        } else {
+            AppUsageStats(
+                score = prev.score + stats.score,
+                lastLaunchMillis = maxOf(prev.lastLaunchMillis, stats.lastLaunchMillis),
+                totalLaunches = prev.totalLaunches + stats.totalLaunches
+            )
+        }
+    }
     val nextShortcutsMap = raw.pinnedShortcuts.filterKeys { it !in scRemap }
     val nextContactsMap = raw.cachedContacts.filterKeys { it !in contactRemap }
 
@@ -168,7 +201,9 @@ internal fun deduplicateDrawerShortcutsAndContacts(raw: LauncherState): Launcher
         pinnedDrawerItemOrder = nextPinnedOrder,
         drawerContactLookupKeys = nextDrawerContacts,
         hiddenDrawerItemKeys = nextHidden,
+        appUsageStats = nextUsageStats,
         recentSearchItems = nextRecent,
+        notificationCardContainers = nextContainers,
         pinnedShortcuts = nextShortcutsMap,
         cachedContacts = nextContactsMap
     )
@@ -190,6 +225,14 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
         }
         current.recentSearchItems.filterIsInstance<RecentSearchItem.Shortcut>()
             .forEach { add(it.shortcutId) }
+        current.notificationCardContainers.forEach { container ->
+            container.manualItemTokens.forEach { tok ->
+                if (tok.startsWith("shortcut:")) {
+                    val sid = tok.removePrefix("shortcut:")
+                    if (sid.isNotBlank()) add(sid)
+                }
+            }
+        }
     }
     val nextPinned = if (
         current.pinnedShortcuts.isNotEmpty() &&
@@ -214,6 +257,14 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
         }
         current.recentSearchItems.filterIsInstance<RecentSearchItem.Contact>()
             .forEach { add(it.lookupKey) }
+        current.notificationCardContainers.forEach { container ->
+            container.manualItemTokens.forEach { tok ->
+                if (tok.startsWith("contact:")) {
+                    val lk = tok.removePrefix("contact:")
+                    if (lk.isNotBlank()) add(lk)
+                }
+            }
+        }
     }
     val nextContacts = if (
         current.cachedContacts.isNotEmpty() &&
@@ -261,6 +312,8 @@ internal fun isShortcutPinnedAnywhere(current: LauncherState, shortcutId: String
     if (shortcutId in current.drawerShortcutIds) return true
     if (shortcutId in current.pinnedDrawerShortcutIds) return true
     if (current.folders.values.any { shortcutId in it.shortcutIds }) return true
+    val manualToken = "shortcut:$shortcutId"
+    if (current.notificationCardContainers.any { manualToken in it.manualItemTokens }) return true
     return current.pages.any { page ->
         page.items.any { it is HomeItem.PinnedShortcutRef && it.shortcutId == shortcutId }
     }
@@ -550,8 +603,89 @@ internal fun reconcileInstalledAppsState(
         }
     }
 
+    fun remapAppKey(storedKey: String): String {
+        if (storedKey in installedByKey) return storedKey
+        val pkg = storedKey.substringBefore('/')
+        val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
+        return if (replacement != null && replacement.key != storedKey) replacement.key else storedKey
+    }
+
+    var containersChanged = false
+    val updatedContainers = current.notificationCardContainers.map { container ->
+        var containerModified = false
+        fun remapAppToken(tok: String): String {
+            if (!tok.startsWith("app:")) return tok
+            val oldKey = tok.removePrefix("app:")
+            val newKey = remapAppKey(oldKey)
+            if (newKey != oldKey) {
+                containerModified = true
+                return "app:$newKey"
+            }
+            return tok
+        }
+        val nextManual = container.manualItemTokens.map(::remapAppToken).distinct()
+        val nextOrder = container.customItemOrder.map(::remapAppToken).distinct()
+        val nextExcluded = container.excludedItemTokens.map(::remapAppToken).distinct()
+        if (containerModified) {
+            containersChanged = true
+            container.copy(
+                manualItemTokens = nextManual,
+                customItemOrder = nextOrder,
+                excludedItemTokens = nextExcluded
+            )
+        } else {
+            container
+        }
+    }
+
+    var recentChanged = false
+    val updatedRecent = current.recentSearchItems.map { item ->
+        if (item is RecentSearchItem.App) {
+            val mapped = remapAppKey(item.appKey)
+            if (mapped != item.appKey) {
+                recentChanged = true
+                RecentSearchItem.App(mapped)
+            } else {
+                item
+            }
+        } else {
+            item
+        }
+    }.distinctBy { it.id }
+
+    var usageChanged = false
+    val updatedUsage = LinkedHashMap<String, AppUsageStats>(current.appUsageStats.size)
+    current.appUsageStats.forEach { (key, stats) ->
+        val mappedKey = if (MostUsedKeys.isShortcutKey(key) || MostUsedKeys.isContactKey(key)) {
+            key
+        } else {
+            val remapped = remapAppKey(key)
+            if (remapped != key) usageChanged = true
+            remapped
+        }
+        val prev = updatedUsage[mappedKey]
+        updatedUsage[mappedKey] = if (prev == null) {
+            stats
+        } else {
+            AppUsageStats(
+                score = prev.score + stats.score,
+                lastLaunchMillis = maxOf(prev.lastLaunchMillis, stats.lastLaunchMillis),
+                totalLaunches = prev.totalLaunches + stats.totalLaunches
+            )
+        }
+    }
+
     val labelsChanged = nextRemembered != current.rememberedAppLabels
-    if (!pagesChanged && !foldersChanged && !labelsChanged && !pinnedChanged && !hiddenChanged) {
+    if (
+        !pagesChanged &&
+        !foldersChanged &&
+        !labelsChanged &&
+        !pinnedChanged &&
+        !hiddenChanged &&
+        !containersChanged &&
+        !recentChanged &&
+        !usageChanged
+    ) {
         return null
     }
 
@@ -561,6 +695,9 @@ internal fun reconcileInstalledAppsState(
         rememberedAppLabels = nextRemembered,
         pinnedDrawerAppKeys = if (pinnedChanged) updatedPinnedApps else current.pinnedDrawerAppKeys,
         pinnedDrawerItemOrder = if (pinnedChanged) updatedPinnedOrder else current.pinnedDrawerItemOrder,
-        hiddenDrawerItemKeys = if (hiddenChanged) updatedHiddenKeys else current.hiddenDrawerItemKeys
+        hiddenDrawerItemKeys = if (hiddenChanged) updatedHiddenKeys else current.hiddenDrawerItemKeys,
+        notificationCardContainers = if (containersChanged) updatedContainers else current.notificationCardContainers,
+        recentSearchItems = if (recentChanged) updatedRecent else current.recentSearchItems,
+        appUsageStats = if (usageChanged) updatedUsage else current.appUsageStats
     )
 }

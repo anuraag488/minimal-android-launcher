@@ -101,7 +101,6 @@ fun NotificationCardContainersSheetDialog(
     onCreateCustom: () -> Unit,
     onEditContainer: (NotificationCardItemContainer) -> Unit,
     onToggleContainer: (String, Boolean) -> Unit,
-    onMoveContainer: (String, Int) -> Unit,
     onDeleteContainer: (String) -> Unit
 ) {
     val palette = LocalLauncherPalette.current

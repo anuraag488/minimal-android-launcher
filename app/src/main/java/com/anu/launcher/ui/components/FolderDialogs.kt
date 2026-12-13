@@ -763,8 +763,6 @@ fun FolderOptionsOverlay(
     onMoveToFolder: (() -> Unit)? = null,
     onRemoveFromParentFolder: (() -> Unit)? = null,
     onAddWidget: () -> Unit,
-    onAddShortcut: (() -> Unit)? = null,
-    onAddContact: (() -> Unit)? = null,
     onRename: () -> Unit,
     onManageApps: () -> Unit,
     onLinkToOther: () -> Unit,
@@ -977,7 +975,7 @@ fun FolderOptionsOverlay(
                     )
                     ActionMenuRow(
                         iconRes = R.drawable.ic_close,
-                        label = "Remove from recently searched",
+                        label = "Remove from recently used",
                         tint = palette.warning
                     ) {
                         onDismiss()

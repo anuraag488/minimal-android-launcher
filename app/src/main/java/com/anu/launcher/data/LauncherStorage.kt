@@ -32,7 +32,6 @@ class LauncherStorage(context: Context) {
     }
     private val backupFile = File(appContext.filesDir, "launcher_state.json.bak")
     private val tempFile = File(appContext.filesDir, "launcher_state.json.tmp")
-    private val ioLock = Any()
 
     fun lastModifiedMillis(): Long = synchronized(ioLock) {
         if (stateFile.exists()) stateFile.lastModified() else 0L
@@ -618,6 +617,7 @@ class LauncherStorage(context: Context) {
 
     companion object {
         private const val TAG = "LauncherStorage"
+        private val ioLock = Any()
         const val BACKUP_FORMAT = "minimal-launcher-backup"
         const val BACKUP_VERSION = 4
     }

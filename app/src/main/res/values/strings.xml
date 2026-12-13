@@ -12,13 +12,9 @@
     <string name="no_contacts_found">No contacts found</string>
     <string name="search_shortcuts_placeholder">Search shortcuts &amp; apps…</string>
     <string name="no_shortcuts_found">No shortcuts available</string>
-    <string name="app_info">App info</string>
-    <string name="uninstall">Uninstall</string>
     <string name="cancel">Cancel</string>
     <string name="save">Save</string>
-    <string name="create">Create</string>
     <string name="done">Done</string>
-    <string name="apps_drawer_label">All Apps</string>
     <string name="settings">Settings</string>
     <string name="more_options">More options</string>
     <string name="new_folder">New folder</string>
@@ -26,11 +22,7 @@
     <string name="restore_layout">Restore layout</string>
     <string name="add_widget_to_folder">Add widget</string>
     <string name="move_to_folder">Move to folder</string>
-    <string name="move_to_home">Move to Home</string>
     <string name="notifications_title">Notifications</string>
-    <string name="add_notification_card">Add Smart Hub</string>
-    <string name="add_lock_shortcut">Add Lock Screen shortcut</string>
-    <string name="lock_screen_label">Lock</string>
     <string name="accessibility_lock_service_label">Minimal Launcher Lock Screen</string>
     <string name="accessibility_lock_description">Allows Minimal Launcher to lock your screen when you tap the built-in Lock Screen shortcut. Does not read screen content.</string>
     <string name="notification_listener_label">Minimal Launcher Notifications</string>

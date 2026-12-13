@@ -149,8 +149,32 @@ private data class IconVisualMetrics(
 )
 
 private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
-    val sizePx = rawBitmap.width.coerceAtLeast(1)
-    val heightPx = rawBitmap.height.coerceAtLeast(1)
+    val sizePx = rawBitmap.width
+    val heightPx = rawBitmap.height
+    if (sizePx <= 0 || heightPx <= 0) {
+        return IconVisualMetrics(
+            minX = 0,
+            minY = 0,
+            maxX = 0,
+            maxY = 0,
+            contentW = 0,
+            contentH = 0,
+            opaqueSamples = 0,
+            overallOpaqueRatio = 0f,
+            bboxFillRatio = 0f,
+            solidBboxFillRatio = 0f,
+            aspectRatio = 1f,
+            cornersOpaque = false,
+            minEdgeSolidRatio = 0f,
+            minCornerBoxFill = 0f,
+            cornerFillSpread = 0f,
+            hasThinOpaqueFrame = false,
+            avgLuminance = 0.5,
+            perimeterColor = null
+        )
+    }
+    val pixels = IntArray(sizePx * heightPx)
+    rawBitmap.getPixels(pixels, 0, sizePx, 0, 0, sizePx, heightPx)
     var minX = sizePx
     var minY = heightPx
     var maxX = -1
@@ -164,10 +188,11 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
     val step = (maxOf(sizePx, heightPx) / 48).coerceAtLeast(1)
     var y = 0
     while (y < heightPx) {
+        val rowOffset = y * sizePx
         var x = 0
         while (x < sizePx) {
             totalSamples++
-            val pixel = rawBitmap.getPixel(x, y)
+            val pixel = pixels[rowOffset + x]
             if (AndroidColor.alpha(pixel) >= 64) {
                 opaqueSamples++
                 if (x < minX) minX = x
@@ -220,12 +245,13 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
 
     var by = minY
     while (by <= maxY) {
+        val rowOffset = by * sizePx
         var firstOpaqueInRow = -1
         var lastOpaqueInRow = -1
         var bx = minX
         while (bx <= maxX) {
             bboxTotal++
-            val px = rawBitmap.getPixel(bx, by)
+            val px = pixels[rowOffset + bx]
             val alpha = AndroidColor.alpha(px)
             if (alpha >= 40) {
                 bboxOpaque++
@@ -277,10 +303,10 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
     val cTop = (minY + cornerInsetY).coerceIn(0, heightPx - 1)
     val cBottom = (maxY - cornerInsetY).coerceIn(0, heightPx - 1)
     val cornersOpaque =
-        AndroidColor.alpha(rawBitmap.getPixel(cLeft, cTop)) >= 210 &&
-            AndroidColor.alpha(rawBitmap.getPixel(cRight, cTop)) >= 210 &&
-            AndroidColor.alpha(rawBitmap.getPixel(cLeft, cBottom)) >= 210 &&
-            AndroidColor.alpha(rawBitmap.getPixel(cRight, cBottom)) >= 210
+        AndroidColor.alpha(pixels[cTop * sizePx + cLeft]) >= 210 &&
+            AndroidColor.alpha(pixels[cTop * sizePx + cRight]) >= 210 &&
+            AndroidColor.alpha(pixels[cBottom * sizePx + cLeft]) >= 210 &&
+            AndroidColor.alpha(pixels[cBottom * sizePx + cRight]) >= 210
 
     // Measure 4-edge solid coverage (inset 4% from each side of tight bbox) to reject asymmetric icons
     // such as bags with handles, folders with tabs, cameras, or tapered shields
@@ -299,10 +325,10 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
         val frac = i.toFloat() / (edgeSamples - 1).toFloat()
         val sx = (minX + (contentW - 1) * frac).roundToInt().coerceIn(0, sizePx - 1)
         val sy = (minY + (contentH - 1) * frac).roundToInt().coerceIn(0, heightPx - 1)
-        if (AndroidColor.alpha(rawBitmap.getPixel(sx, topY)) >= 200) topSolid++
-        if (AndroidColor.alpha(rawBitmap.getPixel(sx, botY)) >= 200) bottomSolid++
-        if (AndroidColor.alpha(rawBitmap.getPixel(leftX, sy)) >= 200) leftSolid++
-        if (AndroidColor.alpha(rawBitmap.getPixel(rightX, sy)) >= 200) rightSolid++
+        if (AndroidColor.alpha(pixels[topY * sizePx + sx]) >= 200) topSolid++
+        if (AndroidColor.alpha(pixels[botY * sizePx + sx]) >= 200) bottomSolid++
+        if (AndroidColor.alpha(pixels[sy * sizePx + leftX]) >= 200) leftSolid++
+        if (AndroidColor.alpha(pixels[sy * sizePx + rightX]) >= 200) rightSolid++
     }
     val minEdgeSolidRatio = minOf(topSolid, bottomSolid, leftSolid, rightSolid).toFloat() / edgeSamples.toFloat()
 
@@ -320,7 +346,7 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
                 val dx = (cbW * ix / steps.toFloat()).roundToInt()
                 val px = (if (fromLeft) minX + dx else maxX - dx).coerceIn(0, sizePx - 1)
                 tot++
-                if (AndroidColor.alpha(rawBitmap.getPixel(px, py)) >= 200) sol++
+                if (AndroidColor.alpha(pixels[py * sizePx + px]) >= 200) sol++
             }
         }
         return sol.toFloat() / tot.coerceAtLeast(1)
@@ -341,18 +367,21 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
         val edgeStepY = (contentH / 16).coerceAtLeast(1)
         var edgeTotal = 0
         var edgeSolid = 0
+        val minYOffset = minY * sizePx
+        val maxYOffset = maxY * sizePx
         var ex = minX
         while (ex <= maxX) {
             edgeTotal += 2
-            if (AndroidColor.alpha(rawBitmap.getPixel(ex, minY)) >= 200) edgeSolid++
-            if (AndroidColor.alpha(rawBitmap.getPixel(ex, maxY)) >= 200) edgeSolid++
+            if (AndroidColor.alpha(pixels[minYOffset + ex]) >= 200) edgeSolid++
+            if (AndroidColor.alpha(pixels[maxYOffset + ex]) >= 200) edgeSolid++
             ex += edgeStepX
         }
         var ey = minY
         while (ey <= maxY) {
+            val eyOffset = ey * sizePx
             edgeTotal += 2
-            if (AndroidColor.alpha(rawBitmap.getPixel(minX, ey)) >= 200) edgeSolid++
-            if (AndroidColor.alpha(rawBitmap.getPixel(maxX, ey)) >= 200) edgeSolid++
+            if (AndroidColor.alpha(pixels[eyOffset + minX]) >= 200) edgeSolid++
+            if (AndroidColor.alpha(pixels[eyOffset + maxX]) >= 200) edgeSolid++
             ey += edgeStepY
         }
         edgeTotal > 0 && (edgeSolid.toFloat() / edgeTotal.toFloat()) >= 0.80f

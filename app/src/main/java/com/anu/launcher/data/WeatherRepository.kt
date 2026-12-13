@@ -77,10 +77,13 @@ object WeatherRepository {
         val sunsetEpochMillis: Long? = null
     )
 
+    private data class CachedSunEntry(
+        val cacheKey: String,
+        val events: CachedSunEvents
+    )
+
     @Volatile
-    private var cachedSunCacheKey: String? = null
-    @Volatile
-    private var cachedSunEvents: CachedSunEvents = CachedSunEvents()
+    private var cachedSunEntry: CachedSunEntry? = null
 
     fun refreshIntervalMillis(minutes: Int): Long =
         minutes.coerceIn(15, 360).toLong() * 60L * 1000L
@@ -228,14 +231,18 @@ object WeatherRepository {
                 "${speed.roundToInt()} $windUnit"
             }
 
-            // Fetch & cache today's sunrise/sunset once per day per ~11 km (1 decimal) cell
-            val sunEvents = fetchOrGetCachedSunTimes(
-                context = context,
-                apiKey = trimmedKey,
-                latitude = coords.latitude,
-                longitude = coords.longitude,
-                forceRefresh = forceFreshLocation && includeSunTimes
-            )
+            // Fetch & cache today's sunrise/sunset only when Sunrise or Sunset display is enabled
+            val sunEvents = if (includeSunTimes) {
+                fetchOrGetCachedSunTimes(
+                    context = context,
+                    apiKey = trimmedKey,
+                    latitude = coords.latitude,
+                    longitude = coords.longitude,
+                    forceRefresh = forceFreshLocation
+                )
+            } else {
+                CachedSunEvents()
+            }
 
             WeatherUiState.Loaded(
                 WeatherSnapshot(
@@ -280,8 +287,9 @@ object WeatherRepository {
         val dateKey = LocalDate.now().toString()
         val locKey = String.format(Locale.US, "%.1f,%.1f", latitude, longitude)
         val cacheKey = "$dateKey|$locKey|$is24h"
-        val existing = cachedSunEvents
-        if (!forceRefresh && cachedSunCacheKey == cacheKey && (existing.sunriseText != null || existing.sunsetText != null)) {
+        val existingEntry = cachedSunEntry
+        val existing = existingEntry?.events ?: CachedSunEvents()
+        if (!forceRefresh && existingEntry?.cacheKey == cacheKey && (existing.sunriseText != null || existing.sunsetText != null)) {
             return existing
         }
 
@@ -322,8 +330,7 @@ object WeatherRepository {
                 sunsetEpochMillis = sunsetInstant?.toEpochMilli()
             )
             if (result.sunriseText != null || result.sunsetText != null) {
-                cachedSunCacheKey = cacheKey
-                cachedSunEvents = result
+                cachedSunEntry = CachedSunEntry(cacheKey = cacheKey, events = result)
             }
             result
         } catch (_: Throwable) {

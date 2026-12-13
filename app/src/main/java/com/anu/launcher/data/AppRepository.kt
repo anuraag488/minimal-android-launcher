@@ -14,6 +14,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Process
+import android.os.SystemClock
 import android.util.Base64
 import androidx.compose.ui.graphics.ImageBitmap
 import com.anu.launcher.model.AppInfo
@@ -45,9 +46,30 @@ private data class CachedRenderedAppIcon(
 
 object AppRepository {
 
+    private const val SHORTCUT_SEARCH_CACHE_TTL_MS = 30_000L
+
+    private data class IndexedAppShortcut(
+        val info: ShortcutInfo,
+        val label: String,
+        val appName: String,
+        val packageName: String
+    )
+
+    private data class CachedShortcutSearchIndex(
+        val loadedAtElapsedMs: Long,
+        val items: List<IndexedAppShortcut>
+    )
+
     private val iconCacheLock = Any()
     private var cachedIconStyle: AppIconStyleKey? = null
     private val renderedAppIconCache = ConcurrentHashMap<String, CachedRenderedAppIcon>()
+
+    @Volatile
+    private var cachedShortcutIndex: CachedShortcutSearchIndex? = null
+
+    fun invalidateShortcutSearchCache() {
+        cachedShortcutIndex = null
+    }
 
     private fun readPackageStamp(pm: PackageManager, packageName: String): Triple<Long, Long, Long> {
         return runCatching {
@@ -94,6 +116,7 @@ object AppRepository {
             normalizeIconSizes = normalizeIconSizes,
             iconSizePx = iconSizePx
         )
+        invalidateShortcutSearchCache()
         synchronized(iconCacheLock) {
             if (cachedIconStyle != styleKey) {
                 renderedAppIconCache.clear()
@@ -305,6 +328,7 @@ object AppRepository {
         if (packageName.isBlank()) return
         val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return
         if (!runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)) return
+        invalidateShortcutSearchCache()
         runCatching {
             launcherApps.pinShortcuts(packageName, shortcutIds.distinct(), Process.myUserHandle())
         }
@@ -479,39 +503,64 @@ object AppRepository {
             return@withContext emptyList()
         }
 
-        val pm = context.packageManager
-        val userHandle = Process.myUserHandle()
-        val flags = LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
-            LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
-            LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val cached = cachedShortcutIndex
+        val indexedShortcuts = if (
+            cached != null &&
+            (nowElapsed - cached.loadedAtElapsedMs) < SHORTCUT_SEARCH_CACHE_TTL_MS
+        ) {
+            cached.items
+        } else {
+            val pm = context.packageManager
+            val userHandle = Process.myUserHandle()
+            val flags = LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
+                LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+                LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
 
-        val shortcutQuery = LauncherApps.ShortcutQuery().apply {
-            setQueryFlags(flags)
-        }
-        val rawShortcuts = runCatching {
-            launcherApps.getShortcuts(shortcutQuery, userHandle).orEmpty()
-        }.getOrDefault(emptyList())
+            val shortcutQuery = LauncherApps.ShortcutQuery().apply {
+                setQueryFlags(flags)
+            }
+            val rawShortcuts = runCatching {
+                launcherApps.getShortcuts(shortcutQuery, userHandle).orEmpty()
+            }.getOrDefault(emptyList())
 
-        if (rawShortcuts.isEmpty()) return@withContext emptyList()
-
-        val appLabelCache = HashMap<String, String>()
-        val selfPkg = context.packageName
-
-        val matched = rawShortcuts
-            .asSequence()
-            .filter { it.isEnabled && it.`package` != selfPkg }
-            .distinctBy { "${it.`package`}/${it.id}" }
-            .mapNotNull { info ->
-                val label = (info.shortLabel ?: info.longLabel)?.toString()?.trim().orEmpty()
-                    .ifEmpty { "Shortcut" }
-                val pkg = info.`package`
-                val appName = appLabelCache.getOrPut(pkg) {
-                    runCatching {
-                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-                    }.getOrDefault(pkg)
+            val appLabelCache = HashMap<String, String>()
+            val selfPkg = context.packageName
+            val built = rawShortcuts
+                .asSequence()
+                .filter { it.isEnabled && it.`package` != selfPkg }
+                .distinctBy { "${it.`package`}/${it.id}" }
+                .map { info ->
+                    val label = (info.shortLabel ?: info.longLabel)?.toString()?.trim().orEmpty()
+                        .ifEmpty { "Shortcut" }
+                    val pkg = info.`package`
+                    val appName = appLabelCache.getOrPut(pkg) {
+                        runCatching {
+                            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                        }.getOrDefault(pkg)
+                    }
+                    IndexedAppShortcut(
+                        info = info,
+                        label = label,
+                        appName = appName,
+                        packageName = pkg
+                    )
                 }
-                val labelRank = AppSearchMatcher.labelOrPackageMatchRank(label, pkg, q)
-                val appRank = when (AppSearchMatcher.labelOrPackageMatchRank(appName, pkg, q)) {
+                .toList()
+            cachedShortcutIndex = CachedShortcutSearchIndex(
+                loadedAtElapsedMs = SystemClock.elapsedRealtime(),
+                items = built
+            )
+            built
+        }
+
+        if (indexedShortcuts.isEmpty()) return@withContext emptyList()
+
+        val matched = indexedShortcuts
+            .asSequence()
+            .mapNotNull { entry ->
+                val labelRank = AppSearchMatcher.labelOrPackageMatchRank(entry.label, entry.packageName, q)
+                val appRank = when (AppSearchMatcher.labelOrPackageMatchRank(entry.appName, entry.packageName, q)) {
                     0 -> 2
                     1 -> 3
                     2 -> 4
@@ -519,14 +568,18 @@ object AppRepository {
                     4 -> 6
                     else -> -1
                 }
-                val rank = listOf(labelRank, appRank).filter { it >= 0 }.minOrNull()
-                    ?: return@mapNotNull null
-                Triple(info, Pair(label, appName), rank)
+                val rank = when {
+                    labelRank >= 0 && appRank >= 0 -> minOf(labelRank, appRank)
+                    labelRank >= 0 -> labelRank
+                    appRank >= 0 -> appRank
+                    else -> return@mapNotNull null
+                }
+                entry to rank
             }
             .sortedWith(
-                compareBy<Triple<ShortcutInfo, Pair<String, String>, Int>> { it.third }
-                    .thenBy { it.second.first.lowercase() }
-                    .thenBy { it.second.second.lowercase() }
+                compareBy<Pair<IndexedAppShortcut, Int>> { it.second }
+                    .thenBy { it.first.label.lowercase() }
+                    .thenBy { it.first.appName.lowercase() }
             )
             .take(limit)
             .toList()
@@ -536,10 +589,9 @@ object AppRepository {
         val densityDpi = context.resources.displayMetrics.densityDpi
         val iconSizePx = (44 * context.resources.displayMetrics.density).toInt().coerceIn(48, 192)
 
-        matched.map { (info, labels, _) ->
-            val (label, appName) = labels
+        matched.map { (entry, _) ->
             val icon = runCatching {
-                launcherApps.getShortcutIconDrawable(info, densityDpi)?.toShapedIconBitmap(
+                launcherApps.getShortcutIconDrawable(entry.info, densityDpi)?.toShapedIconBitmap(
                     sizePx = iconSizePx,
                     iconShape = iconShape,
                     reshapeLegacy = reshapeLegacyIcons,
@@ -547,10 +599,10 @@ object AppRepository {
                 )
             }.getOrNull()
             AvailableAppShortcutItem(
-                shortcutInfo = info,
-                label = label,
-                appName = appName,
-                packageName = info.`package`,
+                shortcutInfo = entry.info,
+                label = entry.label,
+                appName = entry.appName,
+                packageName = entry.packageName,
                 icon = icon
             )
         }

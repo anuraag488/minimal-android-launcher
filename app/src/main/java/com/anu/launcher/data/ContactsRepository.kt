@@ -10,6 +10,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.ContactsContract
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -25,28 +26,29 @@ import kotlinx.coroutines.withContext
 object ContactsRepository {
 
     private const val MAX_EAGER_PICKER_PHOTOS = 320
+    private const val SEARCH_INDEX_TTL_MS = 60_000L
 
-    fun hasContactsPermission(context: Context): Boolean {
-        return ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.READ_CONTACTS
-        ) == PackageManager.PERMISSION_GRANTED
+    private data class CachedContactIndex(
+        val loadedAtElapsedMs: Long,
+        val contacts: List<CachedContact>
+    )
+
+    @Volatile
+    private var cachedContactIndex: CachedContactIndex? = null
+
+    fun invalidateSearchCache() {
+        cachedContactIndex = null
     }
 
-    /**
-     * Loads every contact from the device Contacts provider without artificial row limits,
-     * HAS_PHONE_NUMBER filtering, or IN_VISIBLE_GROUP filtering (which hides SIM, device-only,
-     * and ungrouped account contacts on many OEMs).
-     */
-    suspend fun loadAllContacts(
-        context: Context,
-        iconShape: IconShapeOption = IconShapeOption.SYSTEM
-    ): List<ContactInfo> = withContext(Dispatchers.IO) {
-        if (!hasContactsPermission(context)) return@withContext emptyList()
-        val resolver = context.contentResolver
+    private fun loadContactIndex(resolver: ContentResolver, forceRefresh: Boolean = false): List<CachedContact> {
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val existing = cachedContactIndex
+        if (!forceRefresh && existing != null && (nowElapsed - existing.loadedAtElapsedMs) < SEARCH_INDEX_TTL_MS) {
+            return existing.contacts
+        }
         val phonesByLookup = loadPrimaryPhonesByLookupKey(resolver)
-        val phonesById = phonesByLookup.second
         val phonesByKey = phonesByLookup.first
+        val phonesById = phonesByLookup.second
 
         val projection = arrayOf(
             ContactsContract.Contacts._ID,
@@ -104,6 +106,32 @@ object ContactsRepository {
         }
 
         val sorted = rawList.sortedBy { it.displayName.lowercase() }
+        cachedContactIndex = CachedContactIndex(
+            loadedAtElapsedMs = SystemClock.elapsedRealtime(),
+            contacts = sorted
+        )
+        return sorted
+    }
+
+    fun hasContactsPermission(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * Loads every contact from the device Contacts provider without artificial row limits,
+     * HAS_PHONE_NUMBER filtering, or IN_VISIBLE_GROUP filtering (which hides SIM, device-only,
+     * and ungrouped account contacts on many OEMs).
+     */
+    suspend fun loadAllContacts(
+        context: Context,
+        iconShape: IconShapeOption = IconShapeOption.SYSTEM
+    ): List<ContactInfo> = withContext(Dispatchers.IO) {
+        if (!hasContactsPermission(context)) return@withContext emptyList()
+        val resolver = context.contentResolver
+        val sorted = loadContactIndex(resolver, forceRefresh = true)
         val photoSizePx = (48 * context.resources.displayMetrics.density).toInt().coerceIn(48, 160)
         var decodedPhotos = 0
 
@@ -135,73 +163,28 @@ object ContactsRepository {
         if (q.isEmpty() || limit <= 0 || !hasContactsPermission(context)) return@withContext emptyList()
         val resolver = context.contentResolver
         val digitsQuery = q.filter { it.isDigit() }
-        val phonesByLookup = loadPrimaryPhonesByLookupKey(resolver)
-        val phonesByKey = phonesByLookup.first
-        val phonesById = phonesByLookup.second
-
-        val projection = arrayOf(
-            ContactsContract.Contacts._ID,
-            ContactsContract.Contacts.LOOKUP_KEY,
-            ContactsContract.Contacts.DISPLAY_NAME_PRIMARY,
-            ContactsContract.Contacts.PHOTO_THUMBNAIL_URI,
-            ContactsContract.Contacts.PHOTO_URI
-        )
-
+        val indexedContacts = loadContactIndex(resolver)
         val matched = ArrayList<Pair<Int, CachedContact>>()
-        val seenLookupKeys = HashSet<String>()
 
-        runCatching {
-            resolver.query(
-                ContactsContract.Contacts.CONTENT_URI,
-                projection,
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndex(ContactsContract.Contacts._ID)
-                val lookupCol = cursor.getColumnIndex(ContactsContract.Contacts.LOOKUP_KEY)
-                val nameCol = cursor.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY)
-                val thumbCol = cursor.getColumnIndex(ContactsContract.Contacts.PHOTO_THUMBNAIL_URI)
-                val photoCol = cursor.getColumnIndex(ContactsContract.Contacts.PHOTO_URI)
-
-                while (cursor.moveToNext()) {
-                    val id = if (idCol >= 0) cursor.getLong(idCol) else -1L
-                    if (id <= 0L) continue
-                    val lookupKey = if (lookupCol >= 0) cursor.getString(lookupCol).orEmpty().trim() else ""
-                    if (lookupKey.isEmpty() || !seenLookupKeys.add(lookupKey)) continue
-
-                    val phone = phonesByKey[lookupKey] ?: phonesById[id]
-                    val rawName = if (nameCol >= 0) cursor.getString(nameCol)?.trim().orEmpty() else ""
-                    val displayName = rawName.ifEmpty { phone.orEmpty() }
-                    if (displayName.isEmpty()) continue
-
-                    val nameRank = AppSearchMatcher.labelOrPackageMatchRank(displayName, "", q)
-                    val phoneRank = if (!phone.isNullOrBlank()) {
-                        when {
-                            phone.contains(q, ignoreCase = true) -> 3
-                            digitsQuery.length >= 2 && phone.filter { it.isDigit() }.contains(digitsQuery) -> 3
-                            else -> -1
-                        }
-                    } else {
-                        -1
-                    }
-                    val bestRank = listOf(nameRank, phoneRank).filter { it >= 0 }.minOrNull() ?: continue
-
-                    val photoUri = (if (thumbCol >= 0) cursor.getString(thumbCol) else null)
-                        ?.takeIf { it.isNotBlank() }
-                        ?: (if (photoCol >= 0) cursor.getString(photoCol) else null)?.takeIf { it.isNotBlank() }
-
-                    matched.add(
-                        bestRank to CachedContact(
-                            lookupKey = lookupKey,
-                            contactId = id,
-                            displayName = displayName,
-                            primaryPhone = phone,
-                            photoUri = photoUri
-                        )
-                    )
+        for (contact in indexedContacts) {
+            val phone = contact.primaryPhone
+            val nameRank = AppSearchMatcher.labelOrPackageMatchRank(contact.displayName, "", q)
+            val phoneRank = if (!phone.isNullOrBlank()) {
+                when {
+                    phone.contains(q, ignoreCase = true) -> 3
+                    digitsQuery.length >= 2 && phone.filter { it.isDigit() }.contains(digitsQuery) -> 3
+                    else -> -1
                 }
+            } else {
+                -1
             }
+            val bestRank = when {
+                nameRank >= 0 && phoneRank >= 0 -> minOf(nameRank, phoneRank)
+                nameRank >= 0 -> nameRank
+                phoneRank >= 0 -> phoneRank
+                else -> continue
+            }
+            matched.add(bestRank to contact)
         }
 
         if (matched.isEmpty()) return@withContext emptyList()
@@ -298,6 +281,7 @@ object ContactsRepository {
                     ?.takeIf { it.isNotBlank() }
                     ?: (if (photoCol >= 0) cursor.getString(photoCol) else null)?.takeIf { it.isNotBlank() }
 
+                invalidateSearchCache()
                 CachedContact(
                     lookupKey = lookupKey,
                     contactId = id,

@@ -73,7 +73,6 @@ import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import com.anu.launcher.ui.theme.LocalWallpaperChangeTick
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.widget.LauncherAppWidgetHostView
 import kotlin.math.roundToInt
@@ -110,8 +109,7 @@ internal fun AppWidgetHostContent(
     val touchSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
     val systemNightMode = LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK
     val widgetThemeEpoch = LocalWidgetThemeEpoch.current
-    val wallpaperTick = LocalWallpaperChangeTick.current
-    val appliedState = remember(appWidgetId, systemNightMode, widgetThemeEpoch, wallpaperTick) {
+    val appliedState = remember(appWidgetId, systemNightMode, widgetThemeEpoch) {
         WidgetViewAppliedState()
     }
     val wInt = widthDp.roundToInt()
@@ -152,7 +150,7 @@ internal fun AppWidgetHostContent(
                 }
             }
     ) {
-    key(appWidgetId, systemNightMode, widgetThemeEpoch, wallpaperTick) {
+    key(appWidgetId, systemNightMode, widgetThemeEpoch) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -223,7 +221,6 @@ fun GridWidgetCard(
     appWidgetManager: AppWidgetManager,
     isResizing: Boolean,
     paddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
-    hasFolders: Boolean,
     maxSubColumns: Int,
     maxSubRows: Int,
     subCellWidthPx: Float,
@@ -231,13 +228,8 @@ fun GridWidgetCard(
     suppressLongPress: () -> Boolean = { false },
     onLongPressWidget: () -> Unit,
     onFinishResize: () -> Unit,
-    onResizeSpan: (newSubColSpan: Int, newSubRowSpan: Int) -> Unit,
     onResizeRect: (GridRect) -> Boolean,
-    onWidgetSettingsClick: () -> Unit,
-    onToggleRemovePadding: () -> Unit,
-    onMoveToFolderClick: () -> Unit,
     onRebindWidgetClick: () -> Unit,
-    onRemove: () -> Unit,
     onStartWidgetDrag: (DragPayload.HomeWidget, Offset) -> Unit,
     onWidgetDragDelta: (Offset) -> Unit,
     onEndWidgetDrag: () -> Unit,

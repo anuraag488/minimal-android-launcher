@@ -73,12 +73,12 @@ class AppDrawerWidgetHostBridge(
     val getWidgetFilterMode: (widgetId: String) -> DrawerFilterMode = { DrawerFilterMode.ALL },
     val onWidgetSelectFilterMode: (widgetId: String, mode: DrawerFilterMode) -> Unit = { _, _ -> },
     val onSelectSortMode: (DrawerSortMode) -> Unit = {},
-    val isDraggingOverHome: Boolean,
-    val isDraggingDrawerAppInDrawer: Boolean,
-    val draggedAppKey: String?,
-    val draggedShortcutId: String?,
-    val draggedContactLookupKey: String?,
-    val hoverTarget: HoverTarget?,
+    val getIsDraggingOverHome: () -> Boolean,
+    val getIsDraggingDrawerAppInDrawer: () -> Boolean,
+    val getDraggedAppKey: () -> String?,
+    val getDraggedShortcutId: () -> String?,
+    val getDraggedContactLookupKey: () -> String?,
+    val getHoverTarget: () -> HoverTarget?,
     val onRegisterDrawerBounds: (key: String, rect: Rect) -> Unit,
     val onUnregisterDrawerBounds: (key: String) -> Unit,
     val onRegisterDrawerTopY: (Float) -> Unit,
@@ -111,7 +111,9 @@ class AppDrawerWidgetHostBridge(
     val onWidgetSearchFocusChange: (widgetId: String, focused: Boolean) -> Unit = { _, _ -> },
     val onUpdateWidgetAzPadOverlay: (ActiveAzPadOverlayState?) -> Unit = {},
     val onRegisterWidgetScrollController: (widgetId: String, isScrolled: () -> Boolean, scrollToTop: () -> Unit) -> Unit = { _, _, _ -> },
-    val onUnregisterWidgetScrollController: (widgetId: String) -> Unit = {}
+    val onUnregisterWidgetScrollController: (widgetId: String) -> Unit = {},
+    val onRegisterWidgetSearchOverlayCloser: (widgetId: String, isOpen: () -> Boolean, close: () -> Unit) -> Unit = { _, _, _ -> },
+    val onUnregisterWidgetSearchOverlayCloser: (widgetId: String) -> Unit = {}
 )
 
 val LocalAppDrawerWidgetHostBridge = compositionLocalOf<AppDrawerWidgetHostBridge?> { null }
@@ -149,9 +151,7 @@ fun BuiltInAppDrawerCard(
     onFolderClick: (LauncherFolder, Rect?) -> Unit,
     onLongPressCard: () -> Unit,
     onFinishResize: () -> Unit,
-    onResizeSpan: (newColSpan: Int, newRowSpan: Int) -> Unit,
     onResizeRect: (GridRect) -> Boolean,
-    onRemoveCard: () -> Unit,
     onStartDrag: (DragPayload.HomeAppDrawerWidget, Offset) -> Unit,
     onDragDelta: (Offset) -> Unit,
     onEndDrag: () -> Unit,
@@ -173,6 +173,7 @@ fun BuiltInAppDrawerCard(
             bridge?.onWidgetSearchFocusChange?.invoke(item.id, false)
             bridge?.onUpdateWidgetAzPadOverlay?.invoke(null)
             bridge?.onUnregisterWidgetScrollController?.invoke(item.id)
+            bridge?.onUnregisterWidgetSearchOverlayCloser?.invoke(item.id)
         }
     }
 
@@ -319,12 +320,12 @@ fun BuiltInAppDrawerCard(
                     onSelectSortMode = { mode -> bridge?.onSelectSortMode?.invoke(mode) },
                     autoFocusSearch = false,
                     refreshKey = refreshKey,
-                    isDraggingOverHome = bridge?.isDraggingOverHome == true,
-                    isDraggingDrawerAppInDrawer = bridge != null && !bridge.isFullDrawerOpen && bridge.isDraggingDrawerAppInDrawer,
-                    draggedAppKey = if (bridge != null && !bridge.isFullDrawerOpen) bridge.draggedAppKey else null,
-                    draggedShortcutId = if (bridge != null && !bridge.isFullDrawerOpen) bridge.draggedShortcutId else null,
-                    draggedContactLookupKey = if (bridge != null && !bridge.isFullDrawerOpen) bridge.draggedContactLookupKey else null,
-                    hoverTarget = if (bridge != null && !bridge.isFullDrawerOpen) bridge.hoverTarget else null,
+                    isDraggingOverHome = bridge?.getIsDraggingOverHome?.invoke() == true,
+                    isDraggingDrawerAppInDrawer = bridge != null && !bridge.isFullDrawerOpen && bridge.getIsDraggingDrawerAppInDrawer(),
+                    draggedAppKey = if (bridge != null && !bridge.isFullDrawerOpen) bridge.getDraggedAppKey() else null,
+                    draggedShortcutId = if (bridge != null && !bridge.isFullDrawerOpen) bridge.getDraggedShortcutId() else null,
+                    draggedContactLookupKey = if (bridge != null && !bridge.isFullDrawerOpen) bridge.getDraggedContactLookupKey() else null,
+                    hoverTarget = if (bridge != null && !bridge.isFullDrawerOpen) bridge.getHoverTarget() else null,
                     onSearchAutoFocusConsumed = {},
                     onRegisterDrawerBounds = { key, rect ->
                         if (canRegisterBounds) bridge?.onRegisterDrawerBounds?.invoke(key, rect)
@@ -491,6 +492,12 @@ fun BuiltInAppDrawerCard(
                     },
                     onUnregisterScrollController = {
                         bridge?.onUnregisterWidgetScrollController?.invoke(item.id)
+                    },
+                    onRegisterSearchOverlayCloser = { isOpen, close ->
+                        bridge?.onRegisterWidgetSearchOverlayCloser?.invoke(item.id, isOpen, close)
+                    },
+                    onUnregisterSearchOverlayCloser = {
+                        bridge?.onUnregisterWidgetSearchOverlayCloser?.invoke(item.id)
                     }
                 )
             }

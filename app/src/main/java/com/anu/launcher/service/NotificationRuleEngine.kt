@@ -1,11 +1,9 @@
 package com.anu.launcher.service
 
-import com.anu.launcher.model.NotificationCategoryFilter
 import com.anu.launcher.model.NotificationFlagFilter
 import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationTextMatchMode
 import java.util.Calendar
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 data class NotificationRuleDisplayResult(
@@ -134,55 +132,6 @@ object NotificationRuleEngine {
             return OTP_DIGITS_REGEX.find(combined)?.groupValues?.getOrNull(1)
         }
         return null
-    }
-
-    fun formatMinuteOfDay(minuteOfDay: Int): String {
-        val clamped = minuteOfDay.coerceIn(0, 1439)
-        val h = clamped / 60
-        val m = clamped % 60
-        return String.format(Locale.getDefault(), "%02d:%02d", h, m)
-    }
-
-    fun summarizeApps(labels: List<String>, packageNames: List<String>): String {
-        val display = if (labels.isNotEmpty()) labels else packageNames
-        return when (display.size) {
-            0 -> "Any app"
-            1 -> display[0]
-            2 -> "${display[0]}, ${display[1]}"
-            else -> "${display[0]}, ${display[1]} +${display.size - 2}"
-        }
-    }
-
-    fun summarizeConditions(rule: NotificationRule): String {
-        val parts = buildList {
-            add(summarizeApps(rule.effectiveAppLabels, rule.effectivePackageNames))
-            if (rule.categoryFilter != NotificationCategoryFilter.ANY) {
-                add("Category: ${rule.categoryFilter.label}")
-            }
-            if (rule.titleMatchMode != NotificationTextMatchMode.IGNORE && rule.titlePattern.isNotBlank()) {
-                add("Title ${rule.titleMatchMode.label.lowercase()} \"${rule.titlePattern}\"")
-            }
-            if (rule.textMatchMode != NotificationTextMatchMode.IGNORE && rule.textPattern.isNotBlank()) {
-                add("Text ${rule.textMatchMode.label.lowercase()} \"${rule.textPattern}\"")
-            }
-            if (rule.flagFilter != NotificationFlagFilter.ANY) {
-                add(rule.flagFilter.label)
-            }
-            if (rule.timeWindowEnabled) {
-                add("${formatMinuteOfDay(rule.startMinuteOfDay)}–${formatMinuteOfDay(rule.endMinuteOfDay)}")
-            }
-        }
-        return parts.joinToString(" • ")
-    }
-
-    fun actionBadges(rule: NotificationRule): List<String> = buildList {
-        if (rule.actionIncludeInCard) add("Include in card")
-        if (rule.actionPinToTop) add("Pin to top")
-        if (rule.actionHighlight) add("Highlight")
-        if (rule.actionAutoCopyOtp) add("Auto-copy OTP")
-        if (rule.actionAutoTap && rule.autoTapActionQuery.isNotBlank()) add("Tap \"${rule.autoTapActionQuery}\"")
-        if (rule.actionSnooze) add("Snooze ${rule.snoozeDurationMinutes}m")
-        if (rule.actionAutoDismiss) add("Auto-dismiss")
     }
 
     private fun isWithinTimeWindow(startMin: Int, endMin: Int, nowMillis: Long): Boolean {

@@ -208,7 +208,9 @@ fun AppDrawerOverlay(
     onSearchFocusChange: ((Boolean) -> Unit)? = null,
     onExternalAzPadOverlayChange: ((ActiveAzPadOverlayState?) -> Unit)? = null,
     onRegisterScrollController: ((isScrolled: () -> Boolean, scrollToTop: () -> Unit) -> Unit)? = null,
-    onUnregisterScrollController: (() -> Unit)? = null
+    onUnregisterScrollController: (() -> Unit)? = null,
+    onRegisterSearchOverlayCloser: ((isOpen: () -> Boolean, close: () -> Unit) -> Unit)? = null,
+    onUnregisterSearchOverlayCloser: (() -> Unit)? = null
 ) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
@@ -273,6 +275,15 @@ fun AppDrawerOverlay(
         )
         onDispose {
             onUnregisterScrollController?.invoke()
+        }
+    }
+    DisposableEffect(chrome, isBottomAzPadMode, onRegisterSearchOverlayCloser, onUnregisterSearchOverlayCloser) {
+        onRegisterSearchOverlayCloser?.invoke(
+            { isBottomAzPadMode && chrome.isOverlaySearchBarOpen },
+            { clearSearchFocus() }
+        )
+        onDispose {
+            onUnregisterSearchOverlayCloser?.invoke()
         }
     }
     LaunchedEffect(scrollToTopTrigger) {

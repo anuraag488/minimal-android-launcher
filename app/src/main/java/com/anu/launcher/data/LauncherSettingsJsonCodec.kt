@@ -289,7 +289,6 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
                 }
             }
         }.distinct(),
-        showMostUsedAppsInDrawer = DrawerSectionOption.MOST_USED !in parsedHiddenDrawerSections,
         showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
         showNotificationsFolderInDrawer = settingsObj?.optBoolean("showNotificationsFolderInDrawer", true) ?: true,
         notificationsFolderSortMode = if (settingsObj != null && settingsObj.has("notificationsFolderSortMode") && !settingsObj.isNull("notificationsFolderSortMode")) {
@@ -355,7 +354,6 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             settingsObj?.optInt("mostUsedFolderLimit", SmartFolders.SMART_FOLDER_APP_LIMIT)
                 ?: SmartFolders.SMART_FOLDER_APP_LIMIT
             ).coerceIn(SmartFolders.MIN_FOLDER_LIMIT, SmartFolders.MAX_FOLDER_LIMIT),
-        showRecentSearchesInDrawer = DrawerSectionOption.RECENT_SEARCHES !in parsedHiddenDrawerSections,
         recentSearchIncludeApps = settingsObj?.optBoolean("recentSearchIncludeApps", true) ?: true,
         recentSearchIncludeShortcuts = settingsObj?.optBoolean("recentSearchIncludeShortcuts", true) ?: true,
         recentSearchIncludeContacts = settingsObj?.optBoolean("recentSearchIncludeContacts", true) ?: true,
@@ -407,7 +405,6 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             IconBadgeConfig.DEFAULT_SHORTCUT_CORNER
         ),
         showShortcutOwnerBadge = settingsObj?.optBoolean("showShortcutOwnerBadge", true) ?: true,
-        removeWidgetPadding = parsedWidgetPaddingDp == 0,
         transparentStatusBar = settingsObj?.optBoolean("transparentStatusBar", true) ?: true,
         transparentNavigationBar = settingsObj?.optBoolean("transparentNavigationBar", true) ?: true,
         themeMode = ThemeModeOption.fromStorageKey(settingsObj?.optString("themeMode")),

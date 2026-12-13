@@ -820,11 +820,15 @@ fun NotificationRuleEditorSheetDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+                val isDestructiveWithoutCondition = (actionAutoDismiss || actionSnooze) && !draftRule.hasAnyCondition
                 SettingToggleRow(
                     title = "Auto-snooze",
                     subtitle = "Snooze matching notifications automatically",
                     checked = actionSnooze,
-                    onCheckedChange = { actionSnooze = it }
+                    onCheckedChange = {
+                        actionSnooze = it
+                        if (it) actionAutoDismiss = false
+                    }
                 )
                 if (actionSnooze) {
                     GridStepperRow(
@@ -841,8 +845,24 @@ fun NotificationRuleEditorSheetDialog(
                     title = "Auto-dismiss",
                     subtitle = "Automatically clear matching notifications",
                     checked = actionAutoDismiss,
-                    onCheckedChange = { actionAutoDismiss = it }
+                    onCheckedChange = {
+                        actionAutoDismiss = it
+                        if (it) actionSnooze = false
+                    }
                 )
+                if (isDestructiveWithoutCondition) {
+                    Text(
+                        text = "Add at least one match condition (Apps, Title, Message, Type, Category, or Time window) before enabling Auto-snooze or Auto-dismiss.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.danger
+                    )
+                } else if (!draftRule.hasAnyAction) {
+                    Text(
+                        text = "Select at least one action to save this rule.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted
+                    )
+                }
 
                 HorizontalDivider(color = palette.divider)
 
@@ -850,14 +870,19 @@ fun NotificationRuleEditorSheetDialog(
                 val matchedActiveNotifs = remember(draftRule, activeNotifications) {
                     if (activeNotifications.isEmpty()) emptyList()
                     else {
-                        val probeRule = listOf(draftRule.copy(enabled = true, actionPinToTop = true))
+                        val probeRule = draftRule.copy(enabled = true)
                         val nowMs = System.currentTimeMillis()
                         activeNotifications.filter { notif ->
-                            NotificationRuleEngine.evaluateDisplay(
-                                notification = notif,
-                                rules = probeRule,
+                            NotificationRuleEngine.matches(
+                                rule = probeRule,
+                                packageName = notif.packageName,
+                                title = notif.title,
+                                text = notif.text,
+                                isOngoing = notif.isOngoing,
+                                isMedia = notif.isMedia,
+                                category = notif.category,
                                 nowMillis = nowMs
-                            ).isPinned
+                            )
                         }
                     }
                 }
@@ -969,14 +994,15 @@ fun NotificationRuleEditorSheetDialog(
                     Text(stringResource(R.string.cancel))
                 }
                 Spacer(modifier = Modifier.width(6.dp))
+                val canSaveRule = draftRule.hasAnyAction && !((actionAutoDismiss || actionSnooze) && !draftRule.hasAnyCondition)
                 TextButton(
-                    enabled = draftRule.hasAnyAction,
+                    enabled = canSaveRule,
                     onClick = { onSave(draftRule) }
                 ) {
                     Text(
                         text = stringResource(R.string.save),
                         fontWeight = FontWeight.SemiBold,
-                        color = if (draftRule.hasAnyAction) palette.primary else palette.textMuted
+                        color = if (canSaveRule) palette.primary else palette.textMuted
                     )
                 }
             }

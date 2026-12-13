@@ -1,7 +1,6 @@
 package com.anu.launcher
 
 import android.Manifest
-import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.appwidget.AppWidgetManager
@@ -54,6 +53,7 @@ import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.LockScreenResult
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationHub
+import com.anu.launcher.service.PendingIntentCompat
 import com.anu.launcher.ui.theme.MinimalLauncherTheme
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import java.time.LocalDateTime
@@ -451,6 +451,7 @@ class MainActivity : ComponentActivity() {
             lastNightMode = curNightMode
             themeConfigTick++
         }
+        ContactsRepository.invalidateSearchCache()
         stateHolder.reloadFromStorage()
         resumeTick++
         NotificationHub.refresh()
@@ -704,6 +705,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startWidgetBindFlow(item: WidgetProviderItem, destination: WidgetDestination) {
+        cleanupPendingWidget()
         val widgetId = appWidgetHost.allocateAppWidgetId()
         pendingWidgetId = widgetId
         pendingProviderInfo = item.providerInfo
@@ -1128,35 +1130,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun buildPendingIntentOptions(): Bundle? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
-        val options = ActivityOptions.makeBasic()
-        val mode = if (Build.VERSION.SDK_INT >= 36) {
-            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
-        } else {
-            @Suppress("DEPRECATION")
-            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
-        }
-        options.setPendingIntentBackgroundActivityStartMode(mode)
-        return options.toBundle()
-    }
-
     private fun sendPendingIntentCompat(
         pendingIntent: PendingIntent,
         fillInIntent: Intent? = null
     ) {
-        val options = buildPendingIntentOptions()
-        when {
-            fillInIntent != null -> {
-                pendingIntent.send(this, 0, fillInIntent, null, null, null, options)
-            }
-            options != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> {
-                pendingIntent.send(options)
-            }
-            else -> {
-                pendingIntent.send()
-            }
-        }
+        PendingIntentCompat.send(
+            pendingIntent = pendingIntent,
+            context = this,
+            fillInIntent = fillInIntent
+        )
     }
 
     private fun openNotificationContent(item: ActiveNotificationItem) {

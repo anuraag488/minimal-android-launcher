@@ -146,13 +146,16 @@ internal class LauncherUiState {
     val pageScrollOffsetsPx = HashMap<Int, Float>()
     val pageScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
     val drawerWidgetScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
+    val drawerWidgetSearchOverlayClosers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
     val notifCardScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
     var fullDrawerScrollController: Pair<() -> Boolean, () -> Unit>? = null
+    var fullDrawerSearchOverlayCloser: Pair<() -> Boolean, () -> Unit>? = null
     val homeTileBounds = HashMap<String, Rect>()
     val drawerTileBounds = HashMap<String, Rect>()
     val topPagePillBounds = HashMap<String, Rect>()
     var topActionRowBottomY: Float = 0f
-    var drawerTopY: Float = 0f
+    var fullDrawerTopY: Float = 0f
+    var embeddedDrawerTopY: Float = 0f
     var lastTouchRootPos: Offset? = null
 
     var isHomeMenuOpen by mutableStateOf(false)

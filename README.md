@@ -19,4 +19,4 @@ A clean, gesture-driven Android home launcher with multi-page Home Screens, drag
 
 1. Extract this archive and push all files (including `.github/workflows/build-debug-apk.yml`) to a GitHub repository.
 2. Push to `main` or `master`, or trigger **Build Debug APK** manually from the **Actions** tab.
-3. Download `app-debug.apk` from the **minimal-launcher-debug-apk** artifact.
+3. Download `app-debug.apk` from the **anu-launcher-debug-apk** artifact.

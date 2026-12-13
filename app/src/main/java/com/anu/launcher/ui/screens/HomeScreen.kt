@@ -4,6 +4,8 @@ import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -59,6 +61,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
@@ -147,13 +150,8 @@ fun HomeScreen(
     onCancelHomeDrag: () -> Unit,
     onLongPressWidget: (String) -> Unit,
     onFinishResizeWidget: () -> Unit,
-    onResizeWidgetSpan: (itemId: String, newSubColSpan: Int, newSubRowSpan: Int) -> Unit,
     onResizeWidgetRect: (itemId: String, newRect: GridRect) -> Boolean,
-    onOpenWidgetSettings: (appWidgetId: Int) -> Unit,
-    onToggleHomeWidgetPadding: (itemId: String) -> Unit,
-    onMoveWidgetToFolderClick: (itemId: String) -> Unit,
     onRebindHomeWidgetClick: (HomeItem.Widget) -> Unit,
-    onRemoveHomeItem: (String) -> Unit,
     onRefreshWeather: () -> Unit,
     onConfigureWeather: () -> Unit,
     onRequestLocationPermission: () -> Unit,
@@ -175,7 +173,6 @@ fun HomeScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val palette = LocalLauncherPalette.current
     val notifiedAppKeys = LocalNotifiedAppKeys.current
-    val hasFolders = true
     val isDoubleTapEnabled = state.settings.doubleTapHomeAction != HomeGestureAction.NONE
     val isSwipeUpEnabled = state.settings.swipeUpHomeAction != HomeGestureAction.NONE
     val isSwipeDownEnabled = state.settings.swipeDownHomeAction != HomeGestureAction.NONE
@@ -329,33 +326,10 @@ fun HomeScreen(
                     val pageScrollState = key(page.id) { rememberScrollState() }
                     val pageScope = rememberCoroutineScope()
                     val viewportHolder = remember(page.id) { HomeViewportBoundsHolder() }
+                    val pageBoundaryTracker = remember(page.id) { HomePageBoundarySwipeTracker() }
                     val pageSwipeThresholdPx = with(density) { 48.dp.toPx() }
                     val edgeScrollZonePx = with(density) { 64.dp.toPx() }
                     val edgeScrollStepPx = with(density) { 14.dp.toPx() }
-
-                    LaunchedEffect(pageIndex, page.verticalScrollEnabled, pageScrollState.value) {
-                        onRegisterPageScrollY(
-                            pageIndex,
-                            if (page.verticalScrollEnabled) pageScrollState.value.toFloat() else 0f
-                        )
-                    }
-                    DisposableEffect(pageIndex) {
-                        onDispose { onRegisterPageScrollY(pageIndex, 0f) }
-                    }
-                    DisposableEffect(page.id, page.verticalScrollEnabled, pageScrollState, pageScope) {
-                        if (page.verticalScrollEnabled) {
-                            onRegisterPageScrollController(
-                                page.id,
-                                { pageScrollState.value > 0 },
-                                { pageScope.launch { pageScrollState.animateScrollTo(0) } }
-                            )
-                        } else {
-                            onUnregisterPageScrollController(page.id)
-                        }
-                        onDispose {
-                            onUnregisterPageScrollController(page.id)
-                        }
-                    }
 
                     LaunchedEffect(
                         page.verticalScrollEnabled,
@@ -383,15 +357,13 @@ fun HomeScreen(
                     val pageBoundaryNestedScroll = remember(
                         page.id,
                         pageScrollState,
+                        pageBoundaryTracker,
                         isSwipeUpEnabled,
                         isSwipeDownEnabled,
                         isDragActive,
                         resizingWidgetId,
                         pageSwipeThresholdPx
                     ) {
-                        var pullDownAtTop = 0f
-                        var pullUpAtBottom = 0f
-                        var triggered = false
                         object : NestedScrollConnection {
                             override fun onPostScroll(
                                 consumed: Offset,
@@ -399,30 +371,27 @@ fun HomeScreen(
                                 source: NestedScrollSource
                             ): Offset {
                                 if (source != NestedScrollSource.UserInput || isDragActive || resizingWidgetId != null) {
-                                    pullDownAtTop = 0f
-                                    pullUpAtBottom = 0f
+                                    pageBoundaryTracker.resetAccumulators()
                                     return Offset.Zero
                                 }
                                 if (consumed.y != 0f) {
-                                    pullDownAtTop = 0f
-                                    pullUpAtBottom = 0f
-                                    triggered = false
+                                    pageBoundaryTracker.reset()
                                     return Offset.Zero
                                 }
-                                if (!triggered && available.y > 0f && isSwipeDownEnabled && pageScrollState.value == 0) {
-                                    pullUpAtBottom = 0f
-                                    pullDownAtTop += available.y
-                                    if (pullDownAtTop >= pageSwipeThresholdPx) {
-                                        triggered = true
-                                        pullDownAtTop = 0f
+                                if (!pageBoundaryTracker.triggered && available.y > 0f && isSwipeDownEnabled && pageScrollState.value == 0) {
+                                    pageBoundaryTracker.pullUpAtBottom = 0f
+                                    pageBoundaryTracker.pullDownAtTop += available.y
+                                    if (pageBoundaryTracker.pullDownAtTop >= pageSwipeThresholdPx) {
+                                        pageBoundaryTracker.triggered = true
+                                        pageBoundaryTracker.pullDownAtTop = 0f
                                         latestOnSwipeDown()
                                     }
-                                } else if (!triggered && available.y < 0f && isSwipeUpEnabled && !pageScrollState.canScrollForward) {
-                                    pullDownAtTop = 0f
-                                    pullUpAtBottom += -available.y
-                                    if (pullUpAtBottom >= pageSwipeThresholdPx) {
-                                        triggered = true
-                                        pullUpAtBottom = 0f
+                                } else if (!pageBoundaryTracker.triggered && available.y < 0f && isSwipeUpEnabled && !pageScrollState.canScrollForward) {
+                                    pageBoundaryTracker.pullDownAtTop = 0f
+                                    pageBoundaryTracker.pullUpAtBottom += -available.y
+                                    if (pageBoundaryTracker.pullUpAtBottom >= pageSwipeThresholdPx) {
+                                        pageBoundaryTracker.triggered = true
+                                        pageBoundaryTracker.pullUpAtBottom = 0f
                                         latestOnSwipeUp()
                                     }
                                 }
@@ -430,19 +399,17 @@ fun HomeScreen(
                             }
 
                             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                                if (!triggered && consumed.y == 0f && !isDragActive && resizingWidgetId == null) {
+                                if (!pageBoundaryTracker.triggered && consumed.y == 0f && !isDragActive && resizingWidgetId == null) {
                                     val flingThresholdPx = pageSwipeThresholdPx * 11f
                                     if (isSwipeDownEnabled && pageScrollState.value == 0 && available.y > flingThresholdPx) {
-                                        triggered = true
+                                        pageBoundaryTracker.triggered = true
                                         latestOnSwipeDown()
                                     } else if (isSwipeUpEnabled && !pageScrollState.canScrollForward && available.y < -flingThresholdPx) {
-                                        triggered = true
+                                        pageBoundaryTracker.triggered = true
                                         latestOnSwipeUp()
                                     }
                                 }
-                                pullDownAtTop = 0f
-                                pullUpAtBottom = 0f
-                                triggered = false
+                                pageBoundaryTracker.reset()
                                 return Velocity.Zero
                             }
                         }
@@ -551,6 +518,29 @@ fun HomeScreen(
                                 pageScrollState.scrollTo(0)
                             }
                         }
+                        LaunchedEffect(pageIndex, effectiveVerticalScroll, pageScrollState.value) {
+                            onRegisterPageScrollY(
+                                pageIndex,
+                                if (effectiveVerticalScroll) pageScrollState.value.toFloat() else 0f
+                            )
+                        }
+                        DisposableEffect(pageIndex) {
+                            onDispose { onRegisterPageScrollY(pageIndex, 0f) }
+                        }
+                        DisposableEffect(page.id, effectiveVerticalScroll, pageScrollState, pageScope) {
+                            if (effectiveVerticalScroll) {
+                                onRegisterPageScrollController(
+                                    page.id,
+                                    { pageScrollState.value > 0 },
+                                    { pageScope.launch { pageScrollState.animateScrollTo(0) } }
+                                )
+                            } else {
+                                onUnregisterPageScrollController(page.id)
+                            }
+                            onDispose {
+                                onUnregisterPageScrollController(page.id)
+                            }
+                        }
                         val baseIconSize = (minOf(cellWidthDp, cellHeightDp) * 0.64f).coerceIn(32.dp, 60.dp)
                         val maxSafeIconSize = minOf(
                             cellWidthDp - (tilePadding * 2),
@@ -566,6 +556,15 @@ fun HomeScreen(
                                 .then(
                                     if (effectiveVerticalScroll) {
                                         Modifier
+                                            .pointerInput(pageBoundaryTracker) {
+                                                awaitEachGesture {
+                                                    awaitFirstDown(
+                                                        requireUnconsumed = false,
+                                                        pass = PointerEventPass.Initial
+                                                    )
+                                                    pageBoundaryTracker.reset()
+                                                }
+                                            }
                                             .nestedScroll(pageBoundaryNestedScroll)
                                             .verticalScroll(
                                                 state = pageScrollState,
@@ -705,7 +704,6 @@ fun HomeScreen(
                                                     false -> state.settings.widgetPaddingDp.takeIf { it > 0 } ?: LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
                                                     null -> state.settings.widgetPaddingDp
                                                 },
-                                                hasFolders = hasFolders,
                                                 maxSubColumns = state.subColumns,
                                                 maxSubRows = canvasSubRows,
                                                 subCellWidthPx = subCellWidthPx,
@@ -713,17 +711,10 @@ fun HomeScreen(
                                                 suppressLongPress = isWidgetLongPressSuppressed,
                                                 onLongPressWidget = { guardedOnLongPressWidget(item.id) },
                                                 onFinishResize = onFinishResizeWidget,
-                                                onResizeSpan = { newC, newR ->
-                                                    onResizeWidgetSpan(item.id, newC, newR)
-                                                },
                                                 onResizeRect = { newRect ->
                                                     onResizeWidgetRect(item.id, newRect)
                                                 },
-                                                onWidgetSettingsClick = { onOpenWidgetSettings(item.appWidgetId) },
-                                                onToggleRemovePadding = { onToggleHomeWidgetPadding(item.id) },
-                                                onMoveToFolderClick = { onMoveWidgetToFolderClick(item.id) },
                                                 onRebindWidgetClick = { onRebindHomeWidgetClick(item) },
-                                                onRemove = { onRemoveHomeItem(item.id) },
                                                 onStartWidgetDrag = { payload, startPos ->
                                                     onStartHomeDrag(payload, startPos)
                                                 },
@@ -927,13 +918,9 @@ fun HomeScreen(
                                                 onClearAllClearable = onClearAllClearableNotifications,
                                                 onLongPressCard = { guardedOnLongPressWidget(item.id) },
                                                 onFinishResize = onFinishResizeWidget,
-                                                onResizeSpan = { newC, newR ->
-                                                    onResizeWidgetSpan(item.id, newC, newR)
-                                                },
                                                 onResizeRect = { newRect ->
                                                     onResizeWidgetRect(item.id, newRect)
                                                 },
-                                                onRemoveCard = { onRemoveHomeItem(item.id) },
                                                 onStartDrag = { payload, startPos ->
                                                     onStartHomeDrag(payload, startPos)
                                                 },
@@ -1000,13 +987,9 @@ fun HomeScreen(
                                                 onFolderClick = onClickFolderInWidget,
                                                 onLongPressCard = { guardedOnLongPressWidget(item.id) },
                                                 onFinishResize = onFinishResizeWidget,
-                                                onResizeSpan = { newC, newR ->
-                                                    onResizeWidgetSpan(item.id, newC, newR)
-                                                },
                                                 onResizeRect = { newRect ->
                                                     onResizeWidgetRect(item.id, newRect)
                                                 },
-                                                onRemoveCard = { onRemoveHomeItem(item.id) },
                                                 onStartDrag = { payload, startPos ->
                                                     onStartHomeDrag(payload, startPos)
                                                 },
@@ -1163,6 +1146,23 @@ fun HomeScreen(
 
 private class HomeViewportBoundsHolder {
     var rect: Rect? = null
+}
+
+private class HomePageBoundarySwipeTracker {
+    var pullDownAtTop: Float = 0f
+    var pullUpAtBottom: Float = 0f
+    var triggered: Boolean = false
+
+    fun resetAccumulators() {
+        pullDownAtTop = 0f
+        pullUpAtBottom = 0f
+    }
+
+    fun reset() {
+        pullDownAtTop = 0f
+        pullUpAtBottom = 0f
+        triggered = false
+    }
 }
 
 private class HomeTilePositionHolder {

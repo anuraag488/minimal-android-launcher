@@ -130,13 +130,10 @@ fun FolderOpenOverlay(
     onRenameClick: () -> Unit,
     onManageAppsClick: () -> Unit,
     onCreateSubfolderClick: (() -> Unit)? = null,
-    onAddExistingSubfolderClick: (() -> Unit)? = null,
     onFolderSettingsClick: () -> Unit = {},
     onChangeFolderIconClick: (() -> Unit)? = null,
     onUpdateCustomOrder: (List<String>) -> Unit = {},
     onAddWidgetClick: () -> Unit,
-    onAddShortcutClick: (() -> Unit)? = null,
-    onAddContactClick: (() -> Unit)? = null,
     defaultWidgetPaddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
     onResizeFolderWidget: (folderWidgetId: String, deltaDp: Int) -> Unit,
     onOpenFolderWidgetSettings: (appWidgetId: Int) -> Unit,
@@ -663,16 +660,6 @@ fun FolderOpenOverlay(
                                         }
                                     )
                                 }
-                                if (onAddExistingSubfolderClick != null) {
-                                    LauncherPopupMenuItem(
-                                        text = "Add existing folder",
-                                        iconRes = R.drawable.ic_folder,
-                                        onClick = {
-                                            overflowMenuExpanded = false
-                                            onAddExistingSubfolderClick()
-                                        }
-                                    )
-                                }
                                 LauncherPopupMenuItem(
                                     text = stringResource(R.string.add_widget_to_folder),
                                     iconRes = R.drawable.ic_widgets,
@@ -681,26 +668,6 @@ fun FolderOpenOverlay(
                                         onAddWidgetClick()
                                     }
                                 )
-                                if (onAddShortcutClick != null) {
-                                    LauncherPopupMenuItem(
-                                        text = stringResource(R.string.add_shortcut),
-                                        iconRes = R.drawable.ic_shortcut,
-                                        onClick = {
-                                            overflowMenuExpanded = false
-                                            onAddShortcutClick()
-                                        }
-                                    )
-                                }
-                                if (onAddContactClick != null) {
-                                    LauncherPopupMenuItem(
-                                        text = stringResource(R.string.add_contact),
-                                        iconRes = R.drawable.ic_person,
-                                        onClick = {
-                                            overflowMenuExpanded = false
-                                            onAddContactClick()
-                                        }
-                                    )
-                                }
                                 LauncherPopupMenuItem(
                                     text = "Rename folder",
                                     iconRes = R.drawable.ic_edit,

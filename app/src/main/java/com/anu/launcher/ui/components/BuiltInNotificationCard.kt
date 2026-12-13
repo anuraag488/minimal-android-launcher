@@ -88,6 +88,8 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationHub
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import kotlinx.coroutines.delay
@@ -272,19 +274,18 @@ object NotificationSnoozeStore {
     private const val PREFS_NAME = "notification_snooze_queue_store"
     private const val KEY_ENTRIES_JSON = "entries_json"
 
+    @Volatile
     private var loadedFromPrefs = false
     val entries = mutableStateListOf<SnoozedNotificationEntry>()
 
-    fun ensureLoaded(context: Context) {
-        if (loadedFromPrefs) return
-        loadedFromPrefs = true
+    private fun parseEntriesFromPrefs(appCtx: Context): List<SnoozedNotificationEntry> {
         val raw = runCatching {
-            context.applicationContext
+            appCtx
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getString(KEY_ENTRIES_JSON, null)
-        }.getOrNull() ?: return
+        }.getOrNull() ?: return emptyList()
         val now = System.currentTimeMillis()
-        val parsed = runCatching {
+        return runCatching {
             val arr = JSONArray(raw)
             buildList {
                 for (i in 0 until arr.length()) {
@@ -307,8 +308,34 @@ object NotificationSnoozeStore {
                 }
             }
         }.getOrDefault(emptyList())
-        entries.clear()
-        entries.addAll(parsed)
+    }
+
+    suspend fun ensureLoadedAsync(context: Context) {
+        if (loadedFromPrefs) return
+        val appCtx = context.applicationContext
+        val parsed = withContext(Dispatchers.IO) {
+            parseEntriesFromPrefs(appCtx)
+        }
+        if (loadedFromPrefs) return
+        loadedFromPrefs = true
+        if (parsed.isNotEmpty()) {
+            val existingKeys = entries.mapTo(HashSet()) { it.key }
+            parsed.forEach { entry ->
+                if (entry.key !in existingKeys) {
+                    entries.add(entry)
+                }
+            }
+        }
+    }
+
+    fun ensureLoaded(context: Context) {
+        if (loadedFromPrefs) return
+        loadedFromPrefs = true
+        val parsed = parseEntriesFromPrefs(context.applicationContext)
+        if (parsed.isNotEmpty()) {
+            entries.clear()
+            entries.addAll(parsed)
+        }
     }
 
     private fun persist(context: Context?) {
@@ -337,18 +364,38 @@ object NotificationSnoozeStore {
     }
 
     fun recordSnooze(item: ActiveNotificationItem, durationMinutes: Int, context: Context? = null) {
+        recordSnooze(
+            key = item.key,
+            packageName = item.packageName,
+            appName = item.appName,
+            title = item.title,
+            text = item.text,
+            durationMinutes = durationMinutes,
+            context = context
+        )
+    }
+
+    fun recordSnooze(
+        key: String,
+        packageName: String,
+        appName: String,
+        title: String,
+        text: String,
+        durationMinutes: Int,
+        context: Context? = null
+    ) {
         if (context != null) ensureLoaded(context)
         val now = System.currentTimeMillis()
         val wakeAt = now + durationMinutes.toLong().coerceAtLeast(1L) * 60_000L
-        entries.removeAll { it.key == item.key }
+        entries.removeAll { it.key == key }
         entries.add(
             0,
             SnoozedNotificationEntry(
-                key = item.key,
-                packageName = item.packageName,
-                appName = item.appName.ifBlank { item.packageName },
-                title = item.title.trim(),
-                text = item.text.trim(),
+                key = key,
+                packageName = packageName,
+                appName = appName.ifBlank { packageName },
+                title = title.trim(),
+                text = text.trim(),
                 snoozedAtMillis = now,
                 wakeAtMillis = wakeAt,
                 durationMinutes = durationMinutes
@@ -497,9 +544,7 @@ fun BuiltInNotificationCard(
     onClearAllClearable: () -> Unit,
     onLongPressCard: () -> Unit,
     onFinishResize: () -> Unit,
-    onResizeSpan: (newColSpan: Int, newRowSpan: Int) -> Unit,
     onResizeRect: (GridRect) -> Boolean,
-    onRemoveCard: () -> Unit,
     onStartDrag: (DragPayload.HomeNotificationCard, Offset) -> Unit,
     onDragDelta: (Offset) -> Unit,
     onEndDrag: () -> Unit,

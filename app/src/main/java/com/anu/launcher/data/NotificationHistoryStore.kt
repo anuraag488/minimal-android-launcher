@@ -3,7 +3,9 @@ package com.anu.launcher.data
 import android.content.Context
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
@@ -51,6 +53,13 @@ object NotificationHistoryStore {
     private val pendingWrite = AtomicReference<Pair<Context, List<NotificationHistoryEntry>>?>(null)
     private val saveScheduled = AtomicBoolean(false)
 
+    suspend fun ensureLoadedAsync(context: Context) {
+        if (loaded) return
+        withContext(Dispatchers.IO) {
+            ensureLoaded(context)
+        }
+    }
+
     fun ensureLoaded(context: Context) {
         synchronized(lock) {
             if (loaded) return
@@ -73,7 +82,8 @@ object NotificationHistoryStore {
         enabled: Boolean,
         maxEntries: Int = NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT,
         allActiveKeys: Set<String> = activeItems.mapTo(HashSet()) { it.key },
-        ruleMatchesByKey: Map<String, Pair<String, String>> = emptyMap()
+        ruleMatchesByKey: Map<String, Pair<String, String>> = emptyMap(),
+        dismissedItems: List<ActiveNotificationItem> = emptyList()
     ) {
         val appCtx = context.applicationContext
         ensureLoaded(appCtx)
@@ -143,6 +153,53 @@ object NotificationHistoryStore {
                             current[idx] = existingEntry.copy(
                                 dismissed = false,
                                 dismissedAtMillis = null,
+                                matchedRuleName = ruleMatch?.first ?: existingEntry.matchedRuleName,
+                                matchedRuleActions = ruleMatch?.second ?: existingEntry.matchedRuleActions
+                            )
+                            changed = true
+                        }
+                    }
+                }
+            }
+
+            dismissedItems.forEach { item ->
+                if (item.isMedia) return@forEach
+                val cleanTitle = item.title.trim()
+                val cleanText = item.text.trim()
+                if (cleanTitle.isEmpty() && cleanText.isEmpty()) return@forEach
+                val sig = "${item.key}|${item.postTime}|${cleanTitle.hashCode()}|${cleanText.hashCode()}"
+                val ruleMatch = ruleMatchesByKey[item.key]
+                if (sig !in existingSignatures) {
+                    val entry = NotificationHistoryEntry(
+                        id = UUID.randomUUID().toString(),
+                        notificationKey = item.key,
+                        packageName = item.packageName,
+                        appName = item.appName.ifBlank { item.packageName },
+                        title = cleanTitle,
+                        text = cleanText,
+                        postTime = item.postTime,
+                        recordedAtMillis = nowMs,
+                        dismissed = true,
+                        dismissedAtMillis = nowMs,
+                        matchedRuleName = ruleMatch?.first,
+                        matchedRuleActions = ruleMatch?.second
+                    )
+                    current.add(0, entry)
+                    existingSignatures.add(sig)
+                    changed = true
+                } else {
+                    val idx = current.indexOfFirst { it.dedupSignature == sig }
+                    if (idx >= 0) {
+                        val existingEntry = current[idx]
+                        val needsDismiss = !existingEntry.dismissed
+                        val needsRuleUpdate = ruleMatch != null && (
+                            existingEntry.matchedRuleName != ruleMatch.first ||
+                                existingEntry.matchedRuleActions != ruleMatch.second
+                            )
+                        if (needsDismiss || needsRuleUpdate) {
+                            current[idx] = existingEntry.copy(
+                                dismissed = true,
+                                dismissedAtMillis = existingEntry.dismissedAtMillis ?: nowMs,
                                 matchedRuleName = ruleMatch?.first ?: existingEntry.matchedRuleName,
                                 matchedRuleActions = ruleMatch?.second ?: existingEntry.matchedRuleActions
                             )
