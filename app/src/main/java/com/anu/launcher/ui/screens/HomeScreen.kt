@@ -107,6 +107,9 @@ import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.model.NotificationCardSearchPosition
+import com.anu.launcher.ui.components.LocalNotificationCardQuickHubBridge
+import com.anu.launcher.ui.components.NotificationCardFloatingSearchCluster
 
 @Composable
 fun HomeScreen(
@@ -431,6 +434,7 @@ fun HomeScreen(
                                 onRegisterGridBounds(pageIndex, bounds)
                             }
                     ) {
+                        val gridViewportHeightDp = maxHeight
                         val fullCols = state.settings.homeColumns
                         val fullRows = state.settings.homeRows
                         val showEditBuffer = !state.settings.lockLayoutEditing && (
@@ -861,6 +865,7 @@ fun HomeScreen(
                                             minOf(state.settings.notificationMaxHeightDp.dp, availableBelowDp)
                                         }
                                         val allowUnboundedDynamic = useDynamic && canExpandVertically
+                                        val cardTopPx = with(density) { (subCellHeightDp * item.row + animatedPushDp).toPx() }
                                         val cardContainerModifier = if (useDynamic) {
                                             Modifier
                                                 .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row + animatedPushDp)
@@ -896,6 +901,15 @@ fun HomeScreen(
                                                 hasNotificationAccess = hasNotificationAccess,
                                                 isResizing = isCardResizing,
                                                 isOnScrollableHomePage = effectiveVerticalScroll,
+                                                visibleViewportHeightDp = gridViewportHeightDp,
+                                                pageScrollOffsetFromCardTopPx = {
+                                                    if (effectiveVerticalScroll) {
+                                                        pageScrollState.value.toFloat() - cardTopPx
+                                                    } else {
+                                                        0f
+                                                    }
+                                                },
+                                                showFloatingSearchInsideCard = false,
                                                 dynamicHeight = state.settings.notificationDynamicHeight,
                                                 maxHeightDp = effectiveMaxHeightDp,
                                                 showCloseButton = state.settings.showNotificationCloseButton,
@@ -1118,6 +1132,39 @@ fun HomeScreen(
                             }
                         }
                         }
+                        }
+
+                        // Viewport-pinned Floating Search cluster: always stays fixed at bottom of screen
+                        if (!isDragActive && resizingWidgetId == null && notifCardsOnPage.isNotEmpty()) {
+                            val quickHub = LocalNotificationCardQuickHubBridge.current
+                            val pinnedSearchCards = remember(notifCardsOnPage, quickHub.searchPosition) {
+                                val seenPos = LinkedHashSet<NotificationCardSearchPosition>()
+                                notifCardsOnPage.mapNotNull { card ->
+                                    val pos = card.searchPositionOverride ?: quickHub.searchPosition
+                                    if (pos != NotificationCardSearchPosition.OFF && seenPos.add(pos)) {
+                                        card to pos
+                                    } else {
+                                        null
+                                    }
+                                }
+                            }
+                            pinnedSearchCards.forEach { (card, pos) ->
+                                val searchAlign = when (pos) {
+                                    NotificationCardSearchPosition.BOTTOM_LEFT -> Alignment.BottomStart
+                                    NotificationCardSearchPosition.BOTTOM_CENTER -> Alignment.BottomCenter
+                                    NotificationCardSearchPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
+                                    NotificationCardSearchPosition.OFF -> Alignment.BottomEnd
+                                }
+                                NotificationCardFloatingSearchCluster(
+                                    bridge = quickHub,
+                                    position = pos,
+                                    onWidgetOptionsClick = { guardedOnLongPressWidget(card.id) },
+                                    modifier = Modifier
+                                        .align(searchAlign)
+                                        .zIndex(20f)
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                )
+                            }
                         }
                     }
                 }
