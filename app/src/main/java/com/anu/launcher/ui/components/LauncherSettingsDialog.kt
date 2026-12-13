@@ -215,6 +215,15 @@ fun LauncherSettingsDialog(
     val notificationRuleCount = launcherState.notificationRules.count { it.enabled }
 
     var searchQuery by remember { mutableStateOf("") }
+    var debouncedSettingsSearchQuery by remember { mutableStateOf("") }
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.isBlank()) {
+            debouncedSettingsSearchQuery = ""
+        } else {
+            delay(200L)
+            debouncedSettingsSearchQuery = searchQuery
+        }
+    }
     var expandedSections by remember(initialExpandedSection) {
         mutableStateOf(
             if (initialExpandedSection != null) setOf(initialExpandedSection) else emptySet()
@@ -224,8 +233,8 @@ fun LauncherSettingsDialog(
     val settingsScrollState = rememberScrollState()
     val sectionOffsetsY = remember { HashMap<LauncherSettingsSection, Int>() }
 
-    val isSearching = searchQuery.isNotBlank()
-    val searchMatches = remember(searchQuery) { matchSettingsSearch(searchQuery) }
+    val isSearching = debouncedSettingsSearchQuery.isNotBlank()
+    val searchMatches = remember(debouncedSettingsSearchQuery) { matchSettingsSearch(searchQuery) }
     val matchingSections = remember(searchMatches) {
         searchMatches.mapTo(LinkedHashSet()) { it.section }
     }
@@ -578,7 +587,7 @@ fun LauncherSettingsDialog(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "No settings match \"${searchQuery.trim()}\"",
+                            text = "No settings match \"${debouncedSettingsSearchQuery.trim()}\"",
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.textMuted
                         )

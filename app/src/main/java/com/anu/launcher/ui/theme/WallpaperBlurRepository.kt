@@ -91,14 +91,23 @@ object WallpaperBlurRepository {
         val bitmap: Bitmap
     )
 
+    private data class CachedBlurredBackdrop(
+        val key: String,
+        val backdrop: WallpaperBlurBackdrop
+    )
+
     @Volatile
     private var cachedCrop: CachedWallpaperCrop? = null
+
+    @Volatile
+    private var cachedBackdrop: CachedBlurredBackdrop? = null
 
     @Volatile
     private var cachedGrainBrush: ShaderBrush? = null
 
     fun invalidateCache() {
         cachedCrop = null
+        cachedBackdrop = null
     }
 
     /**
@@ -173,18 +182,33 @@ object WallpaperBlurRepository {
 
         val isLiveWallpaper = runCatching { wm.wallpaperInfo != null }.getOrDefault(false)
         if (isLiveWallpaper) {
+            cachedBackdrop = null
             LauncherLogger.d(TAG, "Wallpaper blur skipped: live wallpaper active")
             return@withContext null to WallpaperBlurStatus.LIVE_WALLPAPER
         }
 
         if (!hasWallpaperReadAccess(appCtx)) {
+            cachedBackdrop = null
             LauncherLogger.d(TAG, "Wallpaper blur skipped: missing wallpaper read permission")
             return@withContext null to WallpaperBlurStatus.PERMISSION_REQUIRED
         }
 
         val (screenW, screenH) = resolveDisplaySizePx(context)
         val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
-        val cacheKey = "$wallpaperVersionKey|$screenW|$screenH"
+        val systemWallpaperId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            runCatching { wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM) }.getOrDefault(-1)
+        } else {
+            -1
+        }
+        val clampedVibrancy = vibrancyPercent.coerceIn(
+            ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
+            ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT
+        )
+        val backdropCacheKey = "$systemWallpaperId|$wallpaperVersionKey|$screenW|$screenH|$blurRadiusDp|$clampedVibrancy|$grainEnabled"
+        cachedBackdrop?.takeIf { it.key == backdropCacheKey }?.let { hit ->
+            return@withContext hit.backdrop to WallpaperBlurStatus.ACTIVE
+        }
+        val cacheKey = "$systemWallpaperId|$wallpaperVersionKey|$screenW|$screenH"
 
         val baseCrop = cachedCrop?.takeIf { it.key == cacheKey }?.bitmap ?: run {
             val drawable = try {
@@ -216,10 +240,6 @@ object WallpaperBlurRepository {
         val scaledRadius = ((blurRadiusDp * density) / DOWNSAMPLE_FACTOR.toFloat())
             .roundToInt()
             .coerceIn(1, 48)
-        val clampedVibrancy = vibrancyPercent.coerceIn(
-            ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
-            ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT
-        )
 
         val processedBitmap = runCatching {
             val mutableCopy = baseCrop.copy(Bitmap.Config.ARGB_8888, true)
@@ -236,18 +256,23 @@ object WallpaperBlurRepository {
             LauncherLogger.w(TAG, "Failed to blur wallpaper bitmap", err)
         }.getOrNull() ?: return@withContext null to WallpaperBlurStatus.UNAVAILABLE
 
-        LauncherLogger.d(
-            TAG,
-            "Wallpaper blur ready: radius=${blurRadiusDp}dp vibrancy=${clampedVibrancy}% grain=$grainEnabled screen=${screenW}x${screenH} ver=$wallpaperVersionKey"
-        )
-        WallpaperBlurBackdrop(
+        val backdrop = WallpaperBlurBackdrop(
             imageBitmap = processedBitmap.asImageBitmap(),
             screenWidthPx = screenW,
             screenHeightPx = screenH,
             blurRadiusDp = blurRadiusDp,
             vibrancyPercent = clampedVibrancy,
             grainEnabled = grainEnabled
-        ) to WallpaperBlurStatus.ACTIVE
+        )
+        cachedBackdrop = CachedBlurredBackdrop(
+            key = backdropCacheKey,
+            backdrop = backdrop
+        )
+        LauncherLogger.d(
+            TAG,
+            "Wallpaper blur ready: radius=${blurRadiusDp}dp vibrancy=${clampedVibrancy}% grain=$grainEnabled screen=${screenW}x${screenH} ver=$wallpaperVersionKey wpId=$systemWallpaperId"
+        )
+        backdrop to WallpaperBlurStatus.ACTIVE
     }
 
     private fun applySaturationBoost(source: Bitmap, saturation: Float): Bitmap {

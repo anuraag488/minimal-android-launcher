@@ -36,6 +36,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import com.anu.launcher.data.LauncherLogger
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.isActive
 
 
 @Composable
@@ -142,6 +149,10 @@ internal fun LauncherDataEffects(
     val includeSunTimes = launcherState.settings.weatherShowSunrise || launcherState.settings.weatherShowSunset
     val includeOwmForecast = launcherState.settings.weatherShowHighLow || launcherState.settings.weatherShowPrecipitation
 
+    val weatherFetchScope = rememberCoroutineScope()
+    var activeWeatherDeferred by remember { mutableStateOf<Deferred<WeatherUiState>?>(null) }
+    var activeWeatherKey by remember { mutableStateOf<Any?>(null) }
+    var activeWeatherToken by remember { mutableStateOf(0L) }
     LaunchedEffect(
         isActivityStarted,
         hasNotificationCardOnHome,
@@ -210,31 +221,52 @@ internal fun LauncherDataEffects(
             return@LaunchedEffect
         }
 
-        ui.lastWeatherFetchKey = configKey
-        LauncherLogger.d(
-            "WeatherSync",
-            "Fetching weather provider=${settings.weatherProvider.storageKey} manual=$isManualRefresh cfgChanged=$isConfigChanged stale=$isStale sunBoundary=$crossedSunBoundary hasManualLoc=${settings.weatherManualLocation.isNotBlank()}"
-        )
-        ui.weatherState = WeatherUiState.Loading(previous = if (isConfigChanged) null else prevSnapshot)
-        ui.weatherState = WeatherRepository.fetchCurrentWeather(
-            context = context,
-            apiKey = activeKey,
-            useFahrenheit = settings.weatherUseFahrenheit,
-            manualLocation = settings.weatherManualLocation,
-            previous = if (isConfigChanged) null else prevSnapshot,
-            forceFreshLocation = isManualRefresh,
-            includeSunTimes = includeSunTimes,
-            provider = settings.weatherProvider,
-            includeForecastDetails = includeOwmForecast
-        )
-        val weatherResultSummary = when (val res = ui.weatherState) {
-            is WeatherUiState.Loaded -> "Loaded(unit=${res.snapshot.unitSymbol}, hasIcon=${res.snapshot.iconBitmap != null})"
-            is WeatherUiState.Error -> "Error(${res.message})"
-            WeatherUiState.MissingApiKey -> "MissingApiKey"
-            WeatherUiState.NeedsLocation -> "NeedsLocation"
-            is WeatherUiState.Loading -> "Loading"
+        val reuseInFlight = !isManualRefresh &&
+            !isConfigChanged &&
+            activeWeatherDeferred?.isActive == true &&
+            activeWeatherKey == configKey
+        val weatherDeferred = if (reuseInFlight) {
+            activeWeatherDeferred!!
+        } else {
+            activeWeatherDeferred?.cancel()
+            val fetchToken = activeWeatherToken + 1L
+            activeWeatherToken = fetchToken
+            activeWeatherKey = configKey
+            ui.lastWeatherFetchKey = configKey
+            LauncherLogger.d(
+                "WeatherSync",
+                "Fetching weather provider=${settings.weatherProvider.storageKey} manual=$isManualRefresh cfgChanged=$isConfigChanged stale=$isStale sunBoundary=$crossedSunBoundary hasManualLoc=${settings.weatherManualLocation.isNotBlank()}"
+            )
+            ui.weatherState = WeatherUiState.Loading(previous = if (isConfigChanged) null else prevSnapshot)
+            val created = weatherFetchScope.async {
+                val fetched = WeatherRepository.fetchCurrentWeather(
+                    context = context,
+                    apiKey = activeKey,
+                    useFahrenheit = settings.weatherUseFahrenheit,
+                    manualLocation = settings.weatherManualLocation,
+                    previous = if (isConfigChanged) null else prevSnapshot,
+                    forceFreshLocation = isManualRefresh,
+                    includeSunTimes = includeSunTimes,
+                    provider = settings.weatherProvider,
+                    includeForecastDetails = includeOwmForecast
+                )
+                if (isActive && activeWeatherToken == fetchToken) {
+                    ui.weatherState = fetched
+                    val weatherResultSummary = when (fetched) {
+                        is WeatherUiState.Loaded -> "Loaded(unit=${fetched.snapshot.unitSymbol}, hasIcon=${fetched.snapshot.iconBitmap != null})"
+                        is WeatherUiState.Error -> "Error(${fetched.message})"
+                        WeatherUiState.MissingApiKey -> "MissingApiKey"
+                        WeatherUiState.NeedsLocation -> "NeedsLocation"
+                        is WeatherUiState.Loading -> "Loading"
+                    }
+                    LauncherLogger.d("WeatherSync", "Weather result: $weatherResultSummary")
+                }
+                fetched
+            }
+            activeWeatherDeferred = created
+            created
         }
-        LauncherLogger.d("WeatherSync", "Weather result: $weatherResultSummary")
+        weatherDeferred.await()
     }
 
     LaunchedEffect(

@@ -1132,6 +1132,9 @@ fun MinimalLauncherTheme(
         )
         widgetBlurStatus = status
         val oldBackdrop = widgetBlurBackdrop
+        if (loaded != null && oldBackdrop === loaded && previousBlurBackdrop == null) {
+            return@LaunchedEffect
+        }
         if (loaded == null) {
             previousBlurBackdrop = null
             widgetBlurBackdrop = null
