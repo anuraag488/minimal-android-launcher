@@ -187,25 +187,31 @@ internal fun SwipeableNotificationRow(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+private data class NotificationRowScaleMetrics(
+    val appIconScale: Float,
+    val thumbScale: Float,
+    val bigPictureScale: Float,
+    val controlBtnSizeDp: Dp,
+    val controlBtnIconDp: Dp,
+    val controlBtnGapDp: Dp,
+    val showSnoozeIconButton: Boolean,
+    val actionButtonScale: Float,
+    val actionPadH: Dp,
+    val actionPadV: Dp,
+    val actionIconDp: Dp,
+    val actionRowGap: Dp,
+    val actionInnerGap: Dp,
+    val actionMinHeightDp: Dp,
+    val actionLabelStyle: TextStyle,
+    val headerLabelStyle: TextStyle,
+    val titleTextStyle: TextStyle,
+    val bodyTextStyle: TextStyle
+)
+
 @Composable
-private fun SwipeableNotificationRowContent(
-    notification: ActiveNotificationItem,
-    swipeLeftAction: NotificationSwipeAction,
-    swipeRightAction: NotificationSwipeAction,
-    defaultSnoozeMinutes: Int,
-    showCloseButton: Boolean,
-    closeButtonOnLeft: Boolean,
-    cardCornerRadius: Dp,
-    onOpen: () -> Unit,
-    onTriggerAction: (NotificationActionItem) -> Unit,
-    onSendDirectReply: (NotificationActionItem, String, Boolean) -> Unit,
-    onDismiss: () -> Unit,
-    onSnooze: (durationMinutes: Int) -> Unit,
-    onLongPress: () -> Unit
-) {
-    val palette = LocalLauncherPalette.current
-    val behavior = LocalNotificationCardBehavior.current
+private fun rememberNotificationRowScaleMetrics(
+    behavior: NotificationCardBehaviorConfig
+): NotificationRowScaleMetrics {
     val headerTextScale = behavior.headerTextScalePercent.coerceIn(
         NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
         NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
@@ -244,28 +250,58 @@ private fun SwipeableNotificationRowContent(
         NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
         NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT
     ) / 100f
-    val controlBtnSizeDp = (32f * controlButtonScale).coerceIn(20f, 44f).dp
-    val controlBtnIconDp = (18f * controlButtonScale).coerceIn(11f, 25f).dp
-    val controlBtnGapDp = (8f * controlButtonScale).coerceIn(5f, 10f).dp
-    val showSnoozeIconButton = behavior.showSnoozeButton
     val actionButtonScale = behavior.actionButtonScalePercent.coerceIn(
         NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT,
         NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT
     ) / 100f
-    val actionPadH = (10f * actionButtonScale).coerceIn(6f, 16f).dp
     val actionPadV = (5f * actionButtonScale).coerceIn(2.5f, 10f).dp
     val actionIconDp = (16f * actionButtonScale).coerceIn(11f, 24f).dp
-    val actionRowGap = (6f * actionButtonScale).coerceIn(4f, 10f).dp
-    val actionInnerGap = (5f * actionButtonScale).coerceIn(3f, 8f).dp
     val actionLabelStyle = MaterialTheme.typography.labelSmall.scaledBy(actionButtonScale)
     val actionLabelLineHeightDp = with(LocalDensity.current) {
         val lh = actionLabelStyle.lineHeight
         if (lh != TextUnit.Unspecified) lh.toDp() else (16f * actionButtonScale).dp
     }
-    val actionMinHeightDp = maxOf(actionIconDp, actionLabelLineHeightDp) + (actionPadV * 2)
-    val headerLabelStyle = MaterialTheme.typography.labelSmall.scaledBy(headerTextScale)
-    val titleTextStyle = MaterialTheme.typography.labelLarge.scaledBy(titleTextScale)
-    val bodyTextStyle = MaterialTheme.typography.bodySmall.scaledBy(bodyTextScale)
+    return NotificationRowScaleMetrics(
+        appIconScale = appIconScale,
+        thumbScale = thumbScale,
+        bigPictureScale = bigPictureScale,
+        controlBtnSizeDp = (32f * controlButtonScale).coerceIn(20f, 44f).dp,
+        controlBtnIconDp = (18f * controlButtonScale).coerceIn(11f, 25f).dp,
+        controlBtnGapDp = (8f * controlButtonScale).coerceIn(5f, 10f).dp,
+        showSnoozeIconButton = behavior.showSnoozeButton,
+        actionButtonScale = actionButtonScale,
+        actionPadH = (10f * actionButtonScale).coerceIn(6f, 16f).dp,
+        actionPadV = actionPadV,
+        actionIconDp = actionIconDp,
+        actionRowGap = (6f * actionButtonScale).coerceIn(4f, 10f).dp,
+        actionInnerGap = (5f * actionButtonScale).coerceIn(3f, 8f).dp,
+        actionMinHeightDp = maxOf(actionIconDp, actionLabelLineHeightDp) + (actionPadV * 2),
+        actionLabelStyle = actionLabelStyle,
+        headerLabelStyle = MaterialTheme.typography.labelSmall.scaledBy(headerTextScale),
+        titleTextStyle = MaterialTheme.typography.labelLarge.scaledBy(titleTextScale),
+        bodyTextStyle = MaterialTheme.typography.bodySmall.scaledBy(bodyTextScale)
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SwipeableNotificationRowContent(
+    notification: ActiveNotificationItem,
+    swipeLeftAction: NotificationSwipeAction,
+    swipeRightAction: NotificationSwipeAction,
+    defaultSnoozeMinutes: Int,
+    showCloseButton: Boolean,
+    closeButtonOnLeft: Boolean,
+    cardCornerRadius: Dp,
+    onOpen: () -> Unit,
+    onTriggerAction: (NotificationActionItem) -> Unit,
+    onSendDirectReply: (NotificationActionItem, String, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    onSnooze: (durationMinutes: Int) -> Unit,
+    onLongPress: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val metrics = rememberNotificationRowScaleMetrics(LocalNotificationCardBehavior.current)
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val offsetX = remember(notification.key) { Animatable(0f) }
@@ -360,33 +396,12 @@ private fun SwipeableNotificationRowContent(
             )
     ) {
         if (allowSwipe && activeSwipeAction != NotificationSwipeAction.OFF && abs(offsetX.value) > 12f) {
-            Row(
-                modifier = Modifier
-                    .matchParentSize()
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (offsetX.value > 0f) Arrangement.Start else Arrangement.End
-            ) {
-                Icon(
-                    painter = painterResource(
-                        if (activeSwipeAction == NotificationSwipeAction.SNOOZE) R.drawable.ic_snooze else R.drawable.ic_delete
-                    ),
-                    contentDescription = activeSwipeAction.label,
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (activeSwipeAction == NotificationSwipeAction.SNOOZE) {
-                        "Snooze ${NotificationWidgetConfig.formatSnoozeLabel(defaultSnoozeMinutes)}"
-                    } else {
-                        "Dismiss"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+            NotificationSwipeBackground(
+                activeSwipeAction = activeSwipeAction,
+                isSwipeRight = offsetX.value > 0f,
+                defaultSnoozeMinutes = defaultSnoozeMinutes,
+                modifier = Modifier.matchParentSize()
+            )
         }
 
         Column(
@@ -461,370 +476,37 @@ private fun SwipeableNotificationRowContent(
                 )
                 .padding(horizontal = 10.dp, vertical = 8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (showCloseButton && notification.isClearable && closeButtonOnLeft) {
-                    NotificationDismissIconButton(
-                        buttonSize = controlBtnSizeDp,
-                        iconSize = controlBtnIconDp,
-                        onClick = onDismiss
-                    )
-                    if (canSnooze && showSnoozeIconButton) {
-                        Spacer(modifier = Modifier.width(controlBtnGapDp))
-                        NotificationSnoozeIconButton(
-                            expanded = snoozeMenuExpanded,
-                            defaultMinutes = defaultSnoozeMinutes,
-                            buttonSize = controlBtnSizeDp,
-                            iconSize = controlBtnIconDp,
-                            onExpandedChange = { snoozeMenuExpanded = it },
-                            onSelectMinutes = { mins ->
-                                snoozeMenuExpanded = false
-                                onSnooze(mins)
-                            }
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(controlBtnGapDp))
+            NotificationRowHeader(
+                notification = notification,
+                metrics = metrics,
+                timeLabel = timeLabel,
+                cardCornerRadius = cardCornerRadius,
+                showCloseButton = showCloseButton,
+                closeButtonOnLeft = closeButtonOnLeft,
+                canSnooze = canSnooze,
+                snoozeMenuExpanded = snoozeMenuExpanded,
+                defaultSnoozeMinutes = defaultSnoozeMinutes,
+                onSnoozeExpandedChange = { snoozeMenuExpanded = it },
+                onDismiss = onDismiss,
+                onSnooze = { mins ->
+                    snoozeMenuExpanded = false
+                    onSnooze(mins)
                 }
-
-                if (notification.conversationAvatar != null) {
-                    val avatarDp = (26f * appIconScale).coerceIn(16f, 44f).dp
-                    val miniBadgeDp = (12f * appIconScale).coerceIn(9f, 20f).dp
-                    Box(modifier = Modifier.size(avatarDp)) {
-                        Image(
-                            bitmap = notification.conversationAvatar,
-                            contentDescription = notification.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                                .border(0.75.dp, palette.borderSubtle, CircleShape)
-                        )
-                        if (notification.appIcon != null) {
-                            Image(
-                                bitmap = notification.appIcon,
-                                contentDescription = notification.appName,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .size(miniBadgeDp)
-                                    .clip(CircleShape)
-                                    .background(palette.cardSurfaceElevated)
-                                    .border(0.75.dp, palette.cardSurfaceElevated, CircleShape)
-                            )
-                        }
-                    }
-                } else if (notification.appIcon != null) {
-                    Image(
-                        bitmap = notification.appIcon,
-                        contentDescription = notification.appName,
-                        modifier = Modifier
-                            .size((20f * appIconScale).coerceIn(14f, 36f).dp)
-                            .clip(RoundedCornerShape(5.dp))
-                    )
-                } else {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_notifications),
-                        contentDescription = null,
-                        tint = palette.primary,
-                        modifier = Modifier.size((18f * appIconScale).coerceIn(13f, 34f).dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                val headerAppLabel = remember(notification.appName, notification.subText) {
-                    val sub = notification.subText?.trim().orEmpty()
-                    if (sub.isNotEmpty() && !sub.equals(notification.appName, ignoreCase = true)) {
-                        "${notification.appName} • $sub"
-                    } else {
-                        notification.appName
-                    }
-                }
-                Text(
-                    text = headerAppLabel,
-                    style = headerLabelStyle,
-                    color = palette.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-
-                val badgeShape = RoundedCornerShape((cardCornerRadius * 0.75f).coerceAtLeast(0.dp))
-                if (notification.isRulePinned) {
-                    Row(
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .clip(badgeShape)
-                            .background(palette.warningContainer)
-                            .padding(horizontal = 6.dp, vertical = 1.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_pin),
-                            contentDescription = "Pinned",
-                            tint = palette.tertiary,
-                            modifier = Modifier.size(10.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = "Pinned",
-                            style = headerLabelStyle,
-                            color = palette.warning
-                        )
-                    }
-                }
-
-                if (notification.callInfo != null) {
-                    Row(
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .clip(badgeShape)
-                            .background(Color(0xFF16A34A).copy(alpha = if (palette.isDark) 0.28f else 0.16f))
-                            .padding(horizontal = 6.dp, vertical = 1.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_call),
-                            contentDescription = "Call",
-                            tint = if (palette.isDark) Color(0xFF4ADE80) else Color(0xFF15803D),
-                            modifier = Modifier.size(10.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = if (notification.callInfo.isVideo) "Video" else "Call",
-                            style = headerLabelStyle,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (palette.isDark) Color(0xFF4ADE80) else Color(0xFF15803D)
-                        )
-                    }
-                } else if (notification.isMedia) {
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .clip(badgeShape)
-                            .background(palette.primaryContainer)
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
-                    ) {
-                        Text(
-                            text = "Media",
-                            style = headerLabelStyle,
-                            color = palette.onPrimaryContainer
-                        )
-                    }
-                } else if (notification.messages.isNotEmpty()) {
-                    val countBadge = when {
-                        notification.isGroupConversation && notification.messages.size > 1 ->
-                            "Group • ${notification.messages.size}"
-                        notification.isGroupConversation -> "Group"
-                        notification.messages.size > 1 -> "${notification.messages.size} msgs"
-                        else -> null
-                    }
-                    if (countBadge != null) {
-                        Box(
-                            modifier = Modifier
-                                .padding(end = 6.dp)
-                                .clip(badgeShape)
-                                .background(palette.primaryContainer)
-                                .padding(horizontal = 6.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = countBadge,
-                                style = headerLabelStyle,
-                                color = palette.onPrimaryContainer
-                            )
-                        }
-                    }
-                }
-
-                if (notification.chronometer != null) {
-                    LiveChronometerBadge(
-                        chronometer = notification.chronometer,
-                        badgeShape = badgeShape,
-                        textStyle = headerLabelStyle
-                    )
-                } else {
-                    Text(
-                        text = timeLabel,
-                        style = headerLabelStyle,
-                        color = palette.textHint
-                    )
-                }
-
-                if (showCloseButton && notification.isClearable && !closeButtonOnLeft) {
-                    Spacer(modifier = Modifier.width(controlBtnGapDp))
-                    if (canSnooze && showSnoozeIconButton) {
-                        NotificationSnoozeIconButton(
-                            expanded = snoozeMenuExpanded,
-                            defaultMinutes = defaultSnoozeMinutes,
-                            buttonSize = controlBtnSizeDp,
-                            iconSize = controlBtnIconDp,
-                            onExpandedChange = { snoozeMenuExpanded = it },
-                            onSelectMinutes = { mins ->
-                                snoozeMenuExpanded = false
-                                onSnooze(mins)
-                            }
-                        )
-                        Spacer(modifier = Modifier.width(controlBtnGapDp))
-                    }
-                    NotificationDismissIconButton(
-                        buttonSize = controlBtnSizeDp,
-                        iconSize = controlBtnIconDp,
-                        onClick = onDismiss
-                    )
-                }
-            }
+            )
 
             Spacer(modifier = Modifier.height(3.dp))
 
-            val primaryCustomRv = if (!notification.isMedia) notification.primaryCustomView else null
-            val fallbackCustomRv = if (!notification.isMedia) notification.fallbackCustomView else null
-            var customViewFailed by remember(notification.key, primaryCustomRv, fallbackCustomRv) {
-                mutableStateOf(false)
-            }
-
-            if (primaryCustomRv != null && !customViewFailed) {
-                NotificationRemoteViewsHost(
-                    notificationKey = notification.key,
-                    primaryRemoteViews = primaryCustomRv,
-                    fallbackRemoteViews = fallbackCustomRv,
-                    cornerRadius = (cardCornerRadius * 0.72f).coerceAtLeast(0.dp),
-                    onOpen = onOpen,
-                    onLongPress = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onLongPress()
-                    },
-                    onInflateFailed = { customViewFailed = true }
-                )
-            } else {
-                val thumbSizeDp = (44f * thumbScale).coerceIn(20f, 96f).dp
-                val thumbBitmap = if (notification.messages.isEmpty()) notification.largeIcon else null
-                if (thumbBitmap != null) {
-                    val thumbShape = if (notification.callInfo != null) {
-                        CircleShape
-                    } else {
-                        RoundedCornerShape((cardCornerRadius * 0.62f).coerceAtLeast(6.dp))
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = notification.title,
-                                style = titleTextStyle,
-                                color = palette.textPrimary,
-                                fontWeight = FontWeight.Medium
-                            )
-                            if (notification.text.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = notification.text,
-                                    style = bodyTextStyle,
-                                    color = palette.textSecondary
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Image(
-                            bitmap = thumbBitmap,
-                            contentDescription = notification.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(thumbSizeDp)
-                                .clip(thumbShape)
-                                .border(0.75.dp, palette.borderSubtle, thumbShape)
-                        )
-                    }
-                } else {
-                    // Complete title & either structured MessagingStyle thread or plain text body
-                    Text(
-                        text = notification.title,
-                        style = titleTextStyle,
-                        color = palette.textPrimary,
-                        fontWeight = FontWeight.Medium
-                    )
-
-                    if (notification.messages.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(5.dp))
-                        MessagingConversationSection(
-                            notificationKey = notification.key,
-                            conversationTitle = notification.title,
-                            isGroupConversation = notification.isGroupConversation,
-                            messages = notification.messages,
-                            bubbleCornerRadius = cardCornerRadius
-                        )
-                    } else if (notification.text.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = notification.text,
-                            style = bodyTextStyle,
-                            color = palette.textSecondary
-                        )
-                    }
+            NotificationRowBody(
+                notification = notification,
+                metrics = metrics,
+                effectiveAccentArgb = effectiveAccentArgb,
+                cardCornerRadius = cardCornerRadius,
+                onOpen = onOpen,
+                onLongPress = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongPress()
                 }
-
-                val notifProgress = if (!notification.isMedia) notification.progress else null
-                if (notifProgress != null) {
-                    val progressTint = remember(effectiveAccentArgb, palette.isDark, palette.primary) {
-                        if (effectiveAccentArgb != null) {
-                            resolveNotificationBorderColor(
-                                accentColorArgb = effectiveAccentArgb,
-                                isDarkTheme = palette.isDark,
-                                isMedia = true,
-                                fallbackColor = palette.primary
-                            ).copy(alpha = 0.95f)
-                        } else {
-                            palette.primary
-                        }
-                    }
-                    val alreadyHasPercent = !notifProgress.indeterminate && (
-                        notification.text.contains("${notifProgress.percent}%") ||
-                            notification.title.contains("${notifProgress.percent}%")
-                        )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    NotificationProgressSection(
-                        progress = notifProgress,
-                        barColor = progressTint,
-                        showPercentLabel = !notifProgress.indeterminate && !alreadyHasPercent
-                    )
-                }
-
-                val bigPic = notification.bigPicture
-                if (bigPic != null && bigPic.width > 0 && bigPic.height > 0) {
-                    val picShape = RoundedCornerShape((cardCornerRadius * 0.72f).coerceAtLeast(0.dp))
-                    val aspect = (bigPic.width.toFloat() / bigPic.height.toFloat()).coerceIn(0.35f, 4.0f)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    BoxWithConstraints(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val safeWidth = if (maxWidth.value.isFinite()) maxWidth else 280.dp
-                        val fitBaseHeight = (safeWidth / aspect).coerceAtMost(210.dp)
-                        val fitBaseWidth = (fitBaseHeight * aspect).coerceAtMost(safeWidth)
-                        val desiredWidth = fitBaseWidth * bigPictureScale
-                        val desiredHeight = fitBaseHeight * bigPictureScale
-                        val (finalWidth, finalHeight, scaleMode) = if (desiredWidth <= safeWidth) {
-                            val clampedH = desiredHeight.coerceIn(36.dp, 360.dp)
-                            val clampedW = (clampedH * aspect).coerceAtMost(safeWidth)
-                            Triple(clampedW, clampedH, ContentScale.Fit)
-                        } else {
-                            val clampedH = desiredHeight.coerceIn(36.dp, 360.dp)
-                            Triple(safeWidth, clampedH, ContentScale.Crop)
-                        }
-                        Image(
-                            bitmap = bigPic,
-                            contentDescription = notification.bigPictureDescription ?: notification.title,
-                            contentScale = scaleMode,
-                            modifier = Modifier
-                                .width(finalWidth)
-                                .height(finalHeight)
-                                .clip(picShape)
-                                .border(0.75.dp, palette.borderSubtle, picShape)
-                        )
-                    }
-                }
-            }
+            )
 
             if (notification.isMedia && notification.mediaProgress != null && notification.mediaProgress.durationMs > 0L) {
                 Spacer(modifier = Modifier.height(6.dp))
@@ -853,7 +535,7 @@ private fun SwipeableNotificationRowContent(
                 CallStyleActionsRow(
                     callInfo = callInfo,
                     actionShape = actionShape,
-                    actionScale = actionButtonScale,
+                    actionScale = metrics.actionButtonScale,
                     onTriggerPendingIntent = { label, pi ->
                         onTriggerAction(
                             NotificationActionItem(
@@ -871,260 +553,725 @@ private fun SwipeableNotificationRowContent(
 
             if (notification.actions.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(6.dp))
-                if (notification.isMedia) {
-                    val mediaRowGap = (8f * actionButtonScale).coerceIn(5f, 12f).dp
-                    val primaryMediaBoxDp = (38f * actionButtonScale).coerceIn(26f, 52f).dp
-                    val secondaryMediaBoxDp = (34f * actionButtonScale).coerceIn(22f, 46f).dp
-                    val primaryMediaIconDp = (22f * actionButtonScale).coerceIn(14f, 30f).dp
-                    val secondaryMediaIconDp = (19f * actionButtonScale).coerceIn(12f, 26f).dp
-                    val mediaTextPadV = (6f * actionButtonScale).coerceIn(3f, 10f).dp
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .nestedScroll(ConsumeHorizontalNestedScroll)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(mediaRowGap),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        notification.actions.forEachIndexed { idx, action ->
-                            val isReplyOpen = activeReplyActionIndex == idx
-                            val mappedMedia = remember(action.title, notification.mediaProgress?.isPlaying) {
-                                resolveMediaActionIcon(
-                                    title = action.title,
-                                    isPlaying = notification.mediaProgress?.isPlaying
-                                )
-                            }
-                            val hasIcon = mappedMedia != null || action.icon != null
-                            val isPrimaryControl = mappedMedia?.second == true || isReplyOpen
-                            val bgColor = if (isPrimaryControl) palette.primary else palette.primaryContainer
-                            val fgColor = if (isPrimaryControl) palette.onPrimary else palette.onPrimaryContainer
-                            val borderColor = if (isPrimaryControl) palette.primary else palette.primary.copy(alpha = 0.45f)
-
-                            if (hasIcon) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (isPrimaryControl) primaryMediaBoxDp else secondaryMediaBoxDp)
-                                        .clip(mediaBtnShape)
-                                        .background(bgColor)
-                                        .border(0.75.dp, borderColor, mediaBtnShape)
-                                        .clickable {
-                                            if (action.hasRemoteInput) {
-                                                activeReplyActionIndex = if (isReplyOpen) null else idx
-                                            } else {
-                                                onTriggerAction(action)
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (mappedMedia != null) {
-                                        Icon(
-                                            painter = painterResource(mappedMedia.first),
-                                            contentDescription = action.title.ifEmpty { "Media control" },
-                                            tint = fgColor,
-                                            modifier = Modifier.size(if (isPrimaryControl) primaryMediaIconDp else secondaryMediaIconDp)
-                                        )
-                                    } else if (action.icon != null) {
-                                        Image(
-                                            bitmap = action.icon,
-                                            contentDescription = action.title.ifEmpty { "Media action" },
-                                            colorFilter = if (action.isIconMonochrome) ColorFilter.tint(fgColor) else null,
-                                            modifier = Modifier.size(secondaryMediaIconDp)
-                                        )
-                                    }
-                                }
-                            } else if (action.title.isNotEmpty()) {
-                                Row(
-                                    modifier = Modifier
-                                        .heightIn(min = secondaryMediaBoxDp)
-                                        .clip(actionShape)
-                                        .background(bgColor)
-                                        .border(0.75.dp, borderColor, actionShape)
-                                        .clickable {
-                                            if (action.hasRemoteInput) {
-                                                activeReplyActionIndex = if (isReplyOpen) null else idx
-                                            } else {
-                                                onTriggerAction(action)
-                                            }
-                                        }
-                                        .padding(horizontal = actionPadH, vertical = mediaTextPadV),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = action.title,
-                                        style = actionLabelStyle,
-                                        color = fgColor,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .nestedScroll(ConsumeHorizontalNestedScroll)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(actionRowGap),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        notification.actions.forEachIndexed { idx, action ->
-                            val isReplyOpen = activeReplyActionIndex == idx
-                            val actionFg = if (isReplyOpen) palette.onPrimary else palette.onPrimaryContainer
-                            Row(
-                                modifier = Modifier
-                                    .heightIn(min = actionMinHeightDp)
-                                    .clip(actionShape)
-                                    .background(if (isReplyOpen) palette.primary else palette.primaryContainer)
-                                    .border(
-                                        0.75.dp,
-                                        if (isReplyOpen) palette.primary else palette.primary.copy(alpha = 0.45f),
-                                        actionShape
-                                    )
-                                    .clickable {
-                                        if (action.hasRemoteInput) {
-                                            activeReplyActionIndex = if (isReplyOpen) null else idx
-                                        } else {
-                                            onTriggerAction(action)
-                                        }
-                                    }
-                                    .padding(horizontal = actionPadH, vertical = actionPadV),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(actionInnerGap)
-                            ) {
-                                if (action.icon != null) {
-                                    Image(
-                                        bitmap = action.icon,
-                                        contentDescription = action.title.ifEmpty { "Action" },
-                                        colorFilter = if (action.isIconMonochrome) ColorFilter.tint(actionFg) else null,
-                                        modifier = Modifier.size(actionIconDp)
-                                    )
-                                }
-                                if (action.title.isNotEmpty()) {
-                                    Text(
-                                        text = action.title,
-                                        style = actionLabelStyle,
-                                        color = actionFg,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                NotificationRowActions(
+                    notification = notification,
+                    metrics = metrics,
+                    actionShape = actionShape,
+                    mediaBtnShape = mediaBtnShape,
+                    activeReplyActionIndex = activeReplyActionIndex,
+                    onToggleReplyAction = { idx ->
+                        activeReplyActionIndex = if (activeReplyActionIndex == idx) null else idx
+                    },
+                    onTriggerAction = onTriggerAction
+                )
             }
 
-            // Inline Direct Reply composer when user taps a reply action
             val replyAction = activeReplyActionIndex?.let { notification.actions.getOrNull(it) }
             if (replyAction != null && replyAction.hasRemoteInput) {
                 Spacer(modifier = Modifier.height(8.dp))
-
-                if (replyAction.replyChoices.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .nestedScroll(ConsumeHorizontalNestedScroll)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        replyAction.replyChoices.forEach { choice ->
-                            Box(
-                                modifier = Modifier
-                                    .clip(actionShape)
-                                    .background(palette.cardSurfaceSubtle)
-                                    .border(0.75.dp, palette.primary.copy(alpha = 0.45f), actionShape)
-                                    .clickable {
-                                        activeReplyActionIndex = null
-                                        replyDraft = ""
-                                        onSendDirectReply(replyAction, choice, true)
-                                    }
-                                    .padding(horizontal = actionPadH, vertical = (4f * actionButtonScale).coerceIn(2f, 8f).dp)
-                            ) {
-                                Text(
-                                    text = choice,
-                                    style = actionLabelStyle,
-                                    color = palette.textPrimary,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
-
-                val submitReply = {
-                    val trimmed = replyDraft.trim()
-                    if (trimmed.isNotEmpty()) {
+                NotificationInlineDirectReply(
+                    replyAction = replyAction,
+                    replyDraft = replyDraft,
+                    metrics = metrics,
+                    actionShape = actionShape,
+                    mediaBtnShape = mediaBtnShape,
+                    replyInputShape = replyInputShape,
+                    onReplyDraftChange = { replyDraft = it },
+                    onSendReply = { text, fromChoice ->
                         activeReplyActionIndex = null
                         replyDraft = ""
-                        onSendDirectReply(replyAction, trimmed, false)
+                        onSendDirectReply(replyAction, text, fromChoice)
+                    },
+                    onCancelReply = {
+                        activeReplyActionIndex = null
+                        replyDraft = ""
                     }
-                }
+                )
+            }
+        }
+    }
+}
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    OutlinedTextField(
-                        value = replyDraft,
-                        onValueChange = { replyDraft = it },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(color = palette.textPrimary),
-                        shape = replyInputShape,
-                        placeholder = {
-                            Text(
-                                text = replyAction.replyPlaceholder ?: "Write a reply…",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textHint,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { submitReply() }),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = palette.cardSurfaceSubtle,
-                            unfocusedContainerColor = palette.cardSurfaceSubtle.copy(alpha = 0.7f),
-                            focusedBorderColor = palette.primary,
-                            unfocusedBorderColor = palette.borderSubtle,
-                            cursorColor = palette.primary
-                        )
-                    )
+@Composable
+private fun NotificationSwipeBackground(
+    activeSwipeAction: NotificationSwipeAction,
+    isSwipeRight: Boolean,
+    defaultSnoozeMinutes: Int,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (isSwipeRight) Arrangement.Start else Arrangement.End
+    ) {
+        Icon(
+            painter = painterResource(
+                if (activeSwipeAction == NotificationSwipeAction.SNOOZE) R.drawable.ic_snooze else R.drawable.ic_delete
+            ),
+            contentDescription = activeSwipeAction.label,
+            tint = Color.White,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = if (activeSwipeAction == NotificationSwipeAction.SNOOZE) {
+                "Snooze ${NotificationWidgetConfig.formatSnoozeLabel(defaultSnoozeMinutes)}"
+            } else {
+                "Dismiss"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
 
-                    IconButton(
-                        onClick = submitReply,
-                        enabled = replyDraft.isNotBlank(),
+@Composable
+private fun NotificationRowHeader(
+    notification: ActiveNotificationItem,
+    metrics: NotificationRowScaleMetrics,
+    timeLabel: String,
+    cardCornerRadius: Dp,
+    showCloseButton: Boolean,
+    closeButtonOnLeft: Boolean,
+    canSnooze: Boolean,
+    snoozeMenuExpanded: Boolean,
+    defaultSnoozeMinutes: Int,
+    onSnoozeExpandedChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    onSnooze: (Int) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (showCloseButton && notification.isClearable && closeButtonOnLeft) {
+            NotificationDismissIconButton(
+                buttonSize = metrics.controlBtnSizeDp,
+                iconSize = metrics.controlBtnIconDp,
+                onClick = onDismiss
+            )
+            if (canSnooze && metrics.showSnoozeIconButton) {
+                Spacer(modifier = Modifier.width(metrics.controlBtnGapDp))
+                NotificationSnoozeIconButton(
+                    expanded = snoozeMenuExpanded,
+                    defaultMinutes = defaultSnoozeMinutes,
+                    buttonSize = metrics.controlBtnSizeDp,
+                    iconSize = metrics.controlBtnIconDp,
+                    onExpandedChange = onSnoozeExpandedChange,
+                    onSelectMinutes = onSnooze
+                )
+            }
+            Spacer(modifier = Modifier.width(metrics.controlBtnGapDp))
+        }
+
+        if (notification.conversationAvatar != null) {
+            val avatarDp = (26f * metrics.appIconScale).coerceIn(16f, 44f).dp
+            val miniBadgeDp = (12f * metrics.appIconScale).coerceIn(9f, 20f).dp
+            Box(modifier = Modifier.size(avatarDp)) {
+                Image(
+                    bitmap = notification.conversationAvatar,
+                    contentDescription = notification.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .border(0.75.dp, palette.borderSubtle, CircleShape)
+                )
+                if (notification.appIcon != null) {
+                    Image(
+                        bitmap = notification.appIcon,
+                        contentDescription = notification.appName,
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(mediaBtnShape)
-                            .background(if (replyDraft.isNotBlank()) palette.primary else palette.borderSubtle)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_send),
-                            contentDescription = "Send reply",
-                            tint = if (replyDraft.isNotBlank()) palette.onPrimary else palette.textMuted,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                            .align(Alignment.BottomEnd)
+                            .size(miniBadgeDp)
+                            .clip(CircleShape)
+                            .background(palette.cardSurfaceElevated)
+                            .border(0.75.dp, palette.cardSurfaceElevated, CircleShape)
+                    )
+                }
+            }
+        } else if (notification.appIcon != null) {
+            Image(
+                bitmap = notification.appIcon,
+                contentDescription = notification.appName,
+                modifier = Modifier
+                    .size((20f * metrics.appIconScale).coerceIn(14f, 36f).dp)
+                    .clip(RoundedCornerShape(5.dp))
+            )
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.ic_notifications),
+                contentDescription = null,
+                tint = palette.primary,
+                modifier = Modifier.size((18f * metrics.appIconScale).coerceIn(13f, 34f).dp)
+            )
+        }
 
-                    IconButton(
-                        onClick = {
-                            activeReplyActionIndex = null
-                            replyDraft = ""
-                        },
-                        modifier = Modifier.size(30.dp)
+        Spacer(modifier = Modifier.width(8.dp))
+
+        val headerAppLabel = remember(notification.appName, notification.subText) {
+            val sub = notification.subText?.trim().orEmpty()
+            if (sub.isNotEmpty() && !sub.equals(notification.appName, ignoreCase = true)) {
+                "${notification.appName} • $sub"
+            } else {
+                notification.appName
+            }
+        }
+        Text(
+            text = headerAppLabel,
+            style = metrics.headerLabelStyle,
+            color = palette.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+
+        val badgeShape = RoundedCornerShape((cardCornerRadius * 0.75f).coerceAtLeast(0.dp))
+        if (notification.isRulePinned) {
+            Row(
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .clip(badgeShape)
+                    .background(palette.warningContainer)
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_pin),
+                    contentDescription = "Pinned",
+                    tint = palette.tertiary,
+                    modifier = Modifier.size(10.dp)
+                )
+                Spacer(modifier = Modifier.width(3.dp))
+                Text(
+                    text = "Pinned",
+                    style = metrics.headerLabelStyle,
+                    color = palette.warning
+                )
+            }
+        }
+
+        if (notification.callInfo != null) {
+            Row(
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .clip(badgeShape)
+                    .background(Color(0xFF16A34A).copy(alpha = if (palette.isDark) 0.28f else 0.16f))
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_call),
+                    contentDescription = "Call",
+                    tint = if (palette.isDark) Color(0xFF4ADE80) else Color(0xFF15803D),
+                    modifier = Modifier.size(10.dp)
+                )
+                Spacer(modifier = Modifier.width(3.dp))
+                Text(
+                    text = if (notification.callInfo.isVideo) "Video" else "Call",
+                    style = metrics.headerLabelStyle,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (palette.isDark) Color(0xFF4ADE80) else Color(0xFF15803D)
+                )
+            }
+        } else if (notification.isMedia) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .clip(badgeShape)
+                    .background(palette.primaryContainer)
+                    .padding(horizontal = 6.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    text = "Media",
+                    style = metrics.headerLabelStyle,
+                    color = palette.onPrimaryContainer
+                )
+            }
+        } else if (notification.messages.isNotEmpty()) {
+            val countBadge = when {
+                notification.isGroupConversation && notification.messages.size > 1 ->
+                    "Group • ${notification.messages.size}"
+                notification.isGroupConversation -> "Group"
+                notification.messages.size > 1 -> "${notification.messages.size} msgs"
+                else -> null
+            }
+            if (countBadge != null) {
+                Box(
+                    modifier = Modifier
+                        .padding(end = 6.dp)
+                        .clip(badgeShape)
+                        .background(palette.primaryContainer)
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = countBadge,
+                        style = metrics.headerLabelStyle,
+                        color = palette.onPrimaryContainer
+                    )
+                }
+            }
+        }
+
+        if (notification.chronometer != null) {
+            LiveChronometerBadge(
+                chronometer = notification.chronometer,
+                badgeShape = badgeShape,
+                textStyle = metrics.headerLabelStyle
+            )
+        } else {
+            Text(
+                text = timeLabel,
+                style = metrics.headerLabelStyle,
+                color = palette.textHint
+            )
+        }
+
+        if (showCloseButton && notification.isClearable && !closeButtonOnLeft) {
+            Spacer(modifier = Modifier.width(metrics.controlBtnGapDp))
+            if (canSnooze && metrics.showSnoozeIconButton) {
+                NotificationSnoozeIconButton(
+                    expanded = snoozeMenuExpanded,
+                    defaultMinutes = defaultSnoozeMinutes,
+                    buttonSize = metrics.controlBtnSizeDp,
+                    iconSize = metrics.controlBtnIconDp,
+                    onExpandedChange = onSnoozeExpandedChange,
+                    onSelectMinutes = onSnooze
+                )
+                Spacer(modifier = Modifier.width(metrics.controlBtnGapDp))
+            }
+            NotificationDismissIconButton(
+                buttonSize = metrics.controlBtnSizeDp,
+                iconSize = metrics.controlBtnIconDp,
+                onClick = onDismiss
+            )
+        }
+    }
+}
+
+@Composable
+private fun NotificationRowBody(
+    notification: ActiveNotificationItem,
+    metrics: NotificationRowScaleMetrics,
+    effectiveAccentArgb: Int?,
+    cardCornerRadius: Dp,
+    onOpen: () -> Unit,
+    onLongPress: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val primaryCustomRv = if (!notification.isMedia) notification.primaryCustomView else null
+    val fallbackCustomRv = if (!notification.isMedia) notification.fallbackCustomView else null
+    var customViewFailed by remember(notification.key, primaryCustomRv, fallbackCustomRv) {
+        mutableStateOf(false)
+    }
+
+    if (primaryCustomRv != null && !customViewFailed) {
+        NotificationRemoteViewsHost(
+            notificationKey = notification.key,
+            primaryRemoteViews = primaryCustomRv,
+            fallbackRemoteViews = fallbackCustomRv,
+            cornerRadius = (cardCornerRadius * 0.72f).coerceAtLeast(0.dp),
+            onOpen = onOpen,
+            onLongPress = onLongPress,
+            onInflateFailed = { customViewFailed = true }
+        )
+        return
+    }
+
+    val thumbSizeDp = (44f * metrics.thumbScale).coerceIn(20f, 96f).dp
+    val thumbBitmap = if (notification.messages.isEmpty()) notification.largeIcon else null
+    if (thumbBitmap != null) {
+        val thumbShape = if (notification.callInfo != null) {
+            CircleShape
+        } else {
+            RoundedCornerShape((cardCornerRadius * 0.62f).coerceAtLeast(6.dp))
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = notification.title,
+                    style = metrics.titleTextStyle,
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.Medium
+                )
+                if (notification.text.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = notification.text,
+                        style = metrics.bodyTextStyle,
+                        color = palette.textSecondary
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Image(
+                bitmap = thumbBitmap,
+                contentDescription = notification.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(thumbSizeDp)
+                    .clip(thumbShape)
+                    .border(0.75.dp, palette.borderSubtle, thumbShape)
+            )
+        }
+    } else {
+        Text(
+            text = notification.title,
+            style = metrics.titleTextStyle,
+            color = palette.textPrimary,
+            fontWeight = FontWeight.Medium
+        )
+
+        if (notification.messages.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(5.dp))
+            MessagingConversationSection(
+                notificationKey = notification.key,
+                conversationTitle = notification.title,
+                isGroupConversation = notification.isGroupConversation,
+                messages = notification.messages,
+                bubbleCornerRadius = cardCornerRadius
+            )
+        } else if (notification.text.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = notification.text,
+                style = metrics.bodyTextStyle,
+                color = palette.textSecondary
+            )
+        }
+    }
+
+    val notifProgress = if (!notification.isMedia) notification.progress else null
+    if (notifProgress != null) {
+        val progressTint = remember(effectiveAccentArgb, palette.isDark, palette.primary) {
+            if (effectiveAccentArgb != null) {
+                resolveNotificationBorderColor(
+                    accentColorArgb = effectiveAccentArgb,
+                    isDarkTheme = palette.isDark,
+                    isMedia = true,
+                    fallbackColor = palette.primary
+                ).copy(alpha = 0.95f)
+            } else {
+                palette.primary
+            }
+        }
+        val alreadyHasPercent = !notifProgress.indeterminate && (
+            notification.text.contains("${notifProgress.percent}%") ||
+                notification.title.contains("${notifProgress.percent}%")
+            )
+        Spacer(modifier = Modifier.height(6.dp))
+        NotificationProgressSection(
+            progress = notifProgress,
+            barColor = progressTint,
+            showPercentLabel = !notifProgress.indeterminate && !alreadyHasPercent
+        )
+    }
+
+    val bigPic = notification.bigPicture
+    if (bigPic != null && bigPic.width > 0 && bigPic.height > 0) {
+        val picShape = RoundedCornerShape((cardCornerRadius * 0.72f).coerceAtLeast(0.dp))
+        val aspect = (bigPic.width.toFloat() / bigPic.height.toFloat()).coerceIn(0.35f, 4.0f)
+        Spacer(modifier = Modifier.height(6.dp))
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            val safeWidth = if (maxWidth.value.isFinite()) maxWidth else 280.dp
+            val fitBaseHeight = (safeWidth / aspect).coerceAtMost(210.dp)
+            val fitBaseWidth = (fitBaseHeight * aspect).coerceAtMost(safeWidth)
+            val desiredWidth = fitBaseWidth * metrics.bigPictureScale
+            val desiredHeight = fitBaseHeight * metrics.bigPictureScale
+            val (finalWidth, finalHeight, scaleMode) = if (desiredWidth <= safeWidth) {
+                val clampedH = desiredHeight.coerceIn(36.dp, 360.dp)
+                val clampedW = (clampedH * aspect).coerceAtMost(safeWidth)
+                Triple(clampedW, clampedH, ContentScale.Fit)
+            } else {
+                val clampedH = desiredHeight.coerceIn(36.dp, 360.dp)
+                Triple(safeWidth, clampedH, ContentScale.Crop)
+            }
+            Image(
+                bitmap = bigPic,
+                contentDescription = notification.bigPictureDescription ?: notification.title,
+                contentScale = scaleMode,
+                modifier = Modifier
+                    .width(finalWidth)
+                    .height(finalHeight)
+                    .clip(picShape)
+                    .border(0.75.dp, palette.borderSubtle, picShape)
+            )
+        }
+    }
+}
+
+@Composable
+private fun NotificationRowActions(
+    notification: ActiveNotificationItem,
+    metrics: NotificationRowScaleMetrics,
+    actionShape: RoundedCornerShape,
+    mediaBtnShape: RoundedCornerShape,
+    activeReplyActionIndex: Int?,
+    onToggleReplyAction: (Int) -> Unit,
+    onTriggerAction: (NotificationActionItem) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    if (notification.isMedia) {
+        val mediaRowGap = (8f * metrics.actionButtonScale).coerceIn(5f, 12f).dp
+        val primaryMediaBoxDp = (38f * metrics.actionButtonScale).coerceIn(26f, 52f).dp
+        val secondaryMediaBoxDp = (34f * metrics.actionButtonScale).coerceIn(22f, 46f).dp
+        val primaryMediaIconDp = (22f * metrics.actionButtonScale).coerceIn(14f, 30f).dp
+        val secondaryMediaIconDp = (19f * metrics.actionButtonScale).coerceIn(12f, 26f).dp
+        val mediaTextPadV = (6f * metrics.actionButtonScale).coerceIn(3f, 10f).dp
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .nestedScroll(ConsumeHorizontalNestedScroll)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(mediaRowGap),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            notification.actions.forEachIndexed { idx, action ->
+                val isReplyOpen = activeReplyActionIndex == idx
+                val mappedMedia = remember(action.title, notification.mediaProgress?.isPlaying) {
+                    resolveMediaActionIcon(
+                        title = action.title,
+                        isPlaying = notification.mediaProgress?.isPlaying
+                    )
+                }
+                val hasIcon = mappedMedia != null || action.icon != null
+                val isPrimaryControl = mappedMedia?.second == true || isReplyOpen
+                val bgColor = if (isPrimaryControl) palette.primary else palette.primaryContainer
+                val fgColor = if (isPrimaryControl) palette.onPrimary else palette.onPrimaryContainer
+                val borderColor = if (isPrimaryControl) palette.primary else palette.primary.copy(alpha = 0.45f)
+
+                if (hasIcon) {
+                    Box(
+                        modifier = Modifier
+                            .size(if (isPrimaryControl) primaryMediaBoxDp else secondaryMediaBoxDp)
+                            .clip(mediaBtnShape)
+                            .background(bgColor)
+                            .border(0.75.dp, borderColor, mediaBtnShape)
+                            .clickable {
+                                if (action.hasRemoteInput) {
+                                    onToggleReplyAction(idx)
+                                } else {
+                                    onTriggerAction(action)
+                                }
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = "Cancel reply",
-                            tint = palette.textSecondary,
-                            modifier = Modifier.size(16.dp)
+                        if (mappedMedia != null) {
+                            Icon(
+                                painter = painterResource(mappedMedia.first),
+                                contentDescription = action.title.ifEmpty { "Media control" },
+                                tint = fgColor,
+                                modifier = Modifier.size(if (isPrimaryControl) primaryMediaIconDp else secondaryMediaIconDp)
+                            )
+                        } else if (action.icon != null) {
+                            Image(
+                                bitmap = action.icon,
+                                contentDescription = action.title.ifEmpty { "Media action" },
+                                colorFilter = if (action.isIconMonochrome) ColorFilter.tint(fgColor) else null,
+                                modifier = Modifier.size(secondaryMediaIconDp)
+                            )
+                        }
+                    }
+                } else if (action.title.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = secondaryMediaBoxDp)
+                            .clip(actionShape)
+                            .background(bgColor)
+                            .border(0.75.dp, borderColor, actionShape)
+                            .clickable {
+                                if (action.hasRemoteInput) {
+                                    onToggleReplyAction(idx)
+                                } else {
+                                    onTriggerAction(action)
+                                }
+                            }
+                            .padding(horizontal = metrics.actionPadH, vertical = mediaTextPadV),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = action.title,
+                            style = metrics.actionLabelStyle,
+                            color = fgColor,
+                            maxLines = 1
                         )
                     }
                 }
             }
+        }
+    } else {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .nestedScroll(ConsumeHorizontalNestedScroll)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(metrics.actionRowGap),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            notification.actions.forEachIndexed { idx, action ->
+                val isReplyOpen = activeReplyActionIndex == idx
+                val actionFg = if (isReplyOpen) palette.onPrimary else palette.onPrimaryContainer
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = metrics.actionMinHeightDp)
+                        .clip(actionShape)
+                        .background(if (isReplyOpen) palette.primary else palette.primaryContainer)
+                        .border(
+                            0.75.dp,
+                            if (isReplyOpen) palette.primary else palette.primary.copy(alpha = 0.45f),
+                            actionShape
+                        )
+                        .clickable {
+                            if (action.hasRemoteInput) {
+                                onToggleReplyAction(idx)
+                            } else {
+                                onTriggerAction(action)
+                            }
+                        }
+                        .padding(horizontal = metrics.actionPadH, vertical = metrics.actionPadV),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(metrics.actionInnerGap)
+                ) {
+                    if (action.icon != null) {
+                        Image(
+                            bitmap = action.icon,
+                            contentDescription = action.title.ifEmpty { "Action" },
+                            colorFilter = if (action.isIconMonochrome) ColorFilter.tint(actionFg) else null,
+                            modifier = Modifier.size(metrics.actionIconDp)
+                        )
+                    }
+                    if (action.title.isNotEmpty()) {
+                        Text(
+                            text = action.title,
+                            style = metrics.actionLabelStyle,
+                            color = actionFg,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationInlineDirectReply(
+    replyAction: NotificationActionItem,
+    replyDraft: String,
+    metrics: NotificationRowScaleMetrics,
+    actionShape: RoundedCornerShape,
+    mediaBtnShape: RoundedCornerShape,
+    replyInputShape: RoundedCornerShape,
+    onReplyDraftChange: (String) -> Unit,
+    onSendReply: (text: String, fromChoice: Boolean) -> Unit,
+    onCancelReply: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    if (replyAction.replyChoices.isNotEmpty()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .nestedScroll(ConsumeHorizontalNestedScroll)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            replyAction.replyChoices.forEach { choice ->
+                Box(
+                    modifier = Modifier
+                        .clip(actionShape)
+                        .background(palette.cardSurfaceSubtle)
+                        .border(0.75.dp, palette.primary.copy(alpha = 0.45f), actionShape)
+                        .clickable { onSendReply(choice, true) }
+                        .padding(
+                            horizontal = metrics.actionPadH,
+                            vertical = (4f * metrics.actionButtonScale).coerceIn(2f, 8f).dp
+                        )
+                ) {
+                    Text(
+                        text = choice,
+                        style = metrics.actionLabelStyle,
+                        color = palette.textPrimary,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+    }
+
+    val submitReply = {
+        val trimmed = replyDraft.trim()
+        if (trimmed.isNotEmpty()) {
+            onSendReply(trimmed, false)
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        OutlinedTextField(
+            value = replyDraft,
+            onValueChange = onReplyDraftChange,
+            modifier = Modifier.weight(1f),
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodySmall.copy(color = palette.textPrimary),
+            shape = replyInputShape,
+            placeholder = {
+                Text(
+                    text = replyAction.replyPlaceholder ?: "Write a reply…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textHint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { submitReply() }),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = palette.cardSurfaceSubtle,
+                unfocusedContainerColor = palette.cardSurfaceSubtle.copy(alpha = 0.7f),
+                focusedBorderColor = palette.primary,
+                unfocusedBorderColor = palette.borderSubtle,
+                cursorColor = palette.primary
+            )
+        )
+
+        IconButton(
+            onClick = submitReply,
+            enabled = replyDraft.isNotBlank(),
+            modifier = Modifier
+                .size(36.dp)
+                .clip(mediaBtnShape)
+                .background(if (replyDraft.isNotBlank()) palette.primary else palette.borderSubtle)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_send),
+                contentDescription = "Send reply",
+                tint = if (replyDraft.isNotBlank()) palette.onPrimary else palette.textMuted,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        IconButton(
+            onClick = onCancelReply,
+            modifier = Modifier.size(30.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_close),
+                contentDescription = "Cancel reply",
+                tint = palette.textSecondary,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }

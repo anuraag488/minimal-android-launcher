@@ -28,6 +28,11 @@ import com.anu.launcher.model.PinnedShortcut
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
@@ -124,62 +129,70 @@ object AppRepository {
             }
         }
 
-        val pkgStampCache = HashMap<String, Triple<Long, Long, Long>>()
-        val activeKeys = HashSet<String>(resolveInfos.size)
-
-        val apps = resolveInfos
+        val filteredInfos = resolveInfos
             .asSequence()
             .filter { it.activityInfo.packageName != selfPackage }
             .distinctBy { "${it.activityInfo.packageName}/${it.activityInfo.name}" }
-            .map { info ->
-                val pkg = info.activityInfo.packageName
-                val act = info.activityInfo.name
-                val appKey = "$pkg/$act"
-                activeKeys.add(appKey)
+            .toList()
+        val activeKeys = filteredInfos.mapTo(HashSet(filteredInfos.size)) {
+            "${it.activityInfo.packageName}/${it.activityInfo.name}"
+        }
+        val pkgStampCache = ConcurrentHashMap<String, Triple<Long, Long, Long>>()
+        val workerCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val workerLimiter = Semaphore(workerCount)
 
-                val label = info.loadLabel(pm)?.toString()?.trim().orEmpty()
-                    .ifEmpty { pkg }
-                val (firstInstallTime, lastUpdateTime, versionCode) = pkgStampCache.getOrPut(pkg) {
-                    readPackageStamp(pm, pkg)
-                }
-                val cached = renderedAppIconCache[appKey]
-                val iconBitmap = if (
-                    cached != null &&
-                    lastUpdateTime > 0L &&
-                    cached.lastUpdateTime == lastUpdateTime &&
-                    cached.versionCode == versionCode
-                ) {
-                    cached.bitmap
-                } else {
-                    val fresh = runCatching {
-                        info.loadIcon(pm).toShapedIconBitmap(
-                            sizePx = iconSizePx,
-                            iconShape = iconShape,
-                            reshapeLegacy = reshapeLegacyIcons,
-                            normalizeSize = normalizeIconSizes
-                        )
-                    }.getOrNull()
-                    if (lastUpdateTime > 0L) {
-                        renderedAppIconCache[appKey] = CachedRenderedAppIcon(
-                            lastUpdateTime = lastUpdateTime,
-                            versionCode = versionCode,
-                            bitmap = fresh
+        val apps = coroutineScope {
+            filteredInfos.map { info ->
+                async(Dispatchers.IO) {
+                    workerLimiter.withPermit {
+                        val pkg = info.activityInfo.packageName
+                        val act = info.activityInfo.name
+                        val appKey = "$pkg/$act"
+
+                        val label = info.loadLabel(pm)?.toString()?.trim().orEmpty()
+                            .ifEmpty { pkg }
+                        val (firstInstallTime, lastUpdateTime, versionCode) = pkgStampCache.computeIfAbsent(pkg) {
+                            readPackageStamp(pm, pkg)
+                        }
+                        val cached = renderedAppIconCache[appKey]
+                        val iconBitmap = if (
+                            cached != null &&
+                            lastUpdateTime > 0L &&
+                            cached.lastUpdateTime == lastUpdateTime &&
+                            cached.versionCode == versionCode
+                        ) {
+                            cached.bitmap
+                        } else {
+                            val fresh = runCatching {
+                                info.loadIcon(pm).toShapedIconBitmap(
+                                    sizePx = iconSizePx,
+                                    iconShape = iconShape,
+                                    reshapeLegacy = reshapeLegacyIcons,
+                                    normalizeSize = normalizeIconSizes
+                                )
+                            }.getOrNull()
+                            if (lastUpdateTime > 0L) {
+                                renderedAppIconCache[appKey] = CachedRenderedAppIcon(
+                                    lastUpdateTime = lastUpdateTime,
+                                    versionCode = versionCode,
+                                    bitmap = fresh
+                                )
+                            }
+                            fresh
+                        }
+
+                        AppInfo(
+                            label = label,
+                            packageName = pkg,
+                            activityName = act,
+                            icon = iconBitmap,
+                            firstInstallTime = firstInstallTime,
+                            lastUpdateTime = lastUpdateTime
                         )
                     }
-                    fresh
                 }
-
-                AppInfo(
-                    label = label,
-                    packageName = pkg,
-                    activityName = act,
-                    icon = iconBitmap,
-                    firstInstallTime = firstInstallTime,
-                    lastUpdateTime = lastUpdateTime
-                )
-            }
-            .sortedBy { it.label.lowercase() }
-            .toList()
+            }.awaitAll()
+        }.sortedBy { it.label.lowercase() }
 
         // Prune cache entries for uninstalled/removed activities
         renderedAppIconCache.keys.retainAll(activeKeys)

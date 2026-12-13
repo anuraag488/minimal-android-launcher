@@ -289,7 +289,11 @@ fun HomeScreen(
             HorizontalPager(
                 state = pagerState,
                 key = { index -> state.pages.getOrNull(index)?.id ?: index },
-                beyondViewportPageCount = if (isDragActive) state.pages.size.coerceAtLeast(1) else 1,
+                beyondViewportPageCount = when {
+                    isDragActive -> state.pages.size.coerceAtLeast(1)
+                    state.pages.size <= 3 -> (state.pages.size - 1).coerceAtLeast(1)
+                    else -> 1
+                },
                 userScrollEnabled = state.pages.size > 1 && !isDragActive && resizingWidgetId == null,
                 modifier = Modifier
                     .weight(1f)
