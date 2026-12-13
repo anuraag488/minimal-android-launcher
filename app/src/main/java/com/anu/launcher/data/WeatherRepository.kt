@@ -386,6 +386,10 @@ object WeatherRepository {
         }.getOrNull()
     }
 
+    private fun extractOneCall4Record(root: JSONObject): JSONObject? {
+        return root.optJSONObject("data") ?: root.optJSONArray("data")?.optJSONObject(0)
+    }
+
     private fun fetchOpenWeatherMap(
         context: Context,
         apiKey: String,
@@ -400,11 +404,11 @@ object WeatherRepository {
         val requestUrl = Uri.Builder()
             .scheme("https")
             .authority("api.openweathermap.org")
-            .appendEncodedPath("data/2.5/weather")
+            .appendEncodedPath("data/4.0/onecall/current")
             .appendQueryParameter("lat", String.format(Locale.US, "%.5f", coords.latitude))
             .appendQueryParameter("lon", String.format(Locale.US, "%.5f", coords.longitude))
-            .appendQueryParameter("appid", apiKey)
             .appendQueryParameter("units", units)
+            .appendQueryParameter("appid", apiKey)
             .build()
             .toString()
 
@@ -425,28 +429,27 @@ object WeatherRepository {
                     JSONObject(body).optString("message")
                 }.getOrNull()?.takeIf { it.isNotBlank() }
                 return WeatherUiState.Error(
-                    message = apiMsg ?: "OpenWeatherMap error (HTTP $code)",
+                    message = apiMsg ?: "OpenWeatherMap One Call 4.0 error (HTTP $code)",
                     previous = previous
                 )
             }
 
             val root = JSONObject(body)
-            val mainObj = root.optJSONObject("main")
-            val degrees = mainObj?.optDouble("temp", Double.NaN) ?: Double.NaN
+            val dataObj = extractOneCall4Record(root)
+                ?: return WeatherUiState.Error("Weather data unavailable", previous = previous)
+            val degrees = dataObj.optDouble("temp", Double.NaN)
             if (degrees.isNaN()) {
                 return WeatherUiState.Error("Weather data unavailable", previous = previous)
             }
 
-            val feelsLike = mainObj?.optDouble("feels_like", Double.NaN)?.takeIf { !it.isNaN() }
-            val currentMaxTemp = mainObj?.optDouble("temp_max", Double.NaN)?.takeIf { !it.isNaN() }
-            val currentMinTemp = mainObj?.optDouble("temp_min", Double.NaN)?.takeIf { !it.isNaN() }
-            val humidity = if (mainObj != null && mainObj.has("humidity") && !mainObj.isNull("humidity")) {
-                mainObj.optInt("humidity", -1).takeIf { it in 0..100 }
+            val feelsLike = dataObj.optDouble("feels_like", Double.NaN).takeIf { !it.isNaN() }
+            val humidity = if (dataObj.has("humidity") && !dataObj.isNull("humidity")) {
+                dataObj.optInt("humidity", -1).takeIf { it in 0..100 }
             } else {
                 null
             }
 
-            val weatherArr = root.optJSONArray("weather")
+            val weatherArr = dataObj.optJSONArray("weather")
             val firstCond = weatherArr?.optJSONObject(0)
             val rawDesc = firstCond?.optString("description")?.trim().orEmpty()
                 .ifEmpty { firstCond?.optString("main")?.trim().orEmpty() }
@@ -460,7 +463,7 @@ object WeatherRepository {
                 null
             }
 
-            val windVal = root.optJSONObject("wind")?.optDouble("speed", Double.NaN)?.takeIf { !it.isNaN() }
+            val windVal = dataObj.optDouble("wind_speed", Double.NaN).takeIf { !it.isNaN() }
             val windSpeedText = windVal?.let { speed ->
                 if (useFahrenheit) {
                     "${speed.roundToInt()} mph"
@@ -470,14 +473,13 @@ object WeatherRepository {
             }
 
             val is24h = DateFormat.is24HourFormat(context)
-            val sysObj = root.optJSONObject("sys")
-            val sunriseSec = sysObj?.optLong("sunrise", 0L)?.takeIf { it > 0L }
-            val sunsetSec = sysObj?.optLong("sunset", 0L)?.takeIf { it > 0L }
+            val sunriseSec = dataObj.optLong("sunrise", 0L).takeIf { it > 0L }
+            val sunsetSec = dataObj.optLong("sunset", 0L).takeIf { it > 0L }
             val sunriseInstant = sunriseSec?.let { Instant.ofEpochSecond(it) }
             val sunsetInstant = sunsetSec?.let { Instant.ofEpochSecond(it) }
 
-            val owmForecast = if (includeForecastDetails) {
-                fetchOrGetCachedOwmForecast(
+            val owmDaily = if (includeForecastDetails) {
+                fetchOrGetCachedOwmDailyTimeline(
                     apiKey = apiKey,
                     latitude = coords.latitude,
                     longitude = coords.longitude,
@@ -488,17 +490,8 @@ object WeatherRepository {
                 CachedOwmForecast()
             }
 
-            val resolvedMaxTemp = owmForecast.maxTempDegrees?.let { maxOf(it, degrees) } ?: currentMaxTemp
-            val resolvedMinTemp = owmForecast.minTempDegrees?.let { minOf(it, degrees) } ?: currentMinTemp
-            val owmCity = root.optString("name")?.trim().orEmpty()
-            val resolvedLocationName = if (
-                coords.displayName.isBlank() ||
-                coords.displayName.matches(Regex("^-?\\d+(\\.\\d+)?,\\s*-?\\d+(\\.\\d+)?$"))
-            ) {
-                owmCity.ifEmpty { coords.displayName }
-            } else {
-                coords.displayName
-            }
+            val resolvedMaxTemp = owmDaily.maxTempDegrees?.let { maxOf(it, degrees) }
+            val resolvedMinTemp = owmDaily.minTempDegrees?.let { minOf(it, degrees) }
 
             return WeatherUiState.Loaded(
                 WeatherSnapshot(
@@ -510,13 +503,13 @@ object WeatherRepository {
                     conditionText = condText.ifEmpty { "Current weather" },
                     iconBitmap = iconBitmap,
                     humidityPercent = humidity,
-                    rainProbabilityPercent = owmForecast.rainProbabilityPercent,
+                    rainProbabilityPercent = owmDaily.rainProbabilityPercent,
                     windSpeedText = windSpeedText,
                     sunriseTimeText = sunriseInstant?.let { formatInstantLocalTime(it, is24h) } ?: previous?.sunriseTimeText,
                     sunsetTimeText = sunsetInstant?.let { formatInstantLocalTime(it, is24h) } ?: previous?.sunsetTimeText,
                     sunriseEpochMillis = sunriseInstant?.toEpochMilli() ?: previous?.sunriseEpochMillis,
                     sunsetEpochMillis = sunsetInstant?.toEpochMilli() ?: previous?.sunsetEpochMillis,
-                    locationName = resolvedLocationName,
+                    locationName = coords.displayName,
                     latitude = coords.latitude,
                     longitude = coords.longitude,
                     fetchedAtMillis = System.currentTimeMillis()
@@ -524,7 +517,7 @@ object WeatherRepository {
             )
         } catch (t: Throwable) {
             return WeatherUiState.Error(
-                message = t.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to fetch OpenWeatherMap weather",
+                message = t.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to fetch OpenWeatherMap One Call 4.0 weather",
                 previous = previous
             )
         } finally {
@@ -532,15 +525,16 @@ object WeatherRepository {
         }
     }
 
-    private fun fetchOrGetCachedOwmForecast(
+    private fun fetchOrGetCachedOwmDailyTimeline(
         apiKey: String,
         latitude: Double,
         longitude: Double,
         units: String,
         forceRefresh: Boolean
     ): CachedOwmForecast {
+        val dateKey = LocalDate.now().toString()
         val locKey = String.format(Locale.US, "%.1f,%.1f", latitude, longitude)
-        val cacheKey = "$locKey|$units"
+        val cacheKey = "$dateKey|$locKey|$units"
         val now = System.currentTimeMillis()
         val existingEntry = cachedOwmForecastEntry
         val existing = existingEntry?.forecast ?: CachedOwmForecast()
@@ -551,12 +545,12 @@ object WeatherRepository {
         val urlStr = Uri.Builder()
             .scheme("https")
             .authority("api.openweathermap.org")
-            .appendEncodedPath("data/2.5/forecast")
+            .appendEncodedPath("data/4.0/onecall/timeline/1day")
             .appendQueryParameter("lat", String.format(Locale.US, "%.5f", latitude))
             .appendQueryParameter("lon", String.format(Locale.US, "%.5f", longitude))
-            .appendQueryParameter("cnt", "8")
-            .appendQueryParameter("appid", apiKey)
+            .appendQueryParameter("cnt", "1")
             .appendQueryParameter("units", units)
+            .appendQueryParameter("appid", apiKey)
             .build()
             .toString()
 
@@ -572,26 +566,18 @@ object WeatherRepository {
                 return existing
             }
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val list = JSONObject(body).optJSONArray("list") ?: return existing
-            var popPercent: Int? = null
-            var maxT: Double? = null
-            var minT: Double? = null
-            for (i in 0 until list.length()) {
-                val entry = list.optJSONObject(i) ?: continue
-                if (i == 0 && entry.has("pop") && !entry.isNull("pop")) {
-                    val p = entry.optDouble("pop", Double.NaN)
-                    if (!p.isNaN()) {
-                        popPercent = (p * 100.0).roundToInt().coerceIn(0, 100)
-                    }
-                }
-                val m = entry.optJSONObject("main") ?: continue
-                val hi = m.optDouble("temp_max", Double.NaN).takeIf { !it.isNaN() }
-                    ?: m.optDouble("temp", Double.NaN).takeIf { !it.isNaN() }
-                val lo = m.optDouble("temp_min", Double.NaN).takeIf { !it.isNaN() }
-                    ?: m.optDouble("temp", Double.NaN).takeIf { !it.isNaN() }
-                if (hi != null) maxT = if (maxT == null) hi else maxOf(maxT, hi)
-                if (lo != null) minT = if (minT == null) lo else minOf(minT, lo)
+            val today = extractOneCall4Record(JSONObject(body)) ?: return existing
+
+            val popPercent = if (today.has("pop") && !today.isNull("pop")) {
+                val p = today.optDouble("pop", Double.NaN)
+                if (!p.isNaN()) (p * 100.0).roundToInt().coerceIn(0, 100) else null
+            } else {
+                null
             }
+            val tempObj = today.optJSONObject("temp")
+            val maxT = tempObj?.optDouble("max", Double.NaN)?.takeIf { !it.isNaN() }
+            val minT = tempObj?.optDouble("min", Double.NaN)?.takeIf { !it.isNaN() }
+
             val result = CachedOwmForecast(
                 rainProbabilityPercent = popPercent,
                 maxTempDegrees = maxT,

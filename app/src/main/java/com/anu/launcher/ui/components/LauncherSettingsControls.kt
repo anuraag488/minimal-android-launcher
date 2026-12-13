@@ -949,7 +949,7 @@ fun WeatherConfigDialog(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) {
-                        "Uses OpenWeatherMap Current Weather 2.5 API (api.openweathermap.org). Create a free API key at openweathermap.org and paste it below."
+                        "Uses OpenWeatherMap One Call 4.0 API (api.openweathermap.org/data/4.0/onecall). Requires a One Call subscription (includes 1,000 free calls/day)."
                     } else {
                         "Uses Google Maps Platform Weather API (weather.googleapis.com/v1/currentConditions:lookup). Enable \"Weather API\" on your Google Cloud project and paste your API key below."
                     },
@@ -1076,7 +1076,7 @@ fun WeatherConfigDialog(
                 )
                 Text(
                     text = if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) {
-                        "Choose which details appear below the current temperature (Sunrise/Sunset are included; High/Low & Precipitation use 1 cached forecast call)"
+                        "Choose which details appear below the current temperature (Sunrise/Sunset are included; High/Low & Precipitation use 1 cached One Call 4.0 daily timeline call)"
                     } else {
                         "Choose which details appear below the current temperature (Sunrise & Sunset use 1 daily forecast call)"
                     },
