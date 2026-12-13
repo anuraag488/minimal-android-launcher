@@ -494,7 +494,11 @@ fun HomeScreen(
                             val resolvedPx = if (maxPushDownPx > 0f) maxPushDownPx else pullUpPx
                             return with(density) { resolvedPx.toDp() }
                         }
-                        val extraCanvasPushDp = if (!pushBelowActive || notifCardsOnPage.isEmpty()) {
+                        val expandCanvasForDynamicNotif = state.settings.notificationDynamicHeight &&
+                            !isDragActive &&
+                            resizingWidgetId == null &&
+                            (state.settings.notificationPushContentBelow || page.verticalScrollEnabled)
+                        val extraCanvasPushDp = if (!expandCanvasForDynamicNotif || notifCardsOnPage.isEmpty()) {
                             0.dp
                         } else {
                             var maxBottomDp = baseCanvasHeightDp
@@ -840,9 +844,11 @@ fun HomeScreen(
                                         val isCardResizing = resizingWidgetId == item.id
                                         val useDynamic = state.settings.notificationDynamicHeight && !isCardResizing
                                         val isAutoMaxHeight = state.settings.notificationMaxHeightDp <= NotificationWidgetConfig.MAX_HEIGHT_AUTO
-                                        val availableBelowDp = if (state.settings.notificationPushContentBelow) {
+                                        val canExpandVertically = page.verticalScrollEnabled || state.settings.notificationPushContentBelow
+                                        val pageMaxHeightDp = subCellHeightDp * state.pageMaxSubRows(page)
+                                        val availableBelowDp = if (canExpandVertically) {
                                             if (isAutoMaxHeight) {
-                                                maxOf(baseCanvasHeightDp, 2400.dp)
+                                                maxOf(baseCanvasHeightDp, pageMaxHeightDp, 2400.dp)
                                             } else {
                                                 state.settings.notificationMaxHeightDp.dp
                                             }
@@ -854,11 +860,15 @@ fun HomeScreen(
                                         } else {
                                             minOf(state.settings.notificationMaxHeightDp.dp, availableBelowDp)
                                         }
+                                        val allowUnboundedDynamic = useDynamic && canExpandVertically
                                         val cardContainerModifier = if (useDynamic) {
                                             Modifier
                                                 .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row + animatedPushDp)
                                                 .width(subCellWidthDp * item.colSpan)
-                                                .wrapContentHeight()
+                                                .wrapContentHeight(
+                                                    align = Alignment.Top,
+                                                    unbounded = allowUnboundedDynamic
+                                                )
                                         } else {
                                             itemModifier
                                         }
@@ -872,11 +882,6 @@ fun HomeScreen(
                                             modifier = cardContainerModifier
                                                 .zIndex(if (isCardResizing) 10f else 0f)
                                                 .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
-                                                .onSizeChanged { sz ->
-                                                    if (useDynamic && sz.height > 0 && measuredNotifHeightsPx[item.id] != sz.height) {
-                                                        measuredNotifHeightsPx[item.id] = sz.height
-                                                    }
-                                                }
                                                 .onGloballyPositioned { coords ->
                                                     onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
                                                 }
@@ -930,7 +935,12 @@ fun HomeScreen(
                                                 },
                                                 onDragDelta = onHomeDragDelta,
                                                 onEndDrag = { onEndHomeDrag(false) },
-                                                onCancelDrag = onCancelHomeDrag
+                                                onCancelDrag = onCancelHomeDrag,
+                                                modifier = Modifier.onSizeChanged { sz ->
+                                                    if (useDynamic && sz.height > 0 && measuredNotifHeightsPx[item.id] != sz.height) {
+                                                        measuredNotifHeightsPx[item.id] = sz.height
+                                                    }
+                                                }
                                             )
                                         }
                                     }

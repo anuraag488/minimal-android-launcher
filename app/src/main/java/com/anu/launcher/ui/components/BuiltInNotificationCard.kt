@@ -42,7 +42,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,7 +62,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -956,10 +960,55 @@ fun BuiltInNotificationCard(
                 onSwipeDown = { latestSwipeDownHome?.invoke() },
                 onSwipeUp = { if (!hasLazyListItems) latestSwipeUpHome?.invoke() }
             )
-            val pinnedNotifShare = if (pinnedTopBlockTokens.size > 1) 0.36f else 0.48f
-            val pinnedNotifMaxHeightDp = (cardMaxHeightDp * pinnedNotifShare)
-                .coerceAtMost(340.dp)
-                .coerceAtLeast(minOf(96.dp, cardMaxHeightDp * 0.45f))
+            val otherPinnedHeightsPx = remember(item.id) { mutableStateMapOf<String, Int>() }
+            var notifHeaderHeightPx by remember(item.id) { mutableIntStateOf(0) }
+            val bottomNaturalHeightPx by remember(notifListState) {
+                derivedStateOf {
+                    val info = notifListState.layoutInfo
+                    if (info.totalItemsCount == 0) {
+                        0
+                    } else if (info.visibleItemsInfo.isEmpty()) {
+                        Int.MAX_VALUE
+                    } else if (
+                        !notifListState.canScrollForward &&
+                        notifListState.firstVisibleItemIndex == 0 &&
+                        notifListState.firstVisibleItemScrollOffset == 0
+                    ) {
+                        val last = info.visibleItemsInfo.last()
+                        last.offset + last.size + info.afterContentPadding
+                    } else {
+                        Int.MAX_VALUE
+                    }
+                }
+            }
+            val outerPadDpVal = if (isResizing) 9.dp else outerPaddingDp.coerceIn(
+                LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
+                LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
+            ).dp
+            val otherPinnedSumPx = pinnedTopBlockTokens
+                .filter { it != SmartHubSectionKeys.NOTIFICATIONS }
+                .sumOf { otherPinnedHeightsPx[it] ?: 0 }
+            val pinnedSpacingCount = (pinnedTopBlockTokens.size - 1).coerceAtLeast(0) +
+                (if (showHeaderRow && effectiveExpanded) 1 else 0) +
+                (if (hasLazyListItems) 1 else 0)
+            val fixedAboveListsDp = (outerPadDpVal * 2) + (innerPadDp * 2) +
+                with(baseDensity) { (otherPinnedSumPx + if (showHeaderRow) notifHeaderHeightPx else 0).toDp() } +
+                (itemSpacingDp * pinnedSpacingCount)
+            val remainingForListsDp = (cardMaxHeightDp - fixedAboveListsDp).coerceAtLeast(120.dp)
+            val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
+            val isUnconstrainedDynamic = useDynamicSizing && cardMaxHeightDp > screenHeightDp
+            val pinnedNotifMaxHeightDp = if (isUnconstrainedDynamic) {
+                remainingForListsDp
+            } else {
+                val defaultBottomReserve = remainingForListsDp * 0.40f
+                val bottomNeededDp = if (bottomNaturalHeightPx == Int.MAX_VALUE) {
+                    defaultBottomReserve
+                } else {
+                    with(baseDensity) { bottomNaturalHeightPx.toDp() } + 4.dp
+                }
+                val effectiveBottomReserve = minOf(bottomNeededDp, defaultBottomReserve)
+                (remainingForListsDp - effectiveBottomReserve).coerceAtLeast(96.dp)
+            }
 
             // Unified layout: pinned Smart Hub sections stay fixed in order above the scrollable LazyColumn.
             if (pinnedTopBlockTokens.isNotEmpty()) {
@@ -969,42 +1018,62 @@ fun BuiltInNotificationCard(
                     }
                     when {
                         pinnedTok == SmartHubSectionKeys.WEATHER_CALENDAR -> {
-                            WeatherCalendarCombinedCard(
-                                showWeather = showWeather,
-                                weatherState = weatherState,
-                                showCalendar = showCalendar,
-                                hasCalendarPermission = hasCalendarPermission,
-                                upcomingEvents = upcomingEvents,
-                                onRefreshWeather = onRefreshWeather,
-                                onConfigureWeather = onConfigureWeather,
-                                onRequestLocationPermission = onRequestLocationPermission,
-                                onOpenWeatherDetails = onOpenWeatherDetails,
-                                onRequestCalendarPermission = onRequestCalendarPermission,
-                                onOpenCalendarEvent = onOpenCalendarEvent,
-                                onOpenCalendarApp = onOpenCalendarApp,
-                                cardCornerRadius = innerRadius,
-                                onLongPress = onLongPressCard
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onSizeChanged { sz ->
+                                        if (otherPinnedHeightsPx[pinnedTok] != sz.height) {
+                                            otherPinnedHeightsPx[pinnedTok] = sz.height
+                                        }
+                                    }
+                            ) {
+                                WeatherCalendarCombinedCard(
+                                    showWeather = showWeather,
+                                    weatherState = weatherState,
+                                    showCalendar = showCalendar,
+                                    hasCalendarPermission = hasCalendarPermission,
+                                    upcomingEvents = upcomingEvents,
+                                    onRefreshWeather = onRefreshWeather,
+                                    onConfigureWeather = onConfigureWeather,
+                                    onRequestLocationPermission = onRequestLocationPermission,
+                                    onOpenWeatherDetails = onOpenWeatherDetails,
+                                    onRequestCalendarPermission = onRequestCalendarPermission,
+                                    onOpenCalendarEvent = onOpenCalendarEvent,
+                                    onOpenCalendarApp = onOpenCalendarApp,
+                                    cardCornerRadius = innerRadius,
+                                    onLongPress = onLongPressCard
+                                )
+                            }
                         }
                         pinnedTok == SmartHubSectionKeys.NOTIFICATIONS -> {
                             if (showHeaderRow) {
-                                NotificationsSectionHeader(
-                                    count = containerNotifications.size,
-                                    snoozedCount = behavior.snoozedCount,
-                                    clearableCount = clearableCount,
-                                    hasAccess = hasNotificationAccess,
-                                    expanded = effectiveExpanded,
-                                    transparentBackground = hideOuterBackground,
-                                    onToggleExpanded = onToggleNotificationsExpanded,
-                                    cardCornerRadius = innerRadius,
-                                    badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
-                                    onOpenSnoozedQueue = behavior.onOpenSnoozedQueue,
-                                    onOpenHistory = behavior.onOpenNotificationHistory,
-                                    onOpenRules = behavior.onOpenNotificationRules,
-                                    onOpenSettings = behavior.onOpenSettings,
-                                    onClearAll = onClearAllClearable,
-                                    onLongPress = onLongPressCard
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .onSizeChanged { sz ->
+                                            if (notifHeaderHeightPx != sz.height) {
+                                                notifHeaderHeightPx = sz.height
+                                            }
+                                        }
+                                ) {
+                                    NotificationsSectionHeader(
+                                        count = containerNotifications.size,
+                                        snoozedCount = behavior.snoozedCount,
+                                        clearableCount = clearableCount,
+                                        hasAccess = hasNotificationAccess,
+                                        expanded = effectiveExpanded,
+                                        transparentBackground = hideOuterBackground,
+                                        onToggleExpanded = onToggleNotificationsExpanded,
+                                        cardCornerRadius = innerRadius,
+                                        badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
+                                        onOpenSnoozedQueue = behavior.onOpenSnoozedQueue,
+                                        onOpenHistory = behavior.onOpenNotificationHistory,
+                                        onOpenRules = behavior.onOpenNotificationRules,
+                                        onOpenSettings = behavior.onOpenSettings,
+                                        onClearAll = onClearAllClearable,
+                                        onLongPress = onLongPressCard
+                                    )
+                                }
                             }
                             if (effectiveExpanded) {
                                 if (showHeaderRow) {
@@ -1071,51 +1140,71 @@ fun BuiltInNotificationCard(
                         SmartHubSectionKeys.containerIdFrom(pinnedTok) != null -> {
                             val cid = SmartHubSectionKeys.containerIdFrom(pinnedTok)!!
                             visibleQuickContainersById[cid]?.let { container ->
-                                NotificationCardQuickContainerCard(
-                                    container = container,
-                                    bridge = quickHub,
-                                    cardCornerRadius = innerRadius,
-                                    cardId = item.id,
-                                    onLongPressCard = onLongPressCard,
-                                    preResolvedItems = resolvedQuickContainerItems[container.id]
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .onSizeChanged { sz ->
+                                            if (otherPinnedHeightsPx[pinnedTok] != sz.height) {
+                                                otherPinnedHeightsPx[pinnedTok] = sz.height
+                                            }
+                                        }
+                                ) {
+                                    NotificationCardQuickContainerCard(
+                                        container = container,
+                                        bridge = quickHub,
+                                        cardCornerRadius = innerRadius,
+                                        cardId = item.id,
+                                        onLongPressCard = onLongPressCard,
+                                        preResolvedItems = resolvedQuickContainerItems[container.id]
+                                    )
+                                }
                             }
                         }
                         SmartHubSectionKeys.widgetIdFrom(pinnedTok) != null -> {
                             val wid = SmartHubSectionKeys.widgetIdFrom(pinnedTok)!!
                             activeHubWidgetsById[wid]?.let { hubWidget ->
-                                SmartHubAppWidgetCard(
-                                    hubWidget = hubWidget,
-                                    appWidgetHost = appWidgetHost,
-                                    appWidgetManager = appWidgetManager,
-                                    cardCornerRadius = innerRadius,
-                                    cardId = item.id,
-                                    editingSlotToken = quickHub.editingSmartHubWidgetId,
-                                    onSetEditingSlotToken = { tok -> quickHub.onSetEditingSmartHubWidgetId(tok) },
-                                    defaultPaddingDp = quickHub.launcherState.settings.widgetPaddingDp,
-                                    onLongPressCard = onLongPressCard,
-                                    onAddWidgetToContainer = {
-                                        quickHub.onAddWidgetToSmartHubContainer(hubWidget.id)
-                                    },
-                                    onResizeSlotDeltaDp = { slotId, delta ->
-                                        quickHub.onResizeSmartHubWidgetSlot(hubWidget.id, slotId, delta)
-                                    },
-                                    onCycleSlotWidth = { slotId, nextSpan ->
-                                        quickHub.onCycleSmartHubWidgetSlotWidth(hubWidget.id, slotId, nextSpan)
-                                    },
-                                    onWidgetSettingsClick = { appWidgetId ->
-                                        quickHub.onOpenSmartHubWidgetSettings(appWidgetId)
-                                    },
-                                    onToggleSlotRemovePadding = { slotId ->
-                                        quickHub.onToggleSmartHubWidgetSlotPadding(hubWidget.id, slotId)
-                                    },
-                                    onRebindSlotClick = { slot ->
-                                        quickHub.onRebindSmartHubWidgetSlot(hubWidget.id, slot)
-                                    },
-                                    onRemoveSlot = { slotId ->
-                                        quickHub.onDeleteSmartHubWidgetSlot(hubWidget.id, slotId)
-                                    }
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .onSizeChanged { sz ->
+                                            if (otherPinnedHeightsPx[pinnedTok] != sz.height) {
+                                                otherPinnedHeightsPx[pinnedTok] = sz.height
+                                            }
+                                        }
+                                ) {
+                                    SmartHubAppWidgetCard(
+                                        hubWidget = hubWidget,
+                                        appWidgetHost = appWidgetHost,
+                                        appWidgetManager = appWidgetManager,
+                                        cardCornerRadius = innerRadius,
+                                        cardId = item.id,
+                                        editingSlotToken = quickHub.editingSmartHubWidgetId,
+                                        onSetEditingSlotToken = { tok -> quickHub.onSetEditingSmartHubWidgetId(tok) },
+                                        defaultPaddingDp = quickHub.launcherState.settings.widgetPaddingDp,
+                                        onLongPressCard = onLongPressCard,
+                                        onAddWidgetToContainer = {
+                                            quickHub.onAddWidgetToSmartHubContainer(hubWidget.id)
+                                        },
+                                        onResizeSlotDeltaDp = { slotId, delta ->
+                                            quickHub.onResizeSmartHubWidgetSlot(hubWidget.id, slotId, delta)
+                                        },
+                                        onCycleSlotWidth = { slotId, nextSpan ->
+                                            quickHub.onCycleSmartHubWidgetSlotWidth(hubWidget.id, slotId, nextSpan)
+                                        },
+                                        onWidgetSettingsClick = { appWidgetId ->
+                                            quickHub.onOpenSmartHubWidgetSettings(appWidgetId)
+                                        },
+                                        onToggleSlotRemovePadding = { slotId ->
+                                            quickHub.onToggleSmartHubWidgetSlotPadding(hubWidget.id, slotId)
+                                        },
+                                        onRebindSlotClick = { slot ->
+                                            quickHub.onRebindSmartHubWidgetSlot(hubWidget.id, slot)
+                                        },
+                                        onRemoveSlot = { slotId ->
+                                            quickHub.onDeleteSmartHubWidgetSlot(hubWidget.id, slotId)
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
