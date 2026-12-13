@@ -287,7 +287,7 @@ private fun WeatherSidePane(
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Add Google Weather API key",
+                        text = "Add Weather API key",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textMuted,
                         maxLines = 2,
@@ -327,13 +327,13 @@ private fun WeatherSidePane(
                             Spacer(modifier = Modifier.width(8.dp))
                             Column {
                                 Text(
-                                    text = "Google Weather",
+                                    text = "Weather",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = palette.textPrimary,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "Tap to add your Google Weather API key",
+                                    text = "Tap to configure Weather provider & API key",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.textMuted,
                                     maxLines = 1,

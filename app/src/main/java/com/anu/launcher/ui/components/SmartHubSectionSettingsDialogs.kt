@@ -140,7 +140,7 @@ fun SmartHubWeatherCalendarSettingsDialog(
                 HorizontalDivider(color = palette.divider)
 
                 SettingToggleRow(
-                    title = "Show weather (Google Weather API)",
+                    title = "Show weather (${settings.weatherProvider.label})",
                     subtitle = "Display live temperature, feels-like & rain chance",
                     checked = settings.showWeatherInNotificationCard,
                     onCheckedChange = { stateHolder.setShowWeatherInNotificationCard(it) }
@@ -148,8 +148,8 @@ fun SmartHubWeatherCalendarSettingsDialog(
 
                 if (settings.showWeatherInNotificationCard) {
                     val weatherConfigLabel = buildString {
-                        append("Google Weather API & location (")
-                        append(if (settings.weatherApiKey.isNotBlank()) "Key set" else "Set API key")
+                        append("${settings.weatherProvider.label} & location (")
+                        append(if (settings.activeWeatherApiKey.isNotBlank()) "Key set" else "Set API key")
                         if (settings.weatherManualLocation.isNotBlank()) {
                             append(" • ${settings.weatherManualLocation}")
                         }

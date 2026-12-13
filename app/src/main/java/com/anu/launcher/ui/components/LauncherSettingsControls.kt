@@ -61,6 +61,7 @@ import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.WeatherConfig
+import com.anu.launcher.model.WeatherProviderOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import kotlin.math.roundToInt
 
@@ -835,7 +836,9 @@ internal fun ExtractedWallpaperColorsStrip(
 
 @Composable
 fun WeatherConfigDialog(
+    currentProvider: WeatherProviderOption = WeatherProviderOption.GOOGLE,
     currentApiKey: String,
+    currentOpenWeatherApiKey: String = "",
     currentManualLocation: String,
     currentUseFahrenheit: Boolean,
     currentUpdateIntervalMinutes: Int,
@@ -850,7 +853,9 @@ fun WeatherConfigDialog(
     onDismiss: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onSave: (
+        provider: WeatherProviderOption,
         apiKey: String,
+        openWeatherApiKey: String,
         manualLocation: String,
         useFahrenheit: Boolean,
         updateIntervalMinutes: Int,
@@ -863,7 +868,9 @@ fun WeatherConfigDialog(
         showSunset: Boolean
     ) -> Unit
 ) {
-    var apiKey by remember(currentApiKey) { mutableStateOf(currentApiKey) }
+    var provider by remember(currentProvider) { mutableStateOf(currentProvider) }
+    var googleApiKey by remember(currentApiKey) { mutableStateOf(currentApiKey) }
+    var openWeatherApiKey by remember(currentOpenWeatherApiKey) { mutableStateOf(currentOpenWeatherApiKey) }
     var manualLocation by remember(currentManualLocation) { mutableStateOf(currentManualLocation) }
     var useFahrenheit by remember(currentUseFahrenheit) { mutableStateOf(currentUseFahrenheit) }
     var updateIntervalMinutes by remember(currentUpdateIntervalMinutes) { mutableStateOf(currentUpdateIntervalMinutes) }
@@ -894,27 +901,85 @@ fun WeatherConfigDialog(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Google Weather Settings",
+                        text = "Weather Settings",
                         style = MaterialTheme.typography.titleLarge,
                         color = palette.textPrimary
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Uses Google Maps Platform Weather API (weather.googleapis.com/v1/currentConditions:lookup). Enable \"Weather API\" on your Google Cloud project and paste your API key below.",
+                    text = "Weather provider",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textPrimary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WeatherProviderOption.entries.forEach { opt ->
+                        val isSel = opt == provider
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isSel) palette.primaryContainer else palette.cardSurfaceSubtle)
+                                .border(
+                                    width = if (isSel) 1.5.dp else 1.dp,
+                                    color = if (isSel) palette.primary else palette.borderSubtle,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .clickable { provider = opt }
+                                .padding(vertical = 9.dp, horizontal = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = opt.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSel) palette.onPrimaryContainer else palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) {
+                        "Uses OpenWeatherMap Current Weather 2.5 API (api.openweathermap.org). Create a free API key at openweathermap.org and paste it below."
+                    } else {
+                        "Uses Google Maps Platform Weather API (weather.googleapis.com/v1/currentConditions:lookup). Enable \"Weather API\" on your Google Cloud project and paste your API key below."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textMuted
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+                val activeKeyInput = if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) openWeatherApiKey else googleApiKey
                 OutlinedTextField(
-                    value = apiKey,
-                    onValueChange = { apiKey = it },
+                    value = activeKeyInput,
+                    onValueChange = { next ->
+                        if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) {
+                            openWeatherApiKey = next
+                        } else {
+                            googleApiKey = next
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("Google Weather API Key") },
-                    placeholder = { Text("AIza...") }
+                    label = {
+                        Text(
+                            if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) "OpenWeatherMap API Key" else "Google Weather API Key"
+                        )
+                    },
+                    placeholder = {
+                        Text(
+                            if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) "32-character API key" else "AIza..."
+                        )
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -1010,7 +1075,11 @@ fun WeatherConfigDialog(
                     color = palette.textPrimary
                 )
                 Text(
-                    text = "Choose which details appear below the current temperature (Sunrise & Sunset use 1 daily forecast call)",
+                    text = if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) {
+                        "Choose which details appear below the current temperature (Sunrise/Sunset are included; High/Low & Precipitation use 1 cached forecast call)"
+                    } else {
+                        "Choose which details appear below the current temperature (Sunrise & Sunset use 1 daily forecast call)"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textMuted
                 )
@@ -1094,7 +1163,9 @@ fun WeatherConfigDialog(
                     TextButton(
                         onClick = {
                             onSave(
-                                apiKey.trim(),
+                                provider,
+                                googleApiKey.trim(),
+                                openWeatherApiKey.trim(),
                                 manualLocation.trim(),
                                 useFahrenheit,
                                 updateIntervalMinutes,

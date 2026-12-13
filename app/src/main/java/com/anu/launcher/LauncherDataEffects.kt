@@ -103,7 +103,8 @@ internal fun LauncherDataEffects(
         hasNotificationCardOnHome,
         anyNotificationCardShowsWeatherCalendar,
         launcherState.settings.showWeatherInNotificationCard,
-        launcherState.settings.weatherApiKey,
+        launcherState.settings.weatherProvider,
+        launcherState.settings.activeWeatherApiKey,
         weatherRefreshIntervalMs,
         ui.weatherState
     ) {
@@ -116,7 +117,7 @@ internal fun LauncherDataEffects(
         ) {
             return@LaunchedEffect
         }
-        if (launcherState.settings.weatherApiKey.isBlank()) return@LaunchedEffect
+        if (launcherState.settings.activeWeatherApiKey.isBlank()) return@LaunchedEffect
         val loaded = (ui.weatherState as? WeatherUiState.Loaded)?.snapshot ?: return@LaunchedEffect
         val nowMs = System.currentTimeMillis()
         val elapsed = (nowMs - loaded.fetchedAtMillis).coerceAtLeast(0L)
@@ -138,16 +139,19 @@ internal fun LauncherDataEffects(
     }
 
     val includeSunTimes = launcherState.settings.weatherShowSunrise || launcherState.settings.weatherShowSunset
+    val includeOwmForecast = launcherState.settings.weatherShowHighLow || launcherState.settings.weatherShowPrecipitation
 
     LaunchedEffect(
         isActivityStarted,
         hasNotificationCardOnHome,
         anyNotificationCardShowsWeatherCalendar,
         launcherState.settings.showWeatherInNotificationCard,
-        launcherState.settings.weatherApiKey,
+        launcherState.settings.weatherProvider,
+        launcherState.settings.activeWeatherApiKey,
         launcherState.settings.weatherUseFahrenheit,
         launcherState.settings.weatherManualLocation,
         includeSunTimes,
+        includeOwmForecast,
         weatherRefreshIntervalMs,
         hasLocationPermission,
         ui.weatherRefreshTick,
@@ -159,7 +163,8 @@ internal fun LauncherDataEffects(
             return@LaunchedEffect
         }
 
-        val configKey = "${settings.weatherApiKey}|${settings.weatherUseFahrenheit}|${settings.weatherManualLocation}|$hasLocationPermission|$includeSunTimes"
+        val activeKey = settings.activeWeatherApiKey
+        val configKey = "${settings.weatherProvider.storageKey}|$activeKey|${settings.weatherUseFahrenheit}|${settings.weatherManualLocation}|$hasLocationPermission|$includeSunTimes|$includeOwmForecast"
         val prevSnapshot = when (val cur = ui.weatherState) {
             is WeatherUiState.Loaded -> cur.snapshot
             is WeatherUiState.Error -> cur.previous
@@ -192,7 +197,7 @@ internal fun LauncherDataEffects(
 
         ui.lastHandledWeatherRefreshTick = ui.weatherRefreshTick
 
-        if (settings.weatherApiKey.isBlank()) {
+        if (activeKey.isBlank()) {
             ui.lastWeatherFetchKey = configKey
             ui.weatherState = WeatherUiState.MissingApiKey
             return@LaunchedEffect
@@ -208,12 +213,14 @@ internal fun LauncherDataEffects(
         ui.weatherState = WeatherUiState.Loading(previous = if (isConfigChanged) null else prevSnapshot)
         ui.weatherState = WeatherRepository.fetchCurrentWeather(
             context = context,
-            apiKey = settings.weatherApiKey,
+            apiKey = activeKey,
             useFahrenheit = settings.weatherUseFahrenheit,
             manualLocation = settings.weatherManualLocation,
             previous = if (isConfigChanged) null else prevSnapshot,
             forceFreshLocation = isManualRefresh,
-            includeSunTimes = includeSunTimes
+            includeSunTimes = includeSunTimes,
+            provider = settings.weatherProvider,
+            includeForecastDetails = includeOwmForecast
         )
     }
 

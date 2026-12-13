@@ -35,6 +35,7 @@ import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.WeatherConfig
+import com.anu.launcher.model.WeatherProviderOption
 import org.json.JSONArray
 import org.json.JSONObject
 import com.anu.launcher.model.MostUsedConfig
@@ -473,7 +474,9 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         widgetBlurGrainEnabled = settingsObj?.optBoolean("widgetBlurGrainEnabled", true) ?: true,
         showWidgetBorders = settingsObj?.optBoolean("showWidgetBorders", true) ?: true,
         showWeatherInNotificationCard = settingsObj?.optBoolean("showWeatherInNotificationCard", true) ?: true,
+        weatherProvider = WeatherProviderOption.fromStorageKey(settingsObj?.optString("weatherProvider")),
         weatherApiKey = settingsObj?.optString("weatherApiKey", "") ?: "",
+        openWeatherApiKey = settingsObj?.optString("openWeatherApiKey", "") ?: "",
         weatherUseFahrenheit = settingsObj?.optBoolean("weatherUseFahrenheit", false) ?: false,
         weatherManualLocation = settingsObj?.optString("weatherManualLocation", "") ?: "",
         weatherUpdateIntervalMinutes = (
@@ -671,7 +674,9 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("widgetBlurGrainEnabled", settings.widgetBlurGrainEnabled)
         put("showWidgetBorders", settings.showWidgetBorders)
         put("showWeatherInNotificationCard", settings.showWeatherInNotificationCard)
+        put("weatherProvider", settings.weatherProvider.storageKey)
         put("weatherApiKey", settings.weatherApiKey)
+        put("openWeatherApiKey", settings.openWeatherApiKey)
         put("weatherUseFahrenheit", settings.weatherUseFahrenheit)
         put("weatherManualLocation", settings.weatherManualLocation)
         put("weatherUpdateIntervalMinutes", settings.weatherUpdateIntervalMinutes)

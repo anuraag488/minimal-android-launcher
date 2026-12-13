@@ -981,6 +981,20 @@ object NotificationWidgetConfig {
     }
 }
 
+enum class WeatherProviderOption(
+    val storageKey: String,
+    val label: String
+) {
+    GOOGLE("google", "Google Weather"),
+    OPEN_WEATHER_MAP("openweathermap", "OpenWeatherMap");
+
+    companion object {
+        fun fromStorageKey(key: String?): WeatherProviderOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: GOOGLE
+        }
+    }
+}
+
 object WeatherConfig {
     const val DEFAULT_UPDATE_INTERVAL_MINUTES = 60
     const val MIN_UPDATE_INTERVAL_MINUTES = 15
@@ -2136,7 +2150,9 @@ data class LauncherSettings(
     val widgetBlurGrainEnabled: Boolean = true,
     val showWidgetBorders: Boolean = true,
     val showWeatherInNotificationCard: Boolean = true,
+    val weatherProvider: WeatherProviderOption = WeatherProviderOption.GOOGLE,
     val weatherApiKey: String = "",
+    val openWeatherApiKey: String = "",
     val weatherUseFahrenheit: Boolean = false,
     val weatherManualLocation: String = "",
     val weatherUpdateIntervalMinutes: Int = WeatherConfig.DEFAULT_UPDATE_INTERVAL_MINUTES,
@@ -2154,6 +2170,12 @@ data class LauncherSettings(
     val swipeDownHomeAction: HomeGestureAction = HomeGestureAction.OPEN_SEARCH,
     val drawerSwipeDownToClose: Boolean = true
 ) {
+    val activeWeatherApiKey: String
+        get() = when (weatherProvider) {
+            WeatherProviderOption.GOOGLE -> weatherApiKey
+            WeatherProviderOption.OPEN_WEATHER_MAP -> openWeatherApiKey
+        }
+
     val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
     val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE
 

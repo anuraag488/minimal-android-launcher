@@ -54,6 +54,7 @@ import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.WeatherConfig
+import com.anu.launcher.model.WeatherProviderOption
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -1352,7 +1353,9 @@ class LauncherStateHolder(
     }
 
     fun setWeatherConfig(
+        provider: WeatherProviderOption = state.settings.weatherProvider,
         apiKey: String,
+        openWeatherApiKey: String = state.settings.openWeatherApiKey,
         manualLocation: String,
         useFahrenheit: Boolean,
         updateIntervalMinutes: Int = state.settings.weatherUpdateIntervalMinutes,
@@ -1371,7 +1374,9 @@ class LauncherStateHolder(
         update {
             it.copy(
                 settings = it.settings.copy(
+                    weatherProvider = provider,
                     weatherApiKey = apiKey.trim(),
+                    openWeatherApiKey = openWeatherApiKey.trim(),
                     weatherManualLocation = manualLocation.trim(),
                     weatherUseFahrenheit = useFahrenheit,
                     weatherUpdateIntervalMinutes = clampedInterval,

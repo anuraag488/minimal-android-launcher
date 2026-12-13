@@ -153,7 +153,7 @@ object DebugLogExporter {
             appendLine("Folders: sections=${settings.showFolderSections}, mostUsedSections=${settings.showMostUsedFolderSections}, hideMode=${settings.hideFolderAppsMode.storageKey}, hideHighlights=${settings.hideFolderAppsInDrawerHighlights}")
             appendLine("Gestures: doubleTap=${settings.doubleTapHomeAction.storageKey}, swipeUp=${settings.swipeUpHomeAction.storageKey}, swipeDown=${settings.swipeDownHomeAction.storageKey}, drawerSwipeClose=${settings.drawerSwipeDownToClose}")
             appendLine("Icons: size=${settings.iconSizePercent}%, shape=${settings.iconShape.storageKey}, normalizeSizes=${settings.normalizeIconSizes}, reshapeLegacy=${settings.reshapeLegacyIcons}, widgetPaddingDp=${settings.widgetPaddingDp}dp")
-            appendLine("Weather: enabled=${settings.showWeatherInNotificationCard}, apiKey=${if (settings.weatherApiKey.isBlank()) "<empty>" else "<set>"}, manualLocation=${if (settings.weatherManualLocation.isBlank()) "<empty>" else "<set>"}, intervalMin=${settings.weatherUpdateIntervalMinutes}")
+            appendLine("Weather: enabled=${settings.showWeatherInNotificationCard}, provider=${settings.weatherProvider.storageKey}, apiKey=${if (settings.activeWeatherApiKey.isBlank()) "<empty>" else "<set>"}, manualLocation=${if (settings.weatherManualLocation.isBlank()) "<empty>" else "<set>"}, intervalMin=${settings.weatherUpdateIntervalMinutes}")
             appendLine()
 
             appendLine("=== Recent Process Exit Reasons (OS Kills / ANRs / Crashes) ===")

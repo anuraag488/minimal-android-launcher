@@ -154,7 +154,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
 
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Smart Hub sections, containers & 3rd-party widgets", "smart hub reorder sections weather calendar notifications third party widgets auto collapse pinned most used recently used folders folder contents horizontal strip chips manual split include item types apps shortcuts contacts"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notifications container settings (include/exclude apps, pin)", "smart hub notifications include exclude filter apps pin swipe snooze preview rules history"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Weather & Calendar container settings", "google weather api temperature forecast location upcoming calendar events pin"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Weather & Calendar container settings", "google weather openweathermap owm api key temperature forecast location upcoming calendar events pin"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Dynamic height, auto max height & push content below", "auto size max height"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Auto-collapse containers on Back press", "smart hub back button collapse fold"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Smart Hub padding & hide background", "0dp transparent background"),

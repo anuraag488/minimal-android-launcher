@@ -487,7 +487,8 @@ private fun renderNormalizedFromRawBitmap(
         val maskPath = createIconMaskPath(iconShape, sizePx.toFloat())
         val save = outCanvas.save()
         outCanvas.clipPath(maskPath)
-        val plateColor = if (metrics.avgLuminance < 0.56) 0xFFF5F7FB.toInt() else 0xFF1E293B.toInt()
+        // Always use a light adaptive plate (soft cool light gray for near-white glyphs so they stay crisp)
+        val plateColor = if (metrics.avgLuminance >= 0.88) 0xFFE6ECF5.toInt() else 0xFFF5F7FB.toInt()
 
         val isSquareFullBleed = metrics.aspectRatio >= 0.88f &&
             metrics.solidBboxFillRatio >= 0.88f &&

@@ -387,7 +387,10 @@ internal fun LauncherRoot(
             ui.openFolderTarget != null -> ui.openFolderTarget = null
             ui.editingSmartHubWidgetId != null -> ui.editingSmartHubWidgetId = null
             ui.resizingWidgetId != null -> ui.resizingWidgetId = null
-            ui.drawerSearchQuery.isNotEmpty() -> ui.drawerSearchQuery = ""
+            ui.drawerSearchQuery.isNotEmpty() -> {
+                ui.drawerSearchQuery = ""
+                closeFullDrawerSearchOverlayAction?.invoke()
+            }
             closeFullDrawerSearchOverlayAction != null -> closeFullDrawerSearchOverlayAction()
             ui.drawerAzFilterLetter != null -> ui.drawerAzFilterLetter = null
             ui.drawerFilterMode != DrawerFilterMode.ALL -> ui.drawerFilterMode = DrawerFilterMode.ALL
@@ -408,11 +411,16 @@ internal fun LauncherRoot(
                 ui.focusedDrawerWidgetId = null
                 keyboardController?.hide()
                 focusManager.clearFocus()
+                ui.drawerWidgetSearchOverlayClosers[activeSearchWidgetId]?.second?.invoke()
             }
             ui.focusedDrawerWidgetId != null -> {
+                val prevFocused = ui.focusedDrawerWidgetId
                 ui.focusedDrawerWidgetId = null
                 keyboardController?.hide()
                 focusManager.clearFocus()
+                if (prevFocused != null) {
+                    ui.drawerWidgetSearchOverlayClosers[prevFocused]?.second?.invoke()
+                }
             }
             closeWidgetSearchOverlayAction != null -> closeWidgetSearchOverlayAction()
             activeAzWidgetId != null -> {

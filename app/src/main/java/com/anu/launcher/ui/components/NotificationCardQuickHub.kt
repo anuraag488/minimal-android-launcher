@@ -1,6 +1,7 @@
 package com.anu.launcher.ui.components
 
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -1287,10 +1288,29 @@ internal fun NotificationCardFloatingSearchCluster(
     val latestSlideAction by rememberUpdatedState(settings.floatingSearchSlideAction)
     val latestButtonOrder by rememberUpdatedState(buttonOrder)
 
+    fun collapseSearchCluster() {
+        showExtraButtons = false
+        sortMenuExpanded = false
+        filterMenuExpanded = false
+        overflowMenuExpanded = false
+        hoveredExtraButton = null
+    }
+
     fun collapseExtrasIfNoMenuOpen() {
         if (!sortMenuExpanded && !filterMenuExpanded && !overflowMenuExpanded) {
             showExtraButtons = false
         }
+    }
+
+    val isLauncherStarted = LocalIsLauncherStarted.current
+    LaunchedEffect(isLauncherStarted) {
+        if (!isLauncherStarted) {
+            collapseSearchCluster()
+        }
+    }
+
+    BackHandler(enabled = showExtraButtons || sortMenuExpanded || filterMenuExpanded || overflowMenuExpanded) {
+        collapseSearchCluster()
     }
 
     @Composable
