@@ -621,7 +621,7 @@ enum class DrawerSectionOption(
     FOLDERS("folders", "Folders"),
     NOTIFICATIONS("notifications", "Notifications"),
     MOST_USED("most_used", "Most Used"),
-    RECENT_SEARCHES("recent_searches", "Recently Searched"),
+    RECENT_SEARCHES("recent_searches", "Recently Used"),
     OTHER_APPS("other_apps", "Other Apps");
 
     companion object {
@@ -982,8 +982,9 @@ enum class NotificationCardContainerSource(
 ) {
     PINNED("pinned", "Pinned"),
     MOST_USED("most_used", "Most Used"),
-    RECENT_SEARCHES("recent_searches", "Recently Searched"),
+    RECENT_SEARCHES("recent_searches", "Recently Used"),
     FOLDERS("folders", "Folders"),
+    FOLDER_CONTENTS("folder_contents", "Folder contents"),
     NOTIFICATIONS("notifications", "Notified Apps"),
     MANUAL("manual", "Manual picks");
 
@@ -1196,7 +1197,8 @@ data class NotificationCardItemContainer(
     val excludedItemTokens: List<String> = emptyList(),
     val chipSizePercent: Int? = null,
     val chipColumns: Int = CompactChipConfig.DEFAULT_COLUMNS,
-    val sourceMaxItems: Map<NotificationCardContainerSource, Int> = emptyMap()
+    val sourceMaxItems: Map<NotificationCardContainerSource, Int> = emptyMap(),
+    val sourceFolderIds: List<String> = emptyList()
 ) {
     val hasAnyExclusion: Boolean
         get() = excludeShownAbove ||

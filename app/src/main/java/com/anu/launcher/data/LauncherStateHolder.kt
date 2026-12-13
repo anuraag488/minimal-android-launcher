@@ -982,6 +982,13 @@ class LauncherStateHolder(
         }
     }
 
+    private fun prependRecentUsedItem(
+        current: List<RecentSearchItem>,
+        entry: RecentSearchItem
+    ): List<RecentSearchItem> =
+        (listOf(entry) + current.filterNot { it.id == entry.id })
+            .take(RecentSearchConfig.STORAGE_MAX_ITEMS)
+
     private fun incrementUsageStat(
         current: Map<String, AppUsageStats>,
         usageKey: String,
@@ -999,16 +1006,24 @@ class LauncherStateHolder(
 
     fun recordAppLaunch(appKey: String, nowMillis: Long = System.currentTimeMillis()) {
         if (appKey.isBlank()) return
+        val recentEntry = RecentSearchItem.App(appKey)
         update { current ->
-            current.copy(appUsageStats = incrementUsageStat(current.appUsageStats, appKey, nowMillis))
+            current.copy(
+                appUsageStats = incrementUsageStat(current.appUsageStats, appKey, nowMillis),
+                recentSearchItems = prependRecentUsedItem(current.recentSearchItems, recentEntry)
+            )
         }
     }
 
     fun recordShortcutLaunch(shortcutId: String, nowMillis: Long = System.currentTimeMillis()) {
         if (shortcutId.isBlank() || shortcutId !in state.pinnedShortcuts) return
         val usageKey = MostUsedKeys.forShortcut(shortcutId)
+        val recentEntry = RecentSearchItem.Shortcut(shortcutId)
         update { current ->
-            current.copy(appUsageStats = incrementUsageStat(current.appUsageStats, usageKey, nowMillis))
+            current.copy(
+                appUsageStats = incrementUsageStat(current.appUsageStats, usageKey, nowMillis),
+                recentSearchItems = prependRecentUsedItem(current.recentSearchItems, recentEntry)
+            )
         }
     }
 
@@ -1040,9 +1055,11 @@ class LauncherStateHolder(
                 current.pinnedShortcuts + (shortcut.id to shortcut)
             }
             val usageKey = MostUsedKeys.forShortcut(targetId)
+            val recentEntry = RecentSearchItem.Shortcut(targetId)
             current.copy(
                 pinnedShortcuts = nextShortcuts,
-                appUsageStats = incrementUsageStat(current.appUsageStats, usageKey, nowMillis)
+                appUsageStats = incrementUsageStat(current.appUsageStats, usageKey, nowMillis),
+                recentSearchItems = prependRecentUsedItem(current.recentSearchItems, recentEntry)
             )
         }
         return resolvedId
@@ -1054,10 +1071,12 @@ class LauncherStateHolder(
     ) {
         if (contact.lookupKey.isBlank()) return
         val usageKey = MostUsedKeys.forContact(contact.lookupKey)
+        val recentEntry = RecentSearchItem.Contact(contact.lookupKey)
         update { current ->
             current.copy(
                 cachedContacts = current.cachedContacts + (contact.lookupKey to contact),
-                appUsageStats = incrementUsageStat(current.appUsageStats, usageKey, nowMillis)
+                appUsageStats = incrementUsageStat(current.appUsageStats, usageKey, nowMillis),
+                recentSearchItems = prependRecentUsedItem(current.recentSearchItems, recentEntry)
             )
         }
     }

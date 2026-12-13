@@ -413,7 +413,7 @@ internal fun AppDrawerSettingsSection(
 
         SettingSliderRow(
             title = "Compact chip size",
-            subtitle = "Scale compact chips across App Drawer, Recently Searched & Quick Containers",
+            subtitle = "Scale compact chips across App Drawer, Recently Used & Quick Containers",
             value = settings.compactChipSizePercent,
             min = CompactChipConfig.MIN_SIZE_PERCENT,
             max = CompactChipConfig.MAX_SIZE_PERCENT,
@@ -732,7 +732,7 @@ internal fun AppDrawerSettingsSection(
 
         SettingToggleRow(
             title = "Hide Home screen apps",
-            subtitle = "Hide apps placed on Home pages (and Home folders) from App Drawer, Most Used, and Recent Searches (they remain searchable)",
+            subtitle = "Hide apps placed on Home pages (and Home folders) from App Drawer, Most Used, and Recently Used (they remain searchable)",
             checked = settings.hideHomeAppsInDrawer,
             onCheckedChange = { stateHolder.setHideHomeAppsInDrawer(it) }
         )
@@ -741,7 +741,7 @@ internal fun AppDrawerSettingsSection(
 
         SettingToggleRow(
             title = "Show sections in App Drawer",
-            subtitle = "Separate Pinned, Folders, Notifications, Most Used, Recently Searched, and Other Apps with headers and dividers",
+            subtitle = "Separate Pinned, Folders, Notifications, Most Used, Recently Used, and Other Apps with headers and dividers",
             checked = settings.showDrawerSections,
             onCheckedChange = { stateHolder.setShowDrawerSections(it) }
         )
@@ -799,7 +799,7 @@ internal fun AppDrawerSettingsSection(
                     DrawerSectionOption.FOLDERS -> R.drawable.ic_folder
                     DrawerSectionOption.NOTIFICATIONS -> R.drawable.ic_notifications
                     DrawerSectionOption.MOST_USED -> R.drawable.ic_star
-                    DrawerSectionOption.RECENT_SEARCHES -> R.drawable.ic_search
+                    DrawerSectionOption.RECENT_SEARCHES -> R.drawable.ic_history
                     DrawerSectionOption.OTHER_APPS -> R.drawable.ic_apps
                 }
                 Row(
@@ -951,12 +951,12 @@ internal fun AppDrawerSettingsSection(
         if (settings.isDrawerSectionVisible(DrawerSectionOption.RECENT_SEARCHES)) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Include in Recently Searched",
+                text = "Include in Recently Used",
                 style = MaterialTheme.typography.titleSmall,
                 color = palette.textPrimary
             )
             Text(
-                text = "Choose which item types appear in the Recently Searched section",
+                text = "Choose which item types appear in Recently Used (includes Search, A–Z Pad, Drawer & Home launches)",
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textMuted
             )
@@ -1003,8 +1003,8 @@ internal fun AppDrawerSettingsSection(
 
             Spacer(modifier = Modifier.height(8.dp))
             SettingSliderRow(
-                title = "Recently searched items",
-                subtitle = "Maximum number of recently searched items shown in the App Drawer",
+                title = "Recently used items",
+                subtitle = "Maximum number of recently used items shown in the App Drawer",
                 value = settings.recentSearchLimit,
                 min = RecentSearchConfig.MIN_LIMIT,
                 max = RecentSearchConfig.MAX_LIMIT,
@@ -1015,7 +1015,7 @@ internal fun AppDrawerSettingsSection(
 
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Recently searched layout",
+                text = "Recently used layout",
                 style = MaterialTheme.typography.titleSmall,
                 color = palette.textPrimary
             )
@@ -1058,8 +1058,8 @@ internal fun AppDrawerSettingsSection(
 
             Spacer(modifier = Modifier.height(6.dp))
             SettingSliderRow(
-                title = "Recently searched corner radius",
-                subtitle = "Adjust corner roundness of recent search chips & item highlights",
+                title = "Recently used corner radius",
+                subtitle = "Adjust corner roundness of recently used chips & item highlights",
                 value = settings.recentSearchCornerRadiusDp,
                 min = RecentSearchConfig.MIN_CORNER_RADIUS_DP,
                 max = RecentSearchConfig.MAX_CORNER_RADIUS_DP,
@@ -1075,11 +1075,11 @@ internal fun AppDrawerSettingsSection(
 
         ActionMenuRow(
             iconRes = R.drawable.ic_close,
-            label = "Clear recent searches",
+            label = "Clear recently used",
             tint = palette.textSecondary
         ) {
             stateHolder.clearRecentSearchItems()
-            uiCallbacks.onShowToast("Recent searches cleared")
+            uiCallbacks.onShowToast("Recently used cleared")
         }
     }
 }
@@ -1258,7 +1258,7 @@ internal fun FoldersSettingsSection(
             Spacer(modifier = Modifier.height(8.dp))
             SettingToggleRow(
                 title = "Also hide in Drawer Most Used & Recent",
-                subtitle = "Prevent hidden folder items from appearing in the App Drawer's Most Used and Recently Searched rows",
+                subtitle = "Prevent hidden folder items from appearing in the App Drawer's Most Used and Recently Used rows",
                 checked = settings.hideFolderAppsInDrawerHighlights,
                 onCheckedChange = { stateHolder.setHideFolderAppsInDrawerHighlights(it) }
             )

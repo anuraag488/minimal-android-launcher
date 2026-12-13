@@ -1756,7 +1756,7 @@ private fun LazyGridScope.drawerRecentSearchesSection(
         if (showSections) {
             item(span = { GridItemSpan(drawerCols) }, key = "header_recent_searches", contentType = "recent_header") {
                 DrawerSectionHeader(
-                    title = "Recently Searched",
+                    title = "Recently Used",
                     titleColor = palette.primary,
                     trailing = {
                         Text(

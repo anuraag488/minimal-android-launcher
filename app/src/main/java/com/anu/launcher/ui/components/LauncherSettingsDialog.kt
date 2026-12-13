@@ -132,7 +132,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer sections & section order", "headers dividers pinned folders reorder"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Reorder pinned items", "pin order"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Smart folders in Drawer", "most used notifications folder"),
-    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Recently searched items & style", "recent searches chips grid radius clear"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Recently used items & style", "recently used recent searches pad chips grid radius clear"),
 
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Folder grid columns & rows", "auto folder size"),
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Default folder sort order", "name usage custom user defined"),
@@ -170,7 +170,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Max visible notifications & header bar", "view all auto collapse empty"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Group notifications by app", "bundled app group expand"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification history & rules", "otp auto tap dismiss log"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Quick item containers", "pinned most used recent folders horizontal strip chips manual"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Quick item containers", "pinned most used recently used folders folder contents horizontal strip chips manual split"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Floating Search button in widget", "bottom left center right az pad"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Weather (Google Weather API)", "temperature feels like rain forecast location"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Upcoming calendar events", "schedule agenda count"),

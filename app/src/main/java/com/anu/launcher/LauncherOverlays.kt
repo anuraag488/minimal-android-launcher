@@ -652,7 +652,7 @@ internal fun LauncherInWindowOverlays(
             onRemoveFromRecentSearches = target.recentSearchItemId?.let { recentId ->
                 {
                     stateHolder.removeRecentSearchItem(recentId)
-                    callbacks.onShowToast("Removed from recent searches")
+                    callbacks.onShowToast("Removed from recently used")
                 }
             },
             isEditLocked = launcherState.settings.lockLayoutEditing
@@ -779,7 +779,7 @@ internal fun LauncherInWindowOverlays(
                 onRemoveFromRecentSearches = target.recentSearchItemId?.let { recentId ->
                     {
                         stateHolder.removeRecentSearchItem(recentId)
-                        callbacks.onShowToast("Removed from recent searches")
+                        callbacks.onShowToast("Removed from recently used")
                     }
                 },
                 isEditLocked = launcherState.settings.lockLayoutEditing
@@ -939,7 +939,7 @@ internal fun LauncherInWindowOverlays(
                 onRemoveFromRecentSearches = target.recentSearchItemId?.let { recentId ->
                     {
                         stateHolder.removeRecentSearchItem(recentId)
-                        callbacks.onShowToast("Removed from recent searches")
+                        callbacks.onShowToast("Removed from recently used")
                     }
                 },
                 onOpenAccessibilitySettings = if (LauncherBuiltinShortcuts.isLockScreen(sc) && !hasLockAccessibility) {
@@ -1119,7 +1119,7 @@ internal fun LauncherInWindowOverlays(
             onRemoveFromRecentSearches = target.recentSearchItemId?.let { recentId ->
                 {
                     stateHolder.removeRecentSearchItem(recentId)
-                    callbacks.onShowToast("Removed from recent searches")
+                    callbacks.onShowToast("Removed from recently used")
                 }
             },
             isEditLocked = launcherState.settings.lockLayoutEditing

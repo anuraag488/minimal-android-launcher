@@ -75,6 +75,12 @@ fun NotificationCardContainersSheetDialog(
     onDeleteContainer: (String) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val allFolders = LocalLauncherFolders.current
+    val quickHubBridge = LocalNotificationCardQuickHubBridge.current
+    val sortedUserFolders = remember(allFolders) {
+        allFolders.values.sortedBy { it.name.lowercase() }
+    }
+    var showQuickFolderPicker by remember { mutableStateOf(false) }
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
@@ -113,7 +119,7 @@ fun NotificationCardContainersSheetDialog(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Show Pinned, Most Used, Recent & Folders in Notification widget",
+                            text = "Show Pinned, Most Used, Recently Used & Folder contents in widget",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted
                         )
@@ -177,6 +183,14 @@ fun NotificationCardContainersSheetDialog(
                         )
                     )
                 }
+                if (sortedUserFolders.isNotEmpty()) {
+                    QuickContainerPresetChip(
+                        label = if (showQuickFolderPicker) "✕ Pick folder" else "+ Folder contents",
+                        highlighted = showQuickFolderPicker
+                    ) {
+                        showQuickFolderPicker = !showQuickFolderPicker
+                    }
+                }
                 QuickContainerPresetChip("+ Pinned Strip") {
                     onCreatePreset(
                         NotificationCardItemContainer(
@@ -191,6 +205,76 @@ fun NotificationCardContainersSheetDialog(
                     )
                 }
                 QuickContainerPresetChip("+ Custom", highlighted = true, onClick = onCreateCustom)
+            }
+
+            if (showQuickFolderPicker && sortedUserFolders.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.cardSurfaceSubtle)
+                        .border(0.75.dp, palette.primary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Tap a folder to add its contents as a container:",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        sortedUserFolders.forEach { folder ->
+                            val itemCount = folder.appKeys.size +
+                                folder.shortcutIds.size +
+                                folder.contactLookupKeys.size +
+                                folder.childFolderIds.size
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(palette.cardSurfaceElevated)
+                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        showQuickFolderPicker = false
+                                        onCreatePreset(
+                                            NotificationCardItemContainer(
+                                                id = UUID.randomUUID().toString(),
+                                                title = folder.name,
+                                                sources = listOf(NotificationCardContainerSource.FOLDER_CONTENTS),
+                                                style = NotificationCardContainerStyle.GRID,
+                                                columns = 5,
+                                                maxItems = 0,
+                                                sourceFolderIds = listOf(folder.id)
+                                            )
+                                        )
+                                    }
+                                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FolderPreviewIcon(
+                                    folder = folder,
+                                    appsByKey = quickHubBridge.appsByKey,
+                                    isLinked = false,
+                                    size = 18.dp,
+                                    iconShape = quickHubBridge.launcherState.settings.iconShape,
+                                    showNotificationBadge = false
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "${folder.name} ($itemCount)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -241,18 +325,31 @@ fun NotificationCardContainersSheetDialog(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    val sourceLabelOf: (NotificationCardContainerSource) -> String = { src ->
+                                        if (src == NotificationCardContainerSource.FOLDER_CONTENTS && container.sourceFolderIds.isNotEmpty()) {
+                                            val names = container.sourceFolderIds.mapNotNull { allFolders[it]?.name }
+                                            when (names.size) {
+                                                0 -> src.label
+                                                1 -> "Folder: ${names.first()}"
+                                                else -> "Folders: ${names.take(2).joinToString(", ")}" + if (names.size > 2) " +${names.size - 2}" else ""
+                                            }
+                                        } else {
+                                            src.label
+                                        }
+                                    }
                                     val sourcesDesc = if (container.sources.size >= 2 && container.sourceMaxItems.isNotEmpty()) {
                                         container.sources.joinToString(" + ") { src ->
+                                            val lbl = sourceLabelOf(src)
                                             val q = container.sourceMaxItems[src]
                                             if (q != null) {
                                                 val qLabel = if (container.maxItems == 0 && q == 0) "All" else "$q"
-                                                "${src.label} ($qLabel)"
+                                                "$lbl ($qLabel)"
                                             } else {
-                                                src.label
+                                                lbl
                                             }
                                         }
                                     } else {
-                                        container.sources.joinToString(" + ") { it.label }
+                                        container.sources.joinToString(" + ", transform = sourceLabelOf)
                                     }
                                     val styleDesc = when (container.style) {
                                         NotificationCardContainerStyle.GRID -> "${container.columns} cols"
@@ -457,6 +554,10 @@ fun NotificationCardContainerEditorDialog(
             }
         )
     }
+    var selectedSourceFolderIds by remember(existing) {
+        mutableStateOf(existing?.sourceFolderIds ?: emptyList())
+    }
+    var folderSourceSearch by remember { mutableStateOf("") }
     var showExcludedItemsPicker by remember { mutableStateOf(false) }
     var excludeItemSearch by remember { mutableStateOf("") }
     var manualSearch by remember { mutableStateOf("") }
@@ -466,7 +567,12 @@ fun NotificationCardContainerEditorDialog(
     }
 
     val resolvedTitle = title.trim().ifEmpty {
-        selectedSources.joinToString(" & ") { it.label }.ifEmpty { "Quick Items" }
+        if (selectedSources == listOf(NotificationCardContainerSource.FOLDER_CONTENTS) && selectedSourceFolderIds.isNotEmpty()) {
+            val names = selectedSourceFolderIds.mapNotNull { launcherState.folders[it]?.name }
+            names.take(2).joinToString(" & ").ifEmpty { "Folder contents" }
+        } else {
+            selectedSources.joinToString(" & ") { it.label }.ifEmpty { "Quick Items" }
+        }
     }
 
     LauncherBottomSheetDialog(
@@ -544,6 +650,11 @@ fun NotificationCardContainerEditorDialog(
                                         selectedSources + src
                                     }
                                     selectedSources = nextSources
+                                    if (!isSel && src == NotificationCardContainerSource.FOLDER_CONTENTS && selectedSourceFolderIds.isEmpty()) {
+                                        launcherState.folders.values
+                                            .minByOrNull { it.name.lowercase() }
+                                            ?.let { firstFolder -> selectedSourceFolderIds = listOf(firstFolder.id) }
+                                    }
                                     if (sourceMaxItems.isNotEmpty()) {
                                         sourceMaxItems = NotificationCardContainerConfig.syncSourceSplitForSources(
                                             nextSources = nextSources,
@@ -626,6 +737,218 @@ fun NotificationCardContainerEditorDialog(
                                         tint = if (idx < selectedSources.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
                                         modifier = Modifier.size(16.dp)
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (NotificationCardContainerSource.FOLDER_CONTENTS in selectedSources) {
+                    val userFoldersSorted = remember(launcherState.folders) {
+                        launcherState.folders.values.sortedBy { it.name.lowercase() }
+                    }
+                    val filteredFolders = remember(userFoldersSorted, folderSourceSearch) {
+                        val q = folderSourceSearch.trim()
+                        if (q.isEmpty()) userFoldersSorted
+                        else userFoldersSorted.filter { it.name.contains(q, ignoreCase = true) }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.cardSurfaceSubtle)
+                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Select folder(s) (${selectedSourceFolderIds.size} selected)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary
+                            )
+                            if (selectedSourceFolderIds.isNotEmpty()) {
+                                TextButton(onClick = { selectedSourceFolderIds = emptyList() }) {
+                                    Text("Clear", color = palette.danger, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        if (userFoldersSorted.isEmpty()) {
+                            Text(
+                                text = "No folders created yet. Create a folder in the App Drawer or Home Screen first.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted
+                            )
+                        } else {
+                            if (selectedSourceFolderIds.size >= 2) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 120.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(palette.cardSurfaceElevated)
+                                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(10.dp))
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    selectedSourceFolderIds.forEachIndexed { idx, fid ->
+                                        val f = launcherState.folders[fid]
+                                        val fname = f?.name ?: fid
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "${idx + 1}.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.primary,
+                                                modifier = Modifier.width(22.dp)
+                                            )
+                                            if (f != null) {
+                                                FolderPreviewIcon(
+                                                    folder = f,
+                                                    appsByKey = appsByKey,
+                                                    isLinked = false,
+                                                    size = 20.dp,
+                                                    iconShape = launcherState.settings.iconShape,
+                                                    showNotificationBadge = false
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                            }
+                                            Text(
+                                                text = fname,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = palette.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            IconButton(
+                                                onClick = {
+                                                    if (idx > 0) {
+                                                        val mut = selectedSourceFolderIds.toMutableList()
+                                                        mut.add(idx - 1, mut.removeAt(idx))
+                                                        selectedSourceFolderIds = mut
+                                                    }
+                                                },
+                                                enabled = idx > 0,
+                                                modifier = Modifier.size(26.dp)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_arrow_up),
+                                                    contentDescription = "Move up",
+                                                    tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    if (idx < selectedSourceFolderIds.lastIndex) {
+                                                        val mut = selectedSourceFolderIds.toMutableList()
+                                                        mut.add(idx + 1, mut.removeAt(idx))
+                                                        selectedSourceFolderIds = mut
+                                                    }
+                                                },
+                                                enabled = idx < selectedSourceFolderIds.lastIndex,
+                                                modifier = Modifier.size(26.dp)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_arrow_down),
+                                                    contentDescription = "Move down",
+                                                    tint = if (idx < selectedSourceFolderIds.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { selectedSourceFolderIds = selectedSourceFolderIds - fid },
+                                                modifier = Modifier.size(26.dp)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_close),
+                                                    contentDescription = "Remove",
+                                                    tint = palette.textMuted,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (userFoldersSorted.size > 6) {
+                                OutlinedTextField(
+                                    value = folderSourceSearch,
+                                    onValueChange = { folderSourceSearch = it },
+                                    placeholder = { Text("Search folders…") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 180.dp)
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                filteredFolders.forEach { folder ->
+                                    val isChecked = folder.id in selectedSourceFolderIds
+                                    val count = folder.appKeys.size +
+                                        folder.shortcutIds.size +
+                                        folder.contactLookupKeys.size +
+                                        folder.childFolderIds.size
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                selectedSourceFolderIds = if (isChecked) {
+                                                    selectedSourceFolderIds - folder.id
+                                                } else {
+                                                    (selectedSourceFolderIds + folder.id).distinct()
+                                                }
+                                            }
+                                            .padding(vertical = 3.dp, horizontal = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Checkbox(
+                                            checked = isChecked,
+                                            onCheckedChange = { checked ->
+                                                selectedSourceFolderIds = if (checked) {
+                                                    (selectedSourceFolderIds + folder.id).distinct()
+                                                } else {
+                                                    selectedSourceFolderIds - folder.id
+                                                }
+                                            }
+                                        )
+                                        FolderPreviewIcon(
+                                            folder = folder,
+                                            appsByKey = appsByKey,
+                                            isLinked = false,
+                                            size = 22.dp,
+                                            iconShape = launcherState.settings.iconShape,
+                                            showNotificationBadge = false
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = folder.name,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = "$count item${if (count == 1) "" else "s"}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textMuted
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -923,6 +1246,7 @@ fun NotificationCardContainerEditorDialog(
                     }
                     val customPreviewItems = remember(
                         selectedSources,
+                        selectedSourceFolderIds,
                         manualTokens,
                         customItemOrder,
                         maxItems,
@@ -944,7 +1268,8 @@ fun NotificationCardContainerEditorDialog(
                                 excludedSources = excludedSources,
                                 excludeHomeApps = excludeHomeApps,
                                 excludeFolderItems = excludeFolderItems,
-                                excludedItemTokens = excludedItemTokens
+                                excludedItemTokens = excludedItemTokens,
+                                sourceFolderIds = selectedSourceFolderIds
                             ),
                             bridge = previewBridge,
                             applyMaxLimit = false
@@ -1150,7 +1475,9 @@ fun NotificationCardContainerEditorDialog(
 
                     val excludableSources = remember(selectedSources) {
                         NotificationCardContainerSource.entries.filter {
-                            it != NotificationCardContainerSource.MANUAL && it !in selectedSources
+                            it != NotificationCardContainerSource.MANUAL &&
+                                it != NotificationCardContainerSource.FOLDER_CONTENTS &&
+                                it !in selectedSources
                         }
                     }
                     if (excludableSources.isNotEmpty()) {
@@ -1614,6 +1941,11 @@ fun NotificationCardContainerEditorDialog(
                                     }
                                 } else {
                                     emptyMap()
+                                },
+                                sourceFolderIds = if (NotificationCardContainerSource.FOLDER_CONTENTS in selectedSources) {
+                                    selectedSourceFolderIds.distinct()
+                                } else {
+                                    emptyList()
                                 }
                             )
                         )

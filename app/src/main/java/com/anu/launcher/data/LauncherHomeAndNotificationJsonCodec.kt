@@ -558,7 +558,16 @@ internal fun parseNotificationCardContainersJson(arr: JSONArray?): List<Notifica
                             }
                             parsedMap
                         }
-                    }
+                    },
+                    sourceFolderIds = buildList {
+                        val fArr = obj.optJSONArray("sourceFolderIds")
+                        if (fArr != null) {
+                            for (j in 0 until fArr.length()) {
+                                val fid = fArr.optString(j)
+                                if (fid.isNotBlank()) add(fid)
+                            }
+                        }
+                    }.distinct()
                 )
             )
         }
@@ -624,6 +633,9 @@ internal fun notificationCardContainersToJson(containers: List<NotificationCardI
                 if (smObj.length() > 0) {
                     put("sourceMaxItems", smObj)
                 }
+            }
+            if (container.sourceFolderIds.isNotEmpty()) {
+                put("sourceFolderIds", JSONArray(container.sourceFolderIds))
             }
         }
         containersArr.put(cObj)

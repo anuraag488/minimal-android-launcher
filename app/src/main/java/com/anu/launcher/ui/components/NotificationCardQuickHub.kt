@@ -95,6 +95,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.TextStyle
 import com.anu.launcher.model.CompactChipMetrics
 import com.anu.launcher.model.LauncherBuiltinShortcuts
+import com.anu.launcher.model.FolderSortMode
 
 
 class NotificationCardQuickHubBridge(
@@ -180,7 +181,13 @@ internal fun resolveQuickHubItems(
         state.homeScreenAppKeys().forEach { ak -> excludedKeys.add("app:$ak") }
     }
     if (container.excludeFolderItems) {
+        val includedFolderSet = if (NotificationCardContainerSource.FOLDER_CONTENTS in container.sources) {
+            container.sourceFolderIds.toSet()
+        } else {
+            emptySet()
+        }
         state.folders.values.forEach { f ->
+            if (f.id in includedFolderSet) return@forEach
             f.appKeys.forEach { ak -> excludedKeys.add("app:$ak") }
             f.shortcutIds.forEach { sid -> excludedKeys.add("shortcut:$sid") }
             f.contactLookupKeys.forEach { lk -> excludedKeys.add("contact:$lk") }
@@ -300,6 +307,86 @@ internal fun resolveQuickHubItems(
                 }
                 for (folder in folderList) {
                     addCandidate(QuickHubTileItem.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))
+                }
+            }
+
+            NotificationCardContainerSource.FOLDER_CONTENTS -> {
+                val nowMs = System.currentTimeMillis()
+                for (folderId in container.sourceFolderIds) {
+                    val folder = state.resolveFolder(
+                        folderId = folderId,
+                        availableAppKeys = appsByKey.keys,
+                        nowMillis = nowMs,
+                        notifiedAppKeys = notifiedAppKeys
+                    ) ?: continue
+                    val folderTiles = mutableListOf<QuickHubTileItem>()
+                    folder.childFolderIds.forEach { childId ->
+                        state.resolveFolder(
+                            folderId = childId,
+                            availableAppKeys = appsByKey.keys,
+                            nowMillis = nowMs,
+                            notifiedAppKeys = notifiedAppKeys
+                        )?.let { childFolder ->
+                            folderTiles.add(
+                                QuickHubTileItem.FolderTile(
+                                    folder = childFolder,
+                                    isLinked = state.isFolderLinked(childFolder.id)
+                                )
+                            )
+                        }
+                    }
+                    folder.appKeys.forEach { ak ->
+                        appsByKey[ak]?.let { app ->
+                            folderTiles.add(
+                                QuickHubTileItem.AppTile(
+                                    app = app,
+                                    isPinned = state.isAppPinnedInDrawer(app.key)
+                                )
+                            )
+                        }
+                    }
+                    folder.shortcutIds.forEach { sid ->
+                        state.pinnedShortcuts[sid]?.let { sc ->
+                            folderTiles.add(
+                                QuickHubTileItem.ShortcutTile(
+                                    shortcut = sc,
+                                    isPinned = state.isShortcutPinnedInDrawer(sc.id)
+                                )
+                            )
+                        }
+                    }
+                    folder.contactLookupKeys.forEach { lk ->
+                        state.cachedContacts[lk]?.let { c ->
+                            folderTiles.add(QuickHubTileItem.ContactTile(c))
+                        }
+                    }
+                    val effectiveFolderSort = folder.sortMode ?: state.settings.folderSortMode
+                    val orderedFolderTiles = when (effectiveFolderSort) {
+                        FolderSortMode.NAME -> folderTiles.sortedBy { it.label.lowercase() }
+                        FolderSortMode.USAGE -> folderTiles.sortedWith(
+                            compareByDescending<QuickHubTileItem> { tile ->
+                                quickHubTileUsageScore(tile, state, nowMs)
+                            }.thenBy { it.label.lowercase() }
+                        )
+                        FolderSortMode.USER_DEFINED -> {
+                            if (folder.customItemOrder.isEmpty()) {
+                                folderTiles
+                            } else {
+                                val orderIdx = HashMap<String, Int>(folder.customItemOrder.size)
+                                folder.customItemOrder.forEachIndexed { idx, tok ->
+                                    orderIdx.putIfAbsent(tok, idx)
+                                }
+                                folderTiles.withIndex()
+                                    .sortedWith(
+                                        compareBy<IndexedValue<QuickHubTileItem>> {
+                                            orderIdx[it.value.uniqueKey] ?: Int.MAX_VALUE
+                                        }.thenBy { it.index }
+                                    )
+                                    .map { it.value }
+                            }
+                        }
+                    }
+                    orderedFolderTiles.forEach { addCandidate(it) }
                 }
             }
 

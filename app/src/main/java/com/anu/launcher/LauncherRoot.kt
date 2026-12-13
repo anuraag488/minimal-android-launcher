@@ -899,16 +899,10 @@ internal fun LauncherRoot(
             onBackupLayout = callbacks.onBackupLayout,
             onRestoreLayout = callbacks.onRestoreLayout,
             onRequestContactsPermission = callbacks.onRequestContactsPermission,
-            onLaunchApp = { app, wasSearch ->
-                if (wasSearch) {
-                    stateHolder.recordRecentSearchItem(RecentSearchItem.App(app.key))
-                }
+            onLaunchApp = { app, _ ->
                 latestLaunchOrPreviewApp(app)
             },
-            onLaunchPinnedShortcut = { sc, wasSearch ->
-                if (wasSearch) {
-                    stateHolder.recordRecentSearchItem(RecentSearchItem.Shortcut(sc.id))
-                }
+            onLaunchPinnedShortcut = { sc, _ ->
                 stateHolder.recordShortcutLaunch(sc.id)
                 when {
                     LauncherBuiltinShortcuts.isLockScreen(sc) -> callbacks.onLockScreen()
@@ -923,36 +917,24 @@ internal fun LauncherRoot(
                     else -> callbacks.onLaunchPinnedShortcut(sc)
                 }
             },
-            onLaunchAvailableShortcut = { item, wasSearch ->
+            onLaunchAvailableShortcut = { item, _ ->
                 val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
-                val savedId = stateHolder.recordAppShortcutLaunch(cached)
-                if (wasSearch) {
-                    stateHolder.recordRecentSearchItem(RecentSearchItem.Shortcut(savedId))
-                }
+                stateHolder.recordAppShortcutLaunch(cached)
                 if (!AppRepository.launchShortcutInfo(context, item.shortcutInfo)) {
                     callbacks.onShowToast("Unable to open shortcut")
                 }
             },
             onPinAvailableShortcut = { item -> ui.pendingPinSearchShortcut = item },
-            onOpenContact = { contact, wasSearch ->
-                if (wasSearch) {
-                    stateHolder.recordRecentSearchContact(contact)
-                }
+            onOpenContact = { contact, _ ->
                 stateHolder.recordContactInteraction(contact)
                 callbacks.onOpenContact(contact)
             },
-            onDialContact = { contact, wasSearch ->
-                if (wasSearch) {
-                    stateHolder.recordRecentSearchContact(contact)
-                }
+            onDialContact = { contact, _ ->
                 stateHolder.recordContactInteraction(contact)
                 val phone = contact.primaryPhone
                 if (phone.isNullOrBlank()) callbacks.onOpenContact(contact) else callbacks.onDialContact(phone)
             },
-            onMessageContact = { contact, wasSearch ->
-                if (wasSearch) {
-                    stateHolder.recordRecentSearchContact(contact)
-                }
+            onMessageContact = { contact, _ ->
                 stateHolder.recordContactInteraction(contact)
                 val phone = contact.primaryPhone
                 if (phone.isNullOrBlank()) callbacks.onOpenContact(contact) else callbacks.onMessageContact(phone)
@@ -966,10 +948,8 @@ internal fun LauncherRoot(
                     isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in live.appUsageStats)
                 )
             },
-            onFolderClick = { folder, wasSearch ->
-                if (wasSearch) {
-                    stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
-                }
+            onFolderClick = { folder, _ ->
+                stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
                 val anchor = ui.drawerTileBounds["folder:${folder.id}"] ?: ui.drawerTileBounds["recent_folder:${folder.id}"]
                 ui.openFolderTarget = FolderContextTarget(
                     folderId = folder.id,
@@ -1028,7 +1008,7 @@ internal fun LauncherRoot(
             },
             onClearRecentSearches = {
                 stateHolder.clearRecentSearchItems()
-                callbacks.onShowToast("Recent searches cleared")
+                callbacks.onShowToast("Recently used cleared")
             },
             onStartDrag = { payload, startPos ->
                 if (!stateHolder.state.settings.lockLayoutEditing) {
@@ -1252,6 +1232,7 @@ internal fun LauncherRoot(
                 )
             },
             onOpenFolder = { folder, anchor ->
+                stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
                 ui.openFolderTarget = FolderContextTarget(
                     folderId = folder.id,
                     location = FolderLocation.DRAWER,
@@ -1469,6 +1450,7 @@ internal fun LauncherRoot(
                 callbacks.onOpenContact(contact)
             },
             onFolderClick = { folder ->
+                stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
                 val anchor = ui.resolveHomeFolderRect(launcherState, currentPageIndex, folder.id)
                 ui.openFolderTarget = FolderContextTarget(
                     folderId = folder.id,
@@ -1563,6 +1545,7 @@ internal fun LauncherRoot(
             },
             onClearAllClearableNotifications = { NotificationHub.clearAllClearable() },
             onClickFolderInWidget = { folder, anchor ->
+                stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
                 ui.openFolderTarget = FolderContextTarget(
                     folderId = folder.id,
                     location = FolderLocation.DRAWER,
@@ -1638,15 +1621,9 @@ internal fun LauncherRoot(
                 onRestoreLayout = callbacks.onRestoreLayout,
                 onRequestContactsPermission = callbacks.onRequestContactsPermission,
                 onLaunchApp = { app ->
-                    if (ui.drawerSearchQuery.isNotBlank()) {
-                        stateHolder.recordRecentSearchItem(RecentSearchItem.App(app.key))
-                    }
                     launchOrPreviewApp(app)
                 },
                 onLaunchPinnedShortcut = { sc ->
-                    if (ui.drawerSearchQuery.isNotBlank()) {
-                        stateHolder.recordRecentSearchItem(RecentSearchItem.Shortcut(sc.id))
-                    }
                     ui.isDrawerOpen = false
                     ui.drawerAutoFocusSearch = false
                     ui.drawerSearchQuery = ""
@@ -1666,10 +1643,7 @@ internal fun LauncherRoot(
                 },
                 onLaunchAvailableShortcut = { item ->
                     val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
-                    val savedId = stateHolder.recordAppShortcutLaunch(cached)
-                    if (ui.drawerSearchQuery.isNotBlank()) {
-                        stateHolder.recordRecentSearchItem(RecentSearchItem.Shortcut(savedId))
-                    }
+                    stateHolder.recordAppShortcutLaunch(cached)
                     ui.isDrawerOpen = false
                     ui.drawerAutoFocusSearch = false
                     ui.drawerSearchQuery = ""
@@ -1679,9 +1653,6 @@ internal fun LauncherRoot(
                 },
                 onPinAvailableShortcut = { item -> ui.pendingPinSearchShortcut = item },
                 onOpenContact = { contact ->
-                    if (ui.drawerSearchQuery.isNotBlank()) {
-                        stateHolder.recordRecentSearchContact(contact)
-                    }
                     ui.isDrawerOpen = false
                     ui.drawerAutoFocusSearch = false
                     ui.drawerSearchQuery = ""
@@ -1689,9 +1660,6 @@ internal fun LauncherRoot(
                     callbacks.onOpenContact(contact)
                 },
                 onDialContact = { contact ->
-                    if (ui.drawerSearchQuery.isNotBlank()) {
-                        stateHolder.recordRecentSearchContact(contact)
-                    }
                     ui.isDrawerOpen = false
                     ui.drawerAutoFocusSearch = false
                     ui.drawerSearchQuery = ""
@@ -1700,9 +1668,6 @@ internal fun LauncherRoot(
                     if (phone.isNullOrBlank()) callbacks.onOpenContact(contact) else callbacks.onDialContact(phone)
                 },
                 onMessageContact = { contact ->
-                    if (ui.drawerSearchQuery.isNotBlank()) {
-                        stateHolder.recordRecentSearchContact(contact)
-                    }
                     ui.isDrawerOpen = false
                     ui.drawerAutoFocusSearch = false
                     ui.drawerSearchQuery = ""
@@ -1719,9 +1684,7 @@ internal fun LauncherRoot(
                     )
                 },
                 onFolderClick = { folder ->
-                    if (ui.drawerSearchQuery.isNotBlank()) {
-                        stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
-                    }
+                    stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
                     val anchor = ui.drawerTileBounds["folder:${folder.id}"] ?: ui.drawerTileBounds["recent_folder:${folder.id}"]
                     ui.openFolderTarget = FolderContextTarget(
                         folderId = folder.id,
@@ -1779,7 +1742,7 @@ internal fun LauncherRoot(
                 },
                 onClearRecentSearches = {
                     stateHolder.clearRecentSearchItems()
-                    callbacks.onShowToast("Recent searches cleared")
+                    callbacks.onShowToast("Recently used cleared")
                 },
                 onStartDrag = { payload, startPos ->
                     if (!isEditLocked) {
