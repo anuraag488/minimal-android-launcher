@@ -304,7 +304,7 @@ fun SmartHubNotificationsSettingsDialog(
 
                 SettingToggleRow(
                     title = "Pin at top",
-                    subtitle = "Keep the Notifications header pinned at the top of Smart Hub",
+                    subtitle = "Keep the Notifications container pinned at the top while scrolling other Smart Hub sections",
                     checked = settings.pinNotificationsInSmartHub,
                     onCheckedChange = { stateHolder.setPinNotificationsInSmartHub(it) }
                 )

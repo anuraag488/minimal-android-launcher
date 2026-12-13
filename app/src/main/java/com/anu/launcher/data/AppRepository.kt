@@ -765,7 +765,7 @@ object AppRepository {
         return runCatching {
             val bitmap = if (drawable is AdaptiveIconDrawable) {
                 val dim = maxSizePx.coerceIn(64, 192)
-                renderAdaptiveUnmaskedSquare(drawable, dim, drawWhiteIfNoBg = true)
+                renderAdaptiveUnmaskedSquare(drawable, dim, drawWhiteIfNoBg = false)
             } else {
                 val rawWidth = drawable.intrinsicWidth.takeIf { it > 0 } ?: maxSizePx
                 val rawHeight = drawable.intrinsicHeight.takeIf { it > 0 } ?: maxSizePx

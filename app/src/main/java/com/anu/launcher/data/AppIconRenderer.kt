@@ -88,7 +88,7 @@ private fun renderAdaptiveWithShape(
     val unmasked = renderAdaptiveUnmaskedSquare(
         adaptive = adaptive,
         sizePx = sizePx,
-        drawWhiteIfNoBg = !normalizeSize
+        drawWhiteIfNoBg = !normalizeSize && !reshapeLegacy
     )
     try {
         if (normalizeSize || reshapeLegacy) {
@@ -145,6 +145,9 @@ private data class IconVisualMetrics(
     val cornerFillSpread: Float,
     val hasThinOpaqueFrame: Boolean,
     val avgLuminance: Double,
+    val solidAvgLuminance: Double,
+    val whitePixelRatio: Float,
+    val brightPixelRatio: Float,
     val perimeterColor: Int?
 )
 
@@ -170,6 +173,9 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
             cornerFillSpread = 0f,
             hasThinOpaqueFrame = false,
             avgLuminance = 0.5,
+            solidAvgLuminance = 0.5,
+            whitePixelRatio = 0f,
+            brightPixelRatio = 0f,
             perimeterColor = null
         )
     }
@@ -184,6 +190,14 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
     var sumR = 0L
     var sumG = 0L
     var sumB = 0L
+    var solidSamples = 0
+    var solidSumR = 0L
+    var solidSumG = 0L
+    var solidSumB = 0L
+    var solidWhiteSamples = 0
+    var solidBrightSamples = 0
+    var opaqueWhiteSamples = 0
+    var opaqueBrightSamples = 0
 
     val step = (maxOf(sizePx, heightPx) / 48).coerceAtLeast(1)
     var y = 0
@@ -193,15 +207,33 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
         while (x < sizePx) {
             totalSamples++
             val pixel = pixels[rowOffset + x]
-            if (AndroidColor.alpha(pixel) >= 64) {
+            val alpha = AndroidColor.alpha(pixel)
+            if (alpha >= 64) {
                 opaqueSamples++
                 if (x < minX) minX = x
                 if (y < minY) minY = y
                 if (x > maxX) maxX = x
                 if (y > maxY) maxY = y
-                sumR += AndroidColor.red(pixel)
-                sumG += AndroidColor.green(pixel)
-                sumB += AndroidColor.blue(pixel)
+                val r = AndroidColor.red(pixel)
+                val g = AndroidColor.green(pixel)
+                val b = AndroidColor.blue(pixel)
+                sumR += r
+                sumG += g
+                sumB += b
+                val lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+                val chroma = maxOf(r, g, b) - minOf(r, g, b)
+                val isBright = lum >= 0.82
+                val isNearWhite = lum >= 0.85 && chroma <= 45
+                if (isBright) opaqueBrightSamples++
+                if (isNearWhite) opaqueWhiteSamples++
+                if (alpha >= 180) {
+                    solidSamples++
+                    solidSumR += r
+                    solidSumG += g
+                    solidSumB += b
+                    if (isBright) solidBrightSamples++
+                    if (isNearWhite) solidWhiteSamples++
+                }
             }
             x += step
         }
@@ -227,6 +259,9 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
             cornerFillSpread = 0f,
             hasThinOpaqueFrame = false,
             avgLuminance = 0.5,
+            solidAvgLuminance = 0.5,
+            whitePixelRatio = 0f,
+            brightPixelRatio = 0f,
             perimeterColor = null
         )
     }
@@ -393,6 +428,23 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
     val avgG = sumG / opaqueSamples
     val avgB = sumB / opaqueSamples
     val avgLum = (0.299 * avgR + 0.587 * avgG + 0.114 * avgB) / 255.0
+    val solidAvgLum = if (solidSamples > 0) {
+        (0.299 * (solidSumR.toDouble() / solidSamples) +
+            0.587 * (solidSumG.toDouble() / solidSamples) +
+            0.114 * (solidSumB.toDouble() / solidSamples)) / 255.0
+    } else {
+        avgLum
+    }
+    val whitePixelRatio = if (solidSamples > 0) {
+        solidWhiteSamples.toFloat() / solidSamples.toFloat()
+    } else {
+        opaqueWhiteSamples.toFloat() / opaqueSamples.coerceAtLeast(1).toFloat()
+    }
+    val brightPixelRatio = if (solidSamples > 0) {
+        solidBrightSamples.toFloat() / solidSamples.toFloat()
+    } else {
+        opaqueBrightSamples.toFloat() / opaqueSamples.coerceAtLeast(1).toFloat()
+    }
 
     return IconVisualMetrics(
         minX = minX,
@@ -412,6 +464,9 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
         cornerFillSpread = cornerFillSpread,
         hasThinOpaqueFrame = hasThinOpaqueFrame,
         avgLuminance = avgLum,
+        solidAvgLuminance = solidAvgLum,
+        whitePixelRatio = whitePixelRatio,
+        brightPixelRatio = brightPixelRatio,
         perimeterColor = perimeterColor
     )
 }
@@ -487,8 +542,11 @@ private fun renderNormalizedFromRawBitmap(
         val maskPath = createIconMaskPath(iconShape, sizePx.toFloat())
         val save = outCanvas.save()
         outCanvas.clipPath(maskPath)
-        // Always use a light adaptive plate (soft cool light gray for near-white glyphs so they stay crisp)
-        val plateColor = if (metrics.avgLuminance >= 0.88) 0xFFE6ECF5.toInt() else 0xFFF5F7FB.toInt()
+        // Use a contrasting dark slate plate for white / very bright icons, and a light plate otherwise
+        val needsDarkPlate = metrics.solidAvgLuminance >= 0.78 ||
+            metrics.whitePixelRatio >= 0.45f ||
+            metrics.brightPixelRatio >= 0.65f
+        val plateColor = if (needsDarkPlate) 0xFF222936.toInt() else 0xFFF5F7FB.toInt()
 
         val isSquareFullBleed = metrics.aspectRatio >= 0.88f &&
             metrics.solidBboxFillRatio >= 0.88f &&
