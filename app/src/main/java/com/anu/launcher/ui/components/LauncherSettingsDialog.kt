@@ -108,7 +108,7 @@ private data class SettingsSearchEntry(
 private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Theme mode", "dark amoled light system wallpaper transparent glass"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Frosted glass tone & overlay blur", "backdrop blur radius transparent frosted"),
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Built-in widget wallpaper blur", "widget blur smart hub app drawer frosted wallpaper permission"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Vibrant wallpaper blur, vibrancy & frost grain", "widget blur smart hub app drawer folder menu vibrancy saturation frost grain wallpaper permission"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Wallpaper theme variant & color source", "material you direct dynamic colors"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Accent color & contrast level", "cobalt teal sage amber terracotta rose violet mono contrast wcag"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface opacity / frost", "transparency card alpha"),
@@ -291,7 +291,7 @@ fun LauncherSettingsDialog(
         }
         append(" • ${settings.surfaceOpacityPercent}% ${if (settings.themeMode == ThemeModeOption.TRANSPARENT) "frost" else "opacity"}")
         if (settings.widgetBlurEnabled) {
-            append(" • ${settings.widgetBlurRadiusDp}dp widget blur")
+            append(" • ${settings.widgetBlurRadiusDp}dp blur (${settings.widgetBlurVibrancyPercent}%)")
         }
         append(" • ${settings.notificationCornerRadiusDp}dp cards")
     }

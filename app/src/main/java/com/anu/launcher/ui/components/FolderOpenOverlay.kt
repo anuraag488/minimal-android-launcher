@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -80,7 +81,9 @@ import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import com.anu.launcher.widget.LauncherAppWidgetHost
 
 /**
@@ -389,8 +392,13 @@ fun FolderOpenOverlay(
             color = Color.Transparent,
             shadowElevation = 16.dp
         ) {
+            CompositionLocalProvider(LocalParentHasWallpaperBlur provides true) {
             Column(
                 modifier = Modifier
+                    .wallpaperBlurBackdrop(
+                        shape = folderPopupShape,
+                        ignoreParentBlur = true
+                    )
                     .frostedGlassSurface(
                         palette = overlayPalette,
                         shape = folderPopupShape,
@@ -1124,6 +1132,7 @@ fun FolderOpenOverlay(
                         }
                     }
                 }
+            }
             }
         }
     }

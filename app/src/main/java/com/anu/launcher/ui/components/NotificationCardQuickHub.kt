@@ -1269,6 +1269,11 @@ internal fun NotificationCardFloatingSearchCluster(
             Box(
                 modifier = Modifier
                     .size(44.dp)
+                    .wallpaperBlurBackdrop(
+                        shape = CircleShape,
+                        enabled = !showExtraButtons,
+                        ignoreParentBlur = true
+                    )
                     .frostedGlassSurface(
                         palette = palette,
                         shape = CircleShape,
@@ -1513,6 +1518,11 @@ internal fun NotificationCardFloatingSearchCluster(
             .then(
                 if (showExtraButtons) {
                     Modifier
+                        .wallpaperBlurBackdrop(
+                            shape = capsuleShape,
+                            enabled = true,
+                            ignoreParentBlur = true
+                        )
                         .frostedGlassSurface(
                             palette = palette,
                             shape = capsuleShape,

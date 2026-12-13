@@ -39,6 +39,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.anu.launcher.R
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
 private class LauncherMenuPositionProvider(
     private val preferAbove: Boolean,
@@ -127,6 +128,7 @@ fun LauncherPopupMenu(
         ) {
             Column(
                 modifier = Modifier
+                    .wallpaperBlurBackdrop(shape = shape, ignoreParentBlur = true)
                     .frostedGlassSurface(
                         palette = palette,
                         shape = shape,

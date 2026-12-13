@@ -52,6 +52,7 @@ import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
 @Composable
 fun PickFolderForWidgetDialog(
@@ -796,6 +797,7 @@ fun FolderOptionsOverlay(
         ) {
             Column(
                 modifier = Modifier
+                    .wallpaperBlurBackdrop(shape = popupShape, ignoreParentBlur = true)
                     .frostedGlassSurface(
                         palette = palette,
                         shape = popupShape,

@@ -6,6 +6,9 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -968,6 +971,8 @@ fun MinimalLauncherTheme(
     surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
     widgetBlurEnabled: Boolean = false,
     widgetBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP,
+    widgetBlurVibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
+    widgetBlurGrainEnabled: Boolean = true,
     refreshTick: Int = 0,
     content: @Composable () -> Unit
 ) {
@@ -1095,19 +1100,25 @@ fun MinimalLauncherTheme(
     }
 
     var widgetBlurBackdrop by remember { mutableStateOf<WallpaperBlurBackdrop?>(null) }
+    var previousBlurBackdrop by remember { mutableStateOf<WallpaperBlurBackdrop?>(null) }
+    val blurCrossfade = remember { Animatable(1f) }
     var widgetBlurStatus by remember {
         mutableStateOf(if (widgetBlurEnabled) WallpaperBlurStatus.UNAVAILABLE else WallpaperBlurStatus.DISABLED)
     }
     LaunchedEffect(
         widgetBlurEnabled,
         widgetBlurRadiusDp,
+        widgetBlurVibrancyPercent,
+        widgetBlurGrainEnabled,
         wallpaperTick,
         refreshTick,
         configuration.screenWidthDp,
         configuration.screenHeightDp
     ) {
         if (!widgetBlurEnabled) {
+            previousBlurBackdrop = null
             widgetBlurBackdrop = null
+            blurCrossfade.snapTo(1f)
             widgetBlurStatus = WallpaperBlurStatus.DISABLED
             return@LaunchedEffect
         }
@@ -1115,15 +1126,44 @@ fun MinimalLauncherTheme(
             context = context,
             enabled = true,
             blurRadiusDp = widgetBlurRadiusDp,
+            vibrancyPercent = widgetBlurVibrancyPercent,
+            grainEnabled = widgetBlurGrainEnabled,
             wallpaperVersionKey = wallpaperTick
         )
-        widgetBlurBackdrop = loaded
         widgetBlurStatus = status
+        val oldBackdrop = widgetBlurBackdrop
+        if (loaded == null) {
+            previousBlurBackdrop = null
+            widgetBlurBackdrop = null
+            blurCrossfade.snapTo(1f)
+        } else if (oldBackdrop != null && oldBackdrop !== loaded) {
+            previousBlurBackdrop = oldBackdrop
+            widgetBlurBackdrop = loaded
+            blurCrossfade.snapTo(0f)
+            blurCrossfade.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+            )
+            previousBlurBackdrop = null
+        } else {
+            previousBlurBackdrop = null
+            widgetBlurBackdrop = loaded
+            blurCrossfade.snapTo(1f)
+        }
+    }
+
+    val blurRenderState = remember(widgetBlurBackdrop, previousBlurBackdrop) {
+        WallpaperBlurRenderState(
+            current = widgetBlurBackdrop,
+            previous = previousBlurBackdrop,
+            progressProvider = { blurCrossfade.value }
+        )
     }
 
     CompositionLocalProvider(
         LocalLauncherPalette provides palette,
         LocalWallpaperBlurBackdrop provides widgetBlurBackdrop,
+        LocalWallpaperBlurRenderState provides blurRenderState,
         LocalWallpaperBlurStatus provides widgetBlurStatus
     ) {
         MaterialTheme(

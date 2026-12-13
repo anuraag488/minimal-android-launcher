@@ -747,6 +747,11 @@ object ThemeAppearanceConfig {
     const val MIN_WIDGET_BLUR_RADIUS_DP = 4
     const val MAX_WIDGET_BLUR_RADIUS_DP = 32
     const val WIDGET_BLUR_STEP_DP = 2
+
+    const val DEFAULT_GLASS_VIBRANCY_PERCENT = 125
+    const val MIN_GLASS_VIBRANCY_PERCENT = 100
+    const val MAX_GLASS_VIBRANCY_PERCENT = 160
+    const val GLASS_VIBRANCY_STEP_PERCENT = 5
 }
 
 
@@ -2079,6 +2084,8 @@ data class LauncherSettings(
     val glassBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_GLASS_BLUR_RADIUS_DP,
     val widgetBlurEnabled: Boolean = false,
     val widgetBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP,
+    val widgetBlurVibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
+    val widgetBlurGrainEnabled: Boolean = true,
     val showWidgetBorders: Boolean = true,
     val showWeatherInNotificationCard: Boolean = true,
     val weatherApiKey: String = "",

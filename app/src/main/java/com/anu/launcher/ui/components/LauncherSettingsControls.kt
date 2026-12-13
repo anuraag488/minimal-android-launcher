@@ -55,7 +55,9 @@ import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.ui.theme.ColorMath
+import com.anu.launcher.ui.theme.LocalWallpaperBlurBackdrop
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.WeatherConfig
@@ -605,9 +607,15 @@ internal fun ThemeLivePreviewCard(
             .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(16.dp))
             .padding(10.dp)
     ) {
+        val hasLiveBlurPreview = LocalWallpaperBlurBackdrop.current != null
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .wallpaperBlurBackdrop(
+                    shape = cardShape,
+                    enabled = hasLiveBlurPreview,
+                    ignoreParentBlur = true
+                )
                 .frostedGlassSurface(
                     palette = palette,
                     shape = cardShape,

@@ -58,6 +58,7 @@ import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
 data class NotificationBadgeInfo(
     val count: Int,
@@ -559,6 +560,7 @@ fun FolderPreviewIcon(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .wallpaperBlurBackdrop(shape = folderShape, enabled = size >= 30.dp)
                 .then(
                     if (palette.isTransparentTheme && !hasAccentBorder) {
                         Modifier.frostedGlassSurface(

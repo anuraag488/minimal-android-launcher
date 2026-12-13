@@ -289,8 +289,8 @@ internal fun ThemeAndSystemBarsSettingsSection(
 
         Spacer(modifier = Modifier.height(6.dp))
         SettingToggleRow(
-            title = "Blur wallpaper behind built-in widgets",
-            subtitle = "Automatically blurs your system wallpaper behind Smart Hub and App Drawer widgets",
+            title = "Vibrant wallpaper blur (built-in surfaces)",
+            subtitle = "Automatically blurs your system wallpaper behind Smart Hub, App Drawer, Folders, A–Z Pad & Menus (cross-fades smoothly on wallpaper change)",
             checked = settings.widgetBlurEnabled,
             onCheckedChange = { enabled ->
                 stateHolder.setWidgetBlurEnabled(enabled)
@@ -306,7 +306,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
                     ActionMenuRow(
                         iconRes = R.drawable.ic_wallpaper,
                         label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                            "Grant All Files Access to read system wallpaper"
+                            "Grant All Files Access (or READ_EXTERNAL_STORAGE via ADB/App Manager)"
                         } else {
                             "Grant Storage permission to read system wallpaper"
                         },
@@ -326,14 +326,30 @@ internal fun ThemeAndSystemBarsSettingsSection(
             }
             Spacer(modifier = Modifier.height(4.dp))
             SettingSliderRow(
-                title = "Built-in widget blur radius",
-                subtitle = "Blur strength behind Smart Hub & App Drawer widgets (updates automatically when wallpaper changes)",
+                title = "Wallpaper blur radius",
+                subtitle = "Blur strength behind Smart Hub, App Drawer, Folders & Menus",
                 value = settings.widgetBlurRadiusDp,
                 min = ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP,
                 max = ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP,
                 step = ThemeAppearanceConfig.WIDGET_BLUR_STEP_DP,
                 valueSuffix = "dp",
                 onValueChange = { stateHolder.setWidgetBlurRadiusDp(it) }
+            )
+            SettingSliderRow(
+                title = "Glass vibrancy",
+                subtitle = "Boosts wallpaper color saturation through blurred glass so cards stay rich instead of muddy (100% = neutral)",
+                value = settings.widgetBlurVibrancyPercent,
+                min = ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
+                max = ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT,
+                step = ThemeAppearanceConfig.GLASS_VIBRANCY_STEP_PERCENT,
+                valueSuffix = "%",
+                onValueChange = { stateHolder.setWidgetBlurVibrancyPercent(it) }
+            )
+            SettingToggleRow(
+                title = "Subtle frost grain",
+                subtitle = "Adds fine frosted acrylic texture over blurred glass to prevent gradient banding",
+                checked = settings.widgetBlurGrainEnabled,
+                onCheckedChange = { stateHolder.setWidgetBlurGrainEnabled(it) }
             )
         }
 

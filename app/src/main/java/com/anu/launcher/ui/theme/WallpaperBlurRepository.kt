@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
@@ -26,15 +28,20 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.core.content.ContextCompat
 import com.anu.launcher.data.LauncherLogger
+import com.anu.launcher.model.ThemeAppearanceConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -46,7 +53,16 @@ data class WallpaperBlurBackdrop(
     val imageBitmap: ImageBitmap,
     val screenWidthPx: Int,
     val screenHeightPx: Int,
-    val blurRadiusDp: Int
+    val blurRadiusDp: Int,
+    val vibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
+    val grainEnabled: Boolean = true
+)
+
+@Immutable
+data class WallpaperBlurRenderState(
+    val current: WallpaperBlurBackdrop? = null,
+    val previous: WallpaperBlurBackdrop? = null,
+    val progressProvider: () -> Float = { 1f }
 )
 
 enum class WallpaperBlurStatus {
@@ -58,6 +74,7 @@ enum class WallpaperBlurStatus {
 }
 
 val LocalWallpaperBlurBackdrop = staticCompositionLocalOf<WallpaperBlurBackdrop?> { null }
+val LocalWallpaperBlurRenderState = staticCompositionLocalOf { WallpaperBlurRenderState() }
 val LocalWallpaperBlurStatus = staticCompositionLocalOf { WallpaperBlurStatus.DISABLED }
 val LocalParentHasWallpaperBlur = compositionLocalOf { false }
 
@@ -65,6 +82,7 @@ object WallpaperBlurRepository {
 
     private const val TAG = "WallpaperBlurRepo"
     private const val DOWNSAMPLE_FACTOR = 4
+    private const val GRAIN_TILE_SIZE = 128
 
     private data class CachedWallpaperCrop(
         val key: String,
@@ -76,18 +94,51 @@ object WallpaperBlurRepository {
     @Volatile
     private var cachedCrop: CachedWallpaperCrop? = null
 
+    @Volatile
+    private var cachedGrainBrush: ShaderBrush? = null
+
     fun invalidateCache() {
         cachedCrop = null
     }
 
+    /**
+     * Returns true when either READ_EXTERNAL_STORAGE (e.g., granted via ADB/App Manager/Shizuku
+     * or Android <= 12 runtime dialog) OR All Files Access (MANAGE_EXTERNAL_STORAGE on Android 11+)
+     * is granted.
+     */
     fun hasWallpaperReadAccess(context: Context): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.READ_EXTERNAL_STORAGE
-            ) == PackageManager.PERMISSION_GRANTED
+        val hasReadExternal = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasReadExternal) return true
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()
+    }
+
+    fun getFrostGrainBrush(): ShaderBrush? {
+        cachedGrainBrush?.let { return it }
+        return synchronized(this) {
+            cachedGrainBrush?.let { return@synchronized it }
+            val created = runCatching {
+                val bmp = Bitmap.createBitmap(GRAIN_TILE_SIZE, GRAIN_TILE_SIZE, Bitmap.Config.ARGB_8888)
+                val pixels = IntArray(GRAIN_TILE_SIZE * GRAIN_TILE_SIZE)
+                var seed = 0x51A7F3C9
+                for (idx in pixels.indices) {
+                    // Two-tap triangular distribution for smooth, non-grid filmic frost grain
+                    seed = seed * 1664525 + 1013904223
+                    val u1 = (seed ushr 24) and 0xFF
+                    seed = seed * 1664525 + 1013904223
+                    val u2 = (seed ushr 24) and 0xFF
+                    val v = (u1 + u2) ushr 1
+                    val shade = if (v >= 128) 255 else 0
+                    val alpha = (abs(v - 128) * 2).coerceIn(0, 255)
+                    pixels[idx] = (alpha shl 24) or (shade shl 16) or (shade shl 8) or shade
+                }
+                bmp.setPixels(pixels, 0, GRAIN_TILE_SIZE, 0, 0, GRAIN_TILE_SIZE, GRAIN_TILE_SIZE)
+                ShaderBrush(ImageShader(bmp.asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
+            }.getOrNull()
+            cachedGrainBrush = created
+            created
         }
     }
 
@@ -109,6 +160,8 @@ object WallpaperBlurRepository {
         context: Context,
         enabled: Boolean,
         blurRadiusDp: Int,
+        vibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
+        grainEnabled: Boolean = true,
         wallpaperVersionKey: Int
     ): Pair<WallpaperBlurBackdrop?, WallpaperBlurStatus> = withContext(Dispatchers.IO) {
         if (!enabled || blurRadiusDp <= 0) {
@@ -161,22 +214,45 @@ object WallpaperBlurRepository {
         val scaledRadius = ((blurRadiusDp * density) / DOWNSAMPLE_FACTOR.toFloat())
             .roundToInt()
             .coerceIn(1, 48)
+        val clampedVibrancy = vibrancyPercent.coerceIn(
+            ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
+            ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT
+        )
 
-        val blurredBitmap = runCatching {
+        val processedBitmap = runCatching {
             val mutableCopy = baseCrop.copy(Bitmap.Config.ARGB_8888, true)
                 ?: return@runCatching null
             stackBlurInPlace(mutableCopy, scaledRadius)
-            mutableCopy
+            if (clampedVibrancy != 100) {
+                val boosted = applySaturationBoost(mutableCopy, clampedVibrancy / 100f)
+                mutableCopy.recycle()
+                boosted
+            } else {
+                mutableCopy
+            }
         }.onFailure { err ->
             LauncherLogger.w(TAG, "Failed to blur wallpaper bitmap", err)
         }.getOrNull() ?: return@withContext null to WallpaperBlurStatus.UNAVAILABLE
 
         WallpaperBlurBackdrop(
-            imageBitmap = blurredBitmap.asImageBitmap(),
+            imageBitmap = processedBitmap.asImageBitmap(),
             screenWidthPx = screenW,
             screenHeightPx = screenH,
-            blurRadiusDp = blurRadiusDp
+            blurRadiusDp = blurRadiusDp,
+            vibrancyPercent = clampedVibrancy,
+            grainEnabled = grainEnabled
         ) to WallpaperBlurStatus.ACTIVE
+    }
+
+    private fun applySaturationBoost(source: Bitmap, saturation: Float): Bitmap {
+        val out = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val matrix = ColorMatrix().apply { setSaturation(saturation) }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(matrix)
+        }
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return out
     }
 
     private fun renderCenterCroppedWallpaper(
@@ -440,9 +516,9 @@ object WallpaperBlurRepository {
 }
 
 /**
- * Draws the exact screen-aligned blurred system wallpaper slice clipped to [shape] behind
- * built-in launcher widget surfaces. Tracks scroll, page swipes, drag, and resize in draw-phase
- * without triggering recomposition.
+ * Draws the exact screen-aligned vibrant blurred system wallpaper slice + optional subtle frost
+ * grain clipped to [shape]. Supports smooth draw-phase cross-fade transitions when the wallpaper
+ * or blur settings change, and aligns accurately inside both the main window and floating Popup/Dialog windows.
  */
 @Composable
 fun Modifier.wallpaperBlurBackdrop(
@@ -452,24 +528,62 @@ fun Modifier.wallpaperBlurBackdrop(
 ): Modifier {
     if (!enabled) return this
     if (!ignoreParentBlur && LocalParentHasWallpaperBlur.current) return this
-    val backdrop = LocalWallpaperBlurBackdrop.current ?: return this
-    val rootPosState = remember { mutableStateOf(Offset.Zero) }
+    val renderState = LocalWallpaperBlurRenderState.current
+    if (renderState.current == null && renderState.previous == null) return this
+    val view = LocalView.current
+    val screenPosState = remember { mutableStateOf(Offset.Zero) }
+    val windowLoc = remember { IntArray(2) }
+    val grainBrush = remember { WallpaperBlurRepository.getFrostGrainBrush() }
+    val isDark = LocalLauncherPalette.current.isDark
+
     return this
         .onGloballyPositioned { coords ->
-            val pos = coords.positionInRoot()
-            if (rootPosState.value != pos) {
-                rootPosState.value = pos
+            view.getLocationOnScreen(windowLoc)
+            val posInWindow = coords.positionInWindow()
+            val screenPos = Offset(
+                x = windowLoc[0].toFloat() + posInWindow.x,
+                y = windowLoc[1].toFloat() + posInWindow.y
+            )
+            if (screenPosState.value != screenPos) {
+                screenPosState.value = screenPos
             }
         }
         .clip(shape)
         .drawBehind {
-            val topLeft = rootPosState.value
+            val topLeft = screenPosState.value
+            val prev = renderState.previous
+            val curr = renderState.current
+            val progress = renderState.progressProvider().coerceIn(0f, 1f)
+
             translate(left = -topLeft.x, top = -topLeft.y) {
-                drawImage(
-                    image = backdrop.imageBitmap,
-                    dstOffset = IntOffset.Zero,
-                    dstSize = IntSize(backdrop.screenWidthPx, backdrop.screenHeightPx),
-                    filterQuality = FilterQuality.Low
+                if (prev != null && progress < 0.999f) {
+                    drawImage(
+                        image = prev.imageBitmap,
+                        dstOffset = IntOffset.Zero,
+                        dstSize = IntSize(prev.screenWidthPx, prev.screenHeightPx),
+                        alpha = 1f,
+                        filterQuality = FilterQuality.Low
+                    )
+                }
+                if (curr != null) {
+                    val currAlpha = if (prev != null) progress else 1f
+                    if (currAlpha > 0.001f) {
+                        drawImage(
+                            image = curr.imageBitmap,
+                            dstOffset = IntOffset.Zero,
+                            dstSize = IntSize(curr.screenWidthPx, curr.screenHeightPx),
+                            alpha = currAlpha,
+                            filterQuality = FilterQuality.Low
+                        )
+                    }
+                }
+            }
+
+            val showGrain = curr?.grainEnabled ?: prev?.grainEnabled ?: false
+            if (showGrain && grainBrush != null) {
+                drawRect(
+                    brush = grainBrush,
+                    alpha = if (isDark) 0.045f else 0.032f
                 )
             }
         }

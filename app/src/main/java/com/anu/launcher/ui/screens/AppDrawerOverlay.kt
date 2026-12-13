@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -91,7 +92,10 @@ import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.ui.theme.LauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
+import com.anu.launcher.ui.theme.LocalWallpaperBlurBackdrop
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -567,6 +571,10 @@ fun AppDrawerOverlay(
                                         placeable.place(0, 0)
                                     }
                                 }
+                                .wallpaperBlurBackdrop(
+                                    shape = sheetShape,
+                                    ignoreParentBlur = true
+                                )
                                 .frostedGlassSurface(
                                     palette = palette,
                                     shape = sheetShape,
@@ -576,6 +584,10 @@ fun AppDrawerOverlay(
                                 )
                             else -> Modifier
                                 .fillMaxSize()
+                                .wallpaperBlurBackdrop(
+                                    shape = sheetShape,
+                                    ignoreParentBlur = true
+                                )
                                 .frostedGlassSurface(
                                     palette = palette,
                                     shape = sheetShape,
@@ -606,6 +618,9 @@ fun AppDrawerOverlay(
                         ) {}
                     )
             ) {
+                val sheetHasWallpaperBlur = LocalParentHasWallpaperBlur.current ||
+                    (!isEmbeddedWidget && LocalWallpaperBlurBackdrop.current != null)
+                CompositionLocalProvider(LocalParentHasWallpaperBlur provides sheetHasWallpaperBlur) {
                 DrawerTopHeaderSection(
                     state = state,
                     chrome = chrome,
@@ -784,6 +799,7 @@ fun AppDrawerOverlay(
                     onRestoreLayout = onRestoreLayout,
                     onWidgetOptionsClick = onEmbeddedWidgetOptionsClick
                 )
+                }
             }
 
             if (onExternalAzPadOverlayChange == null && isBottomAzPadMode && chrome.isAzPadOverlayVisible && azData.azPadGridRows.isNotEmpty()) {

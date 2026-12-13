@@ -48,6 +48,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
+import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlin.math.roundToInt
 
 /**
@@ -282,9 +284,21 @@ internal fun LauncherBottomSheetDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(sheetShape)
-                        .background(palette.dialogSurface)
-                        .border(borderWidth, borderColor ?: palette.borderSubtle, sheetShape)
+                        .wallpaperBlurBackdrop(shape = sheetShape, ignoreParentBlur = true)
+                        .frostedGlassSurface(
+                            palette = palette,
+                            shape = sheetShape,
+                            surfaceColor = palette.dialogSurface,
+                            borderWidth = if (borderColor != null) 0.dp else borderWidth,
+                            elevatedSheen = true
+                        )
+                        .then(
+                            if (borderColor != null && borderWidth > 0.dp) {
+                                Modifier.border(borderWidth, borderColor, sheetShape)
+                            } else {
+                                Modifier
+                            }
+                        )
                 ) {
                     if (showHandle) {
                         Box(

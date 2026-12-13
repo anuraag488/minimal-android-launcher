@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
 @Composable
 fun WidgetOptionsOverlay(
@@ -63,6 +64,7 @@ fun WidgetOptionsOverlay(
         ) {
             Column(
                 modifier = Modifier
+                    .wallpaperBlurBackdrop(shape = popupShape, ignoreParentBlur = true)
                     .frostedGlassSurface(
                         palette = palette,
                         shape = popupShape,

@@ -339,6 +339,8 @@ class MainActivity : ComponentActivity() {
                 surfaceOpacityPercent = currentSettings.surfaceOpacityPercent,
                 widgetBlurEnabled = currentSettings.widgetBlurEnabled,
                 widgetBlurRadiusDp = currentSettings.widgetBlurRadiusDp,
+                widgetBlurVibrancyPercent = currentSettings.widgetBlurVibrancyPercent,
+                widgetBlurGrainEnabled = currentSettings.widgetBlurGrainEnabled,
                 refreshTick = resumeTick + themeConfigTick + permissionTick
             ) {
                 LaunchedEffect(pendingCreatedContactResult) {

@@ -80,6 +80,7 @@ import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.WidgetProviderItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
 @Composable
 fun AppLongPressMenuOverlay(
@@ -142,6 +143,7 @@ fun AppLongPressMenuOverlay(
         ) {
             Column(
                 modifier = Modifier
+                    .wallpaperBlurBackdrop(shape = popupShape, ignoreParentBlur = true)
                     .frostedGlassSurface(
                         palette = palette,
                         shape = popupShape,
@@ -1024,6 +1026,7 @@ fun PinnedShortcutOptionsOverlay(
         ) {
             Column(
                 modifier = Modifier
+                    .wallpaperBlurBackdrop(shape = popupShape, ignoreParentBlur = true)
                     .frostedGlassSurface(
                         palette = palette,
                         shape = popupShape,
@@ -1279,6 +1282,7 @@ fun ContactOptionsOverlay(
         ) {
             Column(
                 modifier = Modifier
+                    .wallpaperBlurBackdrop(shape = popupShape, ignoreParentBlur = true)
                     .frostedGlassSurface(
                         palette = palette,
                         shape = popupShape,
@@ -1941,6 +1945,7 @@ fun ConfirmDeleteItemDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .wallpaperBlurBackdrop(shape = dialogShape, ignoreParentBlur = true)
                         .frostedGlassSurface(
                             palette = palette,
                             shape = dialogShape,

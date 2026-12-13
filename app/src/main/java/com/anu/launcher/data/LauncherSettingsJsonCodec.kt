@@ -435,6 +435,14 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
                 ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP,
                 ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP
             ),
+        widgetBlurVibrancyPercent = (
+            settingsObj?.optInt("widgetBlurVibrancyPercent", ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT)
+                ?: ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT
+            ).coerceIn(
+                ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
+                ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT
+            ),
+        widgetBlurGrainEnabled = settingsObj?.optBoolean("widgetBlurGrainEnabled", true) ?: true,
         showWidgetBorders = settingsObj?.optBoolean("showWidgetBorders", true) ?: true,
         showWeatherInNotificationCard = settingsObj?.optBoolean("showWeatherInNotificationCard", true) ?: true,
         weatherApiKey = settingsObj?.optString("weatherApiKey", "") ?: "",
@@ -623,6 +631,8 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("glassBlurRadiusDp", settings.glassBlurRadiusDp)
         put("widgetBlurEnabled", settings.widgetBlurEnabled)
         put("widgetBlurRadiusDp", settings.widgetBlurRadiusDp)
+        put("widgetBlurVibrancyPercent", settings.widgetBlurVibrancyPercent)
+        put("widgetBlurGrainEnabled", settings.widgetBlurGrainEnabled)
         put("showWidgetBorders", settings.showWidgetBorders)
         put("showWeatherInNotificationCard", settings.showWeatherInNotificationCard)
         put("weatherApiKey", settings.weatherApiKey)

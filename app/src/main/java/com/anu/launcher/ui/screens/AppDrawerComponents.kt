@@ -96,6 +96,7 @@ import com.anu.launcher.ui.components.LauncherPopupMenuItem
 import com.anu.launcher.ui.components.iconComposeShape
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlin.math.roundToInt
 
 internal class DrawerSwipeCloseTracker {
@@ -1183,6 +1184,10 @@ internal fun DrawerAzPadOverlay(
                         BoxWithConstraints(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .wallpaperBlurBackdrop(
+                                    shape = padShape,
+                                    ignoreParentBlur = true
+                                )
                                 .then(
                                     if (palette.isTransparentTheme) {
                                         Modifier.frostedGlassSurface(
