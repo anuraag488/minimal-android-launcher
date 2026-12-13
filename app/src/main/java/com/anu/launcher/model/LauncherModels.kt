@@ -781,6 +781,65 @@ object IconAppearanceConfig {
     const val LABEL_SIZE_STEP_SP = 1
 }
 
+enum class IconBadgeType(
+    val storageKey: String,
+    val label: String
+) {
+    PIN("pin", "Pin"),
+    COUNT("count", "Count"),
+    LINK("link", "Link"),
+    SHORTCUT("shortcut", "Shortcut");
+
+    companion object {
+        val DEFAULT_ORDER: List<IconBadgeType> = listOf(PIN, LINK, SHORTCUT, COUNT)
+
+        fun fromStorageKeyOrNull(key: String?): IconBadgeType? {
+            if (key.isNullOrBlank()) return null
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
+        }
+
+        fun sanitizeOrder(raw: List<IconBadgeType>?): List<IconBadgeType> {
+            val result = LinkedHashSet<IconBadgeType>()
+            raw?.forEach { result.add(it) }
+            DEFAULT_ORDER.forEach { result.add(it) }
+            return result.toList()
+        }
+    }
+}
+
+enum class BadgeCornerPosition(
+    val storageKey: String,
+    val label: String,
+    val shortLabel: String
+) {
+    TOP_LEFT("top_left", "Top left", "TL"),
+    TOP_RIGHT("top_right", "Top right", "TR"),
+    BOTTOM_LEFT("bottom_left", "Bottom left", "BL"),
+    BOTTOM_RIGHT("bottom_right", "Bottom right", "BR");
+
+    companion object {
+        fun fromStorageKey(key: String?, fallback: BadgeCornerPosition): BadgeCornerPosition {
+            if (key.isNullOrBlank()) return fallback
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: fallback
+        }
+    }
+}
+
+object IconBadgeConfig {
+    const val DEFAULT_SIZE_PERCENT = 100
+    const val MIN_SIZE_PERCENT = 60
+    const val MAX_SIZE_PERCENT = 160
+    const val SIZE_STEP_PERCENT = 5
+
+    val DEFAULT_PIN_CORNER = BadgeCornerPosition.BOTTOM_LEFT
+    val DEFAULT_COUNT_CORNER = BadgeCornerPosition.TOP_LEFT
+    val DEFAULT_LINK_CORNER = BadgeCornerPosition.TOP_RIGHT
+    val DEFAULT_SHORTCUT_CORNER = BadgeCornerPosition.BOTTOM_RIGHT
+
+    fun sanitizeSizePercent(percent: Int): Int =
+        percent.coerceIn(MIN_SIZE_PERCENT, MAX_SIZE_PERCENT)
+}
+
 object LayoutSpacingConfig {
     const val DEFAULT_HOME_HORIZONTAL_MARGIN_DP = 12
     const val MIN_HOME_HORIZONTAL_MARGIN_DP = 0
@@ -1866,6 +1925,16 @@ data class LauncherSettings(
     val iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     val normalizeIconSizes: Boolean = true,
     val reshapeLegacyIcons: Boolean = true,
+    val pinBadgeSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
+    val countBadgeSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
+    val linkBadgeSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
+    val shortcutBadgeSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
+    val iconBadgeOrder: List<IconBadgeType> = IconBadgeType.DEFAULT_ORDER,
+    val pinBadgeCorner: BadgeCornerPosition = IconBadgeConfig.DEFAULT_PIN_CORNER,
+    val countBadgeCorner: BadgeCornerPosition = IconBadgeConfig.DEFAULT_COUNT_CORNER,
+    val linkBadgeCorner: BadgeCornerPosition = IconBadgeConfig.DEFAULT_LINK_CORNER,
+    val shortcutBadgeCorner: BadgeCornerPosition = IconBadgeConfig.DEFAULT_SHORTCUT_CORNER,
+    val showShortcutOwnerBadge: Boolean = true,
     val removeWidgetPadding: Boolean = false,
     val transparentStatusBar: Boolean = true,
     val transparentNavigationBar: Boolean = true,

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,11 +42,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.BadgeCornerPosition
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.IconAppearanceConfig
+import com.anu.launcher.model.IconBadgeConfig
+import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherBuiltinShortcuts
@@ -60,42 +64,331 @@ data class NotificationBadgeInfo(
     val hasUnseen: Boolean
 )
 
+data class IconBadgeAppearance(
+    val pinSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
+    val countSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
+    val linkSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
+    val shortcutSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
+    val badgeOrder: List<IconBadgeType> = IconBadgeType.DEFAULT_ORDER,
+    val pinCorner: BadgeCornerPosition = IconBadgeConfig.DEFAULT_PIN_CORNER,
+    val countCorner: BadgeCornerPosition = IconBadgeConfig.DEFAULT_COUNT_CORNER,
+    val linkCorner: BadgeCornerPosition = IconBadgeConfig.DEFAULT_LINK_CORNER,
+    val shortcutCorner: BadgeCornerPosition = IconBadgeConfig.DEFAULT_SHORTCUT_CORNER,
+    val showShortcutOwnerBadge: Boolean = true,
+    val suppressIconOverlayBadges: Boolean = false
+)
+
 val LocalNotificationBadgesByPackage = compositionLocalOf<Map<String, NotificationBadgeInfo>> { emptyMap() }
 val LocalIconLabelSizeSp = compositionLocalOf { IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP }
 val LocalShowIconLabelBackground = compositionLocalOf { false }
+val LocalIconBadgeAppearance = compositionLocalOf { IconBadgeAppearance() }
 
 private val UnseenNotificationBadgeGreen = Color(0xFF16A34A)
+
+private fun BadgeCornerPosition.toAlignment(): Alignment = when (this) {
+    BadgeCornerPosition.TOP_LEFT -> Alignment.TopStart
+    BadgeCornerPosition.TOP_RIGHT -> Alignment.TopEnd
+    BadgeCornerPosition.BOTTOM_LEFT -> Alignment.BottomStart
+    BadgeCornerPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
+}
 
 @Composable
 fun NotificationCountBadge(
     count: Int,
     hasUnseen: Boolean = false,
+    scaleMultiplier: Float = 1f,
     modifier: Modifier = Modifier
 ) {
     if (count <= 0) return
     val palette = LocalLauncherPalette.current
+    val badgeAppearance = LocalIconBadgeAppearance.current
+    val scale = (IconBadgeConfig.sanitizeSizePercent(badgeAppearance.countSizePercent) / 100f) * scaleMultiplier
+    val minSizeDp = (18f * scale).coerceIn(11f, 32f).dp
+    val borderDp = (1.25f * scale).coerceIn(0.75f, 2f).dp
+    val hPadDp = (4f * scale).coerceIn(2f, 8f).dp
+    val textSp = (10f * scale).coerceIn(6.5f, 17f)
     val badgeBg = if (hasUnseen) UnseenNotificationBadgeGreen else palette.danger
     val badgeText = if (count > 99) "99+" else count.toString()
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+            .defaultMinSize(minWidth = minSizeDp, minHeight = minSizeDp)
             .clip(CircleShape)
             .background(badgeBg)
-            .border(1.25.dp, Color.White, CircleShape)
-            .padding(horizontal = if (badgeText.length > 1) 4.dp else 0.dp),
+            .border(borderDp, Color.White, CircleShape)
+            .padding(horizontal = if (badgeText.length > 1) hPadDp else 0.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = badgeText,
             color = Color.White,
-            fontSize = 10.sp,
-            lineHeight = 11.sp,
+            fontSize = textSp.sp,
+            lineHeight = (textSp + 1f).sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             softWrap = false,
             textAlign = TextAlign.Center
         )
     }
+}
+
+@Composable
+fun IconPinBadgePill(
+    scaleMultiplier: Float = 1f,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val badgeAppearance = LocalIconBadgeAppearance.current
+    val scale = (IconBadgeConfig.sanitizeSizePercent(badgeAppearance.pinSizePercent) / 100f) * scaleMultiplier
+    val pillDp = (17f * scale).coerceIn(10f, 30f).dp
+    val iconDp = (10f * scale).coerceIn(6f, 18f).dp
+    val borderDp = (1f * scale).coerceIn(0.6f, 1.8f).dp
+    Box(
+        modifier = modifier
+            .size(pillDp)
+            .clip(CircleShape)
+            .background(palette.primary)
+            .border(borderDp, palette.onPrimary, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_pin),
+            contentDescription = "Pinned",
+            tint = palette.onPrimary,
+            modifier = Modifier.size(iconDp)
+        )
+    }
+}
+
+@Composable
+fun IconLinkBadgePill(
+    scaleMultiplier: Float = 1f,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val badgeAppearance = LocalIconBadgeAppearance.current
+    val scale = (IconBadgeConfig.sanitizeSizePercent(badgeAppearance.linkSizePercent) / 100f) * scaleMultiplier
+    val pillDp = (18f * scale).coerceIn(10f, 30f).dp
+    val iconDp = (11f * scale).coerceIn(6f, 19f).dp
+    val borderDp = (1f * scale).coerceIn(0.6f, 1.8f).dp
+    Box(
+        modifier = modifier
+            .size(pillDp)
+            .clip(CircleShape)
+            .background(palette.primary)
+            .border(borderDp, palette.onPrimary, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_link),
+            contentDescription = "Linked folder",
+            tint = palette.onPrimary,
+            modifier = Modifier.size(iconDp)
+        )
+    }
+}
+
+@Composable
+fun IconShortcutOwnerBadgePill(
+    parentAppIcon: ImageBitmap?,
+    baseSizeDp: Float = 17f,
+    scaleMultiplier: Float = 1f,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val badgeAppearance = LocalIconBadgeAppearance.current
+    val scale = (IconBadgeConfig.sanitizeSizePercent(badgeAppearance.shortcutSizePercent) / 100f) * scaleMultiplier
+    val pillDp = (baseSizeDp * scale).coerceIn(10f, 34f).dp
+    val borderDp = (1f * scale).coerceIn(0.6f, 1.8f).dp
+    val innerPadDp = (1.5f * scale).coerceIn(1f, 3f).dp
+    val cornerBadgeBg = if (palette.isDark) Color(0xEE0F172A) else Color(0xF5FFFFFF)
+    val cornerBadgeBorder = if (palette.isDark) Color(0xCCFFFFFF) else Color(0x380F172A)
+    Box(
+        modifier = modifier
+            .size(pillDp)
+            .clip(CircleShape)
+            .background(cornerBadgeBg)
+            .border(borderDp, cornerBadgeBorder, CircleShape)
+            .padding(innerPadDp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (parentAppIcon != null) {
+            Image(
+                bitmap = parentAppIcon,
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+            )
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.ic_shortcut),
+                contentDescription = null,
+                tint = palette.primary,
+                modifier = Modifier.fillMaxSize(0.75f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.IconTileCornerBadges(
+    countBadge: NotificationBadgeInfo? = null,
+    isPinned: Boolean = false,
+    isLinked: Boolean = false,
+    showShortcutOwner: Boolean = false,
+    shortcutOwnerIcon: ImageBitmap? = null,
+    shortcutOwnerBaseSizeDp: Float = 18f
+) {
+    val appearance = LocalIconBadgeAppearance.current
+    if (appearance.suppressIconOverlayBadges) return
+
+    val activeOrdered = remember(
+        appearance.badgeOrder,
+        appearance.showShortcutOwnerBadge,
+        countBadge?.count,
+        isPinned,
+        isLinked,
+        showShortcutOwner
+    ) {
+        IconBadgeType.sanitizeOrder(appearance.badgeOrder).filter { type ->
+            when (type) {
+                IconBadgeType.PIN -> isPinned
+                IconBadgeType.COUNT -> countBadge != null && countBadge.count > 0
+                IconBadgeType.LINK -> isLinked
+                IconBadgeType.SHORTCUT -> showShortcutOwner && appearance.showShortcutOwnerBadge
+            }
+        }
+    }
+    if (activeOrdered.isEmpty()) return
+
+    val cornerOf: (IconBadgeType) -> BadgeCornerPosition = { type ->
+        when (type) {
+            IconBadgeType.PIN -> appearance.pinCorner
+            IconBadgeType.COUNT -> appearance.countCorner
+            IconBadgeType.LINK -> appearance.linkCorner
+            IconBadgeType.SHORTCUT -> appearance.shortcutCorner
+        }
+    }
+
+    val groupedByCorner = LinkedHashMap<BadgeCornerPosition, MutableList<IconBadgeType>>()
+    activeOrdered.forEach { type ->
+        groupedByCorner.getOrPut(cornerOf(type)) { mutableListOf() }.add(type)
+    }
+
+    @Composable
+    fun RenderSingleBadge(type: IconBadgeType, badgeModifier: Modifier = Modifier) {
+        when (type) {
+            IconBadgeType.PIN -> IconPinBadgePill(modifier = badgeModifier)
+            IconBadgeType.COUNT -> {
+                if (countBadge != null && countBadge.count > 0) {
+                    NotificationCountBadge(
+                        count = countBadge.count,
+                        hasUnseen = countBadge.hasUnseen,
+                        modifier = badgeModifier
+                    )
+                }
+            }
+            IconBadgeType.LINK -> IconLinkBadgePill(modifier = badgeModifier)
+            IconBadgeType.SHORTCUT -> IconShortcutOwnerBadgePill(
+                parentAppIcon = shortcutOwnerIcon,
+                baseSizeDp = shortcutOwnerBaseSizeDp,
+                modifier = badgeModifier
+            )
+        }
+    }
+
+    groupedByCorner.forEach { (corner, types) ->
+        if (types.size == 1) {
+            RenderSingleBadge(
+                type = types.first(),
+                badgeModifier = Modifier.align(corner.toAlignment())
+            )
+        } else {
+            Row(
+                modifier = Modifier.align(corner.toAlignment()),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                types.forEach { type ->
+                    RenderSingleBadge(type = type)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CompactChipTrailingBadges(
+    chipScale: Float = 1f,
+    isPinned: Boolean = false,
+    notificationBadge: NotificationBadgeInfo? = null,
+    isLinked: Boolean = false,
+    showShortcutOwner: Boolean = false,
+    shortcutOwnerIcon: ImageBitmap? = null
+) {
+    val appearance = LocalIconBadgeAppearance.current
+    val pillScale = chipScale.coerceIn(0.75f, 1.35f)
+    val ordered = IconBadgeType.sanitizeOrder(appearance.badgeOrder)
+    val gapDp = (4f * pillScale).coerceIn(3f, 6f).dp
+    ordered.forEach { type ->
+        when (type) {
+            IconBadgeType.PIN -> if (isPinned) {
+                Spacer(modifier = Modifier.width(gapDp))
+                IconPinBadgePill(scaleMultiplier = pillScale)
+            }
+            IconBadgeType.LINK -> if (isLinked) {
+                Spacer(modifier = Modifier.width(gapDp))
+                IconLinkBadgePill(scaleMultiplier = pillScale)
+            }
+            IconBadgeType.SHORTCUT -> if (showShortcutOwner && appearance.showShortcutOwnerBadge) {
+                Spacer(modifier = Modifier.width(gapDp))
+                IconShortcutOwnerBadgePill(
+                    parentAppIcon = shortcutOwnerIcon,
+                    baseSizeDp = 17f,
+                    scaleMultiplier = pillScale
+                )
+            }
+            IconBadgeType.COUNT -> if (notificationBadge != null && notificationBadge.count > 0) {
+                Spacer(modifier = Modifier.width(gapDp))
+                NotificationCountBadge(
+                    count = notificationBadge.count,
+                    hasUnseen = notificationBadge.hasUnseen,
+                    scaleMultiplier = pillScale
+                )
+            }
+        }
+    }
+}
+
+internal fun estimateCompactChipTrailingBadgesWidthDp(
+    appearance: IconBadgeAppearance,
+    chipScale: Float,
+    isPinned: Boolean = false,
+    notificationCount: Int = 0,
+    isLinked: Boolean = false,
+    showShortcutOwner: Boolean = false
+): Float {
+    val pillScale = chipScale.coerceIn(0.75f, 1.35f)
+    val gap = (4f * pillScale).coerceIn(3f, 6f)
+    var total = 0f
+    if (isPinned) {
+        val s = (IconBadgeConfig.sanitizeSizePercent(appearance.pinSizePercent) / 100f) * pillScale
+        total += gap + (17f * s).coerceIn(10f, 30f)
+    }
+    if (isLinked) {
+        val s = (IconBadgeConfig.sanitizeSizePercent(appearance.linkSizePercent) / 100f) * pillScale
+        total += gap + (18f * s).coerceIn(10f, 30f)
+    }
+    if (showShortcutOwner && appearance.showShortcutOwnerBadge) {
+        val s = (IconBadgeConfig.sanitizeSizePercent(appearance.shortcutSizePercent) / 100f) * pillScale
+        total += gap + (17f * s).coerceIn(10f, 34f)
+    }
+    if (notificationCount > 0) {
+        val s = (IconBadgeConfig.sanitizeSizePercent(appearance.countSizePercent) / 100f) * pillScale
+        val digitsExtra = if (notificationCount >= 10) 7f * s else 0f
+        total += gap + (18f * s).coerceIn(11f, 32f) + digitsExtra
+    }
+    return total
 }
 
 @Composable
@@ -137,32 +430,10 @@ fun AppIconImage(
                 )
             }
         }
-        if (badgeInfo != null && badgeInfo.count > 0) {
-            NotificationCountBadge(
-                count = badgeInfo.count,
-                hasUnseen = badgeInfo.hasUnseen,
-                modifier = Modifier.align(Alignment.TopStart)
-            )
-        }
-        if (isPinnedBadge) {
-            val palette = LocalLauncherPalette.current
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .size(17.dp)
-                    .clip(CircleShape)
-                    .background(palette.primary)
-                    .border(1.dp, palette.onPrimary, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_pin),
-                    contentDescription = "Pinned app",
-                    tint = palette.onPrimary,
-                    modifier = Modifier.size(10.dp)
-                )
-            }
-        }
+        IconTileCornerBadges(
+            countBadge = badgeInfo,
+            isPinned = isPinnedBadge
+        )
     }
 }
 
@@ -189,6 +460,7 @@ fun FolderPreviewIcon(
     showNotificationBadge: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val badgeAppearance = LocalIconBadgeAppearance.current
     val notificationBadges = if (showNotificationBadge) LocalNotificationBadgesByPackage.current else emptyMap()
     val folderBadgeInfo = remember(
         showNotificationBadge,
@@ -389,83 +661,63 @@ fun FolderPreviewIcon(
             }
         }
 
-        if (folderBadgeInfo != null && folderBadgeInfo.count > 0) {
-            NotificationCountBadge(
-                count = folderBadgeInfo.count,
-                hasUnseen = folderBadgeInfo.hasUnseen,
-                modifier = Modifier.align(Alignment.TopStart)
-            )
-        }
+        IconTileCornerBadges(
+            countBadge = folderBadgeInfo,
+            isLinked = isLinked
+        )
 
-        if (isLinked) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(palette.primary)
-                    .border(1.dp, palette.onPrimary, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_link),
-                    contentDescription = "Linked folder",
-                    tint = palette.onPrimary,
-                    modifier = Modifier.size(11.dp)
-                )
-            }
-        }
-
-        if (isNotificationsSmart) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(17.dp)
-                    .clip(CircleShape)
-                    .background(palette.primary)
-                    .border(1.dp, palette.onPrimary, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_notifications),
-                    contentDescription = "Notifications folder",
-                    tint = palette.onPrimary,
-                    modifier = Modifier.size(10.dp)
-                )
-            }
-        } else if (isSmart) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(17.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFD97706))
-                    .border(1.dp, Color.White, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_star),
-                    contentDescription = "Most used folder",
-                    tint = Color.White,
-                    modifier = Modifier.size(10.dp)
-                )
-            }
-        } else if (hasWidgets) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(17.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF059669))
-                    .border(1.dp, Color.White, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_widgets),
-                    contentDescription = "Contains widgets",
-                    tint = Color.White,
-                    modifier = Modifier.size(10.dp)
-                )
+        if (!badgeAppearance.suppressIconOverlayBadges) {
+            if (isNotificationsSmart) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(17.dp)
+                        .clip(CircleShape)
+                        .background(palette.primary)
+                        .border(1.dp, palette.onPrimary, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_notifications),
+                        contentDescription = "Notifications folder",
+                        tint = palette.onPrimary,
+                        modifier = Modifier.size(10.dp)
+                    )
+                }
+            } else if (isSmart) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(17.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFD97706))
+                        .border(1.dp, Color.White, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_star),
+                        contentDescription = "Most used folder",
+                        tint = Color.White,
+                        modifier = Modifier.size(10.dp)
+                    )
+                }
+            } else if (hasWidgets) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(17.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF059669))
+                        .border(1.dp, Color.White, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_widgets),
+                        contentDescription = "Contains widgets",
+                        tint = Color.White,
+                        modifier = Modifier.size(10.dp)
+                    )
+                }
             }
         }
     }
@@ -591,14 +843,12 @@ fun PinnedShortcutIcon(
     }
     val palette = LocalLauncherPalette.current
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
-    val badgeSize = (size * 0.36f).coerceIn(14.dp, 22.dp)
+    val ownerBadgeBaseDp = (size.value * 0.36f).coerceIn(14f, 22f)
     val fallbackPlateBg = if (palette.isDark) {
         lerp(Color(0xFF151C28), palette.primaryContainer, 0.25f)
     } else {
         lerp(Color(0xFFF8FAFC), palette.primaryContainer, 0.35f)
     }
-    val cornerBadgeBg = if (palette.isDark) Color(0xEE0F172A) else Color(0xF5FFFFFF)
-    val cornerBadgeBorder = if (palette.isDark) Color(0xCCFFFFFF) else Color(0x380F172A)
 
     Box(modifier = modifier.size(size)) {
         if (icon != null) {
@@ -625,57 +875,11 @@ fun PinnedShortcutIcon(
             }
         }
 
-        // Small badge so pinned shortcuts are clearly distinguishable at bottom-right while pin badge sits at bottom-left
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .size(badgeSize)
-                .clip(CircleShape)
-                .background(cornerBadgeBg)
-                .border(1.dp, cornerBadgeBorder, CircleShape)
-                .padding(1.5.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            if (parentAppIcon != null) {
-                Image(
-                    bitmap = parentAppIcon,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape)
-                )
-            } else {
-                Icon(
-                    painter = painterResource(R.drawable.ic_shortcut),
-                    contentDescription = null,
-                    tint = palette.primary,
-                    modifier = Modifier.fillMaxSize(0.75f)
-                )
-            }
-        }
-
-        if (isPinnedBadge) {
-            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.BottomStart))
-        }
-    }
-}
-
-@Composable
-private fun ShortcutDrawerPinBadge(modifier: Modifier = Modifier) {
-    val palette = LocalLauncherPalette.current
-    Box(
-        modifier = modifier
-            .size(17.dp)
-            .clip(CircleShape)
-            .background(palette.primary)
-            .border(1.dp, palette.onPrimary, CircleShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_pin),
-            contentDescription = "Pinned shortcut",
-            tint = palette.onPrimary,
-            modifier = Modifier.size(10.dp)
+        IconTileCornerBadges(
+            isPinned = isPinnedBadge,
+            showShortcutOwner = true,
+            shortcutOwnerIcon = parentAppIcon,
+            shortcutOwnerBaseSizeDp = ownerBadgeBaseDp
         )
     }
 }
@@ -742,7 +946,7 @@ fun ContactAvatarIcon(
             }
         }
 
-        if (showBadge) {
+        if (showBadge && !LocalIconBadgeAppearance.current.suppressIconOverlayBadges) {
             val palette = LocalLauncherPalette.current
             Box(
                 modifier = Modifier
@@ -795,9 +999,7 @@ fun LockScreenShortcutIcon(
                 modifier = Modifier.size(size * 0.52f)
             )
         }
-        if (isPinnedBadge) {
-            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.BottomStart))
-        }
+        IconTileCornerBadges(isPinned = isPinnedBadge)
     }
 }
 
@@ -835,16 +1037,10 @@ fun AllNotificationsShortcutIcon(
                 modifier = Modifier.size(size * 0.52f)
             )
         }
-        if (totalCount > 0) {
-            NotificationCountBadge(
-                count = totalCount,
-                hasUnseen = anyUnseen,
-                modifier = Modifier.align(Alignment.TopStart)
-            )
-        }
-        if (isPinnedBadge) {
-            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.BottomStart))
-        }
+        IconTileCornerBadges(
+            countBadge = if (totalCount > 0) NotificationBadgeInfo(totalCount, anyUnseen) else null,
+            isPinned = isPinnedBadge
+        )
     }
 }
 
@@ -879,9 +1075,7 @@ fun NotificationHistoryShortcutIcon(
                 modifier = Modifier.size(size * 0.52f)
             )
         }
-        if (isPinnedBadge) {
-            ShortcutDrawerPinBadge(modifier = Modifier.align(Alignment.BottomStart))
-        }
+        IconTileCornerBadges(isPinned = isPinnedBadge)
     }
 }
 

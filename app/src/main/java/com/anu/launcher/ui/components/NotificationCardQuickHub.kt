@@ -969,12 +969,21 @@ private fun QuickHubCompactChipItem(
 ) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
+    val badgeAppearance = LocalIconBadgeAppearance.current
     var tileBounds by remember(tile.uniqueKey) { mutableStateOf<Rect?>(null) }
     val tileBadge = quickHubChipBadgeInfo(tile, bridge.launcherState, bridge.appsByKey, badgesByPackage)
     val isTilePinned = when (tile) {
         is QuickHubTileItem.AppTile -> tile.isPinned
         is QuickHubTileItem.ShortcutTile -> tile.isPinned
         else -> false
+    }
+    val isTileLinked = (tile as? QuickHubTileItem.FolderTile)?.isLinked == true
+    val shortcutTile = tile as? QuickHubTileItem.ShortcutTile
+    val hasShortcutOwner = shortcutTile != null && !LauncherBuiltinShortcuts.isBuiltin(shortcutTile.shortcut)
+    val shortcutOwnerIcon = if (hasShortcutOwner) {
+        bridge.appIconByPackage[shortcutTile!!.shortcut.packageName]
+    } else {
+        null
     }
     Row(
         modifier = modifier
@@ -997,7 +1006,10 @@ private fun QuickHubCompactChipItem(
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CompositionLocalProvider(LocalNotificationBadgesByPackage provides emptyMap()) {
+        CompositionLocalProvider(
+            LocalNotificationBadgesByPackage provides emptyMap(),
+            LocalIconBadgeAppearance provides badgeAppearance.copy(suppressIconOverlayBadges = true)
+        ) {
             QuickHubTileIcon(
                 tile = tile,
                 size = chipMetrics.iconSizeDp.dp,
@@ -1015,22 +1027,14 @@ private fun QuickHubCompactChipItem(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = fillLabelWeight)
         )
-        if (isTilePinned) {
-            Spacer(modifier = Modifier.width(4.dp))
-            Icon(
-                painter = painterResource(R.drawable.ic_pin),
-                contentDescription = "Pinned",
-                tint = palette.primary,
-                modifier = Modifier.size(chipMetrics.pinIconSizeDp.dp)
-            )
-        }
-        if (tileBadge != null && tileBadge.count > 0) {
-            Spacer(modifier = Modifier.width(5.dp))
-            NotificationCountBadge(
-                count = tileBadge.count,
-                hasUnseen = tileBadge.hasUnseen
-            )
-        }
+        CompactChipTrailingBadges(
+            chipScale = chipMetrics.sizePercent / 100f,
+            isPinned = isTilePinned,
+            notificationBadge = tileBadge,
+            isLinked = isTileLinked,
+            showShortcutOwner = hasShortcutOwner,
+            shortcutOwnerIcon = shortcutOwnerIcon
+        )
     }
 }
 

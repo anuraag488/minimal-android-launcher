@@ -35,6 +35,9 @@ import com.anu.launcher.model.WeatherConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import com.anu.launcher.model.MostUsedConfig
+import com.anu.launcher.model.BadgeCornerPosition
+import com.anu.launcher.model.IconBadgeConfig
+import com.anu.launcher.model.IconBadgeType
 
 
 internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettings {
@@ -366,6 +369,48 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         iconShape = IconShapeOption.fromStorageKey(settingsObj?.optString("iconShape")),
         normalizeIconSizes = settingsObj?.optBoolean("normalizeIconSizes", true) ?: true,
         reshapeLegacyIcons = settingsObj?.optBoolean("reshapeLegacyIcons", true) ?: true,
+        pinBadgeSizePercent = IconBadgeConfig.sanitizeSizePercent(
+            settingsObj?.optInt("pinBadgeSizePercent", IconBadgeConfig.DEFAULT_SIZE_PERCENT)
+                ?: IconBadgeConfig.DEFAULT_SIZE_PERCENT
+        ),
+        countBadgeSizePercent = IconBadgeConfig.sanitizeSizePercent(
+            settingsObj?.optInt("countBadgeSizePercent", IconBadgeConfig.DEFAULT_SIZE_PERCENT)
+                ?: IconBadgeConfig.DEFAULT_SIZE_PERCENT
+        ),
+        linkBadgeSizePercent = IconBadgeConfig.sanitizeSizePercent(
+            settingsObj?.optInt("linkBadgeSizePercent", IconBadgeConfig.DEFAULT_SIZE_PERCENT)
+                ?: IconBadgeConfig.DEFAULT_SIZE_PERCENT
+        ),
+        shortcutBadgeSizePercent = IconBadgeConfig.sanitizeSizePercent(
+            settingsObj?.optInt("shortcutBadgeSizePercent", IconBadgeConfig.DEFAULT_SIZE_PERCENT)
+                ?: IconBadgeConfig.DEFAULT_SIZE_PERCENT
+        ),
+        iconBadgeOrder = IconBadgeType.sanitizeOrder(
+            settingsObj?.optJSONArray("iconBadgeOrder")?.let { arr ->
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        IconBadgeType.fromStorageKeyOrNull(arr.optString(i))?.let { add(it) }
+                    }
+                }
+            }
+        ),
+        pinBadgeCorner = BadgeCornerPosition.fromStorageKey(
+            settingsObj?.optString("pinBadgeCorner"),
+            IconBadgeConfig.DEFAULT_PIN_CORNER
+        ),
+        countBadgeCorner = BadgeCornerPosition.fromStorageKey(
+            settingsObj?.optString("countBadgeCorner"),
+            IconBadgeConfig.DEFAULT_COUNT_CORNER
+        ),
+        linkBadgeCorner = BadgeCornerPosition.fromStorageKey(
+            settingsObj?.optString("linkBadgeCorner"),
+            IconBadgeConfig.DEFAULT_LINK_CORNER
+        ),
+        shortcutBadgeCorner = BadgeCornerPosition.fromStorageKey(
+            settingsObj?.optString("shortcutBadgeCorner"),
+            IconBadgeConfig.DEFAULT_SHORTCUT_CORNER
+        ),
+        showShortcutOwnerBadge = settingsObj?.optBoolean("showShortcutOwnerBadge", true) ?: true,
         removeWidgetPadding = settingsObj?.optBoolean("removeWidgetPadding", false) ?: false,
         transparentStatusBar = settingsObj?.optBoolean("transparentStatusBar", true) ?: true,
         transparentNavigationBar = settingsObj?.optBoolean("transparentNavigationBar", true) ?: true,
@@ -544,6 +589,19 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("iconShape", settings.iconShape.storageKey)
         put("normalizeIconSizes", settings.normalizeIconSizes)
         put("reshapeLegacyIcons", settings.reshapeLegacyIcons)
+        put("pinBadgeSizePercent", settings.pinBadgeSizePercent)
+        put("countBadgeSizePercent", settings.countBadgeSizePercent)
+        put("linkBadgeSizePercent", settings.linkBadgeSizePercent)
+        put("shortcutBadgeSizePercent", settings.shortcutBadgeSizePercent)
+        put(
+            "iconBadgeOrder",
+            JSONArray(IconBadgeType.sanitizeOrder(settings.iconBadgeOrder).map { it.storageKey })
+        )
+        put("pinBadgeCorner", settings.pinBadgeCorner.storageKey)
+        put("countBadgeCorner", settings.countBadgeCorner.storageKey)
+        put("linkBadgeCorner", settings.linkBadgeCorner.storageKey)
+        put("shortcutBadgeCorner", settings.shortcutBadgeCorner.storageKey)
+        put("showShortcutOwnerBadge", settings.showShortcutOwnerBadge)
         put("removeWidgetPadding", settings.removeWidgetPadding)
         put("transparentStatusBar", settings.transparentStatusBar)
         put("transparentNavigationBar", settings.transparentNavigationBar)

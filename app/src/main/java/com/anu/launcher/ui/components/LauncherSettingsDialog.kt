@@ -65,6 +65,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.anu.launcher.model.MostUsedConfig
+import com.anu.launcher.model.IconBadgeConfig
+import com.anu.launcher.model.IconBadgeType
 
 enum class LauncherSettingsSection(val title: String) {
     THEME("Theme & System Bars"),
@@ -152,6 +154,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon label background", "pill backdrop text shadow"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon shape", "circle squircle rounded square teardrop system"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Normalize & reshape legacy icons", "uniform adaptive plate"),
+    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Badges & pills (size, order, corner, shortcut owner)", "pin count link shortcut owner badge pill size scale order corner hide show"),
 
     SettingsSearchEntry(LauncherSettingsSection.MOST_USED, "Include in Most Used", "apps shortcuts contacts"),
     SettingsSearchEntry(LauncherSettingsSection.MOST_USED, "Most Used drawer & folder limits", "max items limit drawer rows folder count auto"),
@@ -355,6 +358,17 @@ fun LauncherSettingsDialog(
         append("${settings.iconSizePercent}% • ${settings.iconLabelSizeSp}sp • ${settings.iconShape.label}")
         if (settings.normalizeIconSizes) append(" • Normalized")
         if (settings.reshapeLegacyIcons) append(" • Legacy reshaped")
+        val hasCustomBadges = settings.pinBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
+            settings.countBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
+            settings.linkBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
+            settings.shortcutBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
+            IconBadgeType.sanitizeOrder(settings.iconBadgeOrder) != IconBadgeType.DEFAULT_ORDER ||
+            settings.pinBadgeCorner != IconBadgeConfig.DEFAULT_PIN_CORNER ||
+            settings.countBadgeCorner != IconBadgeConfig.DEFAULT_COUNT_CORNER ||
+            settings.linkBadgeCorner != IconBadgeConfig.DEFAULT_LINK_CORNER ||
+            settings.shortcutBadgeCorner != IconBadgeConfig.DEFAULT_SHORTCUT_CORNER ||
+            !settings.showShortcutOwnerBadge
+        if (hasCustomBadges) append(" • Custom pills")
     }
 
     val includedTypes = buildList {

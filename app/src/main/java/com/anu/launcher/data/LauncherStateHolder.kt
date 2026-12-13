@@ -56,6 +56,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import com.anu.launcher.model.MostUsedConfig
+import com.anu.launcher.model.BadgeCornerPosition
+import com.anu.launcher.model.IconBadgeConfig
+import com.anu.launcher.model.IconBadgeType
 
 data class RestoreSummary(
     val pageCount: Int,
@@ -844,6 +847,72 @@ class LauncherStateHolder(
 
     fun setReshapeLegacyIcons(reshape: Boolean) {
         update { it.copy(settings = it.settings.copy(reshapeLegacyIcons = reshape)) }
+    }
+
+    fun setPinBadgeSizePercent(percent: Int) {
+        val clamped = IconBadgeConfig.sanitizeSizePercent(percent)
+        update { it.copy(settings = it.settings.copy(pinBadgeSizePercent = clamped)) }
+    }
+
+    fun setCountBadgeSizePercent(percent: Int) {
+        val clamped = IconBadgeConfig.sanitizeSizePercent(percent)
+        update { it.copy(settings = it.settings.copy(countBadgeSizePercent = clamped)) }
+    }
+
+    fun setLinkBadgeSizePercent(percent: Int) {
+        val clamped = IconBadgeConfig.sanitizeSizePercent(percent)
+        update { it.copy(settings = it.settings.copy(linkBadgeSizePercent = clamped)) }
+    }
+
+    fun setShortcutBadgeSizePercent(percent: Int) {
+        val clamped = IconBadgeConfig.sanitizeSizePercent(percent)
+        update { it.copy(settings = it.settings.copy(shortcutBadgeSizePercent = clamped)) }
+    }
+
+    fun moveIconBadgeOrder(badge: IconBadgeType, delta: Int) {
+        val currentOrder = IconBadgeType.sanitizeOrder(state.settings.iconBadgeOrder).toMutableList()
+        val idx = currentOrder.indexOf(badge)
+        val targetIdx = (idx + delta).coerceIn(0, currentOrder.lastIndex)
+        if (idx < 0 || idx == targetIdx) return
+        val moved = currentOrder.removeAt(idx)
+        currentOrder.add(targetIdx, moved)
+        update { it.copy(settings = it.settings.copy(iconBadgeOrder = currentOrder)) }
+    }
+
+    fun setBadgeCorner(badge: IconBadgeType, corner: BadgeCornerPosition) {
+        update { current ->
+            val s = current.settings
+            val next = when (badge) {
+                IconBadgeType.PIN -> s.copy(pinBadgeCorner = corner)
+                IconBadgeType.COUNT -> s.copy(countBadgeCorner = corner)
+                IconBadgeType.LINK -> s.copy(linkBadgeCorner = corner)
+                IconBadgeType.SHORTCUT -> s.copy(shortcutBadgeCorner = corner)
+            }
+            current.copy(settings = next)
+        }
+    }
+
+    fun setShowShortcutOwnerBadge(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showShortcutOwnerBadge = show)) }
+    }
+
+    fun resetIconBadgesToDefaults() {
+        update {
+            it.copy(
+                settings = it.settings.copy(
+                    pinBadgeSizePercent = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
+                    countBadgeSizePercent = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
+                    linkBadgeSizePercent = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
+                    shortcutBadgeSizePercent = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
+                    iconBadgeOrder = IconBadgeType.DEFAULT_ORDER,
+                    pinBadgeCorner = IconBadgeConfig.DEFAULT_PIN_CORNER,
+                    countBadgeCorner = IconBadgeConfig.DEFAULT_COUNT_CORNER,
+                    linkBadgeCorner = IconBadgeConfig.DEFAULT_LINK_CORNER,
+                    shortcutBadgeCorner = IconBadgeConfig.DEFAULT_SHORTCUT_CORNER,
+                    showShortcutOwnerBadge = true
+                )
+            )
+        }
     }
 
     fun setTransparentStatusBar(transparent: Boolean) {

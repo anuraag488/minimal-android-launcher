@@ -116,7 +116,6 @@ import com.anu.launcher.ui.components.FolderPreviewIcon
 import com.anu.launcher.ui.components.GridTileLabel
 import com.anu.launcher.ui.components.LocalNotificationBadgesByPackage
 import com.anu.launcher.ui.components.NotificationBadgeInfo
-import com.anu.launcher.ui.components.NotificationCountBadge
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.theme.LauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -125,6 +124,10 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.CompositionLocalProvider
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.SmartFolders
+import com.anu.launcher.ui.components.CompactChipTrailingBadges
+import com.anu.launcher.ui.components.IconBadgeAppearance
+import com.anu.launcher.ui.components.LocalIconBadgeAppearance
+import com.anu.launcher.ui.components.estimateCompactChipTrailingBadgesWidthDp
 
 internal class DrawerGridRenderEnv(
     val palette: LauncherPalette,
@@ -150,6 +153,7 @@ internal class DrawerGridRenderEnv(
     val chipTextMeasurer: TextMeasurer,
     val chipTextStyle: TextStyle,
     val notificationBadgesByPackage: Map<String, NotificationBadgeInfo>,
+    val badgeAppearance: IconBadgeAppearance,
     val iconShape: IconShapeOption,
     val isEmbeddedWidget: Boolean,
     val isTransparentDrawerSurface: Boolean,
@@ -306,6 +310,7 @@ internal fun AppDrawerGridViewport(
                     lineHeight = (chipMetrics.textSizeSp + 3f).sp
                 )
                 val notificationBadgesByPackage = LocalNotificationBadgesByPackage.current
+                val badgeAppearance = LocalIconBadgeAppearance.current
                 val drawerWidthPx = with(density) { maxWidth.toPx() }
                 val exactTileHeightDp = if (isCompactChipsMode) {
                     chipMetrics.estimatedHeightDp.dp
@@ -360,6 +365,7 @@ internal fun AppDrawerGridViewport(
                     chipTextMeasurer = chipTextMeasurer,
                     chipTextStyle = chipTextStyle,
                     notificationBadgesByPackage = notificationBadgesByPackage,
+                    badgeAppearance = badgeAppearance,
                     iconShape = iconShape,
                     isEmbeddedWidget = isEmbeddedWidget,
                     isTransparentDrawerSurface = isTransparentDrawerSurface,
@@ -1955,6 +1961,10 @@ private fun LazyGridScope.drawerRecentSearchesSection(
                     ) { recent ->
                         val rectHolder = remember(recent.itemId) { DrawerRectHolder() }
                         val recentBadge = drawerRecentSearchBadgeInfo(recent, state, appsByKey, notificationBadgesByPackage)
+                        val recentLinked = (recent as? ResolvedRecentSearch.FolderItem)?.let { state.isFolderLinked(it.folder.id) } == true
+                        val recentSc = (recent as? ResolvedRecentSearch.ShortcutItem)?.shortcut
+                        val recentHasOwner = recentSc != null && !LauncherBuiltinShortcuts.isBuiltin(recentSc)
+                        val recentOwnerIcon = if (recentHasOwner) appIconByPackage[recentSc!!.packageName] else null
                         Row(
                             modifier = Modifier
                                 .onGloballyPositioned { rectHolder.rect = it.boundsInRoot() }
@@ -1985,7 +1995,10 @@ private fun LazyGridScope.drawerRecentSearchesSection(
                                 ),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CompositionLocalProvider(LocalNotificationBadgesByPackage provides emptyMap()) {
+                            CompositionLocalProvider(
+                                LocalNotificationBadgesByPackage provides emptyMap(),
+                                LocalIconBadgeAppearance provides badgeAppearance.copy(suppressIconOverlayBadges = true)
+                            ) {
                                 when (recent) {
                                     is ResolvedRecentSearch.AppItem -> {
                                         AppIconImage(
@@ -2038,13 +2051,13 @@ private fun LazyGridScope.drawerRecentSearchesSection(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (recentBadge != null && recentBadge.count > 0) {
-                                Spacer(modifier = Modifier.width(5.dp))
-                                NotificationCountBadge(
-                                    count = recentBadge.count,
-                                    hasUnseen = recentBadge.hasUnseen
-                                )
-                            }
+                            CompactChipTrailingBadges(
+                                chipScale = chipMetrics.sizePercent / 100f,
+                                notificationBadge = recentBadge,
+                                isLinked = recentLinked,
+                                showShortcutOwner = recentHasOwner,
+                                shortcutOwnerIcon = recentOwnerIcon
+                            )
                         }
                     }
                 }
@@ -2700,6 +2713,9 @@ private fun DraggableDrawerChip(
     isTransparentSurface: Boolean,
     isPinnedBadge: Boolean = false,
     notificationBadge: NotificationBadgeInfo? = null,
+    isLinkedBadge: Boolean = false,
+    showShortcutOwnerBadge: Boolean = false,
+    shortcutOwnerIcon: ImageBitmap? = null,
     fillLabelWeight: Boolean = false,
     modifier: Modifier = Modifier,
     onBoundsChanged: (Rect) -> Unit,
@@ -2713,6 +2729,7 @@ private fun DraggableDrawerChip(
 ) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
+    val badgeAppearance = LocalIconBadgeAppearance.current
     val dragSlopPx = with(LocalDensity.current) { 7.dp.toPx() }
     val posHolder = remember(boundsKey) { DrawerChipPositionHolder() }
     val latestPayload by rememberUpdatedState(payload)
@@ -2795,7 +2812,10 @@ private fun DraggableDrawerChip(
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CompositionLocalProvider(LocalNotificationBadgesByPackage provides emptyMap()) {
+        CompositionLocalProvider(
+            LocalNotificationBadgesByPackage provides emptyMap(),
+            LocalIconBadgeAppearance provides badgeAppearance.copy(suppressIconOverlayBadges = true)
+        ) {
             iconContent()
         }
         Spacer(modifier = Modifier.width(chipMetrics.iconLabelGapDp.dp))
@@ -2807,22 +2827,14 @@ private fun DraggableDrawerChip(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = fillLabelWeight)
         )
-        if (isPinnedBadge) {
-            Spacer(modifier = Modifier.width(4.dp))
-            Icon(
-                painter = painterResource(R.drawable.ic_pin),
-                contentDescription = "Pinned",
-                tint = palette.primary,
-                modifier = Modifier.size(chipMetrics.pinIconSizeDp.dp)
-            )
-        }
-        if (notificationBadge != null && notificationBadge.count > 0) {
-            Spacer(modifier = Modifier.width(5.dp))
-            NotificationCountBadge(
-                count = notificationBadge.count,
-                hasUnseen = notificationBadge.hasUnseen
-            )
-        }
+        CompactChipTrailingBadges(
+            chipScale = chipMetrics.sizePercent / 100f,
+            isPinned = isPinnedBadge,
+            notificationBadge = notificationBadge,
+            isLinked = isLinkedBadge,
+            showShortcutOwner = showShortcutOwnerBadge,
+            shortcutOwnerIcon = shortcutOwnerIcon
+        )
     }
 }
 
@@ -2841,14 +2853,18 @@ private fun LazyGridScope.drawerPinnedChipRows(
             }
         },
         extraWidthDpOf = { tile ->
-            val pinExtra = env.chipMetrics.pinIconSizeDp + 4f
-            val badgeExtra = when (tile) {
-                is ResolvedPinnedDrawerTile.AppTile ->
-                    if ((env.notificationBadgesByPackage[tile.app.packageName]?.count ?: 0) > 0) 24f else 0f
-                is ResolvedPinnedDrawerTile.ShortcutTile ->
-                    if ((drawerShortcutBadgeInfo(tile.shortcut, env.notificationBadgesByPackage)?.count ?: 0) > 0) 24f else 0f
+            val count = when (tile) {
+                is ResolvedPinnedDrawerTile.AppTile -> env.notificationBadgesByPackage[tile.app.packageName]?.count ?: 0
+                is ResolvedPinnedDrawerTile.ShortcutTile -> drawerShortcutBadgeInfo(tile.shortcut, env.notificationBadgesByPackage)?.count ?: 0
             }
-            pinExtra + badgeExtra
+            val showOwner = tile is ResolvedPinnedDrawerTile.ShortcutTile && !LauncherBuiltinShortcuts.isBuiltin(tile.shortcut)
+            estimateCompactChipTrailingBadgesWidthDp(
+                appearance = env.badgeAppearance,
+                chipScale = env.chipMetrics.sizePercent / 100f,
+                isPinned = true,
+                notificationCount = count,
+                showShortcutOwner = showOwner
+            )
         }
     )
     with(env) {
@@ -2919,6 +2935,8 @@ private fun LazyGridScope.drawerPinnedChipRows(
                                 isTransparentSurface = isTransparentDrawerSurface,
                                 isPinnedBadge = true,
                                 notificationBadge = drawerShortcutBadgeInfo(sc, notificationBadgesByPackage),
+                                showShortcutOwnerBadge = !LauncherBuiltinShortcuts.isBuiltin(sc),
+                                shortcutOwnerIcon = appIconByPackage[sc.packageName],
                                 fillLabelWeight = isFixedCols,
                                 modifier = cellModifier,
                                 onBoundsChanged = { rect -> onRegisterDrawerBounds("pinned_sc:${sc.id}", rect) },
@@ -2965,7 +2983,13 @@ private fun LazyGridScope.drawerFolderChipRows(
         env = env,
         labelOf = { it.name },
         extraWidthDpOf = { folder ->
-            if ((drawerFolderBadgeInfo(folder, env.state, env.appsByKey, env.notificationBadgesByPackage)?.count ?: 0) > 0) 24f else 0f
+            val count = drawerFolderBadgeInfo(folder, env.state, env.appsByKey, env.notificationBadgesByPackage)?.count ?: 0
+            estimateCompactChipTrailingBadgesWidthDp(
+                appearance = env.badgeAppearance,
+                chipScale = env.chipMetrics.sizePercent / 100f,
+                notificationCount = count,
+                isLinked = env.state.isFolderLinked(folder.id)
+            )
         }
     )
     with(env) {
@@ -2996,6 +3020,7 @@ private fun LazyGridScope.drawerFolderChipRows(
                         maxChipWidth = maxChipWidth,
                         isTransparentSurface = isTransparentDrawerSurface,
                         notificationBadge = drawerFolderBadgeInfo(folder, state, appsByKey, notificationBadgesByPackage),
+                        isLinkedBadge = state.isFolderLinked(folder.id),
                         fillLabelWeight = isFixedCols,
                         modifier = cellModifier,
                         onBoundsChanged = { rect -> onRegisterDrawerBounds(bKey, rect) },
@@ -3043,7 +3068,12 @@ private fun LazyGridScope.drawerNotifiedAppChipRows(
         env = env,
         labelOf = { it.label },
         extraWidthDpOf = { app ->
-            if ((env.notificationBadgesByPackage[app.packageName]?.count ?: 0) > 0) 24f else 0f
+            val count = env.notificationBadgesByPackage[app.packageName]?.count ?: 0
+            estimateCompactChipTrailingBadgesWidthDp(
+                appearance = env.badgeAppearance,
+                chipScale = env.chipMetrics.sizePercent / 100f,
+                notificationCount = count
+            )
         }
     )
     with(env) {
@@ -3120,13 +3150,18 @@ private fun LazyGridScope.drawerMostUsedChipRows(
             }
         },
         extraWidthDpOf = { tile ->
-            when (tile) {
-                is ResolvedMostUsedTile.AppTile ->
-                    if ((env.notificationBadgesByPackage[tile.app.packageName]?.count ?: 0) > 0) 24f else 0f
-                is ResolvedMostUsedTile.ShortcutTile ->
-                    if ((drawerShortcutBadgeInfo(tile.shortcut, env.notificationBadgesByPackage)?.count ?: 0) > 0) 24f else 0f
-                else -> 0f
+            val count = when (tile) {
+                is ResolvedMostUsedTile.AppTile -> env.notificationBadgesByPackage[tile.app.packageName]?.count ?: 0
+                is ResolvedMostUsedTile.ShortcutTile -> drawerShortcutBadgeInfo(tile.shortcut, env.notificationBadgesByPackage)?.count ?: 0
+                else -> 0
             }
+            val showOwner = tile is ResolvedMostUsedTile.ShortcutTile && !LauncherBuiltinShortcuts.isBuiltin(tile.shortcut)
+            estimateCompactChipTrailingBadgesWidthDp(
+                appearance = env.badgeAppearance,
+                chipScale = env.chipMetrics.sizePercent / 100f,
+                notificationCount = count,
+                showShortcutOwner = showOwner
+            )
         }
     )
     with(env) {
@@ -3194,6 +3229,8 @@ private fun LazyGridScope.drawerMostUsedChipRows(
                                 maxChipWidth = maxChipWidth,
                                 isTransparentSurface = isTransparentDrawerSurface,
                                 notificationBadge = drawerShortcutBadgeInfo(sc, notificationBadgesByPackage),
+                                showShortcutOwnerBadge = !LauncherBuiltinShortcuts.isBuiltin(sc),
+                                shortcutOwnerIcon = appIconByPackage[sc.packageName],
                                 fillLabelWeight = isFixedCols,
                                 modifier = cellModifier,
                                 onBoundsChanged = { rect -> onRegisterDrawerBounds("most_used_sc:${sc.id}", rect) },
@@ -3275,7 +3312,16 @@ private fun LazyGridScope.drawerRecentSearchChipRows(
         env = env,
         labelOf = { it.label },
         extraWidthDpOf = { recent ->
-            if ((drawerRecentSearchBadgeInfo(recent, env.state, env.appsByKey, env.notificationBadgesByPackage)?.count ?: 0) > 0) 24f else 0f
+            val count = drawerRecentSearchBadgeInfo(recent, env.state, env.appsByKey, env.notificationBadgesByPackage)?.count ?: 0
+            val isLinked = (recent as? ResolvedRecentSearch.FolderItem)?.let { env.state.isFolderLinked(it.folder.id) } == true
+            val showOwner = (recent as? ResolvedRecentSearch.ShortcutItem)?.let { !LauncherBuiltinShortcuts.isBuiltin(it.shortcut) } == true
+            estimateCompactChipTrailingBadgesWidthDp(
+                appearance = env.badgeAppearance,
+                chipScale = env.chipMetrics.sizePercent / 100f,
+                notificationCount = count,
+                isLinked = isLinked,
+                showShortcutOwner = showOwner
+            )
         }
     )
     with(env) {
@@ -3295,6 +3341,10 @@ private fun LazyGridScope.drawerRecentSearchChipRows(
                 rowItems.forEach { recent ->
                     val rectHolder = remember(recent.itemId) { DrawerRectHolder() }
                     val recentBadge = drawerRecentSearchBadgeInfo(recent, state, appsByKey, notificationBadgesByPackage)
+                    val recentLinked = (recent as? ResolvedRecentSearch.FolderItem)?.let { state.isFolderLinked(it.folder.id) } == true
+                    val recentSc = (recent as? ResolvedRecentSearch.ShortcutItem)?.shortcut
+                    val recentHasOwner = recentSc != null && !LauncherBuiltinShortcuts.isBuiltin(recentSc)
+                    val recentOwnerIcon = if (recentHasOwner) appIconByPackage[recentSc!!.packageName] else null
                     Row(
                         modifier = (if (isFixedCols) Modifier.weight(1f) else Modifier.widthIn(max = maxChipWidth))
                             .onGloballyPositioned { rectHolder.rect = it.boundsInRoot() }
@@ -3325,7 +3375,10 @@ private fun LazyGridScope.drawerRecentSearchChipRows(
                             ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        CompositionLocalProvider(LocalNotificationBadgesByPackage provides emptyMap()) {
+                        CompositionLocalProvider(
+                            LocalNotificationBadgesByPackage provides emptyMap(),
+                            LocalIconBadgeAppearance provides badgeAppearance.copy(suppressIconOverlayBadges = true)
+                        ) {
                             when (recent) {
                                 is ResolvedRecentSearch.AppItem -> {
                                     AppIconImage(
@@ -3378,13 +3431,13 @@ private fun LazyGridScope.drawerRecentSearchChipRows(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = isFixedCols)
                         )
-                        if (recentBadge != null && recentBadge.count > 0) {
-                            Spacer(modifier = Modifier.width(5.dp))
-                            NotificationCountBadge(
-                                count = recentBadge.count,
-                                hasUnseen = recentBadge.hasUnseen
-                            )
-                        }
+                        CompactChipTrailingBadges(
+                            chipScale = chipMetrics.sizePercent / 100f,
+                            notificationBadge = recentBadge,
+                            isLinked = recentLinked,
+                            showShortcutOwner = recentHasOwner,
+                            shortcutOwnerIcon = recentOwnerIcon
+                        )
                     }
                 }
                 if (isFixedCols) {
@@ -3413,13 +3466,18 @@ private fun LazyGridScope.drawerUnifiedChipRows(
             }
         },
         extraWidthDpOf = { tile ->
-            when (tile) {
-                is DrawerUnifiedTile.AppTile ->
-                    if ((env.notificationBadgesByPackage[tile.app.packageName]?.count ?: 0) > 0) 24f else 0f
-                is DrawerUnifiedTile.ShortcutTile ->
-                    if ((drawerShortcutBadgeInfo(tile.shortcut, env.notificationBadgesByPackage)?.count ?: 0) > 0) 24f else 0f
-                else -> 0f
+            val count = when (tile) {
+                is DrawerUnifiedTile.AppTile -> env.notificationBadgesByPackage[tile.app.packageName]?.count ?: 0
+                is DrawerUnifiedTile.ShortcutTile -> drawerShortcutBadgeInfo(tile.shortcut, env.notificationBadgesByPackage)?.count ?: 0
+                else -> 0
             }
+            val showOwner = tile is DrawerUnifiedTile.ShortcutTile && !LauncherBuiltinShortcuts.isBuiltin(tile.shortcut)
+            estimateCompactChipTrailingBadgesWidthDp(
+                appearance = env.badgeAppearance,
+                chipScale = env.chipMetrics.sizePercent / 100f,
+                notificationCount = count,
+                showShortcutOwner = showOwner
+            )
         }
     )
     with(env) {
@@ -3487,6 +3545,8 @@ private fun LazyGridScope.drawerUnifiedChipRows(
                                 maxChipWidth = maxChipWidth,
                                 isTransparentSurface = isTransparentDrawerSurface,
                                 notificationBadge = drawerShortcutBadgeInfo(sc, notificationBadgesByPackage),
+                                showShortcutOwnerBadge = !LauncherBuiltinShortcuts.isBuiltin(sc),
+                                shortcutOwnerIcon = appIconByPackage[sc.packageName],
                                 fillLabelWeight = isFixedCols,
                                 modifier = cellModifier,
                                 onBoundsChanged = { rect -> onRegisterDrawerBounds("shortcut:${sc.id}", rect) },

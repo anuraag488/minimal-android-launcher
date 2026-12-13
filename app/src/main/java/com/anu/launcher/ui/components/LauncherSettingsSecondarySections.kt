@@ -44,6 +44,11 @@ import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.model.MostUsedConfig
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.IconButton
+import com.anu.launcher.model.BadgeCornerPosition
+import com.anu.launcher.model.IconBadgeConfig
+import com.anu.launcher.model.IconBadgeType
 
 @Composable
 internal fun GesturesSettingsSection(
@@ -346,6 +351,206 @@ internal fun IconsAppearanceSettingsSection(
             checked = settings.reshapeLegacyIcons,
             onCheckedChange = { stateHolder.setReshapeLegacyIcons(it) }
         )
+
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(color = palette.divider)
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = "Badges & Pills",
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.textPrimary
+        )
+        Text(
+            text = "Resize pin, count, link & shortcut pills, reorder chip pills, pick icon tile corners, and toggle shortcut owner badges",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        SettingToggleRow(
+            title = "Show shortcut owner badge",
+            subtitle = "Display the parent app / shortcut badge on pinned shortcut icons and compact chips",
+            checked = settings.showShortcutOwnerBadge,
+            onCheckedChange = { stateHolder.setShowShortcutOwnerBadge(it) }
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        val orderedBadges = remember(settings.iconBadgeOrder) {
+            IconBadgeType.sanitizeOrder(settings.iconBadgeOrder)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.cardSurfaceSubtle)
+                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "Pill order (compact chips) & corner (icon tiles)",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.primary
+            )
+            orderedBadges.forEachIndexed { idx, badge ->
+                val currentCorner = when (badge) {
+                    IconBadgeType.PIN -> settings.pinBadgeCorner
+                    IconBadgeType.COUNT -> settings.countBadgeCorner
+                    IconBadgeType.LINK -> settings.linkBadgeCorner
+                    IconBadgeType.SHORTCUT -> settings.shortcutBadgeCorner
+                }
+                val badgeIconRes = when (badge) {
+                    IconBadgeType.PIN -> R.drawable.ic_pin
+                    IconBadgeType.COUNT -> R.drawable.ic_notifications
+                    IconBadgeType.LINK -> R.drawable.ic_link
+                    IconBadgeType.SHORTCUT -> R.drawable.ic_shortcut
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(badgeIconRes),
+                        contentDescription = null,
+                        tint = palette.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = badge.label,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.textPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BadgeCornerPosition.entries.forEach { corner ->
+                            val isSel = corner == currentCorner
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (isSel) palette.primaryContainer else palette.cardSurfaceElevated)
+                                    .border(
+                                        width = if (isSel) 1.dp else 0.75.dp,
+                                        color = if (isSel) palette.primary else palette.borderSubtle,
+                                        shape = RoundedCornerShape(6.dp)
+                                    )
+                                    .clickable { stateHolder.setBadgeCorner(badge, corner) }
+                                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = corner.shortLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSel) palette.onPrimaryContainer else palette.textMuted
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    IconButton(
+                        onClick = { stateHolder.moveIconBadgeOrder(badge, -1) },
+                        enabled = idx > 0,
+                        modifier = Modifier.size(26.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_up),
+                            contentDescription = "Move ${badge.label} earlier",
+                            tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { stateHolder.moveIconBadgeOrder(badge, +1) },
+                        enabled = idx < orderedBadges.lastIndex,
+                        modifier = Modifier.size(26.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_down),
+                            contentDescription = "Move ${badge.label} later",
+                            tint = if (idx < orderedBadges.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        SettingSliderRow(
+            title = "Pin pill size",
+            subtitle = "Scale the pinned badge on icon tiles & compact chips",
+            value = settings.pinBadgeSizePercent,
+            min = IconBadgeConfig.MIN_SIZE_PERCENT,
+            max = IconBadgeConfig.MAX_SIZE_PERCENT,
+            step = IconBadgeConfig.SIZE_STEP_PERCENT,
+            valueSuffix = "%",
+            onValueChange = { stateHolder.setPinBadgeSizePercent(it) }
+        )
+
+        SettingSliderRow(
+            title = "Notification count pill size",
+            subtitle = "Scale numeric notification count badges on icons & compact chips",
+            value = settings.countBadgeSizePercent,
+            min = IconBadgeConfig.MIN_SIZE_PERCENT,
+            max = IconBadgeConfig.MAX_SIZE_PERCENT,
+            step = IconBadgeConfig.SIZE_STEP_PERCENT,
+            valueSuffix = "%",
+            onValueChange = { stateHolder.setCountBadgeSizePercent(it) }
+        )
+
+        SettingSliderRow(
+            title = "Folder link pill size",
+            subtitle = "Scale the linked folder indicator on folder icons & compact chips",
+            value = settings.linkBadgeSizePercent,
+            min = IconBadgeConfig.MIN_SIZE_PERCENT,
+            max = IconBadgeConfig.MAX_SIZE_PERCENT,
+            step = IconBadgeConfig.SIZE_STEP_PERCENT,
+            valueSuffix = "%",
+            onValueChange = { stateHolder.setLinkBadgeSizePercent(it) }
+        )
+
+        SettingSliderRow(
+            title = "Shortcut owner pill size",
+            subtitle = "Scale the shortcut owner badge on shortcut icons & compact chips",
+            value = settings.shortcutBadgeSizePercent,
+            min = IconBadgeConfig.MIN_SIZE_PERCENT,
+            max = IconBadgeConfig.MAX_SIZE_PERCENT,
+            step = IconBadgeConfig.SIZE_STEP_PERCENT,
+            valueSuffix = "%",
+            onValueChange = { stateHolder.setShortcutBadgeSizePercent(it) }
+        )
+
+        val isCustomBadges = settings.pinBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
+            settings.countBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
+            settings.linkBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
+            settings.shortcutBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
+            orderedBadges != IconBadgeType.DEFAULT_ORDER ||
+            settings.pinBadgeCorner != IconBadgeConfig.DEFAULT_PIN_CORNER ||
+            settings.countBadgeCorner != IconBadgeConfig.DEFAULT_COUNT_CORNER ||
+            settings.linkBadgeCorner != IconBadgeConfig.DEFAULT_LINK_CORNER ||
+            settings.shortcutBadgeCorner != IconBadgeConfig.DEFAULT_SHORTCUT_CORNER ||
+            !settings.showShortcutOwnerBadge
+
+        if (isCustomBadges) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = { stateHolder.resetIconBadgesToDefaults() }) {
+                    Text("Reset badges & pills", color = palette.primary)
+                }
+            }
+        }
     }
 }
 

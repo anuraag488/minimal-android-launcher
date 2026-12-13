@@ -111,6 +111,8 @@ import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import com.anu.launcher.ui.components.IconBadgeAppearance
+import com.anu.launcher.ui.components.LocalIconBadgeAppearance
 
 
 @Composable
@@ -1291,6 +1293,32 @@ internal fun LauncherRoot(
         )
     }
 
+    val iconBadgeAppearance = remember(
+        launcherState.settings.pinBadgeSizePercent,
+        launcherState.settings.countBadgeSizePercent,
+        launcherState.settings.linkBadgeSizePercent,
+        launcherState.settings.shortcutBadgeSizePercent,
+        launcherState.settings.iconBadgeOrder,
+        launcherState.settings.pinBadgeCorner,
+        launcherState.settings.countBadgeCorner,
+        launcherState.settings.linkBadgeCorner,
+        launcherState.settings.shortcutBadgeCorner,
+        launcherState.settings.showShortcutOwnerBadge
+    ) {
+        IconBadgeAppearance(
+            pinSizePercent = launcherState.settings.pinBadgeSizePercent,
+            countSizePercent = launcherState.settings.countBadgeSizePercent,
+            linkSizePercent = launcherState.settings.linkBadgeSizePercent,
+            shortcutSizePercent = launcherState.settings.shortcutBadgeSizePercent,
+            badgeOrder = launcherState.settings.iconBadgeOrder,
+            pinCorner = launcherState.settings.pinBadgeCorner,
+            countCorner = launcherState.settings.countBadgeCorner,
+            linkCorner = launcherState.settings.linkBadgeCorner,
+            shortcutCorner = launcherState.settings.shortcutBadgeCorner,
+            showShortcutOwnerBadge = launcherState.settings.showShortcutOwnerBadge
+        )
+    }
+
     CompositionLocalProvider(
         LocalWeatherDisplayOptions provides weatherDisplayOptions,
         LocalLauncherFolders provides launcherState.folders,
@@ -1300,6 +1328,7 @@ internal fun LauncherRoot(
         LocalNotifiedAppKeys provides notifiedAppKeys,
         LocalIconLabelSizeSp provides launcherState.settings.iconLabelSizeSp,
         LocalShowIconLabelBackground provides launcherState.settings.showIconLabelBackground,
+        LocalIconBadgeAppearance provides iconBadgeAppearance,
         LocalAppDrawerWidgetHostBridge provides appDrawerWidgetBridge,
         LocalIsLauncherStarted provides isActivityStarted,
         LocalWidgetThemeEpoch provides themeConfigTick
