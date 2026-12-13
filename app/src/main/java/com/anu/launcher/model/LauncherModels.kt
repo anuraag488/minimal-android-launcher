@@ -116,10 +116,6 @@ object RecentSearchConfig {
     const val MIN_LIMIT = 2
     const val MAX_LIMIT = 20
     const val LIMIT_STEP = 1
-    const val DEFAULT_CORNER_RADIUS_DP = 12
-    const val MIN_CORNER_RADIUS_DP = 0
-    const val MAX_CORNER_RADIUS_DP = 24
-    const val CORNER_RADIUS_STEP_DP = 2
 }
 
 enum class RecentSearchStyleOption(
@@ -579,18 +575,29 @@ object CompactChipConfig {
     const val MIN_COLUMNS = 1
     const val MAX_COLUMNS = 5
 
+    const val DEFAULT_CORNER_RADIUS_DP = 12
+    const val MIN_CORNER_RADIUS_DP = 0
+    const val MAX_CORNER_RADIUS_DP = 24
+    const val CORNER_RADIUS_STEP_DP = 2
+
     fun sanitizeSizePercent(percent: Int): Int =
         percent.coerceIn(MIN_SIZE_PERCENT, MAX_SIZE_PERCENT)
 
     fun sanitizeColumns(columns: Int): Int =
         if (columns <= AUTO_COLUMNS) AUTO_COLUMNS else columns.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
 
+    fun sanitizeCornerRadiusDp(radiusDp: Int): Int =
+        radiusDp.coerceIn(MIN_CORNER_RADIUS_DP, MAX_CORNER_RADIUS_DP)
+
     fun formatColumnsLabel(columns: Int): String =
         if (columns <= AUTO_COLUMNS) "Auto" else "$columns cols"
 
-
-    fun metrics(sizePercent: Int): CompactChipMetrics {
+    fun metrics(
+        sizePercent: Int,
+        cornerRadiusDp: Int = DEFAULT_CORNER_RADIUS_DP
+    ): CompactChipMetrics {
         val safe = sanitizeSizePercent(sizePercent)
+        val safeRadius = sanitizeCornerRadiusDp(cornerRadiusDp).toFloat()
         val scale = safe / 100f
         val iconDp = 22f * scale
         val textSp = 12f * scale
@@ -604,7 +611,7 @@ object CompactChipConfig {
             vPadDp = vPadDp,
             iconLabelGapDp = 6f * scale,
             chipSpacingDp = (6f * scale).coerceIn(4f, 10f),
-            cornerRadiusDp = (12f * scale).coerceIn(8f, 20f),
+            cornerRadiusDp = safeRadius,
             pinIconSizeDp = (11f * scale).coerceIn(9f, 16f),
             estimatedHeightDp = maxOf(iconDp, textSp + 4f) + vPadDp * 2f + 2f
         )
@@ -1947,6 +1954,7 @@ data class LauncherSettings(
     val drawerColumns: Int = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
     val drawerLayoutStyle: DrawerLayoutStyle = DrawerLayoutStyle.ICON_GRID,
     val compactChipSizePercent: Int = CompactChipConfig.DEFAULT_SIZE_PERCENT,
+    val compactChipCornerRadiusDp: Int = CompactChipConfig.DEFAULT_CORNER_RADIUS_DP,
     val drawerCompactChipColumns: Int = CompactChipConfig.DEFAULT_COLUMNS,
     val drawerHeightPercent: Int = DrawerLayoutConfig.DEFAULT_HEIGHT_PERCENT,
     val drawerScrollToExpandHeight: Boolean = true,
@@ -2028,7 +2036,6 @@ data class LauncherSettings(
     val recentSearchIncludeFolders: Boolean = true,
     val recentSearchLimit: Int = RecentSearchConfig.DEFAULT_LIMIT,
     val recentSearchStyle: RecentSearchStyleOption = RecentSearchStyleOption.ICON_GRID,
-    val recentSearchCornerRadiusDp: Int = RecentSearchConfig.DEFAULT_CORNER_RADIUS_DP,
     val iconSizePercent: Int = IconAppearanceConfig.DEFAULT_SIZE_PERCENT,
     val iconLabelSizeSp: Int = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP,
     val showIconLabelBackground: Boolean = false,

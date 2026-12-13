@@ -1140,12 +1140,9 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(recentSearchStyle = style)) }
     }
 
-    fun setRecentSearchCornerRadiusDp(radiusDp: Int) {
-        val clamped = radiusDp.coerceIn(
-            RecentSearchConfig.MIN_CORNER_RADIUS_DP,
-            RecentSearchConfig.MAX_CORNER_RADIUS_DP
-        )
-        update { it.copy(settings = it.settings.copy(recentSearchCornerRadiusDp = clamped)) }
+    fun setCompactChipCornerRadiusDp(radiusDp: Int) {
+        val clamped = CompactChipConfig.sanitizeCornerRadiusDp(radiusDp)
+        update { it.copy(settings = it.settings.copy(compactChipCornerRadiusDp = clamped)) }
     }
 
     fun recordRecentSearchItem(item: RecentSearchItem) {

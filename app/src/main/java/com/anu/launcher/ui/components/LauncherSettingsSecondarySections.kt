@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,240 +30,15 @@ import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.IconAppearanceConfig
-import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationWidgetConfig
-import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import com.anu.launcher.model.MostUsedConfig
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.IconButton
 import com.anu.launcher.model.BadgeCornerPosition
 import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
-
-@Composable
-internal fun GesturesSettingsSection(
-    stateHolder: LauncherStateHolder,
-    uiCallbacks: LauncherSettingsUiCallbacks,
-    hasLockAccessibility: Boolean,
-    summary: String,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val settings = stateHolder.state.settings
-    val palette = LocalLauncherPalette.current
-    val usesLockGesture = settings.doubleTapHomeAction == HomeGestureAction.LOCK_SCREEN ||
-        settings.swipeUpHomeAction == HomeGestureAction.LOCK_SCREEN ||
-        settings.swipeDownHomeAction == HomeGestureAction.LOCK_SCREEN
-    val isCustomGestures = settings.doubleTapHomeAction != HomeGestureAction.LOCK_SCREEN ||
-        settings.swipeUpHomeAction != HomeGestureAction.OPEN_DRAWER ||
-        settings.swipeDownHomeAction != HomeGestureAction.OPEN_SEARCH ||
-        !settings.drawerSwipeDownToClose
-
-    CollapsibleSettingsSection(
-        iconRes = R.drawable.ic_drag_handle,
-        title = "Gestures",
-        summary = summary,
-        expanded = expanded,
-        onToggle = onToggle
-    ) {
-        GestureActionPickerSection(
-            title = "Double-tap empty area",
-            subtitle = "Action when double-tapping empty wallpaper on any Home page",
-            selectedAction = settings.doubleTapHomeAction,
-            options = listOf(
-                HomeGestureAction.LOCK_SCREEN,
-                HomeGestureAction.OPEN_DRAWER,
-                HomeGestureAction.OPEN_SEARCH,
-                HomeGestureAction.OPEN_SETTINGS,
-                HomeGestureAction.NONE
-            ),
-            onSelectAction = { stateHolder.setDoubleTapHomeAction(it) }
-        )
-
-        if (usesLockGesture) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (hasLockAccessibility) palette.cardSurfaceElevated else palette.warningContainer)
-                    .border(
-                        width = 0.75.dp,
-                        color = if (hasLockAccessibility) palette.borderSubtle else palette.warning.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .clickable {
-                        onDismiss()
-                        uiCallbacks.onOpenAccessibilitySettings()
-                    }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(if (hasLockAccessibility) R.drawable.ic_check else R.drawable.ic_lock),
-                    contentDescription = null,
-                    tint = if (hasLockAccessibility) palette.secondary else palette.warning,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (hasLockAccessibility) {
-                        "Lock screen Accessibility service is enabled"
-                    } else {
-                        "Tap to enable Lock Screen Accessibility service"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (hasLockAccessibility) palette.textSecondary else palette.warning,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        GestureActionPickerSection(
-            title = "Swipe up on Home",
-            subtitle = "Action when swiping upward on the Home Screen",
-            selectedAction = settings.swipeUpHomeAction,
-            options = listOf(
-                HomeGestureAction.OPEN_DRAWER,
-                HomeGestureAction.OPEN_SEARCH,
-                HomeGestureAction.LOCK_SCREEN,
-                HomeGestureAction.OPEN_SETTINGS,
-                HomeGestureAction.NONE
-            ),
-            onSelectAction = { stateHolder.setSwipeUpHomeAction(it) }
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        GestureActionPickerSection(
-            title = "Swipe down on Home",
-            subtitle = "Action when swiping downward on the Home Screen",
-            selectedAction = settings.swipeDownHomeAction,
-            options = listOf(
-                HomeGestureAction.OPEN_SEARCH,
-                HomeGestureAction.OPEN_DRAWER,
-                HomeGestureAction.LOCK_SCREEN,
-                HomeGestureAction.OPEN_SETTINGS,
-                HomeGestureAction.NONE
-            ),
-            onSelectAction = { stateHolder.setSwipeDownHomeAction(it) }
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-        HorizontalDivider(color = palette.divider)
-        Spacer(modifier = Modifier.height(8.dp))
-
-        SettingToggleRow(
-            title = "Swipe down to close App Drawer",
-            subtitle = "Pull down from the top handle or top of the app grid to close the App Drawer",
-            checked = settings.drawerSwipeDownToClose,
-            onCheckedChange = { stateHolder.setDrawerSwipeDownToClose(it) }
-        )
-
-        if (isCustomGestures) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = {
-                    stateHolder.resetGesturesToDefaults()
-                    uiCallbacks.onShowToast("Gestures reset to defaults")
-                }) {
-                    Text("Reset gestures to defaults", color = palette.primary)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun SpacingSettingsSection(
-    stateHolder: LauncherStateHolder,
-    uiCallbacks: LauncherSettingsUiCallbacks,
-    summary: String,
-    expanded: Boolean,
-    onToggle: () -> Unit
-) {
-    val settings = stateHolder.state.settings
-    val palette = LocalLauncherPalette.current
-    val isCustomSpacing = settings.homeHorizontalMarginDp != LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP ||
-        settings.homeVerticalMarginDp != LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP ||
-        settings.iconTilePaddingDp != LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP ||
-        settings.widgetPaddingDp != LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
-
-    CollapsibleSettingsSection(
-        iconRes = R.drawable.ic_resize,
-        title = "Page Margins & Padding",
-        summary = summary,
-        expanded = expanded,
-        onToggle = onToggle
-    ) {
-        SettingSliderRow(
-            title = "Home side margin",
-            subtitle = "Left & right edge padding on Home pages",
-            value = settings.homeHorizontalMarginDp,
-            min = LayoutSpacingConfig.MIN_HOME_HORIZONTAL_MARGIN_DP,
-            max = LayoutSpacingConfig.MAX_HOME_HORIZONTAL_MARGIN_DP,
-            step = 2,
-            valueSuffix = "dp",
-            onValueChange = { stateHolder.setHomeHorizontalMarginDp(it) }
-        )
-
-        SettingSliderRow(
-            title = "Home top & bottom margin",
-            subtitle = "Vertical edge padding on Home pages",
-            value = settings.homeVerticalMarginDp,
-            min = LayoutSpacingConfig.MIN_HOME_VERTICAL_MARGIN_DP,
-            max = LayoutSpacingConfig.MAX_HOME_VERTICAL_MARGIN_DP,
-            step = 2,
-            valueSuffix = "dp",
-            onValueChange = { stateHolder.setHomeVerticalMarginDp(it) }
-        )
-
-        SettingSliderRow(
-            title = "Icon tile padding",
-            subtitle = "Inner spacing around icons & labels on Home and Drawer",
-            value = settings.iconTilePaddingDp,
-            min = LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP,
-            max = LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP,
-            step = 1,
-            valueSuffix = "dp",
-            onValueChange = { stateHolder.setIconTilePaddingDp(it) }
-        )
-
-        SettingSliderRow(
-            title = "Widget padding",
-            subtitle = "Transparent outer spacing around Home, Folder, and built-in widgets (0dp = edge-to-edge)",
-            value = settings.widgetPaddingDp,
-            min = LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
-            max = LayoutSpacingConfig.MAX_WIDGET_PADDING_DP,
-            step = 1,
-            valueSuffix = "dp",
-            onValueChange = { stateHolder.setWidgetPaddingDp(it) }
-        )
-
-        if (isCustomSpacing) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = {
-                    stateHolder.resetLayoutSpacing()
-                    uiCallbacks.onShowToast("Margins & padding reset to defaults")
-                }) {
-                    Text("Reset spacing to defaults", color = palette.primary)
-                }
-            }
-        }
-    }
-}
+import com.anu.launcher.model.CompactChipConfig
 
 @Composable
 internal fun IconsAppearanceSettingsSection(
@@ -277,11 +51,12 @@ internal fun IconsAppearanceSettingsSection(
     val palette = LocalLauncherPalette.current
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_apps,
-        title = "Icons & Appearance",
+        title = "Icons, Chips & Badges",
         summary = summary,
         expanded = expanded,
         onToggle = onToggle
     ) {
+        SettingsGroupSubheader("Icons", addTopDivider = false)
         SettingSliderRow(
             title = "Icon size",
             subtitle = "Scale icons across Home, Drawer, and Folders (auto-fits cell width)",
@@ -345,15 +120,30 @@ internal fun IconsAppearanceSettingsSection(
             onCheckedChange = { stateHolder.setReshapeLegacyIcons(it) }
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
-        HorizontalDivider(color = palette.divider)
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = "Badges & Pills",
-            style = MaterialTheme.typography.titleSmall,
-            color = palette.textPrimary
+        SettingsGroupSubheader("Compact Chips")
+        SettingSliderRow(
+            title = "Compact chip size",
+            subtitle = "Scale compact chips across App Drawer, Recently Used & Smart Hub containers",
+            value = settings.compactChipSizePercent,
+            min = CompactChipConfig.MIN_SIZE_PERCENT,
+            max = CompactChipConfig.MAX_SIZE_PERCENT,
+            step = CompactChipConfig.SIZE_STEP_PERCENT,
+            valueSuffix = "%",
+            onValueChange = { stateHolder.setCompactChipSizePercent(it) }
         )
+
+        SettingSliderRow(
+            title = "Compact chip corner radius",
+            subtitle = "Roundness of compact chips across App Drawer, Recently Used & Smart Hub containers",
+            value = settings.compactChipCornerRadiusDp,
+            min = CompactChipConfig.MIN_CORNER_RADIUS_DP,
+            max = CompactChipConfig.MAX_CORNER_RADIUS_DP,
+            step = CompactChipConfig.CORNER_RADIUS_STEP_DP,
+            valueSuffix = "dp",
+            onValueChange = { stateHolder.setCompactChipCornerRadiusDp(it) }
+        )
+
+        SettingsGroupSubheader("Badges & Pills")
         Text(
             text = "Resize pin, count, link & shortcut pills, reorder chip pills, pick icon tile corners, and toggle shortcut owner badges",
             style = MaterialTheme.typography.bodySmall,
@@ -512,105 +302,6 @@ internal fun IconsAppearanceSettingsSection(
 }
 
 @Composable
-internal fun MostUsedSettingsSection(
-    stateHolder: LauncherStateHolder,
-    uiCallbacks: LauncherSettingsUiCallbacks,
-    summary: String,
-    expanded: Boolean,
-    onToggle: () -> Unit
-) {
-    val settings = stateHolder.state.settings
-    val palette = LocalLauncherPalette.current
-    CollapsibleSettingsSection(
-        iconRes = R.drawable.ic_star,
-        title = "Most Used",
-        summary = summary,
-        expanded = expanded,
-        onToggle = onToggle
-    ) {
-        Text(
-            text = "Include in Most Used",
-            style = MaterialTheme.typography.titleSmall,
-            color = palette.textPrimary
-        )
-        Text(
-            text = "Choose which item types appear in Most Used (Drawer & Smart Folder)",
-            style = MaterialTheme.typography.bodySmall,
-            color = palette.textMuted
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SettingsFilterChip(
-                label = "Apps",
-                iconRes = R.drawable.ic_apps,
-                selected = settings.mostUsedIncludeApps,
-                onClick = { stateHolder.setMostUsedIncludeApps(!settings.mostUsedIncludeApps) },
-                modifier = Modifier.weight(1f)
-            )
-            SettingsFilterChip(
-                label = "Shortcuts",
-                iconRes = R.drawable.ic_shortcut,
-                selected = settings.mostUsedIncludeShortcuts,
-                onClick = { stateHolder.setMostUsedIncludeShortcuts(!settings.mostUsedIncludeShortcuts) },
-                modifier = Modifier.weight(1f)
-            )
-            SettingsFilterChip(
-                label = "Contacts",
-                iconRes = R.drawable.ic_person,
-                selected = settings.mostUsedIncludeContacts,
-                onClick = { stateHolder.setMostUsedIncludeContacts(!settings.mostUsedIncludeContacts) },
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        val autoDrawerCount = settings.drawerColumns * MostUsedConfig.DRAWER_MAX_ROWS
-        SettingSliderRow(
-            title = if (settings.mostUsedDrawerLimit == MostUsedConfig.DRAWER_LIMIT_AUTO) {
-                "App Drawer limit (Auto • $autoDrawerCount)"
-            } else {
-                "App Drawer limit"
-            },
-            subtitle = "Maximum items shown in the App Drawer Most Used section (0 = Auto 2 rows)",
-            value = settings.mostUsedDrawerLimit,
-            min = MostUsedConfig.MIN_DRAWER_LIMIT,
-            max = MostUsedConfig.MAX_DRAWER_LIMIT,
-            step = MostUsedConfig.DRAWER_LIMIT_STEP,
-            valueSuffix = if (settings.mostUsedDrawerLimit == MostUsedConfig.DRAWER_LIMIT_AUTO) " (Auto)" else " items",
-            onValueChange = { stateHolder.setMostUsedDrawerLimit(it) }
-        )
-
-        SettingSliderRow(
-            title = "Most Used folder limit",
-            subtitle = "Maximum items shown inside the Most Used smart folder",
-            value = settings.mostUsedFolderLimit,
-            min = SmartFolders.MIN_FOLDER_LIMIT,
-            max = SmartFolders.MAX_FOLDER_LIMIT,
-            step = SmartFolders.FOLDER_LIMIT_STEP,
-            valueSuffix = " items",
-            onValueChange = { stateHolder.setMostUsedFolderLimit(it) }
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-        HorizontalDivider(color = palette.divider)
-        Spacer(modifier = Modifier.height(4.dp))
-
-        ActionMenuRow(
-            iconRes = R.drawable.ic_delete,
-            label = "Reset most-used history",
-            tint = palette.danger
-        ) {
-            stateHolder.clearAppLaunchCounts()
-            uiCallbacks.onShowToast("Most-used history cleared")
-        }
-    }
-}
-
-@Composable
 internal fun NotificationsWeatherCalendarSettingsSection(
     stateHolder: LauncherStateHolder,
     uiCallbacks: LauncherSettingsUiCallbacks,
@@ -631,6 +322,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
         expanded = expanded,
         onToggle = onToggle
     ) {
+        SettingsGroupSubheader("Containers & Sections", addTopDivider = false)
         val hubCustomCounts = buildList {
             if (notificationCardContainerCount > 0) add("$notificationCardContainerCount container${if (notificationCardContainerCount == 1) "" else "s"}")
             if (smartHubWidgetCount > 0) add("$smartHubWidgetCount widget${if (smartHubWidgetCount == 1) "" else "s"}")
@@ -684,10 +376,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             uiCallbacks.onOpenWeatherCalendarContainerSettings()
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
-        HorizontalDivider(color = palette.divider)
-        Spacer(modifier = Modifier.height(8.dp))
-
+        SettingsGroupSubheader("Smart Hub Layout & Behavior")
         SettingToggleRow(
             title = "Dynamic Smart Hub height",
             subtitle = "Auto-size Smart Hub to fit active sections up to the max height below",
@@ -785,17 +474,6 @@ internal fun NotificationsWeatherCalendarSettingsSection(
         Spacer(modifier = Modifier.height(6.dp))
 
         SettingSliderRow(
-            title = "Smart Hub corner radius",
-            subtitle = "Roundness of the Smart Hub frame and inner cards",
-            value = settings.notificationCornerRadiusDp,
-            min = NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
-            max = NotificationWidgetConfig.MAX_CORNER_RADIUS_DP,
-            step = NotificationWidgetConfig.CORNER_RADIUS_STEP_DP,
-            valueSuffix = "dp",
-            onValueChange = { stateHolder.setNotificationCornerRadiusDp(it) }
-        )
-
-        SettingSliderRow(
             title = "Smart Hub card padding",
             subtitle = "Inner padding around content inside Smart Hub (0dp = flush edges)",
             value = settings.notificationCardPaddingDp,
@@ -863,10 +541,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-        HorizontalDivider(color = palette.divider)
-        Spacer(modifier = Modifier.height(8.dp))
-
+        SettingsGroupSubheader("App Badges & Tap")
         SettingToggleRow(
             title = "Show notification count badges",
             subtitle = "Show numeric counts on app & folder icons (obeys rules) and show notified apps in App Drawer",
@@ -887,6 +562,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
 
 @Composable
 internal fun SystemPermissionsSettingsSection(
+    stateHolder: LauncherStateHolder,
     uiCallbacks: LauncherSettingsUiCallbacks,
     hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
@@ -899,14 +575,134 @@ internal fun SystemPermissionsSettingsSection(
     onDismiss: () -> Unit,
     onClearSavedLogs: () -> Unit
 ) {
+    val settings = stateHolder.state.settings
     val palette = LocalLauncherPalette.current
+    val usesLockGesture = settings.doubleTapHomeAction == HomeGestureAction.LOCK_SCREEN ||
+        settings.swipeUpHomeAction == HomeGestureAction.LOCK_SCREEN ||
+        settings.swipeDownHomeAction == HomeGestureAction.LOCK_SCREEN
+    val isCustomGestures = settings.doubleTapHomeAction != HomeGestureAction.LOCK_SCREEN ||
+        settings.swipeUpHomeAction != HomeGestureAction.OPEN_DRAWER ||
+        settings.swipeDownHomeAction != HomeGestureAction.OPEN_SEARCH ||
+        !settings.drawerSwipeDownToClose
+
     CollapsibleSettingsSection(
-        iconRes = R.drawable.ic_backup,
-        title = "Permissions, Backup & System",
+        iconRes = R.drawable.ic_settings,
+        title = "Gestures & System",
         summary = summary,
         expanded = expanded,
         onToggle = onToggle
     ) {
+        SettingsGroupSubheader("Gestures", addTopDivider = false)
+        GestureActionPickerSection(
+            title = "Double-tap empty area",
+            subtitle = "Action when double-tapping empty wallpaper on any Home page",
+            selectedAction = settings.doubleTapHomeAction,
+            options = listOf(
+                HomeGestureAction.LOCK_SCREEN,
+                HomeGestureAction.OPEN_DRAWER,
+                HomeGestureAction.OPEN_SEARCH,
+                HomeGestureAction.OPEN_SETTINGS,
+                HomeGestureAction.NONE
+            ),
+            onSelectAction = { stateHolder.setDoubleTapHomeAction(it) }
+        )
+
+        if (usesLockGesture) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (hasLockAccessibility) palette.cardSurfaceElevated else palette.warningContainer)
+                    .border(
+                        width = 0.75.dp,
+                        color = if (hasLockAccessibility) palette.borderSubtle else palette.warning.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable {
+                        onDismiss()
+                        uiCallbacks.onOpenAccessibilitySettings()
+                    }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(if (hasLockAccessibility) R.drawable.ic_check else R.drawable.ic_lock),
+                    contentDescription = null,
+                    tint = if (hasLockAccessibility) palette.secondary else palette.warning,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (hasLockAccessibility) {
+                        "Lock screen Accessibility service is enabled"
+                    } else {
+                        "Tap to enable Lock Screen Accessibility service"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (hasLockAccessibility) palette.textSecondary else palette.warning,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        GestureActionPickerSection(
+            title = "Swipe up on Home",
+            subtitle = "Action when swiping upward on the Home Screen",
+            selectedAction = settings.swipeUpHomeAction,
+            options = listOf(
+                HomeGestureAction.OPEN_DRAWER,
+                HomeGestureAction.OPEN_SEARCH,
+                HomeGestureAction.LOCK_SCREEN,
+                HomeGestureAction.OPEN_SETTINGS,
+                HomeGestureAction.NONE
+            ),
+            onSelectAction = { stateHolder.setSwipeUpHomeAction(it) }
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        GestureActionPickerSection(
+            title = "Swipe down on Home",
+            subtitle = "Action when swiping downward on the Home Screen",
+            selectedAction = settings.swipeDownHomeAction,
+            options = listOf(
+                HomeGestureAction.OPEN_SEARCH,
+                HomeGestureAction.OPEN_DRAWER,
+                HomeGestureAction.LOCK_SCREEN,
+                HomeGestureAction.OPEN_SETTINGS,
+                HomeGestureAction.NONE
+            ),
+            onSelectAction = { stateHolder.setSwipeDownHomeAction(it) }
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        SettingToggleRow(
+            title = "Swipe down to close App Drawer",
+            subtitle = "Pull down from the top handle or top of the app grid to close the App Drawer",
+            checked = settings.drawerSwipeDownToClose,
+            onCheckedChange = { stateHolder.setDrawerSwipeDownToClose(it) }
+        )
+
+        if (isCustomGestures) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = {
+                    stateHolder.resetGesturesToDefaults()
+                    uiCallbacks.onShowToast("Gestures reset to defaults")
+                }) {
+                    Text("Reset gestures to defaults", color = palette.primary)
+                }
+            }
+        }
+
+        SettingsGroupSubheader("Permissions")
         ActionMenuRow(
             iconRes = R.drawable.ic_notifications,
             label = if (hasNotificationAccess) {
@@ -943,11 +739,7 @@ internal fun SystemPermissionsSettingsSection(
             uiCallbacks.onRequestContactsPermission()
         }
 
-        HorizontalDivider(
-            color = palette.divider,
-            modifier = Modifier.padding(vertical = 4.dp)
-        )
-
+        SettingsGroupSubheader("Backup & Diagnostics")
         ActionMenuRow(
             iconRes = R.drawable.ic_backup,
             label = stringResource(R.string.backup_layout)
@@ -1004,11 +796,7 @@ internal fun SystemPermissionsSettingsSection(
             }
         }
 
-        HorizontalDivider(
-            color = palette.divider,
-            modifier = Modifier.padding(vertical = 4.dp)
-        )
-
+        SettingsGroupSubheader("System")
         ActionMenuRow(
             iconRes = R.drawable.ic_home,
             label = "Default Home app settings"

@@ -106,7 +106,6 @@ import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.RecentSearchConfig
 import com.anu.launcher.model.RecentSearchStyleOption
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchItem
@@ -128,6 +127,7 @@ import com.anu.launcher.ui.components.CompactChipTrailingBadges
 import com.anu.launcher.ui.components.IconBadgeAppearance
 import com.anu.launcher.ui.components.LocalIconBadgeAppearance
 import com.anu.launcher.ui.components.estimateCompactChipTrailingBadgesWidthDp
+import com.anu.launcher.model.NotificationWidgetConfig
 
 internal class DrawerGridRenderEnv(
     val palette: LauncherPalette,
@@ -159,6 +159,7 @@ internal class DrawerGridRenderEnv(
     val isTransparentDrawerSurface: Boolean,
     val isSearching: Boolean,
     val showSections: Boolean,
+    val sectionHeaderCornerRadius: Dp,
     val widgetHorizScrollBlocker: NestedScrollConnection,
     val draggedAppKey: String?,
     val draggedShortcutId: String?,
@@ -301,9 +302,21 @@ internal fun AppDrawerGridViewport(
                 val labelHeightDp = with(density) { (labelSizeSp + 3).sp.toDp() } + if (showLabelBg) 4.dp else 2.dp
                 val isCompactChipsMode = state.settings.drawerLayoutStyle == DrawerLayoutStyle.COMPACT_CHIPS
                 val drawerChipColumns = CompactChipConfig.sanitizeColumns(state.settings.drawerCompactChipColumns)
-                val chipMetrics = remember(state.settings.compactChipSizePercent) {
-                    CompactChipConfig.metrics(state.settings.compactChipSizePercent)
+                val chipMetrics = remember(
+                    state.settings.compactChipSizePercent,
+                    state.settings.compactChipCornerRadiusDp
+                ) {
+                    CompactChipConfig.metrics(
+                        sizePercent = state.settings.compactChipSizePercent,
+                        cornerRadiusDp = state.settings.compactChipCornerRadiusDp
+                    )
                 }
+                val sectionHeaderCornerRadius = (
+                    state.settings.notificationCornerRadiusDp.coerceIn(
+                        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+                        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+                    ) * 0.54f
+                ).roundToInt().dp
                 val chipTextMeasurer = rememberTextMeasurer()
                 val chipTextStyle = MaterialTheme.typography.labelMedium.copy(
                     fontSize = chipMetrics.textSizeSp.sp,
@@ -371,6 +384,7 @@ internal fun AppDrawerGridViewport(
                     isTransparentDrawerSurface = isTransparentDrawerSurface,
                     isSearching = catalog.isSearching,
                     showSections = showSections,
+                    sectionHeaderCornerRadius = sectionHeaderCornerRadius,
                     widgetHorizScrollBlocker = widgetHorizScrollBlocker,
                     draggedAppKey = draggedAppKey,
                     draggedShortcutId = draggedShortcutId,
@@ -1183,6 +1197,7 @@ private fun LazyGridScope.drawerAzFilterSection(
         if (azFilterResult.startsWith.isNotEmpty()) {
             item(span = { GridItemSpan(drawerCols) }, key = "az_header_starts", contentType = "section_header") {
                 DrawerSectionHeader(
+                    cornerRadius = sectionHeaderCornerRadius,
                     title = "Starts with ${azFilterResult.letter}",
                     titleColor = palette.primary
                 )
@@ -1250,6 +1265,7 @@ private fun LazyGridScope.drawerAzFilterSection(
         if (azFilterResult.contains.isNotEmpty()) {
             item(span = { GridItemSpan(drawerCols) }, key = "az_header_contains", contentType = "section_header") {
                 DrawerSectionHeader(
+                    cornerRadius = sectionHeaderCornerRadius,
                     title = "Contains ${azFilterResult.letter}",
                     titleColor = palette.textSecondary
                 )
@@ -1317,6 +1333,7 @@ private fun LazyGridScope.drawerPinnedSection(
         if (showSections) {
             item(span = { GridItemSpan(drawerCols) }, key = "header_pinned_apps", contentType = "section_header") {
                 DrawerSectionHeader(
+                    cornerRadius = sectionHeaderCornerRadius,
                     title = "Pinned",
                     titleColor = palette.primary
                 )
@@ -1442,6 +1459,7 @@ private fun LazyGridScope.drawerFoldersSection(
         if (showSections) {
             item(span = { GridItemSpan(drawerCols) }, key = "header_folders", contentType = "section_header") {
                 DrawerSectionHeader(
+                    cornerRadius = sectionHeaderCornerRadius,
                     title = "Folders",
                     titleColor = palette.primary
                 )
@@ -1525,6 +1543,7 @@ private fun LazyGridScope.drawerNotificationsSection(
         if (showSections) {
             item(span = { GridItemSpan(drawerCols) }, key = "header_notified_apps", contentType = "section_header") {
                 DrawerSectionHeader(
+                    cornerRadius = sectionHeaderCornerRadius,
                     title = "Notifications",
                     titleColor = palette.danger
                 )
@@ -1601,6 +1620,7 @@ private fun LazyGridScope.drawerMostUsedSection(
         if (showSections) {
             item(span = { GridItemSpan(drawerCols) }, key = "header_most_used", contentType = "section_header") {
                 DrawerSectionHeader(
+                    cornerRadius = sectionHeaderCornerRadius,
                     title = "Most Used",
                     titleColor = palette.tertiary
                 )
@@ -1753,15 +1773,12 @@ private fun LazyGridScope.drawerRecentSearchesSection(
 ) {
     val resolvedRecentSearches = catalog.resolvedRecentSearches
     with(env) {
-        val recentRadiusDp = state.settings.recentSearchCornerRadiusDp.coerceIn(
-            RecentSearchConfig.MIN_CORNER_RADIUS_DP,
-            RecentSearchConfig.MAX_CORNER_RADIUS_DP
-        ).dp
-        val recentChipShape = RoundedCornerShape(recentRadiusDp)
+        val recentChipShape = RoundedCornerShape(chipMetrics.cornerRadiusDp.dp)
 
         if (showSections) {
             item(span = { GridItemSpan(drawerCols) }, key = "header_recent_searches", contentType = "recent_header") {
                 DrawerSectionHeader(
+                    cornerRadius = sectionHeaderCornerRadius,
                     title = "Recently Used",
                     titleColor = palette.primary,
                     trailing = {
@@ -2089,6 +2106,7 @@ private fun LazyGridScope.drawerOtherAppsSection(
         if (showSections) {
             item(span = { GridItemSpan(drawerCols) }, key = "header_all_apps", contentType = "section_header") {
                 DrawerSectionHeader(
+                    cornerRadius = sectionHeaderCornerRadius,
                     title = if (pinnedDrawerTiles.isNotEmpty() || notifiedDrawerApps.isNotEmpty() || mostUsedTiles.isNotEmpty() || resolvedRecentSearches.isNotEmpty()) "Other Apps" else "All Apps",
                     titleColor = palette.textSecondary
                 )
@@ -2179,6 +2197,7 @@ private fun LazyGridScope.drawerSearchExtraSections(
 
             item(span = { GridItemSpan(drawerCols) }, key = "header_shortcuts_search") {
                 DrawerSectionHeader(
+                    cornerRadius = sectionHeaderCornerRadius,
                     title = "Shortcuts",
                     titleColor = palette.primary
                 )
@@ -2219,6 +2238,7 @@ private fun LazyGridScope.drawerSearchExtraSections(
 
             item(span = { GridItemSpan(drawerCols) }, key = "header_contacts_search") {
                 DrawerSectionHeader(
+                    cornerRadius = sectionHeaderCornerRadius,
                     title = "Contacts",
                     titleColor = palette.secondary
                 )

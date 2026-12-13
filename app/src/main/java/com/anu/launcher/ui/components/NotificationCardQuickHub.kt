@@ -884,13 +884,18 @@ internal fun NotificationCardQuickContainerCard(
                     }
                 }
             } else if (container.style == NotificationCardContainerStyle.CHIPS) {
-                val chipMetrics = remember(container.chipSizePercent, state.settings.compactChipSizePercent) {
-                    CompactChipConfig.metrics(container.chipSizePercent ?: state.settings.compactChipSizePercent)
+                val chipMetrics = remember(
+                    container.chipSizePercent,
+                    state.settings.compactChipSizePercent,
+                    state.settings.compactChipCornerRadiusDp
+                ) {
+                    CompactChipConfig.metrics(
+                        sizePercent = container.chipSizePercent ?: state.settings.compactChipSizePercent,
+                        cornerRadiusDp = state.settings.compactChipCornerRadiusDp
+                    )
                 }
                 val chipCols = CompactChipConfig.sanitizeColumns(container.chipColumns)
-                val chipShape = RoundedCornerShape(
-                    minOf(cardCornerRadius, chipMetrics.cornerRadiusDp.dp).coerceAtLeast(8.dp)
-                )
+                val chipShape = RoundedCornerShape(chipMetrics.cornerRadiusDp.dp)
                 val badgesByPackage = LocalNotificationBadgesByPackage.current
                 val chipBg = palette.cardSurfaceElevated.copy(alpha = if (palette.isTransparentTheme) 0.78f else 0.95f)
                 val chipLabelStyle = MaterialTheme.typography.labelMedium.copy(

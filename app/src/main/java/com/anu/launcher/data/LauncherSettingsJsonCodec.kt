@@ -110,6 +110,10 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             settingsObj?.optInt("compactChipSizePercent", CompactChipConfig.DEFAULT_SIZE_PERCENT)
                 ?: CompactChipConfig.DEFAULT_SIZE_PERCENT
         ),
+        compactChipCornerRadiusDp = CompactChipConfig.sanitizeCornerRadiusDp(
+            settingsObj?.optInt("compactChipCornerRadiusDp", CompactChipConfig.DEFAULT_CORNER_RADIUS_DP)
+                ?: CompactChipConfig.DEFAULT_CORNER_RADIUS_DP
+        ),
         drawerCompactChipColumns = CompactChipConfig.sanitizeColumns(
             settingsObj?.optInt("drawerCompactChipColumns", CompactChipConfig.DEFAULT_COLUMNS)
                 ?: CompactChipConfig.DEFAULT_COLUMNS
@@ -361,10 +365,6 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
                 ?: RecentSearchConfig.DEFAULT_LIMIT
             ).coerceIn(RecentSearchConfig.MIN_LIMIT, RecentSearchConfig.MAX_LIMIT),
         recentSearchStyle = RecentSearchStyleOption.fromStorageKey(settingsObj?.optString("recentSearchStyle")),
-        recentSearchCornerRadiusDp = (
-            settingsObj?.optInt("recentSearchCornerRadiusDp", RecentSearchConfig.DEFAULT_CORNER_RADIUS_DP)
-                ?: RecentSearchConfig.DEFAULT_CORNER_RADIUS_DP
-            ).coerceIn(RecentSearchConfig.MIN_CORNER_RADIUS_DP, RecentSearchConfig.MAX_CORNER_RADIUS_DP),
         iconSizePercent = (
             settingsObj?.optInt("iconSizePercent", IconAppearanceConfig.DEFAULT_SIZE_PERCENT)
                 ?: IconAppearanceConfig.DEFAULT_SIZE_PERCENT
@@ -485,6 +485,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("drawerColumns", settings.drawerColumns)
         put("drawerLayoutStyle", settings.drawerLayoutStyle.storageKey)
         put("compactChipSizePercent", settings.compactChipSizePercent)
+        put("compactChipCornerRadiusDp", settings.compactChipCornerRadiusDp)
         put("drawerCompactChipColumns", settings.drawerCompactChipColumns)
         put("drawerHeightPercent", settings.drawerHeightPercent)
         put("drawerScrollToExpandHeight", settings.drawerScrollToExpandHeight)
@@ -588,7 +589,6 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("recentSearchIncludeFolders", settings.recentSearchIncludeFolders)
         put("recentSearchLimit", settings.recentSearchLimit)
         put("recentSearchStyle", settings.recentSearchStyle.storageKey)
-        put("recentSearchCornerRadiusDp", settings.recentSearchCornerRadiusDp)
         put("iconSizePercent", settings.iconSizePercent)
         put("iconLabelSizeSp", settings.iconLabelSizeSp)
         put("showIconLabelBackground", settings.showIconLabelBackground)

@@ -102,6 +102,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.Spring
+import androidx.compose.ui.unit.Dp
 
 internal class EmbeddedSwipeUpTracker {
     var startedAtBottom: Boolean = false
@@ -1783,11 +1784,12 @@ internal fun DrawerScrollToTopButton(
 internal fun DrawerSectionHeader(
     title: String,
     titleColor: Color,
+    cornerRadius: Dp = 10.dp,
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null
 ) {
     val palette = LocalLauncherPalette.current
-    val headerShape = RoundedCornerShape(10.dp)
+    val headerShape = RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp))
     Row(
         modifier = modifier
             .fillMaxWidth()

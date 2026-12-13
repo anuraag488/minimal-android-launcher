@@ -65,6 +65,30 @@ import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.RecentSearchConfig
 import com.anu.launcher.model.RecentSearchStyleOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.model.LayoutSpacingConfig
+import com.anu.launcher.model.MostUsedConfig
+import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.model.SmartFolders
+
+@Composable
+internal fun SettingsGroupSubheader(
+    title: String,
+    addTopDivider: Boolean = true
+) {
+    val palette = LocalLauncherPalette.current
+    if (addTopDivider) {
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(color = palette.divider)
+        Spacer(modifier = Modifier.height(10.dp))
+    }
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = palette.primary
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+}
 
 @Composable
 internal fun ThemeAndSystemBarsSettingsSection(
@@ -77,13 +101,14 @@ internal fun ThemeAndSystemBarsSettingsSection(
     val palette = LocalLauncherPalette.current
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_wallpaper,
-        title = "Theme & System Bars",
+        title = "Theme & Surfaces",
         summary = summary,
         expanded = expanded,
         onToggle = onToggle
     ) {
+        SettingsGroupSubheader("Theme & Glass", addTopDivider = false)
         Text(
-            text = "Applies globally to Home, App Drawer, Folders, A–Z Pad, Notification widget & Weather/Calendar",
+            text = "Applies globally to Home, App Drawer, Folders, A–Z Pad, Smart Hub & Weather/Calendar",
             style = MaterialTheme.typography.bodySmall,
             color = palette.textMuted
         )
@@ -192,7 +217,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
             onSelectAccent = { stateHolder.setThemeAccent(it) }
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        SettingsGroupSubheader("Surfaces & Corners")
         SettingSliderRow(
             title = if (settings.themeMode == ThemeModeOption.TRANSPARENT) "Glass frost density" else "Surface opacity",
             subtitle = if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
@@ -208,21 +233,30 @@ internal fun ThemeAndSystemBarsSettingsSection(
             onValueChange = { stateHolder.setSurfaceOpacityPercent(it) }
         )
 
+        SettingSliderRow(
+            title = "Card & widget corner radius",
+            subtitle = "Roundness of Smart Hub, App Drawer widget, section headers & notification cards",
+            value = settings.notificationCornerRadiusDp,
+            min = NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+            max = NotificationWidgetConfig.MAX_CORNER_RADIUS_DP,
+            step = NotificationWidgetConfig.CORNER_RADIUS_STEP_DP,
+            valueSuffix = "dp",
+            onValueChange = { stateHolder.setNotificationCornerRadiusDp(it) }
+        )
+
         Spacer(modifier = Modifier.height(4.dp))
         SettingToggleRow(
             title = if (settings.themeMode == ThemeModeOption.TRANSPARENT) "Frosted glass widget frames" else "Show widget borders",
             subtitle = if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
-                "Wrap Notification and App Drawer widgets in a subtle frosted glass rim (off = floating clear)"
+                "Wrap Smart Hub and App Drawer widgets in a subtle frosted glass rim (off = floating clear)"
             } else {
-                "Display subtle outlines around the Notification and App Drawer widgets"
+                "Display subtle outlines around the Smart Hub and App Drawer widgets"
             },
             checked = settings.showWidgetBorders,
             onCheckedChange = { stateHolder.setShowWidgetBorders(it) }
         )
 
-
-        Spacer(modifier = Modifier.height(6.dp))
-
+        SettingsGroupSubheader("System Bars")
         SettingToggleRow(
             title = "Transparent status bar",
             subtitle = "Show wallpaper behind the top status bar (turn off for a solid black bar)",
@@ -254,13 +288,18 @@ internal fun HomeGridSettingsSection(
     val homePages = launcherState.pages
     val primaryPageIndex = launcherState.safePrimaryPageIndex
     val palette = LocalLauncherPalette.current
+    val isCustomSpacing = settings.homeHorizontalMarginDp != LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP ||
+        settings.homeVerticalMarginDp != LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP ||
+        settings.iconTilePaddingDp != LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP ||
+        settings.widgetPaddingDp != LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_home,
-        title = "Home Grid & Layout",
+        title = "Home Screen",
         summary = summary,
         expanded = expanded,
         onToggle = onToggle
     ) {
+        SettingsGroupSubheader("Grid & Pages", addTopDivider = false)
         GridStepperRow(
             title = "Home columns",
             value = settings.homeColumns,
@@ -344,6 +383,66 @@ internal fun HomeGridSettingsSection(
                 }
             }
         }
+
+        SettingsGroupSubheader("Margins & Padding")
+        SettingSliderRow(
+            title = "Home side margin",
+            subtitle = "Left & right edge padding on Home pages",
+            value = settings.homeHorizontalMarginDp,
+            min = LayoutSpacingConfig.MIN_HOME_HORIZONTAL_MARGIN_DP,
+            max = LayoutSpacingConfig.MAX_HOME_HORIZONTAL_MARGIN_DP,
+            step = 2,
+            valueSuffix = "dp",
+            onValueChange = { stateHolder.setHomeHorizontalMarginDp(it) }
+        )
+
+        SettingSliderRow(
+            title = "Home top & bottom margin",
+            subtitle = "Vertical edge padding on Home pages",
+            value = settings.homeVerticalMarginDp,
+            min = LayoutSpacingConfig.MIN_HOME_VERTICAL_MARGIN_DP,
+            max = LayoutSpacingConfig.MAX_HOME_VERTICAL_MARGIN_DP,
+            step = 2,
+            valueSuffix = "dp",
+            onValueChange = { stateHolder.setHomeVerticalMarginDp(it) }
+        )
+
+        SettingSliderRow(
+            title = "Icon tile padding",
+            subtitle = "Inner spacing around icons & labels on Home and Drawer",
+            value = settings.iconTilePaddingDp,
+            min = LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP,
+            max = LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP,
+            step = 1,
+            valueSuffix = "dp",
+            onValueChange = { stateHolder.setIconTilePaddingDp(it) }
+        )
+
+        SettingSliderRow(
+            title = "Widget padding",
+            subtitle = "Transparent outer spacing around Home, Folder, and built-in widgets (0dp = edge-to-edge)",
+            value = settings.widgetPaddingDp,
+            min = LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
+            max = LayoutSpacingConfig.MAX_WIDGET_PADDING_DP,
+            step = 1,
+            valueSuffix = "dp",
+            onValueChange = { stateHolder.setWidgetPaddingDp(it) }
+        )
+
+        if (isCustomSpacing) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = {
+                    stateHolder.resetLayoutSpacing()
+                    uiCallbacks.onShowToast("Margins & padding reset to defaults")
+                }) {
+                    Text("Reset spacing to defaults", color = palette.primary)
+                }
+            }
+        }
     }
 }
 
@@ -367,6 +466,7 @@ internal fun AppDrawerSettingsSection(
         expanded = expanded,
         onToggle = onToggle
     ) {
+        SettingsGroupSubheader("Layout & Scroll", addTopDivider = false)
         Text(
             text = "App Drawer layout",
             style = MaterialTheme.typography.titleSmall,
@@ -408,19 +508,6 @@ internal fun AppDrawerSettingsSection(
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        SettingSliderRow(
-            title = "Compact chip size",
-            subtitle = "Scale compact chips across App Drawer, Recently Used & Quick Containers",
-            value = settings.compactChipSizePercent,
-            min = CompactChipConfig.MIN_SIZE_PERCENT,
-            max = CompactChipConfig.MAX_SIZE_PERCENT,
-            step = CompactChipConfig.SIZE_STEP_PERCENT,
-            valueSuffix = "%",
-            onValueChange = { stateHolder.setCompactChipSizePercent(it) }
-        )
 
         if (settings.drawerLayoutStyle == DrawerLayoutStyle.COMPACT_CHIPS) {
             Spacer(modifier = Modifier.height(6.dp))
@@ -517,7 +604,7 @@ internal fun AppDrawerSettingsSection(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        SettingsGroupSubheader("Controls & Navigation")
         Text(
             text = "Drawer search bar position",
             style = MaterialTheme.typography.titleSmall,
@@ -728,8 +815,7 @@ internal fun AppDrawerSettingsSection(
             onCheckedChange = { stateHolder.setResetDrawerSortOnBack(it) }
         )
 
-        Spacer(modifier = Modifier.height(6.dp))
-
+        SettingsGroupSubheader("Content & Sections")
         SettingToggleRow(
             title = "Hide Home screen apps",
             subtitle = "Hide apps placed on Home pages (and Home folders) from App Drawer, Most Used, and Recently Used (they remain searchable)",
@@ -947,146 +1033,13 @@ internal fun AppDrawerSettingsSection(
             checked = settings.showNotificationsFolderInDrawer,
             onCheckedChange = { stateHolder.setShowNotificationsFolderInDrawer(it) }
         )
-
-        if (settings.isDrawerSectionVisible(DrawerSectionOption.RECENT_SEARCHES)) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Include in Recently Used",
-                style = MaterialTheme.typography.titleSmall,
-                color = palette.textPrimary
-            )
-            Text(
-                text = "Choose which item types appear in Recently Used (includes Search, A–Z Pad, Drawer & Home launches)",
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textMuted
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SettingsFilterChip(
-                    label = "Apps",
-                    iconRes = R.drawable.ic_apps,
-                    selected = settings.recentSearchIncludeApps,
-                    onClick = { stateHolder.setRecentSearchIncludeApps(!settings.recentSearchIncludeApps) },
-                    modifier = Modifier.weight(1f)
-                )
-                SettingsFilterChip(
-                    label = "Shortcuts",
-                    iconRes = R.drawable.ic_shortcut,
-                    selected = settings.recentSearchIncludeShortcuts,
-                    onClick = { stateHolder.setRecentSearchIncludeShortcuts(!settings.recentSearchIncludeShortcuts) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SettingsFilterChip(
-                    label = "Contacts",
-                    iconRes = R.drawable.ic_person,
-                    selected = settings.recentSearchIncludeContacts,
-                    onClick = { stateHolder.setRecentSearchIncludeContacts(!settings.recentSearchIncludeContacts) },
-                    modifier = Modifier.weight(1f)
-                )
-                SettingsFilterChip(
-                    label = "Folders",
-                    iconRes = R.drawable.ic_folder,
-                    selected = settings.recentSearchIncludeFolders,
-                    onClick = { stateHolder.setRecentSearchIncludeFolders(!settings.recentSearchIncludeFolders) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-            SettingSliderRow(
-                title = "Recently used items",
-                subtitle = "Maximum number of recently used items shown in the App Drawer",
-                value = settings.recentSearchLimit,
-                min = RecentSearchConfig.MIN_LIMIT,
-                max = RecentSearchConfig.MAX_LIMIT,
-                step = RecentSearchConfig.LIMIT_STEP,
-                valueSuffix = " items",
-                onValueChange = { stateHolder.setRecentSearchLimit(it) }
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Recently used layout",
-                style = MaterialTheme.typography.titleSmall,
-                color = palette.textPrimary
-            )
-            Text(
-                text = "Display as a multi-row icon grid like Most Used, or a compact chip strip",
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textMuted
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                RecentSearchStyleOption.entries.forEach { option ->
-                    val isSelected = option == settings.recentSearchStyle
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                            .border(
-                                width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) palette.primary else palette.borderSubtle,
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            .clickable { stateHolder.setRecentSearchStyle(option) }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = option.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-            SettingSliderRow(
-                title = "Recently used corner radius",
-                subtitle = "Adjust corner roundness of recently used chips & item highlights",
-                value = settings.recentSearchCornerRadiusDp,
-                min = RecentSearchConfig.MIN_CORNER_RADIUS_DP,
-                max = RecentSearchConfig.MAX_CORNER_RADIUS_DP,
-                step = RecentSearchConfig.CORNER_RADIUS_STEP_DP,
-                valueSuffix = "dp",
-                onValueChange = { stateHolder.setRecentSearchCornerRadiusDp(it) }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-        HorizontalDivider(color = palette.divider)
-        Spacer(modifier = Modifier.height(4.dp))
-
-        ActionMenuRow(
-            iconRes = R.drawable.ic_close,
-            label = "Clear recently used",
-            tint = palette.textSecondary
-        ) {
-            stateHolder.clearRecentSearchItems()
-            uiCallbacks.onShowToast("Recently used cleared")
-        }
     }
 }
 
 @Composable
 internal fun FoldersSettingsSection(
     stateHolder: LauncherStateHolder,
+    uiCallbacks: LauncherSettingsUiCallbacks,
     summary: String,
     expanded: Boolean,
     onToggle: () -> Unit
@@ -1095,11 +1048,12 @@ internal fun FoldersSettingsSection(
     val palette = LocalLauncherPalette.current
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_folder,
-        title = "Folders",
+        title = "Folders & Smart Lists",
         summary = summary,
         expanded = expanded,
         onToggle = onToggle
     ) {
+        SettingsGroupSubheader("Folders", addTopDivider = false)
         GridStepperRow(
             title = "Folder grid columns",
             value = settings.folderColumns,
@@ -1262,6 +1216,200 @@ internal fun FoldersSettingsSection(
                 checked = settings.hideFolderAppsInDrawerHighlights,
                 onCheckedChange = { stateHolder.setHideFolderAppsInDrawerHighlights(it) }
             )
+        }
+
+        SettingsGroupSubheader("Most Used")
+        Text(
+            text = "Include in Most Used",
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.textPrimary
+        )
+        Text(
+            text = "Choose which item types appear in Most Used (App Drawer & Smart Folder)",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SettingsFilterChip(
+                label = "Apps",
+                iconRes = R.drawable.ic_apps,
+                selected = settings.mostUsedIncludeApps,
+                onClick = { stateHolder.setMostUsedIncludeApps(!settings.mostUsedIncludeApps) },
+                modifier = Modifier.weight(1f)
+            )
+            SettingsFilterChip(
+                label = "Shortcuts",
+                iconRes = R.drawable.ic_shortcut,
+                selected = settings.mostUsedIncludeShortcuts,
+                onClick = { stateHolder.setMostUsedIncludeShortcuts(!settings.mostUsedIncludeShortcuts) },
+                modifier = Modifier.weight(1f)
+            )
+            SettingsFilterChip(
+                label = "Contacts",
+                iconRes = R.drawable.ic_person,
+                selected = settings.mostUsedIncludeContacts,
+                onClick = { stateHolder.setMostUsedIncludeContacts(!settings.mostUsedIncludeContacts) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        val autoDrawerCount = settings.drawerColumns * MostUsedConfig.DRAWER_MAX_ROWS
+        SettingSliderRow(
+            title = if (settings.mostUsedDrawerLimit == MostUsedConfig.DRAWER_LIMIT_AUTO) {
+                "App Drawer limit (Auto • $autoDrawerCount)"
+            } else {
+                "App Drawer limit"
+            },
+            subtitle = "Maximum items shown in the App Drawer Most Used section (0 = Auto 2 rows)",
+            value = settings.mostUsedDrawerLimit,
+            min = MostUsedConfig.MIN_DRAWER_LIMIT,
+            max = MostUsedConfig.MAX_DRAWER_LIMIT,
+            step = MostUsedConfig.DRAWER_LIMIT_STEP,
+            valueSuffix = if (settings.mostUsedDrawerLimit == MostUsedConfig.DRAWER_LIMIT_AUTO) " (Auto)" else " items",
+            onValueChange = { stateHolder.setMostUsedDrawerLimit(it) }
+        )
+
+        SettingSliderRow(
+            title = "Most Used folder limit",
+            subtitle = "Maximum items shown inside the Most Used smart folder",
+            value = settings.mostUsedFolderLimit,
+            min = SmartFolders.MIN_FOLDER_LIMIT,
+            max = SmartFolders.MAX_FOLDER_LIMIT,
+            step = SmartFolders.FOLDER_LIMIT_STEP,
+            valueSuffix = " items",
+            onValueChange = { stateHolder.setMostUsedFolderLimit(it) }
+        )
+
+        ActionMenuRow(
+            iconRes = R.drawable.ic_delete,
+            label = "Reset most-used history",
+            tint = palette.danger
+        ) {
+            stateHolder.clearAppLaunchCounts()
+            uiCallbacks.onShowToast("Most-used history cleared")
+        }
+
+        SettingsGroupSubheader("Recently Used")
+        Text(
+            text = "Include in Recently Used",
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.textPrimary
+        )
+        Text(
+            text = "Choose which item types appear in the App Drawer's Recently Used section",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SettingsFilterChip(
+                label = "Apps",
+                iconRes = R.drawable.ic_apps,
+                selected = settings.recentSearchIncludeApps,
+                onClick = { stateHolder.setRecentSearchIncludeApps(!settings.recentSearchIncludeApps) },
+                modifier = Modifier.weight(1f)
+            )
+            SettingsFilterChip(
+                label = "Shortcuts",
+                iconRes = R.drawable.ic_shortcut,
+                selected = settings.recentSearchIncludeShortcuts,
+                onClick = { stateHolder.setRecentSearchIncludeShortcuts(!settings.recentSearchIncludeShortcuts) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SettingsFilterChip(
+                label = "Contacts",
+                iconRes = R.drawable.ic_person,
+                selected = settings.recentSearchIncludeContacts,
+                onClick = { stateHolder.setRecentSearchIncludeContacts(!settings.recentSearchIncludeContacts) },
+                modifier = Modifier.weight(1f)
+            )
+            SettingsFilterChip(
+                label = "Folders",
+                iconRes = R.drawable.ic_folder,
+                selected = settings.recentSearchIncludeFolders,
+                onClick = { stateHolder.setRecentSearchIncludeFolders(!settings.recentSearchIncludeFolders) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingSliderRow(
+            title = "Recently used items",
+            subtitle = "Maximum number of recently used items shown in the App Drawer",
+            value = settings.recentSearchLimit,
+            min = RecentSearchConfig.MIN_LIMIT,
+            max = RecentSearchConfig.MAX_LIMIT,
+            step = RecentSearchConfig.LIMIT_STEP,
+            valueSuffix = " items",
+            onValueChange = { stateHolder.setRecentSearchLimit(it) }
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Recently used layout",
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.textPrimary
+        )
+        Text(
+            text = "Display as a multi-row icon grid like Most Used, or a compact chip strip (size & radius in Icons, Chips & Badges)",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            RecentSearchStyleOption.entries.forEach { option ->
+                val isSelected = option == settings.recentSearchStyle
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                        .border(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable { stateHolder.setRecentSearchStyle(option) }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = option.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        ActionMenuRow(
+            iconRes = R.drawable.ic_close,
+            label = "Clear recently used",
+            tint = palette.textSecondary
+        ) {
+            stateHolder.clearRecentSearchItems()
+            uiCallbacks.onShowToast("Recently used cleared")
         }
     }
 }
