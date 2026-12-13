@@ -90,6 +90,7 @@ import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerLayoutStyle
 import com.anu.launcher.model.DrawerSortMode
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import com.anu.launcher.model.DrawerScrollMode
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.ScrollScope
