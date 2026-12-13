@@ -287,6 +287,26 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
                 }
             }
         }.distinct(),
+        collapseAutoCollapseContainersOnBack = settingsObj?.optBoolean("collapseAutoCollapseContainersOnBack", true) ?: true,
+        pinNotificationsInSmartHub = settingsObj?.optBoolean("pinNotificationsInSmartHub", false) ?: false,
+        notificationIncludePackages = buildList {
+            val arr = settingsObj?.optJSONArray("notificationIncludePackages")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val pkg = arr.optString(i)
+                    if (pkg.isNotBlank()) add(pkg)
+                }
+            }
+        }.distinct(),
+        notificationExcludePackages = buildList {
+            val arr = settingsObj?.optJSONArray("notificationExcludePackages")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val pkg = arr.optString(i)
+                    if (pkg.isNotBlank()) add(pkg)
+                }
+            }
+        }.distinct(),
         showMostUsedAppsInDrawer = DrawerSectionOption.MOST_USED !in parsedHiddenDrawerSections,
         showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
         showNotificationsFolderInDrawer = settingsObj?.optBoolean("showNotificationsFolderInDrawer", true) ?: true,
@@ -379,21 +399,14 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         iconShape = IconShapeOption.fromStorageKey(settingsObj?.optString("iconShape")),
         normalizeIconSizes = settingsObj?.optBoolean("normalizeIconSizes", true) ?: true,
         reshapeLegacyIcons = settingsObj?.optBoolean("reshapeLegacyIcons", true) ?: true,
-        pinBadgeSizePercent = IconBadgeConfig.sanitizeSizePercent(
-            settingsObj?.optInt("pinBadgeSizePercent", IconBadgeConfig.DEFAULT_SIZE_PERCENT)
-                ?: IconBadgeConfig.DEFAULT_SIZE_PERCENT
-        ),
-        countBadgeSizePercent = IconBadgeConfig.sanitizeSizePercent(
-            settingsObj?.optInt("countBadgeSizePercent", IconBadgeConfig.DEFAULT_SIZE_PERCENT)
-                ?: IconBadgeConfig.DEFAULT_SIZE_PERCENT
-        ),
-        linkBadgeSizePercent = IconBadgeConfig.sanitizeSizePercent(
-            settingsObj?.optInt("linkBadgeSizePercent", IconBadgeConfig.DEFAULT_SIZE_PERCENT)
-                ?: IconBadgeConfig.DEFAULT_SIZE_PERCENT
-        ),
-        shortcutBadgeSizePercent = IconBadgeConfig.sanitizeSizePercent(
-            settingsObj?.optInt("shortcutBadgeSizePercent", IconBadgeConfig.DEFAULT_SIZE_PERCENT)
-                ?: IconBadgeConfig.DEFAULT_SIZE_PERCENT
+        iconBadgeSizePercent = IconBadgeConfig.sanitizeSizePercent(
+            when {
+                settingsObj == null -> IconBadgeConfig.DEFAULT_SIZE_PERCENT
+                settingsObj.has("iconBadgeSizePercent") -> settingsObj.optInt("iconBadgeSizePercent", IconBadgeConfig.DEFAULT_SIZE_PERCENT)
+                settingsObj.has("countBadgeSizePercent") -> settingsObj.optInt("countBadgeSizePercent", IconBadgeConfig.DEFAULT_SIZE_PERCENT)
+                settingsObj.has("pinBadgeSizePercent") -> settingsObj.optInt("pinBadgeSizePercent", IconBadgeConfig.DEFAULT_SIZE_PERCENT)
+                else -> IconBadgeConfig.DEFAULT_SIZE_PERCENT
+            }
         ),
         iconBadgeOrder = IconBadgeType.sanitizeOrder(
             settingsObj?.optJSONArray("iconBadgeOrder")?.let { arr ->
@@ -553,6 +566,14 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         if (settings.smartHubSectionOrder.isNotEmpty()) {
             put("smartHubSectionOrder", JSONArray(settings.smartHubSectionOrder.distinct()))
         }
+        put("collapseAutoCollapseContainersOnBack", settings.collapseAutoCollapseContainersOnBack)
+        put("pinNotificationsInSmartHub", settings.pinNotificationsInSmartHub)
+        if (settings.notificationIncludePackages.isNotEmpty()) {
+            put("notificationIncludePackages", JSONArray(settings.notificationIncludePackages.distinct()))
+        }
+        if (settings.notificationExcludePackages.isNotEmpty()) {
+            put("notificationExcludePackages", JSONArray(settings.notificationExcludePackages.distinct()))
+        }
         put("showMostUsedAppsInDrawer", settings.showMostUsedAppsInDrawer)
         put("showMostUsedFolderInDrawer", settings.showMostUsedFolderInDrawer)
         put("showNotificationsFolderInDrawer", settings.showNotificationsFolderInDrawer)
@@ -603,10 +624,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("iconShape", settings.iconShape.storageKey)
         put("normalizeIconSizes", settings.normalizeIconSizes)
         put("reshapeLegacyIcons", settings.reshapeLegacyIcons)
-        put("pinBadgeSizePercent", settings.pinBadgeSizePercent)
-        put("countBadgeSizePercent", settings.countBadgeSizePercent)
-        put("linkBadgeSizePercent", settings.linkBadgeSizePercent)
-        put("shortcutBadgeSizePercent", settings.shortcutBadgeSizePercent)
+        put("iconBadgeSizePercent", settings.iconBadgeSizePercent)
         put(
             "iconBadgeOrder",
             JSONArray(IconBadgeType.sanitizeOrder(settings.iconBadgeOrder).map { it.storageKey })

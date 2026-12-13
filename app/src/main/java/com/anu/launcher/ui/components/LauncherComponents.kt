@@ -65,10 +65,7 @@ data class NotificationBadgeInfo(
 )
 
 data class IconBadgeAppearance(
-    val pinSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
-    val countSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
-    val linkSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
-    val shortcutSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
+    val badgeSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
     val badgeOrder: List<IconBadgeType> = IconBadgeType.DEFAULT_ORDER,
     val pinCorner: BadgeCornerPosition = IconBadgeConfig.DEFAULT_PIN_CORNER,
     val countCorner: BadgeCornerPosition = IconBadgeConfig.DEFAULT_COUNT_CORNER,
@@ -102,7 +99,7 @@ fun NotificationCountBadge(
     if (count <= 0) return
     val palette = LocalLauncherPalette.current
     val badgeAppearance = LocalIconBadgeAppearance.current
-    val scale = (IconBadgeConfig.sanitizeSizePercent(badgeAppearance.countSizePercent) / 100f) * scaleMultiplier
+    val scale = (IconBadgeConfig.sanitizeSizePercent(badgeAppearance.badgeSizePercent) / 100f) * scaleMultiplier
     val minSizeDp = (18f * scale).coerceIn(11f, 32f).dp
     val borderDp = (1.25f * scale).coerceIn(0.75f, 2f).dp
     val hPadDp = (4f * scale).coerceIn(2f, 8f).dp
@@ -138,7 +135,7 @@ fun IconPinBadgePill(
 ) {
     val palette = LocalLauncherPalette.current
     val badgeAppearance = LocalIconBadgeAppearance.current
-    val scale = (IconBadgeConfig.sanitizeSizePercent(badgeAppearance.pinSizePercent) / 100f) * scaleMultiplier
+    val scale = (IconBadgeConfig.sanitizeSizePercent(badgeAppearance.badgeSizePercent) / 100f) * scaleMultiplier
     val pillDp = (17f * scale).coerceIn(10f, 30f).dp
     val iconDp = (10f * scale).coerceIn(6f, 18f).dp
     val borderDp = (1f * scale).coerceIn(0.6f, 1.8f).dp
@@ -166,7 +163,7 @@ fun IconLinkBadgePill(
 ) {
     val palette = LocalLauncherPalette.current
     val badgeAppearance = LocalIconBadgeAppearance.current
-    val scale = (IconBadgeConfig.sanitizeSizePercent(badgeAppearance.linkSizePercent) / 100f) * scaleMultiplier
+    val scale = (IconBadgeConfig.sanitizeSizePercent(badgeAppearance.badgeSizePercent) / 100f) * scaleMultiplier
     val pillDp = (18f * scale).coerceIn(10f, 30f).dp
     val iconDp = (11f * scale).coerceIn(6f, 19f).dp
     val borderDp = (1f * scale).coerceIn(0.6f, 1.8f).dp
@@ -196,7 +193,7 @@ fun IconShortcutOwnerBadgePill(
 ) {
     val palette = LocalLauncherPalette.current
     val badgeAppearance = LocalIconBadgeAppearance.current
-    val scale = (IconBadgeConfig.sanitizeSizePercent(badgeAppearance.shortcutSizePercent) / 100f) * scaleMultiplier
+    val scale = (IconBadgeConfig.sanitizeSizePercent(badgeAppearance.badgeSizePercent) / 100f) * scaleMultiplier
     val pillDp = (baseSizeDp * scale).coerceIn(10f, 34f).dp
     val borderDp = (1f * scale).coerceIn(0.6f, 1.8f).dp
     val innerPadDp = (1.5f * scale).coerceIn(1f, 3f).dp
@@ -372,19 +369,19 @@ internal fun estimateCompactChipTrailingBadgesWidthDp(
     val gap = (4f * pillScale).coerceIn(3f, 6f)
     var total = 0f
     if (isPinned) {
-        val s = (IconBadgeConfig.sanitizeSizePercent(appearance.pinSizePercent) / 100f) * pillScale
+        val s = (IconBadgeConfig.sanitizeSizePercent(appearance.badgeSizePercent) / 100f) * pillScale
         total += gap + (17f * s).coerceIn(10f, 30f)
     }
     if (isLinked) {
-        val s = (IconBadgeConfig.sanitizeSizePercent(appearance.linkSizePercent) / 100f) * pillScale
+        val s = (IconBadgeConfig.sanitizeSizePercent(appearance.badgeSizePercent) / 100f) * pillScale
         total += gap + (18f * s).coerceIn(10f, 30f)
     }
     if (showShortcutOwner && appearance.showShortcutOwnerBadge) {
-        val s = (IconBadgeConfig.sanitizeSizePercent(appearance.shortcutSizePercent) / 100f) * pillScale
+        val s = (IconBadgeConfig.sanitizeSizePercent(appearance.badgeSizePercent) / 100f) * pillScale
         total += gap + (17f * s).coerceIn(10f, 34f)
     }
     if (notificationCount > 0) {
-        val s = (IconBadgeConfig.sanitizeSizePercent(appearance.countSizePercent) / 100f) * pillScale
+        val s = (IconBadgeConfig.sanitizeSizePercent(appearance.badgeSizePercent) / 100f) * pillScale
         val digitsExtra = if (notificationCount >= 10) 7f * s else 0f
         total += gap + (18f * s).coerceIn(11f, 32f) + digitsExtra
     }

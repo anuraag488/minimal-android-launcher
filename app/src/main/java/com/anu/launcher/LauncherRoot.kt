@@ -151,8 +151,15 @@ internal fun LauncherRoot(
     LaunchedEffect(isEditLocked) {
         if (isEditLocked) {
             ui.resizingWidgetId = null
+            ui.editingSmartHubWidgetId = null
             ui.widgetMenuTargetId = null
             ui.activeDrag = null
+        }
+    }
+
+    LaunchedEffect(isActivityStarted) {
+        if (!isActivityStarted) {
+            ui.editingSmartHubWidgetId = null
         }
     }
 
@@ -337,6 +344,7 @@ internal fun LauncherRoot(
 
     LaunchedEffect(pagerState.currentPage) {
         ui.activeWidgetAzPadOverlay = null
+        ui.editingSmartHubWidgetId = null
         if (ui.focusedDrawerWidgetId != null) {
             ui.focusedDrawerWidgetId = null
             keyboardController?.hide()
@@ -399,6 +407,14 @@ internal fun LauncherRoot(
             val controller = ui.drawerWidgetScrollControllers[widget.id]
             if (controller != null && controller.first()) controller.second else null
         }
+        val currentPageNotifCardIds = currentPage
+            ?.items
+            ?.filterIsInstance<HomeItem.NotificationCard>()
+            ?.mapTo(HashSet()) { it.id }
+            .orEmpty()
+        val hasExpandedAutoCollapseOnPage = launcherState.settings.collapseAutoCollapseContainersOnBack &&
+            currentPageNotifCardIds.isNotEmpty() &&
+            NotificationUiRuntimeStore.hasExpandedAutoCollapseSections(currentPageNotifCardIds)
         val scrolledNotifCardAction = currentPage
             ?.items
             ?.filterIsInstance<HomeItem.NotificationCard>()
@@ -426,6 +442,7 @@ internal fun LauncherRoot(
             ui.folderOptionsTarget != null -> ui.folderOptionsTarget = null
             ui.openFolderStack.size > 1 -> ui.popFolder()
             ui.openFolderTarget != null -> ui.openFolderTarget = null
+            ui.editingSmartHubWidgetId != null -> ui.editingSmartHubWidgetId = null
             ui.resizingWidgetId != null -> ui.resizingWidgetId = null
             ui.drawerSearchQuery.isNotEmpty() -> ui.drawerSearchQuery = ""
             ui.drawerAzFilterLetter != null -> ui.drawerAzFilterLetter = null
@@ -466,6 +483,9 @@ internal fun LauncherRoot(
             }
             scrolledDrawerWidgetAction != null -> {
                 scrolledDrawerWidgetAction()
+            }
+            hasExpandedAutoCollapseOnPage -> {
+                NotificationUiRuntimeStore.collapseAllAutoCollapseSections(currentPageNotifCardIds)
             }
             scrolledNotifCardAction != null -> {
                 scrolledNotifCardAction()
@@ -689,6 +709,9 @@ internal fun LauncherRoot(
         launcherState.settings.showNotificationsInNotificationCard,
         launcherState.settings.showWeatherCalendarCard,
         launcherState.settings.pinWeatherCalendarInNotificationCard,
+        launcherState.settings.pinNotificationsInSmartHub,
+        launcherState.settings.notificationIncludePackages,
+        launcherState.settings.notificationExcludePackages,
         launcherState.settings.notificationSwipeLeftAction,
         launcherState.settings.notificationSwipeRightAction,
         launcherState.settings.notificationSnoozeMinutes,
@@ -720,6 +743,9 @@ internal fun LauncherRoot(
             showNotifications = launcherState.settings.showNotificationsInNotificationCard,
             showWeatherCalendarCard = launcherState.settings.showWeatherCalendarCard,
             pinWeatherCalendarAtTop = launcherState.settings.pinWeatherCalendarInNotificationCard,
+            pinNotificationsAtTop = launcherState.settings.pinNotificationsInSmartHub,
+            includePackages = launcherState.settings.notificationIncludePackages,
+            excludePackages = launcherState.settings.notificationExcludePackages,
             swipeLeftAction = launcherState.settings.notificationSwipeLeftAction,
             swipeRightAction = launcherState.settings.notificationSwipeRightAction,
             defaultSnoozeMinutes = launcherState.settings.notificationSnoozeMinutes,
@@ -776,7 +802,7 @@ internal fun LauncherRoot(
             },
             onOpenSettings = {
                 ui.openFolderTarget = null
-                ui.openSettings(LauncherSettingsSection.NOTIFICATIONS)
+                ui.isEditingNotificationsContainer = true
             },
             onRegisterScrollController = { cardId, isScrolled, scrollToTop ->
                 ui.notifCardScrollControllers[cardId] = isScrolled to scrollToTop
@@ -1086,6 +1112,8 @@ internal fun LauncherRoot(
         ui.isNotificationRulesOpen ||
         ui.notificationRuleEditorSeed != null ||
         ui.isNotificationContainersOpen ||
+        ui.isEditingWeatherCalendarContainer ||
+        ui.isEditingNotificationsContainer ||
         ui.editingNotificationContainer != null ||
         ui.isCreatingNotificationContainer ||
         ui.configuringNotificationCardId != null ||
@@ -1166,7 +1194,8 @@ internal fun LauncherRoot(
         ui.cachedContactPhotos,
         visibleNotifications,
         notifiedAppKeys,
-        notifCardAzPadRows
+        notifCardAzPadRows,
+        ui.editingSmartHubWidgetId
     ) {
         val addedCount = launcherState.drawerShortcutIds.size + launcherState.drawerContactLookupKeys.size
         val hiddenCount = launcherState.hiddenDrawerItemKeys.size
@@ -1182,6 +1211,7 @@ internal fun LauncherRoot(
             searchPosition = launcherState.settings.notificationCardSearchPosition,
             containers = launcherState.notificationCardContainers,
             smartHubWidgets = launcherState.smartHubWidgets,
+            editingSmartHubWidgetId = ui.editingSmartHubWidgetId,
             azPadRows = notifCardAzPadRows,
             foldersCount = launcherState.drawerFolderIds.size,
             addedItemsCount = addedCount,
@@ -1293,6 +1323,7 @@ internal fun LauncherRoot(
             onBackupLayout = callbacks.onBackupLayout,
             onRestoreLayout = callbacks.onRestoreLayout,
             onManageContainers = { ui.isNotificationContainersOpen = true },
+            onSetEditingSmartHubWidgetId = { hwId -> ui.editingSmartHubWidgetId = hwId },
             onResizeSmartHubWidget = { hwId, delta -> stateHolder.resizeSmartHubWidget(hwId, delta) },
             onToggleSmartHubWidgetPadding = { hwId -> stateHolder.toggleSmartHubWidgetPadding(hwId) },
             onUpdateSmartHubWidget = { hw -> stateHolder.updateSmartHubWidget(hw) },
@@ -1303,6 +1334,7 @@ internal fun LauncherRoot(
                 }
             },
             onDeleteSmartHubWidget = { hwId ->
+                if (ui.editingSmartHubWidgetId == hwId) ui.editingSmartHubWidgetId = null
                 stateHolder.deleteSmartHubWidget(hwId)
                 callbacks.onShowToast("Removed widget from Smart Hub")
             }
@@ -1310,10 +1342,7 @@ internal fun LauncherRoot(
     }
 
     val iconBadgeAppearance = remember(
-        launcherState.settings.pinBadgeSizePercent,
-        launcherState.settings.countBadgeSizePercent,
-        launcherState.settings.linkBadgeSizePercent,
-        launcherState.settings.shortcutBadgeSizePercent,
+        launcherState.settings.iconBadgeSizePercent,
         launcherState.settings.iconBadgeOrder,
         launcherState.settings.pinBadgeCorner,
         launcherState.settings.countBadgeCorner,
@@ -1322,10 +1351,7 @@ internal fun LauncherRoot(
         launcherState.settings.showShortcutOwnerBadge
     ) {
         IconBadgeAppearance(
-            pinSizePercent = launcherState.settings.pinBadgeSizePercent,
-            countSizePercent = launcherState.settings.countBadgeSizePercent,
-            linkSizePercent = launcherState.settings.linkBadgeSizePercent,
-            shortcutSizePercent = launcherState.settings.shortcutBadgeSizePercent,
+            badgeSizePercent = launcherState.settings.iconBadgeSizePercent,
             badgeOrder = launcherState.settings.iconBadgeOrder,
             pinCorner = launcherState.settings.pinBadgeCorner,
             countCorner = launcherState.settings.countBadgeCorner,

@@ -19,10 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,18 +27,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
 import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
-import com.anu.launcher.data.NotificationHistoryStore
-import com.anu.launcher.model.CalendarWidgetConfig
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartFolders
-import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.model.MostUsedConfig
 import androidx.compose.foundation.layout.Column
@@ -487,53 +480,17 @@ internal fun IconsAppearanceSettingsSection(
         Spacer(modifier = Modifier.height(6.dp))
 
         SettingSliderRow(
-            title = "Pin pill size",
-            subtitle = "Scale the pinned badge on icon tiles & compact chips",
-            value = settings.pinBadgeSizePercent,
+            title = "Badge & pill size",
+            subtitle = "Scale pin, count, link & shortcut pills on icon tiles and compact chips",
+            value = settings.iconBadgeSizePercent,
             min = IconBadgeConfig.MIN_SIZE_PERCENT,
             max = IconBadgeConfig.MAX_SIZE_PERCENT,
             step = IconBadgeConfig.SIZE_STEP_PERCENT,
             valueSuffix = "%",
-            onValueChange = { stateHolder.setPinBadgeSizePercent(it) }
+            onValueChange = { stateHolder.setIconBadgeSizePercent(it) }
         )
 
-        SettingSliderRow(
-            title = "Notification count pill size",
-            subtitle = "Scale numeric notification count badges on icons & compact chips",
-            value = settings.countBadgeSizePercent,
-            min = IconBadgeConfig.MIN_SIZE_PERCENT,
-            max = IconBadgeConfig.MAX_SIZE_PERCENT,
-            step = IconBadgeConfig.SIZE_STEP_PERCENT,
-            valueSuffix = "%",
-            onValueChange = { stateHolder.setCountBadgeSizePercent(it) }
-        )
-
-        SettingSliderRow(
-            title = "Folder link pill size",
-            subtitle = "Scale the linked folder indicator on folder icons & compact chips",
-            value = settings.linkBadgeSizePercent,
-            min = IconBadgeConfig.MIN_SIZE_PERCENT,
-            max = IconBadgeConfig.MAX_SIZE_PERCENT,
-            step = IconBadgeConfig.SIZE_STEP_PERCENT,
-            valueSuffix = "%",
-            onValueChange = { stateHolder.setLinkBadgeSizePercent(it) }
-        )
-
-        SettingSliderRow(
-            title = "Shortcut owner pill size",
-            subtitle = "Scale the shortcut owner badge on shortcut icons & compact chips",
-            value = settings.shortcutBadgeSizePercent,
-            min = IconBadgeConfig.MIN_SIZE_PERCENT,
-            max = IconBadgeConfig.MAX_SIZE_PERCENT,
-            step = IconBadgeConfig.SIZE_STEP_PERCENT,
-            valueSuffix = "%",
-            onValueChange = { stateHolder.setShortcutBadgeSizePercent(it) }
-        )
-
-        val isCustomBadges = settings.pinBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
-            settings.countBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
-            settings.linkBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
-            settings.shortcutBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
+        val isCustomBadges = settings.iconBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
             orderedBadges != IconBadgeType.DEFAULT_ORDER ||
             settings.pinBadgeCorner != IconBadgeConfig.DEFAULT_PIN_CORNER ||
             settings.countBadgeCorner != IconBadgeConfig.DEFAULT_COUNT_CORNER ||
@@ -663,10 +620,8 @@ internal fun NotificationsWeatherCalendarSettingsSection(
     onDismiss: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val context = LocalContext.current
     val launcherState = stateHolder.state
     val settings = launcherState.settings
-    val notificationRuleCount = launcherState.notificationRules.count { it.enabled }
     val notificationCardContainerCount = launcherState.notificationCardContainers.count { it.enabled }
     val smartHubWidgetCount = launcherState.smartHubWidgets.count { it.enabled }
     CollapsibleSettingsSection(
@@ -676,60 +631,62 @@ internal fun NotificationsWeatherCalendarSettingsSection(
         expanded = expanded,
         onToggle = onToggle
     ) {
-        SettingToggleRow(
-            title = "Show notifications in Smart Hub",
-            subtitle = "Turn off to use Smart Hub for Weather, Calendar, Containers & Widgets only",
-            checked = settings.showNotificationsInNotificationCard,
-            onCheckedChange = { stateHolder.setShowNotificationsInNotificationCard(it) }
-        )
+        val hubCustomCounts = buildList {
+            if (notificationCardContainerCount > 0) add("$notificationCardContainerCount container${if (notificationCardContainerCount == 1) "" else "s"}")
+            if (smartHubWidgetCount > 0) add("$smartHubWidgetCount widget${if (smartHubWidgetCount == 1) "" else "s"}")
+        }.joinToString(", ")
+        ActionMenuRow(
+            iconRes = R.drawable.ic_apps,
+            label = if (hubCustomCounts.isNotEmpty()) {
+                "Smart Hub sections, containers & widgets ($hubCustomCounts)"
+            } else {
+                "Smart Hub sections, containers & 3rd-party widgets"
+            },
+            tint = palette.primary
+        ) {
+            onDismiss()
+            uiCallbacks.onOpenNotificationCardContainers()
+        }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        val notifContainerLabel = buildString {
+            append("Notifications container settings")
+            val tags = buildList {
+                if (settings.notificationIncludePackages.isNotEmpty()) add("only ${settings.notificationIncludePackages.size}")
+                if (settings.notificationExcludePackages.isNotEmpty()) add("${settings.notificationExcludePackages.size} hidden")
+                if (settings.pinNotificationsInSmartHub) add("pinned")
+            }
+            if (tags.isNotEmpty()) append(" (${tags.joinToString(", ")})")
+        }
+        ActionMenuRow(
+            iconRes = R.drawable.ic_notifications,
+            label = notifContainerLabel,
+            tint = palette.primary
+        ) {
+            onDismiss()
+            uiCallbacks.onOpenNotificationsContainerSettings()
+        }
 
-        SettingToggleRow(
-            title = "Show Weather & Calendar card",
-            subtitle = "Turn off to hide the top Weather & Calendar card while keeping your Weather/Calendar preferences",
-            checked = settings.showWeatherCalendarCard,
-            onCheckedChange = { stateHolder.setShowWeatherCalendarCard(it) }
-        )
-
-        if (settings.showWeatherCalendarCard && (settings.showWeatherInNotificationCard || settings.showCalendarInNotificationCard)) {
-            Spacer(modifier = Modifier.height(6.dp))
-            SettingToggleRow(
-                title = "Pin Weather & Calendar at top",
-                subtitle = "Keep the Weather & Calendar header fixed while scrolling notifications or quick item containers",
-                checked = settings.pinWeatherCalendarInNotificationCard,
-                onCheckedChange = { stateHolder.setPinWeatherCalendarInNotificationCard(it) }
-            )
+        val wcContainerLabel = buildString {
+            append("Weather & Calendar container settings")
+            val tags = buildList {
+                if (settings.showWeatherInNotificationCard) add(if (settings.weatherUseFahrenheit) "°F" else "°C")
+                if (settings.showCalendarInNotificationCard) add("${settings.calendarEventCount} events")
+                if (settings.pinWeatherCalendarInNotificationCard) add("pinned")
+            }
+            if (tags.isNotEmpty()) append(" (${tags.joinToString(", ")})")
+        }
+        ActionMenuRow(
+            iconRes = R.drawable.ic_weather,
+            label = wcContainerLabel,
+            tint = palette.primary
+        ) {
+            onDismiss()
+            uiCallbacks.onOpenWeatherCalendarContainerSettings()
         }
 
         Spacer(modifier = Modifier.height(6.dp))
-
-        SettingToggleRow(
-            title = "Show notification count badges",
-            subtitle = "Show numeric counts on app & folder icons (obeys rules) and show notified apps in App Drawer",
-            checked = settings.showNotificationBadges,
-            onCheckedChange = { stateHolder.setShowNotificationBadges(it) }
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        SettingToggleRow(
-            title = "Show notification dialog on app tap",
-            subtitle = "Tapping an app with active notifications opens its notifications with swipe actions & a Launch button",
-            checked = settings.openNotificationDialogOnAppTap,
-            onCheckedChange = { stateHolder.setOpenNotificationDialogOnAppTap(it) }
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        SettingToggleRow(
-            title = "Hide ongoing & non-clearable notifications",
-            subtitle = "Hide persistent & foreground items (media notifications always stay visible at the top)",
-            checked = settings.hideOngoingNotifications,
-            onCheckedChange = { stateHolder.setHideOngoingNotifications(it) }
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
+        HorizontalDivider(color = palette.divider)
+        Spacer(modifier = Modifier.height(8.dp))
 
         SettingToggleRow(
             title = "Dynamic Smart Hub height",
@@ -759,209 +716,49 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = "Swipe left action",
-            style = MaterialTheme.typography.titleSmall,
-            color = palette.textPrimary
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        NotificationSwipeActionRow(
-            selected = settings.notificationSwipeLeftAction,
-            onSelect = { stateHolder.setNotificationSwipeLeftAction(it) }
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = "Swipe right action",
-            style = MaterialTheme.typography.titleSmall,
-            color = palette.textPrimary
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        NotificationSwipeActionRow(
-            selected = settings.notificationSwipeRightAction,
-            onSelect = { stateHolder.setNotificationSwipeRightAction(it) }
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = "Default snooze duration",
-            style = MaterialTheme.typography.titleSmall,
-            color = palette.textPrimary
-        )
-        Text(
-            text = "Used when swiping to snooze (and highlighted in the snooze button menu)",
-            style = MaterialTheme.typography.bodySmall,
-            color = palette.textMuted
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            NotificationWidgetConfig.SNOOZE_PRESETS_MINUTES.forEach { mins ->
-                val isSelected = settings.notificationSnoozeMinutes == mins
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable { stateHolder.setNotificationSnoozeMinutes(mins) }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = NotificationWidgetConfig.formatSnoozeLabel(mins),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-
         Spacer(modifier = Modifier.height(6.dp))
 
-        var showNotificationPreviewStudio by remember { mutableStateOf(false) }
-
-        NotificationAppearanceLivePreviewCard(
-            settings = settings,
-            showPinStudioButton = true,
-            onOpenPreviewStudio = { showNotificationPreviewStudio = true }
+        SettingToggleRow(
+            title = "Auto-collapse containers on Back press",
+            subtitle = "Pressing Back collapses expanded Smart Hub containers & widgets that have Auto-collapse enabled",
+            checked = settings.collapseAutoCollapseContainersOnBack,
+            onCheckedChange = { stateHolder.setCollapseAutoCollapseContainersOnBack(it) }
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        NotificationAppearanceControls(
-            stateHolder = stateHolder,
-            includeHeaderToggle = false
-        )
-
-        if (showNotificationPreviewStudio) {
-            NotificationAppearancePreviewStudioDialog(
-                stateHolder = stateHolder,
-                onDismiss = { showNotificationPreviewStudio = false }
-            )
-        }
+        Spacer(modifier = Modifier.height(6.dp))
 
         SettingSliderRow(
-            title = "Max visible notifications",
-            subtitle = "Limit rows shown inside the card (0 = unlimited; extra items show a View all button)",
-            value = settings.notificationMaxVisibleCount,
-            min = NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
-            max = NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT,
-            step = 1,
-            valueSuffix = "",
-            onValueChange = { stateHolder.setNotificationMaxVisibleCount(it) }
+            title = "Smart Hub corner radius",
+            subtitle = "Roundness of the Smart Hub frame and inner cards",
+            value = settings.notificationCornerRadiusDp,
+            min = NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+            max = NotificationWidgetConfig.MAX_CORNER_RADIUS_DP,
+            step = NotificationWidgetConfig.CORNER_RADIUS_STEP_DP,
+            valueSuffix = "dp",
+            onValueChange = { stateHolder.setNotificationCornerRadiusDp(it) }
+        )
+
+        SettingSliderRow(
+            title = "Smart Hub card padding",
+            subtitle = "Inner padding around content inside Smart Hub (0dp = flush edges)",
+            value = settings.notificationCardPaddingDp,
+            min = NotificationWidgetConfig.MIN_CARD_PADDING_DP,
+            max = NotificationWidgetConfig.MAX_CARD_PADDING_DP,
+            step = NotificationWidgetConfig.CARD_PADDING_STEP_DP,
+            valueSuffix = "dp",
+            onValueChange = { stateHolder.setNotificationCardPaddingDp(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
 
         SettingToggleRow(
-            title = "Show Notifications header bar",
-            subtitle = "Display the Notifications (count), History, Clear all, and collapse toggle bar",
-            checked = settings.showNotificationCardHeader,
-            onCheckedChange = { stateHolder.setShowNotificationCardHeader(it) }
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        SettingToggleRow(
-            title = "Auto-collapse when empty",
-            subtitle = "Hide the empty placeholder message when there are no active notifications",
-            checked = settings.autoCollapseEmptyNotifications,
-            onCheckedChange = { stateHolder.setAutoCollapseEmptyNotifications(it) }
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        SettingToggleRow(
-            title = "Group notifications by app",
-            subtitle = "Combine multiple alerts from the same app into an expandable group card",
-            checked = settings.groupNotificationsByApp,
-            onCheckedChange = { stateHolder.setGroupNotificationsByApp(it) }
+            title = "Hide Smart Hub background",
+            subtitle = "Remove the outer Smart Hub frame & border and make the Notifications header row background transparent",
+            checked = settings.hideNotificationCardBackground,
+            onCheckedChange = { stateHolder.setHideNotificationCardBackground(it) }
         )
 
         Spacer(modifier = Modifier.height(8.dp))
-        HorizontalDivider(color = palette.divider)
-        Spacer(modifier = Modifier.height(8.dp))
-
-        SettingToggleRow(
-            title = "Record notification history",
-            subtitle = "Keep a local searchable log of received and dismissed notifications",
-            checked = settings.notificationHistoryEnabled,
-            onCheckedChange = { stateHolder.setNotificationHistoryEnabled(it) }
-        )
-
-        if (settings.notificationHistoryEnabled) {
-            SettingSliderRow(
-                title = "History retention limit",
-                subtitle = "Maximum saved notification history entries",
-                value = settings.notificationHistoryLimit,
-                min = NotificationWidgetConfig.MIN_HISTORY_LIMIT,
-                max = NotificationWidgetConfig.MAX_HISTORY_LIMIT,
-                step = NotificationWidgetConfig.HISTORY_LIMIT_STEP,
-                valueSuffix = "",
-                onValueChange = { limit ->
-                    stateHolder.setNotificationHistoryLimit(limit)
-                    NotificationHistoryStore.trimToLimit(context, limit)
-                }
-            )
-        }
-
-        ActionMenuRow(
-            iconRes = R.drawable.ic_history,
-            label = "View notification history",
-            tint = palette.primary
-        ) {
-            onDismiss()
-            uiCallbacks.onOpenNotificationHistory()
-        }
-
-        ActionMenuRow(
-            iconRes = R.drawable.ic_rule,
-            label = if (notificationRuleCount > 0) {
-                "Notification rules ($notificationRuleCount active)"
-            } else {
-                "Notification rules"
-            },
-            tint = palette.primary
-        ) {
-            onDismiss()
-            uiCallbacks.onOpenNotificationRules()
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-        HorizontalDivider(color = palette.divider)
-        Spacer(modifier = Modifier.height(8.dp))
-
-        val hubCustomCounts = buildList {
-            if (notificationCardContainerCount > 0) add("$notificationCardContainerCount container${if (notificationCardContainerCount == 1) "" else "s"}")
-            if (smartHubWidgetCount > 0) add("$smartHubWidgetCount widget${if (smartHubWidgetCount == 1) "" else "s"}")
-        }.joinToString(", ")
-        ActionMenuRow(
-            iconRes = R.drawable.ic_apps,
-            label = if (hubCustomCounts.isNotEmpty()) {
-                "Smart Hub sections, containers & widgets ($hubCustomCounts)"
-            } else {
-                "Smart Hub sections, containers & 3rd-party widgets"
-            },
-            tint = palette.primary
-        ) {
-            onDismiss()
-            uiCallbacks.onOpenNotificationCardContainers()
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = "Floating Search button in Smart Hub",
             style = MaterialTheme.typography.titleSmall,
@@ -1014,51 +811,20 @@ internal fun NotificationsWeatherCalendarSettingsSection(
         Spacer(modifier = Modifier.height(8.dp))
 
         SettingToggleRow(
-            title = "Show weather (Google Weather API)",
-            subtitle = "Display live temperature, feels-like & rain chance at the top of the Notification card",
-            checked = settings.showWeatherInNotificationCard,
-            onCheckedChange = { stateHolder.setShowWeatherInNotificationCard(it) }
+            title = "Show notification count badges",
+            subtitle = "Show numeric counts on app & folder icons (obeys rules) and show notified apps in App Drawer",
+            checked = settings.showNotificationBadges,
+            onCheckedChange = { stateHolder.setShowNotificationBadges(it) }
         )
-
-        if (settings.showWeatherInNotificationCard) {
-            val weatherConfigLabel = buildString {
-                append("Google Weather API & location (")
-                append(if (settings.weatherApiKey.isNotBlank()) "Key set" else "Set API key")
-                if (settings.weatherManualLocation.isNotBlank()) {
-                    append(" • ${settings.weatherManualLocation}")
-                }
-                append(" • ${WeatherConfig.formatIntervalLabel(settings.weatherUpdateIntervalMinutes)}")
-                append(if (settings.weatherUseFahrenheit) " • °F)" else " • °C)")
-            }
-            ActionMenuRow(
-                iconRes = R.drawable.ic_weather,
-                label = weatherConfigLabel,
-                tint = palette.primary
-            ) {
-                onDismiss()
-                uiCallbacks.onConfigureWeatherClick()
-            }
-        }
 
         Spacer(modifier = Modifier.height(6.dp))
 
         SettingToggleRow(
-            title = "Show upcoming calendar events",
-            subtitle = "Display your next upcoming calendar events inside the Notification card",
-            checked = settings.showCalendarInNotificationCard,
-            onCheckedChange = { stateHolder.setShowCalendarInNotificationCard(it) }
+            title = "Show notification dialog on app tap",
+            subtitle = "Tapping an app with active notifications opens its notifications with swipe actions & a Launch button",
+            checked = settings.openNotificationDialogOnAppTap,
+            onCheckedChange = { stateHolder.setOpenNotificationDialogOnAppTap(it) }
         )
-
-        if (settings.showCalendarInNotificationCard) {
-            Spacer(modifier = Modifier.height(4.dp))
-            GridStepperRow(
-                title = "Upcoming events shown",
-                value = settings.calendarEventCount,
-                min = CalendarWidgetConfig.MIN_EVENT_COUNT,
-                max = CalendarWidgetConfig.MAX_EVENT_COUNT,
-                onChange = { stateHolder.setCalendarEventCount(it) }
-            )
-        }
     }
 }
 

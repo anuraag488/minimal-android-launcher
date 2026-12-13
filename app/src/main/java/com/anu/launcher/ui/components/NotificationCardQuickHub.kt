@@ -98,6 +98,7 @@ import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.FolderSortMode
 import androidx.compose.runtime.LaunchedEffect
 import com.anu.launcher.model.SmartHubWidget
+import androidx.compose.runtime.DisposableEffect
 
 
 class NotificationCardQuickHubBridge(
@@ -112,6 +113,7 @@ class NotificationCardQuickHubBridge(
     val searchPosition: NotificationCardSearchPosition = NotificationCardSearchPosition.OFF,
     val containers: List<NotificationCardItemContainer> = emptyList(),
     val smartHubWidgets: List<SmartHubWidget> = emptyList(),
+    val editingSmartHubWidgetId: String? = null,
     val azPadRows: List<List<DrawerAzPadCell>> = emptyList(),
     val foldersCount: Int = 0,
     val addedItemsCount: Int = 0,
@@ -139,6 +141,7 @@ class NotificationCardQuickHubBridge(
     val onBackupLayout: () -> Unit = {},
     val onRestoreLayout: () -> Unit = {},
     val onManageContainers: () -> Unit = {},
+    val onSetEditingSmartHubWidgetId: (String?) -> Unit = {},
     val onResizeSmartHubWidget: (String, Int) -> Unit = { _, _ -> },
     val onToggleSmartHubWidgetPadding: (String) -> Unit = {},
     val onUpdateSmartHubWidget: (SmartHubWidget) -> Unit = {},
@@ -722,6 +725,7 @@ internal fun NotificationCardQuickContainerCard(
     container: NotificationCardItemContainer,
     bridge: NotificationCardQuickHubBridge,
     cardCornerRadius: Dp,
+    cardId: String = "",
     onLongPressCard: () -> Unit,
     preResolvedItems: List<QuickHubTileItem>? = null
 ) {
@@ -744,6 +748,21 @@ internal fun NotificationCardQuickContainerCard(
     LaunchedEffect(isLauncherStarted, container.autoCollapse, container.showHeader) {
         if (!isLauncherStarted && container.autoCollapse && container.showHeader) {
             expanded = false
+        }
+    }
+    DisposableEffect(cardId, container.id, container.autoCollapse, container.showHeader) {
+        val regKey = "$cardId:container:${container.id}"
+        if (cardId.isNotEmpty() && container.autoCollapse && container.showHeader) {
+            NotificationUiRuntimeStore.registerAutoCollapseController(
+                key = regKey,
+                isExpanded = { expanded },
+                collapse = { expanded = false }
+            )
+        } else {
+            NotificationUiRuntimeStore.unregisterAutoCollapseController(regKey)
+        }
+        onDispose {
+            NotificationUiRuntimeStore.unregisterAutoCollapseController(regKey)
         }
     }
     val onTileActivated: () -> Unit = {

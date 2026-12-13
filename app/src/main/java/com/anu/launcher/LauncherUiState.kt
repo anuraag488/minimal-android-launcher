@@ -135,6 +135,7 @@ internal class LauncherUiState {
     var focusedDrawerWidgetId by mutableStateOf<String?>(null)
     var activeWidgetAzPadOverlay by mutableStateOf<ActiveAzPadOverlayState?>(null)
     var resizingWidgetId by mutableStateOf<String?>(null)
+    var editingSmartHubWidgetId by mutableStateOf<String?>(null)
     var widgetMenuTargetId by mutableStateOf<String?>(null)
 
     var activeDrag by mutableStateOf<ActiveDrag?>(null)
@@ -173,6 +174,8 @@ internal class LauncherUiState {
     var isNotificationRulesOpen by mutableStateOf(false)
     var notificationRuleEditorSeed by mutableStateOf<RuleEditorSheetSeed?>(null)
     var isNotificationContainersOpen by mutableStateOf(false)
+    var isEditingWeatherCalendarContainer by mutableStateOf(false)
+    var isEditingNotificationsContainer by mutableStateOf(false)
     var editingNotificationContainer by mutableStateOf<NotificationCardItemContainer?>(null)
     var isCreatingNotificationContainer by mutableStateOf(false)
     var configuringNotificationCardId by mutableStateOf<String?>(null)

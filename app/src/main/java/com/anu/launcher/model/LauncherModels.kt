@@ -1258,7 +1258,8 @@ data class NotificationCardItemContainer(
     val chipColumns: Int = CompactChipConfig.DEFAULT_COLUMNS,
     val sourceMaxItems: Map<NotificationCardContainerSource, Int> = emptyMap(),
     val sourceFolderIds: List<String> = emptyList(),
-    val autoCollapse: Boolean = false
+    val autoCollapse: Boolean = false,
+    val pinnedAtTop: Boolean = false
 ) {
     val hasAnyExclusion: Boolean
         get() = excludeShownAbove ||
@@ -1317,7 +1318,8 @@ data class SmartHubWidget(
     val removePadding: Boolean? = null,
     val enabled: Boolean = true,
     val showHeader: Boolean = true,
-    val autoCollapse: Boolean = false
+    val autoCollapse: Boolean = false,
+    val pinnedAtTop: Boolean = false
 )
 
 object NotificationRuleDefaults {
@@ -1949,6 +1951,10 @@ data class LauncherSettings(
     val notificationHistoryLimit: Int = NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT,
     val notificationCardSearchPosition: NotificationCardSearchPosition = NotificationCardSearchPosition.OFF,
     val smartHubSectionOrder: List<String> = emptyList(),
+    val collapseAutoCollapseContainersOnBack: Boolean = true,
+    val pinNotificationsInSmartHub: Boolean = false,
+    val notificationIncludePackages: List<String> = emptyList(),
+    val notificationExcludePackages: List<String> = emptyList(),
     val showMostUsedAppsInDrawer: Boolean = true,
     val showMostUsedFolderInDrawer: Boolean = true,
     val showNotificationsFolderInDrawer: Boolean = true,
@@ -1981,10 +1987,7 @@ data class LauncherSettings(
     val iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     val normalizeIconSizes: Boolean = true,
     val reshapeLegacyIcons: Boolean = true,
-    val pinBadgeSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
-    val countBadgeSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
-    val linkBadgeSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
-    val shortcutBadgeSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
+    val iconBadgeSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
     val iconBadgeOrder: List<IconBadgeType> = IconBadgeType.DEFAULT_ORDER,
     val pinBadgeCorner: BadgeCornerPosition = IconBadgeConfig.DEFAULT_PIN_CORNER,
     val countBadgeCorner: BadgeCornerPosition = IconBadgeConfig.DEFAULT_COUNT_CORNER,

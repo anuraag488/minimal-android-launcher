@@ -86,6 +86,8 @@ class LauncherSettingsUiCallbacks(
     val onOpenNotificationHistory: () -> Unit,
     val onOpenNotificationRules: () -> Unit,
     val onOpenNotificationCardContainers: () -> Unit,
+    val onOpenNotificationsContainerSettings: () -> Unit = {},
+    val onOpenWeatherCalendarContainerSettings: () -> Unit = {},
     val onConfigureWeatherClick: () -> Unit,
     val onOpenNotificationAccessSettings: () -> Unit,
     val onOpenAccessibilitySettings: () -> Unit,
@@ -160,7 +162,8 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.MOST_USED, "Most Used drawer & folder limits", "max items limit drawer rows folder count auto"),
     SettingsSearchEntry(LauncherSettingsSection.MOST_USED, "Reset most-used history", "clear usage stats"),
 
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Show notifications in Smart Hub", "smart hub weather calendar only"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notifications container settings (include/exclude apps, pin)", "smart hub notifications include exclude filter apps pin swipe snooze"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Auto-collapse containers on Back press", "smart hub back button collapse fold"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Show & pin Weather & Calendar card", "fixed top header"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification count badges", "unread dots app icon"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification dialog on app tap", "preview alerts"),
@@ -358,10 +361,7 @@ fun LauncherSettingsDialog(
         append("${settings.iconSizePercent}% • ${settings.iconLabelSizeSp}sp • ${settings.iconShape.label}")
         if (settings.normalizeIconSizes) append(" • Normalized")
         if (settings.reshapeLegacyIcons) append(" • Legacy reshaped")
-        val hasCustomBadges = settings.pinBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
-            settings.countBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
-            settings.linkBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
-            settings.shortcutBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
+        val hasCustomBadges = settings.iconBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
             IconBadgeType.sanitizeOrder(settings.iconBadgeOrder) != IconBadgeType.DEFAULT_ORDER ||
             settings.pinBadgeCorner != IconBadgeConfig.DEFAULT_PIN_CORNER ||
             settings.countBadgeCorner != IconBadgeConfig.DEFAULT_COUNT_CORNER ||

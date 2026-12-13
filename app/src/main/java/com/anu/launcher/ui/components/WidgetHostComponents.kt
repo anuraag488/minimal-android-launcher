@@ -82,6 +82,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.unit.Dp
 import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import androidx.compose.runtime.DisposableEffect
 
 val LocalWidgetThemeEpoch = compositionLocalOf { 0 }
 
@@ -593,12 +594,16 @@ fun SmartHubAppWidgetCard(
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     cardCornerRadius: Dp,
+    cardId: String = "",
+    isEditing: Boolean = false,
+    onSetEditing: (Boolean) -> Unit = {},
     defaultPaddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
     onLongPressCard: () -> Unit,
     onResizeDeltaDp: (Int) -> Unit,
     onWidgetSettingsClick: () -> Unit,
     onToggleRemovePadding: () -> Unit,
     onToggleAutoCollapse: () -> Unit,
+    onTogglePinAtTop: () -> Unit = {},
     onRebindWidgetClick: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier
@@ -616,12 +621,30 @@ fun SmartHubAppWidgetCard(
     var expanded by remember(hubWidget.id, hubWidget.autoCollapse, hubWidget.showHeader) {
         mutableStateOf(!(hubWidget.autoCollapse && hubWidget.showHeader))
     }
-    var isEditing by remember(hubWidget.id) { mutableStateOf(false) }
 
     LaunchedEffect(isLauncherStarted, hubWidget.autoCollapse, hubWidget.showHeader) {
         if (!isLauncherStarted && hubWidget.autoCollapse && hubWidget.showHeader) {
             expanded = false
-            isEditing = false
+            if (isEditing) onSetEditing(false)
+        }
+    }
+
+    DisposableEffect(cardId, hubWidget.id, hubWidget.autoCollapse, hubWidget.showHeader) {
+        val regKey = "$cardId:hub_widget:${hubWidget.id}"
+        if (cardId.isNotEmpty() && hubWidget.autoCollapse && hubWidget.showHeader) {
+            NotificationUiRuntimeStore.registerAutoCollapseController(
+                key = regKey,
+                isExpanded = { expanded },
+                collapse = {
+                    expanded = false
+                    onSetEditing(false)
+                }
+            )
+        } else {
+            NotificationUiRuntimeStore.unregisterAutoCollapseController(regKey)
+        }
+        onDispose {
+            NotificationUiRuntimeStore.unregisterAutoCollapseController(regKey)
         }
     }
 
@@ -675,7 +698,7 @@ fun SmartHubAppWidgetCard(
                     .clip(RoundedCornerShape(8.dp))
                     .combinedClickable(
                         onClick = { expanded = !expanded },
-                        onLongClick = { isEditing = !isEditing }
+                        onLongClick = { onSetEditing(!isEditing) }
                     )
                     .padding(horizontal = if (isZeroPadding) 8.dp else 2.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -729,6 +752,11 @@ fun SmartHubAppWidgetCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SubGridNudgePill(
+                        label = if (hubWidget.pinnedAtTop) "Pinned" else "Pin",
+                        highlighted = hubWidget.pinnedAtTop,
+                        onClick = onTogglePinAtTop
+                    )
+                    SubGridNudgePill(
                         label = if (isZeroPadding) "0dp" else "${effectivePadDp}dp",
                         highlighted = isZeroPadding,
                         onClick = onToggleRemovePadding
@@ -774,7 +802,7 @@ fun SmartHubAppWidgetCard(
                             modifier = Modifier.size(16.dp)
                         )
                     }
-                    IconButton(onClick = { isEditing = false }, modifier = Modifier.size(28.dp)) {
+                    IconButton(onClick = { onSetEditing(false) }, modifier = Modifier.size(28.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_check),
                             contentDescription = "Done",
@@ -841,7 +869,7 @@ fun SmartHubAppWidgetCard(
                         isDark = palette.isDark,
                         onLongPress = {
                             expanded = true
-                            isEditing = !isEditing
+                            onSetEditing(!isEditing)
                         }
                     )
                 }

@@ -346,6 +346,40 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(pinWeatherCalendarInNotificationCard = pin)) }
     }
 
+    fun setPinNotificationsInSmartHub(pin: Boolean) {
+        update { it.copy(settings = it.settings.copy(pinNotificationsInSmartHub = pin)) }
+    }
+
+    fun setCollapseAutoCollapseContainersOnBack(enabled: Boolean) {
+        update { it.copy(settings = it.settings.copy(collapseAutoCollapseContainersOnBack = enabled)) }
+    }
+
+    fun setNotificationIncludePackages(packages: List<String>) {
+        val clean = packages.filter { it.isNotBlank() }.distinct()
+        update { current ->
+            val nextExclude = current.settings.notificationExcludePackages.filterNot { it in clean }
+            current.copy(
+                settings = current.settings.copy(
+                    notificationIncludePackages = clean,
+                    notificationExcludePackages = nextExclude
+                )
+            )
+        }
+    }
+
+    fun setNotificationExcludePackages(packages: List<String>) {
+        val clean = packages.filter { it.isNotBlank() }.distinct()
+        update { current ->
+            val nextInclude = current.settings.notificationIncludePackages.filterNot { it in clean }
+            current.copy(
+                settings = current.settings.copy(
+                    notificationExcludePackages = clean,
+                    notificationIncludePackages = nextInclude
+                )
+            )
+        }
+    }
+
     fun setShowNotificationBadges(show: Boolean) {
         update { it.copy(settings = it.settings.copy(showNotificationBadges = show)) }
     }
@@ -1022,24 +1056,9 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(reshapeLegacyIcons = reshape)) }
     }
 
-    fun setPinBadgeSizePercent(percent: Int) {
+    fun setIconBadgeSizePercent(percent: Int) {
         val clamped = IconBadgeConfig.sanitizeSizePercent(percent)
-        update { it.copy(settings = it.settings.copy(pinBadgeSizePercent = clamped)) }
-    }
-
-    fun setCountBadgeSizePercent(percent: Int) {
-        val clamped = IconBadgeConfig.sanitizeSizePercent(percent)
-        update { it.copy(settings = it.settings.copy(countBadgeSizePercent = clamped)) }
-    }
-
-    fun setLinkBadgeSizePercent(percent: Int) {
-        val clamped = IconBadgeConfig.sanitizeSizePercent(percent)
-        update { it.copy(settings = it.settings.copy(linkBadgeSizePercent = clamped)) }
-    }
-
-    fun setShortcutBadgeSizePercent(percent: Int) {
-        val clamped = IconBadgeConfig.sanitizeSizePercent(percent)
-        update { it.copy(settings = it.settings.copy(shortcutBadgeSizePercent = clamped)) }
+        update { it.copy(settings = it.settings.copy(iconBadgeSizePercent = clamped)) }
     }
 
     fun moveIconBadgeOrder(badge: IconBadgeType, delta: Int) {
@@ -1073,10 +1092,7 @@ class LauncherStateHolder(
         update {
             it.copy(
                 settings = it.settings.copy(
-                    pinBadgeSizePercent = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
-                    countBadgeSizePercent = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
-                    linkBadgeSizePercent = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
-                    shortcutBadgeSizePercent = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
+                    iconBadgeSizePercent = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
                     iconBadgeOrder = IconBadgeType.DEFAULT_ORDER,
                     pinBadgeCorner = IconBadgeConfig.DEFAULT_PIN_CORNER,
                     countBadgeCorner = IconBadgeConfig.DEFAULT_COUNT_CORNER,

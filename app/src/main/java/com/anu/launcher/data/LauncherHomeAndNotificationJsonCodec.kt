@@ -582,7 +582,8 @@ internal fun parseNotificationCardContainersJson(arr: JSONArray?): List<Notifica
                             }
                         }
                     }.distinct(),
-                    autoCollapse = obj.optBoolean("autoCollapse", false)
+                    autoCollapse = obj.optBoolean("autoCollapse", false),
+                    pinnedAtTop = obj.optBoolean("pinnedAtTop", false)
                 )
             )
         }
@@ -655,6 +656,9 @@ internal fun notificationCardContainersToJson(containers: List<NotificationCardI
             if (container.autoCollapse) {
                 put("autoCollapse", true)
             }
+            if (container.pinnedAtTop) {
+                put("pinnedAtTop", true)
+            }
         }
         containersArr.put(cObj)
     }
@@ -689,7 +693,8 @@ internal fun parseSmartHubWidgetsJson(arr: JSONArray?): List<SmartHubWidget> {
                     removePadding = removePadding,
                     enabled = obj.optBoolean("enabled", true),
                     showHeader = obj.optBoolean("showHeader", true),
-                    autoCollapse = obj.optBoolean("autoCollapse", false)
+                    autoCollapse = obj.optBoolean("autoCollapse", false),
+                    pinnedAtTop = obj.optBoolean("pinnedAtTop", false)
                 )
             )
         }
@@ -718,6 +723,9 @@ internal fun smartHubWidgetsToJson(
             put("showHeader", w.showHeader)
             if (w.autoCollapse) {
                 put("autoCollapse", true)
+            }
+            if (w.pinnedAtTop) {
+                put("pinnedAtTop", true)
             }
         }
         arr.put(obj)

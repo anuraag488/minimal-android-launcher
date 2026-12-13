@@ -223,6 +223,38 @@ object NotificationUiRuntimeStore {
         }
         stale.forEach { appGroupExpandedMap.remove(it) }
     }
+
+    private val autoCollapseControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
+
+    fun registerAutoCollapseController(
+        key: String,
+        isExpanded: () -> Boolean,
+        collapse: () -> Unit
+    ) {
+        autoCollapseControllers[key] = isExpanded to collapse
+    }
+
+    fun unregisterAutoCollapseController(key: String) {
+        autoCollapseControllers.remove(key)
+    }
+
+    fun hasExpandedAutoCollapseSections(cardIds: Set<String>): Boolean {
+        if (autoCollapseControllers.isEmpty() || cardIds.isEmpty()) return false
+        return autoCollapseControllers.entries.any { (k, pair) ->
+            val cardId = k.substringBefore(':')
+            cardId in cardIds && pair.first()
+        }
+    }
+
+    fun collapseAllAutoCollapseSections(cardIds: Set<String>) {
+        if (autoCollapseControllers.isEmpty() || cardIds.isEmpty()) return
+        autoCollapseControllers.entries.toList().forEach { (k, pair) ->
+            val cardId = k.substringBefore(':')
+            if (cardId in cardIds && pair.first()) {
+                pair.second()
+            }
+        }
+    }
 }
 
 data class SnoozedNotificationEntry(
@@ -371,6 +403,9 @@ data class NotificationCardBehaviorConfig(
     val showNotifications: Boolean = true,
     val showWeatherCalendarCard: Boolean = true,
     val pinWeatherCalendarAtTop: Boolean = false,
+    val pinNotificationsAtTop: Boolean = false,
+    val includePackages: List<String> = emptyList(),
+    val excludePackages: List<String> = emptyList(),
     val swipeLeftAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
     val swipeRightAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
     val defaultSnoozeMinutes: Int = NotificationWidgetConfig.DEFAULT_SNOOZE_MINUTES,
@@ -547,8 +582,21 @@ fun BuiltInNotificationCard(
     val latestEndDrag by rememberUpdatedState(onEndDrag)
     val latestCancelDrag by rememberUpdatedState(onCancelDrag)
 
-    val clearableCount = remember(notifications) {
-        notifications.count { it.isClearable && !it.isMedia && !it.isOngoing }
+    val includePkgSet = remember(behavior.includePackages) { behavior.includePackages.toSet() }
+    val excludePkgSet = remember(behavior.excludePackages) { behavior.excludePackages.toSet() }
+    val containerNotifications = remember(notifications, includePkgSet, excludePkgSet) {
+        if (includePkgSet.isEmpty() && excludePkgSet.isEmpty()) {
+            notifications
+        } else {
+            notifications.filter { n ->
+                val included = includePkgSet.isEmpty() || n.packageName in includePkgSet || n.isRuleForceIncluded
+                val excluded = n.packageName in excludePkgSet && !n.isRuleForceIncluded
+                included && !excluded
+            }
+        }
+    }
+    val clearableCount = remember(containerNotifications) {
+        containerNotifications.count { it.isClearable && !it.isMedia && !it.isOngoing }
     }
     val useDynamicSizing = dynamicHeight && !isResizing
 
@@ -587,11 +635,11 @@ fun BuiltInNotificationCard(
         NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
         NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
     )
-    val displayedNotifications = remember(notifications, maxVisibleCap) {
-        if (maxVisibleCap > 0 && notifications.size > maxVisibleCap) {
-            notifications.take(maxVisibleCap)
+    val displayedNotifications = remember(containerNotifications, maxVisibleCap) {
+        if (maxVisibleCap > 0 && containerNotifications.size > maxVisibleCap) {
+            containerNotifications.take(maxVisibleCap)
         } else {
-            notifications
+            containerNotifications
         }
     }
     val groupedSlots = remember(displayedNotifications, behavior.groupNotificationsByApp) {
@@ -601,7 +649,7 @@ fun BuiltInNotificationCard(
             buildNotificationDisplaySlots(displayedNotifications)
         }
     }
-    val truncatedCount = (notifications.size - displayedNotifications.size).coerceAtLeast(0)
+    val truncatedCount = (containerNotifications.size - displayedNotifications.size).coerceAtLeast(0)
 
     val hubSwipeDragThresholdPx = with(baseDensity) { 44.dp.toPx() }
     val hubSwipeFlingThresholdPx = with(baseDensity) { 520.dp.toPx() }
@@ -708,34 +756,60 @@ fun BuiltInNotificationCard(
             val showHeaderRow = behavior.showCardHeader
             val effectiveExpanded = showNotificationsSection &&
                 notificationsExpanded &&
-                !(behavior.autoCollapseWhenEmpty && hasNotificationAccess && notifications.isEmpty())
+                !(behavior.autoCollapseWhenEmpty && hasNotificationAccess && containerNotifications.isEmpty())
+            val pinNotificationsAtTop = behavior.pinNotificationsAtTop
+
+            val pinnedTopBlockTokens = remember(
+                orderedHubSectionTokens,
+                hasTopSections,
+                pinWeatherCalendar,
+                visibleQuickContainersById,
+                activeHubWidgetsById
+            ) {
+                orderedHubSectionTokens.filter { tok ->
+                    when {
+                        tok == SmartHubSectionKeys.WEATHER_CALENDAR -> hasTopSections && pinWeatherCalendar
+                        SmartHubSectionKeys.containerIdFrom(tok) != null ->
+                            visibleQuickContainersById[SmartHubSectionKeys.containerIdFrom(tok)]?.pinnedAtTop == true
+                        SmartHubSectionKeys.widgetIdFrom(tok) != null ->
+                            activeHubWidgetsById[SmartHubSectionKeys.widgetIdFrom(tok)]?.pinnedAtTop == true
+                        else -> false
+                    }
+                }
+            }
 
             val scrollableSectionTokens = remember(
                 orderedHubSectionTokens,
                 hasTopSections,
                 pinWeatherCalendar,
+                pinNotificationsAtTop,
                 showNotificationsSection,
                 showHeaderRow,
                 effectiveExpanded,
                 visibleQuickContainersById,
                 activeHubWidgetsById
             ) {
-                orderedHubSectionTokens.filter { tok ->
+                val base = orderedHubSectionTokens.filter { tok ->
                     when {
                         tok == SmartHubSectionKeys.WEATHER_CALENDAR -> hasTopSections && !pinWeatherCalendar
                         tok == SmartHubSectionKeys.NOTIFICATIONS -> showNotificationsSection && (showHeaderRow || effectiveExpanded)
                         SmartHubSectionKeys.containerIdFrom(tok) != null ->
-                            SmartHubSectionKeys.containerIdFrom(tok) in visibleQuickContainersById
+                            visibleQuickContainersById[SmartHubSectionKeys.containerIdFrom(tok)]?.let { !it.pinnedAtTop } == true
                         SmartHubSectionKeys.widgetIdFrom(tok) != null ->
-                            SmartHubSectionKeys.widgetIdFrom(tok) in activeHubWidgetsById
+                            activeHubWidgetsById[SmartHubSectionKeys.widgetIdFrom(tok)]?.let { !it.pinnedAtTop } == true
                         else -> false
                     }
+                }
+                if (pinNotificationsAtTop && SmartHubSectionKeys.NOTIFICATIONS in base) {
+                    listOf(SmartHubSectionKeys.NOTIFICATIONS) + base.filterNot { it == SmartHubSectionKeys.NOTIFICATIONS }
+                } else {
+                    base
                 }
             }
             val notifSectionOrderPos = scrollableSectionTokens.indexOf(SmartHubSectionKeys.NOTIFICATIONS)
             val pinNotifHeaderAboveList = showNotificationsSection &&
                 showHeaderRow &&
-                notifSectionOrderPos == 0
+                (pinNotificationsAtTop || notifSectionOrderPos == 0)
             val useStickyNotifHeader = showNotificationsSection && !pinNotifHeaderAboveList && showHeaderRow
             val hasLazyListItems = scrollableSectionTokens.any { tok ->
                 tok != SmartHubSectionKeys.NOTIFICATIONS || useStickyNotifHeader || effectiveExpanded
@@ -743,24 +817,91 @@ fun BuiltInNotificationCard(
             val notifListState = rememberLazyListState()
             val notifListScope = rememberCoroutineScope()
 
-            // Unified layout: pinned Weather & Calendar (optional) + all Smart Hub sections in user-defined order.
-            if (hasTopSections && pinWeatherCalendar) {
-                WeatherCalendarCombinedCard(
-                    showWeather = showWeather,
-                    weatherState = weatherState,
-                    showCalendar = showCalendar,
-                    hasCalendarPermission = hasCalendarPermission,
-                    upcomingEvents = upcomingEvents,
-                    onRefreshWeather = onRefreshWeather,
-                    onConfigureWeather = onConfigureWeather,
-                    onRequestLocationPermission = onRequestLocationPermission,
-                    onOpenWeatherDetails = onOpenWeatherDetails,
-                    onRequestCalendarPermission = onRequestCalendarPermission,
-                    onOpenCalendarEvent = onOpenCalendarEvent,
-                    onOpenCalendarApp = onOpenCalendarApp,
-                    cardCornerRadius = innerRadius,
-                    onLongPress = onLongPressCard
-                )
+            // Unified layout: pinned Smart Hub sections stay fixed above a single LazyColumn.
+            if (pinnedTopBlockTokens.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(itemSpacingDp)
+                ) {
+                    pinnedTopBlockTokens.forEach { pinnedTok ->
+                        when {
+                            pinnedTok == SmartHubSectionKeys.WEATHER_CALENDAR -> {
+                                WeatherCalendarCombinedCard(
+                                    showWeather = showWeather,
+                                    weatherState = weatherState,
+                                    showCalendar = showCalendar,
+                                    hasCalendarPermission = hasCalendarPermission,
+                                    upcomingEvents = upcomingEvents,
+                                    onRefreshWeather = onRefreshWeather,
+                                    onConfigureWeather = onConfigureWeather,
+                                    onRequestLocationPermission = onRequestLocationPermission,
+                                    onOpenWeatherDetails = onOpenWeatherDetails,
+                                    onRequestCalendarPermission = onRequestCalendarPermission,
+                                    onOpenCalendarEvent = onOpenCalendarEvent,
+                                    onOpenCalendarApp = onOpenCalendarApp,
+                                    cardCornerRadius = innerRadius,
+                                    onLongPress = onLongPressCard
+                                )
+                            }
+                            SmartHubSectionKeys.containerIdFrom(pinnedTok) != null -> {
+                                val cid = SmartHubSectionKeys.containerIdFrom(pinnedTok)!!
+                                visibleQuickContainersById[cid]?.let { container ->
+                                    NotificationCardQuickContainerCard(
+                                        container = container,
+                                        bridge = quickHub,
+                                        cardCornerRadius = innerRadius,
+                                        cardId = item.id,
+                                        onLongPressCard = onLongPressCard,
+                                        preResolvedItems = resolvedQuickContainerItems[container.id]
+                                    )
+                                }
+                            }
+                            SmartHubSectionKeys.widgetIdFrom(pinnedTok) != null -> {
+                                val wid = SmartHubSectionKeys.widgetIdFrom(pinnedTok)!!
+                                activeHubWidgetsById[wid]?.let { hubWidget ->
+                                    SmartHubAppWidgetCard(
+                                        hubWidget = hubWidget,
+                                        appWidgetHost = appWidgetHost,
+                                        appWidgetManager = appWidgetManager,
+                                        cardCornerRadius = innerRadius,
+                                        cardId = item.id,
+                                        isEditing = quickHub.editingSmartHubWidgetId == hubWidget.id,
+                                        onSetEditing = { edit ->
+                                            quickHub.onSetEditingSmartHubWidgetId(if (edit) hubWidget.id else null)
+                                        },
+                                        defaultPaddingDp = quickHub.launcherState.settings.widgetPaddingDp,
+                                        onLongPressCard = onLongPressCard,
+                                        onResizeDeltaDp = { delta ->
+                                            quickHub.onResizeSmartHubWidget(hubWidget.id, delta)
+                                        },
+                                        onWidgetSettingsClick = {
+                                            quickHub.onOpenSmartHubWidgetSettings(hubWidget.appWidgetId)
+                                        },
+                                        onToggleRemovePadding = {
+                                            quickHub.onToggleSmartHubWidgetPadding(hubWidget.id)
+                                        },
+                                        onToggleAutoCollapse = {
+                                            quickHub.onUpdateSmartHubWidget(
+                                                hubWidget.copy(autoCollapse = !hubWidget.autoCollapse)
+                                            )
+                                        },
+                                        onTogglePinAtTop = {
+                                            quickHub.onUpdateSmartHubWidget(
+                                                hubWidget.copy(pinnedAtTop = !hubWidget.pinnedAtTop)
+                                            )
+                                        },
+                                        onRebindWidgetClick = {
+                                            quickHub.onRebindSmartHubWidget(hubWidget)
+                                        },
+                                        onRemove = {
+                                            quickHub.onDeleteSmartHubWidget(hubWidget.id)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 if (pinNotifHeaderAboveList || hasLazyListItems) {
                     Spacer(modifier = Modifier.height(6.dp))
                 }
@@ -768,7 +909,7 @@ fun BuiltInNotificationCard(
 
             if (pinNotifHeaderAboveList) {
                 NotificationsSectionHeader(
-                    count = notifications.size,
+                    count = containerNotifications.size,
                     snoozedCount = behavior.snoozedCount,
                     clearableCount = clearableCount,
                     hasAccess = hasNotificationAccess,
@@ -897,7 +1038,7 @@ fun BuiltInNotificationCard(
                                                 .zIndex(2f)
                                         ) {
                                             NotificationsSectionHeader(
-                                                count = notifications.size,
+                                                count = containerNotifications.size,
                                                 snoozedCount = behavior.snoozedCount,
                                                 clearableCount = clearableCount,
                                                 hasAccess = hasNotificationAccess,
@@ -939,7 +1080,7 @@ fun BuiltInNotificationCard(
                                                 }
                                             }
                                         }
-                                        notifications.isEmpty() -> {
+                                        containerNotifications.isEmpty() -> {
                                             item(key = "notif_empty") {
                                                 Box(
                                                     modifier = Modifier
@@ -1080,6 +1221,7 @@ fun BuiltInNotificationCard(
                                                 container = container,
                                                 bridge = quickHub,
                                                 cardCornerRadius = innerRadius,
+                                                cardId = item.id,
                                                 onLongPressCard = onLongPressCard,
                                                 preResolvedItems = resolvedQuickContainerItems[container.id]
                                             )
@@ -1109,6 +1251,11 @@ fun BuiltInNotificationCard(
                                                 appWidgetHost = appWidgetHost,
                                                 appWidgetManager = appWidgetManager,
                                                 cardCornerRadius = innerRadius,
+                                                cardId = item.id,
+                                                isEditing = quickHub.editingSmartHubWidgetId == hubWidget.id,
+                                                onSetEditing = { edit ->
+                                                    quickHub.onSetEditingSmartHubWidgetId(if (edit) hubWidget.id else null)
+                                                },
                                                 defaultPaddingDp = quickHub.launcherState.settings.widgetPaddingDp,
                                                 onLongPressCard = onLongPressCard,
                                                 onResizeDeltaDp = { delta ->
@@ -1123,6 +1270,11 @@ fun BuiltInNotificationCard(
                                                 onToggleAutoCollapse = {
                                                     quickHub.onUpdateSmartHubWidget(
                                                         hubWidget.copy(autoCollapse = !hubWidget.autoCollapse)
+                                                    )
+                                                },
+                                                onTogglePinAtTop = {
+                                                    quickHub.onUpdateSmartHubWidget(
+                                                        hubWidget.copy(pinnedAtTop = !hubWidget.pinnedAtTop)
                                                     )
                                                 },
                                                 onRebindWidgetClick = {

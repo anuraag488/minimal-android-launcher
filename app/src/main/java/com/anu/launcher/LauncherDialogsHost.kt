@@ -81,6 +81,8 @@ import com.anu.launcher.ui.components.WeatherConfigDialog
 import com.anu.launcher.ui.components.WidgetPickerDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import com.anu.launcher.ui.components.SmartHubNotificationsSettingsDialog
+import com.anu.launcher.ui.components.SmartHubWeatherCalendarSettingsDialog
 
 @Composable
 internal fun LauncherDialogsHost(
@@ -581,6 +583,8 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 onOpenNotificationHistory = { ui.isNotificationHistoryOpen = true },
                 onOpenNotificationRules = { ui.isNotificationRulesOpen = true },
                 onOpenNotificationCardContainers = { ui.isNotificationContainersOpen = true },
+                onOpenNotificationsContainerSettings = { ui.isEditingNotificationsContainer = true },
+                onOpenWeatherCalendarContainerSettings = { ui.isEditingWeatherCalendarContainer = true },
                 onConfigureWeatherClick = { ui.isWeatherConfigOpen = true },
                 onOpenNotificationAccessSettings = callbacks.onOpenNotificationAccessSettings,
                 onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
@@ -883,8 +887,13 @@ private fun LauncherNotificationDialogsHost(
             showWeatherCalendar = launcherState.settings.showWeatherCalendarCard,
             showNotifications = launcherState.settings.showNotificationsInNotificationCard,
             pinWeatherCalendar = launcherState.settings.pinWeatherCalendarInNotificationCard,
+            pinNotifications = launcherState.settings.pinNotificationsInSmartHub,
+            notificationIncludeCount = launcherState.settings.notificationIncludePackages.size,
+            notificationExcludeCount = launcherState.settings.notificationExcludePackages.size,
             onToggleWeatherCalendar = { stateHolder.setShowWeatherCalendarCard(it) },
             onToggleNotifications = { stateHolder.setShowNotificationsInNotificationCard(it) },
+            onEditWeatherCalendar = { ui.isEditingWeatherCalendarContainer = true },
+            onEditNotifications = { ui.isEditingNotificationsContainer = true },
             onMoveSection = { token, delta -> stateHolder.moveSmartHubSection(token, delta) },
             onResetSectionOrder = {
                 stateHolder.resetSmartHubSectionOrder()
@@ -930,6 +939,24 @@ private fun LauncherNotificationDialogsHost(
                 stateHolder.deleteNotificationCardContainer(id)
                 callbacks.onShowToast("Container deleted")
             }
+        )
+    }
+
+    if (ui.isEditingWeatherCalendarContainer) {
+        SmartHubWeatherCalendarSettingsDialog(
+            stateHolder = stateHolder,
+            onDismiss = { ui.isEditingWeatherCalendarContainer = false },
+            onConfigureWeatherClick = { ui.isWeatherConfigOpen = true }
+        )
+    }
+
+    if (ui.isEditingNotificationsContainer) {
+        SmartHubNotificationsSettingsDialog(
+            stateHolder = stateHolder,
+            allApps = ui.allApps,
+            onDismiss = { ui.isEditingNotificationsContainer = false },
+            onOpenNotificationHistory = { ui.isNotificationHistoryOpen = true },
+            onOpenNotificationRules = { ui.isNotificationRulesOpen = true }
         )
     }
 
