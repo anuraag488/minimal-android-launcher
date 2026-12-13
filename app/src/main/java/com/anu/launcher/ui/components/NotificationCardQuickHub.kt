@@ -236,6 +236,13 @@ internal fun resolveQuickHubItems(
         val localSeen = HashSet<String>()
         val list = mutableListOf<QuickHubTileItem>()
         fun addCandidate(tile: QuickHubTileItem) {
+            val typeAllowed = when (tile) {
+                is QuickHubTileItem.AppTile -> container.includeApps
+                is QuickHubTileItem.ShortcutTile -> container.includeShortcuts
+                is QuickHubTileItem.ContactTile -> container.includeContacts
+                is QuickHubTileItem.FolderTile -> container.includeFolders
+            }
+            if (!typeAllowed) return
             if (tile.uniqueKey in excludedKeys) return
             if (localSeen.add(tile.uniqueKey)) {
                 list.add(tile)
@@ -266,7 +273,10 @@ internal fun resolveQuickHubItems(
                 }
                 val entries = state.topMostUsedEntries(
                     limit = limit,
-                    availableAppKeys = appsByKey.keys
+                    availableAppKeys = appsByKey.keys,
+                    includeApps = container.includeApps,
+                    includeShortcuts = container.includeShortcuts,
+                    includeContacts = container.includeContacts
                 )
                 for (entry in entries) {
                     when (entry) {

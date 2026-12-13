@@ -610,10 +610,21 @@ fun NotificationCardContainersSheetDialog(
                                                 container.hasAnyExclusion -> " • Filtered"
                                                 else -> ""
                                             }
+                                            val typeDesc = if (container.hasTypeFilter) {
+                                                val allowed = buildList {
+                                                    if (container.includeApps) add("Apps")
+                                                    if (container.includeShortcuts) add("Shortcuts")
+                                                    if (container.includeContacts) add("Contacts")
+                                                    if (container.includeFolders) add("Folders")
+                                                }
+                                                if (allowed.isEmpty()) " • No types" else " • ${allowed.joinToString("+")}"
+                                            } else {
+                                                ""
+                                            }
                                             val pinDesc = if (container.pinnedAtTop) " • Pinned" else ""
                                             val foldDesc = if (container.autoCollapse && container.showHeader) " • Auto-collapse" else ""
                                             Text(
-                                                text = "$sourcesDesc • $styleDesc$sortDesc$exDesc$pinDesc$foldDesc • $maxDesc",
+                                                text = "$sourcesDesc • $styleDesc$sortDesc$typeDesc$exDesc$pinDesc$foldDesc • $maxDesc",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = palette.textMuted,
                                                 maxLines = 2,
@@ -1214,6 +1225,10 @@ fun NotificationCardContainerEditorDialog(
     var showHeader by remember(existing) { mutableStateOf(existing?.showHeader ?: true) }
     var autoCollapse by remember(existing) { mutableStateOf((existing?.autoCollapse ?: false) && (existing?.showHeader ?: true)) }
     var pinnedAtTop by remember(existing) { mutableStateOf(existing?.pinnedAtTop ?: false) }
+    var includeApps by remember(existing) { mutableStateOf(existing?.includeApps ?: true) }
+    var includeShortcuts by remember(existing) { mutableStateOf(existing?.includeShortcuts ?: true) }
+    var includeContacts by remember(existing) { mutableStateOf(existing?.includeContacts ?: true) }
+    var includeFolders by remember(existing) { mutableStateOf(existing?.includeFolders ?: true) }
     var manualTokens by remember(existing) { mutableStateOf(existing?.manualItemTokens ?: emptyList()) }
     var sortMode by remember(existing) {
         mutableStateOf(existing?.sortMode ?: NotificationCardContainerSortMode.SOURCE_ORDER)
@@ -1877,6 +1892,63 @@ fun NotificationCardContainerEditorDialog(
                 }
 
                 Text(
+                    text = "Include item types",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.primary
+                )
+                Text(
+                    text = "Choose which item types can appear in this container (applies to Recently Used, Most Used, Folder contents, etc.)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SettingsFilterChip(
+                        label = "Apps",
+                        iconRes = R.drawable.ic_apps,
+                        selected = includeApps,
+                        onClick = { includeApps = !includeApps },
+                        modifier = Modifier.weight(1f)
+                    )
+                    SettingsFilterChip(
+                        label = "Shortcuts",
+                        iconRes = R.drawable.ic_shortcut,
+                        selected = includeShortcuts,
+                        onClick = { includeShortcuts = !includeShortcuts },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SettingsFilterChip(
+                        label = "Contacts",
+                        iconRes = R.drawable.ic_person,
+                        selected = includeContacts,
+                        onClick = { includeContacts = !includeContacts },
+                        modifier = Modifier.weight(1f)
+                    )
+                    SettingsFilterChip(
+                        label = "Folders",
+                        iconRes = R.drawable.ic_folder,
+                        selected = includeFolders,
+                        onClick = { includeFolders = !includeFolders },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (!includeApps && !includeShortcuts && !includeContacts && !includeFolders) {
+                    Text(
+                        text = "Select at least one item type to show items in this container.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.danger
+                    )
+                }
+
+                Text(
                     text = "Item sort order",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
@@ -1940,6 +2012,10 @@ fun NotificationCardContainerEditorDialog(
                         excludeHomeApps,
                         excludeFolderItems,
                         excludedItemTokens,
+                        includeApps,
+                        includeShortcuts,
+                        includeContacts,
+                        includeFolders,
                         previewBridge
                     ) {
                         resolveQuickHubItems(
@@ -1955,7 +2031,11 @@ fun NotificationCardContainerEditorDialog(
                                 excludeHomeApps = excludeHomeApps,
                                 excludeFolderItems = excludeFolderItems,
                                 excludedItemTokens = excludedItemTokens,
-                                sourceFolderIds = selectedSourceFolderIds
+                                sourceFolderIds = selectedSourceFolderIds,
+                                includeApps = includeApps,
+                                includeShortcuts = includeShortcuts,
+                                includeContacts = includeContacts,
+                                includeFolders = includeFolders
                             ),
                             bridge = previewBridge,
                             applyMaxLimit = false
@@ -2654,7 +2734,11 @@ fun NotificationCardContainerEditorDialog(
                                     emptyList()
                                 },
                                 autoCollapse = autoCollapse && showHeader,
-                                pinnedAtTop = pinnedAtTop
+                                pinnedAtTop = pinnedAtTop,
+                                includeApps = includeApps,
+                                includeShortcuts = includeShortcuts,
+                                includeContacts = includeContacts,
+                                includeFolders = includeFolders
                             )
                         )
                     }

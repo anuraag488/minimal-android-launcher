@@ -561,7 +561,11 @@ internal fun parseNotificationCardContainersJson(arr: JSONArray?): List<Notifica
                         }
                     }.distinct(),
                     autoCollapse = obj.optBoolean("autoCollapse", false),
-                    pinnedAtTop = obj.optBoolean("pinnedAtTop", false)
+                    pinnedAtTop = obj.optBoolean("pinnedAtTop", false),
+                    includeApps = obj.optBoolean("includeApps", true),
+                    includeShortcuts = obj.optBoolean("includeShortcuts", true),
+                    includeContacts = obj.optBoolean("includeContacts", true),
+                    includeFolders = obj.optBoolean("includeFolders", true)
                 )
             )
         }
@@ -636,6 +640,18 @@ internal fun notificationCardContainersToJson(containers: List<NotificationCardI
             }
             if (container.pinnedAtTop) {
                 put("pinnedAtTop", true)
+            }
+            if (!container.includeApps) {
+                put("includeApps", false)
+            }
+            if (!container.includeShortcuts) {
+                put("includeShortcuts", false)
+            }
+            if (!container.includeContacts) {
+                put("includeContacts", false)
+            }
+            if (!container.includeFolders) {
+                put("includeFolders", false)
             }
         }
         containersArr.put(cObj)

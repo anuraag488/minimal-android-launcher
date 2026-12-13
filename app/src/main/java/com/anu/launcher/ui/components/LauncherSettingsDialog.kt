@@ -176,7 +176,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Max visible notifications & header bar", "view all auto collapse empty"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Group notifications by app", "bundled app group expand"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification history & rules", "otp auto tap dismiss log"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Smart Hub sections, containers & 3rd-party widgets", "smart hub reorder sections weather calendar notifications third party widgets auto collapse pinned most used recently used folders folder contents horizontal strip chips manual split"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Smart Hub sections, containers & 3rd-party widgets", "smart hub reorder sections weather calendar notifications third party widgets auto collapse pinned most used recently used folders folder contents horizontal strip chips manual split include item types apps shortcuts contacts"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Floating Search button in widget", "bottom left center right az pad"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Weather (Google Weather API)", "temperature feels like rain forecast location"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Upcoming calendar events", "schedule agenda count"),

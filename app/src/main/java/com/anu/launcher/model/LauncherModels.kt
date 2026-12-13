@@ -1264,7 +1264,11 @@ data class NotificationCardItemContainer(
     val sourceMaxItems: Map<NotificationCardContainerSource, Int> = emptyMap(),
     val sourceFolderIds: List<String> = emptyList(),
     val autoCollapse: Boolean = false,
-    val pinnedAtTop: Boolean = false
+    val pinnedAtTop: Boolean = false,
+    val includeApps: Boolean = true,
+    val includeShortcuts: Boolean = true,
+    val includeContacts: Boolean = true,
+    val includeFolders: Boolean = true
 ) {
     val hasAnyExclusion: Boolean
         get() = excludeShownAbove ||
@@ -1273,6 +1277,9 @@ data class NotificationCardItemContainer(
             excludeHomeApps ||
             excludeFolderItems ||
             excludedItemTokens.isNotEmpty()
+
+    val hasTypeFilter: Boolean
+        get() = !includeApps || !includeShortcuts || !includeContacts || !includeFolders
 }
 
 object SmartHubSectionKeys {
