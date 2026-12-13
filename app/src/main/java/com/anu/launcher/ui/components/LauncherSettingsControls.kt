@@ -52,7 +52,10 @@ import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.ThemeAccentOption
+import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeModeOption
+import com.anu.launcher.ui.theme.ColorMath
+import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.WeatherConfig
@@ -515,7 +518,7 @@ internal fun ThemeAccentPickerRow(
                         Icon(
                             painter = painterResource(R.drawable.ic_check),
                             contentDescription = null,
-                            tint = if (isDark && option == ThemeAccentOption.MONO) Color.Black else Color.White,
+                            tint = ColorMath.bestOnColor(swatchColor),
                             modifier = Modifier.size(12.dp)
                         )
                     }
@@ -533,6 +536,170 @@ internal fun ThemeAccentPickerRow(
     }
 }
 
+
+@Composable
+internal fun ThemeContrastPickerRow(
+    selectedContrast: ThemeContrastOption,
+    onSelectContrast: (ThemeContrastOption) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ThemeContrastOption.entries.forEach { option ->
+            val isSelected = option == selectedContrast
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle)
+                    .border(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) palette.primary else palette.borderSubtle,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onSelectContrast(option) }
+                    .padding(vertical = 8.dp, horizontal = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = option.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ThemeLivePreviewCard(
+    cornerRadiusDp: Int,
+    themeModeLabel: String,
+    contrastLabel: String
+) {
+    val palette = LocalLauncherPalette.current
+    val cardShape = RoundedCornerShape(cornerRadiusDp.coerceIn(8, 28).dp)
+    val chipShape = RoundedCornerShape(999.dp)
+    val previewWallpaperBrush = remember(palette.extractedWallpaperColors, palette.isDark, palette.primary) {
+        val c1 = palette.extractedWallpaperColors.getOrNull(0) ?: palette.primary
+        val c2 = palette.extractedWallpaperColors.getOrNull(1) ?: palette.secondary
+        val c3 = palette.extractedWallpaperColors.getOrNull(2) ?: palette.tertiary
+        val backdropBase = if (palette.isDark) Color(0xFF0E131F) else Color(0xFFE7ECF5)
+        androidx.compose.ui.graphics.Brush.linearGradient(
+            colors = listOf(
+                ColorMath.mixOklab(backdropBase, c1, 0.42f),
+                ColorMath.mixOklab(backdropBase, c2, 0.36f),
+                ColorMath.mixOklab(backdropBase, c3, 0.32f)
+            )
+        )
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(previewWallpaperBrush)
+            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(16.dp))
+            .padding(10.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .frostedGlassSurface(
+                    palette = palette,
+                    shape = cardShape,
+                    surfaceColor = palette.cardSurfaceElevated,
+                    borderWidth = 1.dp,
+                    elevatedSheen = true
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Tonal + Glass Preview",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "$themeModeLabel • $contrastLabel contrast",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(chipShape)
+                        .background(palette.primary)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "Accent",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.onPrimary
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(chipShape)
+                        .background(palette.primaryContainer)
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "Container",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.onPrimaryContainer
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(chipShape)
+                        .background(palette.cardSurfaceSubtle)
+                        .border(0.75.dp, palette.borderSubtle, chipShape)
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "Secondary",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.secondary
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(chipShape)
+                        .background(palette.cardSurfaceSubtle)
+                        .border(0.75.dp, palette.borderSubtle, chipShape)
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "Tertiary",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.tertiary
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun WallpaperVariantPickerRow(

@@ -107,8 +107,14 @@ internal fun ThemeAndSystemBarsSettingsSection(
         onToggle = onToggle
     ) {
         SettingsGroupSubheader("Theme & Glass", addTopDivider = false)
+        ThemeLivePreviewCard(
+            cornerRadiusDp = settings.notificationCornerRadiusDp,
+            themeModeLabel = settings.themeMode.label,
+            contrastLabel = settings.themeContrast.label
+        )
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Applies globally to Home, App Drawer, Folders, A–Z Pad, Smart Hub & Weather/Calendar",
+            text = "Perceptual OKLCH tonal & glass engine applied across Home, Drawer, Folders, A–Z Pad & Smart Hub",
             style = MaterialTheme.typography.bodySmall,
             color = palette.textMuted
         )
@@ -215,6 +221,24 @@ internal fun ThemeAndSystemBarsSettingsSection(
             selectedAccent = settings.themeAccent,
             isDark = palette.isDark,
             onSelectAccent = { stateHolder.setThemeAccent(it) }
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "Contrast level",
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.textPrimary
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Boosts WCAG text, accent & border legibility across tonal and glass surfaces",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textMuted
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        ThemeContrastPickerRow(
+            selectedContrast = settings.themeContrast,
+            onSelectContrast = { stateHolder.setThemeContrast(it) }
         )
 
         SettingsGroupSubheader("Surfaces & Corners")

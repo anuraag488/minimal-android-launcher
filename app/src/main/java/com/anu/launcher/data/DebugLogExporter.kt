@@ -147,7 +147,7 @@ object DebugLogExporter {
             appendLine()
 
             appendLine("=== Settings Snapshot (Secrets Redacted) ===")
-            appendLine("Theme: mode=${settings.themeMode.storageKey}, accent=${settings.themeAccent.storageKey}, wallpaperVariant=${settings.wallpaperThemeVariant.storageKey}, wallpaperSource=${settings.wallpaperColorSource.storageKey}, opacity=${settings.surfaceOpacityPercent}%")
+            appendLine("Theme: mode=${settings.themeMode.storageKey}, accent=${settings.themeAccent.storageKey}, contrast=${settings.themeContrast.storageKey}, wallpaperVariant=${settings.wallpaperThemeVariant.storageKey}, wallpaperSource=${settings.wallpaperColorSource.storageKey}, opacity=${settings.surfaceOpacityPercent}%, blur=${settings.glassBlurRadiusDp}dp")
             appendLine("Grid: home=${settings.homeColumns}x${settings.homeRows}, subGrid=${settings.subGridPositioning}, drawerCols=${settings.drawerColumns}, drawerHeight=${settings.drawerHeightPercent}%")
             appendLine("Drawer: searchPos=${settings.drawerSearchBarPosition.storageKey}, azRail=${settings.drawerAzRailPosition.storageKey}, sections=${settings.showDrawerSections}, hideHomeApps=${settings.hideHomeAppsInDrawer}")
             appendLine("Folders: sections=${settings.showFolderSections}, mostUsedSections=${settings.showMostUsedFolderSections}, hideMode=${settings.hideFolderAppsMode.storageKey}, hideHighlights=${settings.hideFolderAppsInDrawerHighlights}")

@@ -56,6 +56,7 @@ import com.anu.launcher.model.DrawerScrollMode
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.ThemeAccentOption
+import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -282,6 +283,9 @@ fun LauncherSettingsDialog(
         }
         if (settings.themeAccent != ThemeAccentOption.AUTO) {
             append(" • ${settings.themeAccent.label}")
+        }
+        if (settings.themeContrast != ThemeContrastOption.STANDARD) {
+            append(" • ${settings.themeContrast.label} contrast")
         }
         append(" • ${settings.surfaceOpacityPercent}% ${if (settings.themeMode == ThemeModeOption.TRANSPARENT) "frost" else "opacity"}")
         append(" • ${settings.notificationCornerRadiusDp}dp cards")

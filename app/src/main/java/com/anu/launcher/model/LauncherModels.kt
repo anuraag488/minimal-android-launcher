@@ -701,17 +701,33 @@ enum class ThemeAccentOption(
 ) {
     AUTO("auto", "Auto", null, null),
     WALLPAPER("wallpaper", "Wallpaper", null, null),
-    SKY("sky", "Sky", 0xFF60A5FA.toInt(), 0xFF2563EB.toInt()),
-    EMERALD("emerald", "Emerald", 0xFF34D399.toInt(), 0xFF059669.toInt()),
-    AMBER("amber", "Amber", 0xFFFBBF24.toInt(), 0xFFD97706.toInt()),
-    ROSE("rose", "Rose", 0xFFFB7185.toInt(), 0xFFE11D48.toInt()),
-    VIOLET("violet", "Violet", 0xFFA78BFA.toInt(), 0xFF7C3AED.toInt()),
-    CYAN("cyan", "Cyan", 0xFF22D3EE.toInt(), 0xFF0891B2.toInt()),
-    MONO("mono", "Mono", 0xFFE5E7EB.toInt(), 0xFF1F2937.toInt());
+    COBALT("cobalt", "Cobalt", 0xFF6EA8FF.toInt(), 0xFF2563EB.toInt()),
+    TEAL("teal", "Teal", 0xFF45D9C4.toInt(), 0xFF0D8B7B.toInt()),
+    SAGE("sage", "Sage", 0xFF7AD69E.toInt(), 0xFF2F7D57.toInt()),
+    AMBER("amber", "Amber", 0xFFF6BD52.toInt(), 0xFFC2780A.toInt()),
+    TERRACOTTA("terracotta", "Terracotta", 0xFFE8916D.toInt(), 0xFFB85432.toInt()),
+    ROSE("rose", "Rose", 0xFFF47B9A.toInt(), 0xFFC93561.toInt()),
+    VIOLET("violet", "Violet", 0xFFB095FF.toInt(), 0xFF6D4AFF.toInt()),
+    MONO("mono", "Mono", 0xFFE6EAF2.toInt(), 0xFF1A202C.toInt());
 
     companion object {
         fun fromStorageKey(key: String?): ThemeAccentOption {
             return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: AUTO
+        }
+    }
+}
+
+enum class ThemeContrastOption(
+    val storageKey: String,
+    val label: String
+) {
+    STANDARD("standard", "Standard"),
+    MEDIUM("medium", "Medium"),
+    HIGH("high", "High");
+
+    companion object {
+        fun fromStorageKey(key: String?): ThemeContrastOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: STANDARD
         }
     }
 }
@@ -2053,6 +2069,7 @@ data class LauncherSettings(
     val wallpaperThemeVariant: WallpaperThemeVariant = WallpaperThemeVariant.SYSTEM,
     val wallpaperColorSource: WallpaperColorSource = WallpaperColorSource.DIRECT,
     val themeAccent: ThemeAccentOption = ThemeAccentOption.AUTO,
+    val themeContrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
     val surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
     val glassBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_GLASS_BLUR_RADIUS_DP,
     val showWidgetBorders: Boolean = true,

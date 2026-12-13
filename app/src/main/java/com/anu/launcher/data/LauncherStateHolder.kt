@@ -47,6 +47,7 @@ import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
+import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
@@ -1264,6 +1265,10 @@ class LauncherStateHolder(
 
     fun setThemeAccent(accent: ThemeAccentOption) {
         update { it.copy(settings = it.settings.copy(themeAccent = accent)) }
+    }
+
+    fun setThemeContrast(contrast: ThemeContrastOption) {
+        update { it.copy(settings = it.settings.copy(themeContrast = contrast)) }
     }
 
     fun setSurfaceOpacityPercent(percent: Int) {

@@ -28,6 +28,7 @@ import com.anu.launcher.model.RecentSearchStyleOption
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
+import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
@@ -411,6 +412,7 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         wallpaperThemeVariant = WallpaperThemeVariant.fromStorageKey(settingsObj?.optString("wallpaperThemeVariant")),
         wallpaperColorSource = WallpaperColorSource.fromStorageKey(settingsObj?.optString("wallpaperColorSource")),
         themeAccent = ThemeAccentOption.fromStorageKey(settingsObj?.optString("themeAccent")),
+        themeContrast = ThemeContrastOption.fromStorageKey(settingsObj?.optString("themeContrast")),
         surfaceOpacityPercent = (
             settingsObj?.optInt("surfaceOpacityPercent", ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT)
                 ?: ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT
@@ -608,6 +610,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("wallpaperThemeVariant", settings.wallpaperThemeVariant.storageKey)
         put("wallpaperColorSource", settings.wallpaperColorSource.storageKey)
         put("themeAccent", settings.themeAccent.storageKey)
+        put("themeContrast", settings.themeContrast.storageKey)
         put("surfaceOpacityPercent", settings.surfaceOpacityPercent)
         put("glassBlurRadiusDp", settings.glassBlurRadiusDp)
         put("showWidgetBorders", settings.showWidgetBorders)

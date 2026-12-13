@@ -324,6 +324,7 @@ class MainActivity : ComponentActivity() {
                 wallpaperVariant = currentSettings.wallpaperThemeVariant,
                 wallpaperColorSource = currentSettings.wallpaperColorSource,
                 themeAccent = currentSettings.themeAccent,
+                themeContrast = currentSettings.themeContrast,
                 surfaceOpacityPercent = currentSettings.surfaceOpacityPercent,
                 refreshTick = resumeTick + themeConfigTick
             ) {
