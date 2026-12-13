@@ -658,6 +658,7 @@ fun BuiltInNotificationCard(
     val clearableCount = remember(containerNotifications) {
         containerNotifications.count { it.isClearable && !it.isMedia && !it.isOngoing }
     }
+    val unseenContainerCount = containerNotifications.count { !NotificationUiRuntimeStore.isNotificationSeen(it) }
     val useDynamicSizing = dynamicHeight && !isResizing
 
     val outerSizeModifier = if (useDynamicSizing) {
@@ -1291,6 +1292,8 @@ fun BuiltInNotificationCard(
                                 ) {
                                     NotificationsSectionHeader(
                                         count = containerNotifications.size,
+                                        unseenCount = unseenContainerCount,
+                                        onMarkAllSeen = { NotificationUiRuntimeStore.markNotificationsSeen(containerNotifications) },
                                         snoozedCount = behavior.snoozedCount,
                                         clearableCount = clearableCount,
                                         hasAccess = hasNotificationAccess,
@@ -1443,6 +1446,8 @@ fun BuiltInNotificationCard(
                                     ) {
                                         NotificationsSectionHeader(
                                             count = containerNotifications.size,
+                                            unseenCount = unseenContainerCount,
+                                            onMarkAllSeen = { NotificationUiRuntimeStore.markNotificationsSeen(containerNotifications) },
                                             snoozedCount = behavior.snoozedCount,
                                             clearableCount = clearableCount,
                                             hasAccess = hasNotificationAccess,
@@ -1618,6 +1623,8 @@ fun BuiltInNotificationCard(
                                     item(key = "notifications_divider") {
                                         NotificationsSectionHeader(
                                             count = containerNotifications.size,
+                                            unseenCount = unseenContainerCount,
+                                            onMarkAllSeen = { NotificationUiRuntimeStore.markNotificationsSeen(containerNotifications) },
                                             snoozedCount = behavior.snoozedCount,
                                             clearableCount = clearableCount,
                                             hasAccess = hasNotificationAccess,
@@ -1859,6 +1866,8 @@ fun BuiltInNotificationCard(
 @Composable
 private fun NotificationsSectionHeader(
     count: Int,
+    unseenCount: Int = 0,
+    onMarkAllSeen: (() -> Unit)? = null,
     snoozedCount: Int = 0,
     clearableCount: Int,
     hasAccess: Boolean,
@@ -1903,6 +1912,8 @@ private fun NotificationsSectionHeader(
     } else {
         MaterialTheme.typography.labelMedium
     }
+    val hasUnseen = hasAccess && unseenCount > 0
+    val highlightCollapsedUnseen = hasUnseen && !expanded
     val headerCardShape = RoundedCornerShape(cardCornerRadius)
     Row(
         modifier = Modifier
@@ -1914,13 +1925,23 @@ private fun NotificationsSectionHeader(
                         palette = palette,
                         shape = headerCardShape,
                         surfaceColor = palette.cardSurfaceSubtle,
-                        borderWidth = 0.75.dp,
+                        borderWidth = if (highlightCollapsedUnseen) 1.25.dp else 0.75.dp,
                         elevatedSheen = false
+                    ).then(
+                        if (highlightCollapsedUnseen) {
+                            Modifier.border(1.25.dp, Color(0xFF16A34A).copy(alpha = 0.75f), headerCardShape)
+                        } else {
+                            Modifier
+                        }
                     )
                     useContainerCardSurface -> Modifier
                         .clip(headerCardShape)
                         .background(palette.cardSurfaceSubtle)
-                        .border(0.75.dp, palette.borderSubtle, headerCardShape)
+                        .border(
+                            width = if (highlightCollapsedUnseen) 1.25.dp else 0.75.dp,
+                            color = if (highlightCollapsedUnseen) Color(0xFF16A34A).copy(alpha = 0.75f) else palette.borderSubtle,
+                            shape = headerCardShape
+                        )
                     else -> Modifier.clip(headerCardShape)
                 }
             )
@@ -1935,7 +1956,12 @@ private fun NotificationsSectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Icon(
                 painter = painterResource(R.drawable.ic_notifications),
                 contentDescription = null,
@@ -1951,8 +1977,36 @@ private fun NotificationsSectionHeader(
                 },
                 style = headerTitleStyle,
                 color = headerTextColor,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
+            if (hasUnseen) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFF16A34A).copy(alpha = if (palette.isDark) 0.28f else 0.16f))
+                        .then(
+                            if (onMarkAllSeen != null) {
+                                Modifier.clickable(onClick = onMarkAllSeen)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = "+$unseenCount new",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (palette.isDark) Color(0xFF4ADE80) else Color(0xFF15803D),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
