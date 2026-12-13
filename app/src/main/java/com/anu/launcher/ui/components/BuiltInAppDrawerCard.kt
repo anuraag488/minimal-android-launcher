@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -59,7 +60,10 @@ import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.ui.screens.AppDrawerOverlay
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
+import com.anu.launcher.ui.theme.LocalWallpaperBlurBackdrop
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.delay
 
 class AppDrawerWidgetHostBridge(
@@ -258,11 +262,18 @@ fun BuiltInAppDrawerCard(
     )
     val outerShape = RoundedCornerShape(safeRadiusDp.dp)
 
+    val drawerCardHasWallpaperBlur = !isResizing && LocalWallpaperBlurBackdrop.current != null
     Box(modifier = modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalParentHasWallpaperBlur provides drawerCardHasWallpaperBlur) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(if (isResizing) 9.dp else outerPaddingDp.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP).dp)
+                .wallpaperBlurBackdrop(
+                    shape = outerShape,
+                    enabled = !isResizing,
+                    ignoreParentBlur = true
+                )
                 .then(
                     when {
                         isResizing -> Modifier
@@ -501,6 +512,7 @@ fun BuiltInAppDrawerCard(
                     }
                 )
             }
+        }
         }
 
         if (isResizing) {

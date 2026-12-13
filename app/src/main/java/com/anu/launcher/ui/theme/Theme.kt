@@ -20,10 +20,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -963,10 +966,13 @@ fun MinimalLauncherTheme(
     themeAccent: ThemeAccentOption = ThemeAccentOption.AUTO,
     themeContrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
     surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
+    widgetBlurEnabled: Boolean = false,
+    widgetBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP,
     refreshTick: Int = 0,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val systemDark = isSystemInDarkTheme()
     var wallpaperTick by remember { mutableIntStateOf(0) }
 
@@ -975,6 +981,7 @@ fun MinimalLauncherTheme(
             val wm = runCatching { WallpaperManager.getInstance(context) }.getOrNull()
             val listener = WallpaperManager.OnColorsChangedListener { _, which ->
                 if ((which and WallpaperManager.FLAG_SYSTEM) != 0) {
+                    WallpaperBlurRepository.invalidateCache()
                     wallpaperTick++
                 }
             }
@@ -1087,8 +1094,37 @@ fun MinimalLauncherTheme(
         )
     }
 
+    var widgetBlurBackdrop by remember { mutableStateOf<WallpaperBlurBackdrop?>(null) }
+    var widgetBlurStatus by remember {
+        mutableStateOf(if (widgetBlurEnabled) WallpaperBlurStatus.UNAVAILABLE else WallpaperBlurStatus.DISABLED)
+    }
+    LaunchedEffect(
+        widgetBlurEnabled,
+        widgetBlurRadiusDp,
+        wallpaperTick,
+        refreshTick,
+        configuration.screenWidthDp,
+        configuration.screenHeightDp
+    ) {
+        if (!widgetBlurEnabled) {
+            widgetBlurBackdrop = null
+            widgetBlurStatus = WallpaperBlurStatus.DISABLED
+            return@LaunchedEffect
+        }
+        val (loaded, status) = WallpaperBlurRepository.loadBlurredWallpaper(
+            context = context,
+            enabled = true,
+            blurRadiusDp = widgetBlurRadiusDp,
+            wallpaperVersionKey = wallpaperTick
+        )
+        widgetBlurBackdrop = loaded
+        widgetBlurStatus = status
+    }
+
     CompositionLocalProvider(
-        LocalLauncherPalette provides palette
+        LocalLauncherPalette provides palette,
+        LocalWallpaperBlurBackdrop provides widgetBlurBackdrop,
+        LocalWallpaperBlurStatus provides widgetBlurStatus
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

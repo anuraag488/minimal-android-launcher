@@ -87,6 +87,7 @@ class LauncherSettingsUiCallbacks(
     val onConfigureWeatherClick: () -> Unit,
     val onOpenNotificationAccessSettings: () -> Unit,
     val onOpenAccessibilitySettings: () -> Unit,
+    val onRequestWallpaperBlurPermission: () -> Unit = {},
     val onRequestContactsPermission: () -> Unit,
     val onBackupLayout: () -> Unit,
     val onRestoreLayout: () -> Unit,
@@ -106,9 +107,10 @@ private data class SettingsSearchEntry(
 
 private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Theme mode", "dark amoled light system wallpaper transparent glass"),
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Frosted glass tone & blur", "backdrop blur radius transparent frosted"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Frosted glass tone & overlay blur", "backdrop blur radius transparent frosted"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Built-in widget wallpaper blur", "widget blur smart hub app drawer frosted wallpaper permission"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Wallpaper theme variant & color source", "material you direct dynamic colors"),
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Accent color", "sky emerald amber rose violet cyan mono"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Accent color & contrast level", "cobalt teal sage amber terracotta rose violet mono contrast wcag"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface opacity / frost", "transparency card alpha"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Card & widget corner radius", "smart hub app drawer widget section header roundness corners"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Widget borders", "outline frame border"),
@@ -288,6 +290,9 @@ fun LauncherSettingsDialog(
             append(" • ${settings.themeContrast.label} contrast")
         }
         append(" • ${settings.surfaceOpacityPercent}% ${if (settings.themeMode == ThemeModeOption.TRANSPARENT) "frost" else "opacity"}")
+        if (settings.widgetBlurEnabled) {
+            append(" • ${settings.widgetBlurRadiusDp}dp widget blur")
+        }
         append(" • ${settings.notificationCornerRadiusDp}dp cards")
     }
 
@@ -595,7 +600,8 @@ fun LauncherSettingsDialog(
                         stateHolder = stateHolder,
                         summary = effectiveSummary(LauncherSettingsSection.THEME, themeSummary),
                         expanded = isSectionExpanded(LauncherSettingsSection.THEME),
-                        onToggle = { toggleSection(LauncherSettingsSection.THEME) }
+                        onToggle = { toggleSection(LauncherSettingsSection.THEME) },
+                        onRequestWallpaperBlurPermission = uiCallbacks.onRequestWallpaperBlurPermission
                     )
                 }
             }

@@ -113,6 +113,7 @@ internal class LauncherActivityCallbacks(
     val onOpenWeatherDetails: (String?) -> Unit,
     val onOpenNotificationAccessSettings: () -> Unit,
     val onOpenAccessibilitySettings: () -> Unit,
+    val onRequestWallpaperBlurPermission: () -> Unit = {},
     val onOpenNotification: (ActiveNotificationItem) -> Unit,
     val onTriggerNotificationAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
     val onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,

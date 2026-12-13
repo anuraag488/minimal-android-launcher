@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import kotlin.math.roundToInt
 
 /**
@@ -300,7 +302,9 @@ internal fun LauncherBottomSheetDialog(
                             )
                         }
                     }
-                    content()
+                    CompositionLocalProvider(LocalParentHasWallpaperBlur provides true) {
+                        content()
+                    }
                 }
             }
         }

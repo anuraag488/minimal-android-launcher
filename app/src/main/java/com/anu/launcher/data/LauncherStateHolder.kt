@@ -1287,6 +1287,18 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(glassBlurRadiusDp = clamped)) }
     }
 
+    fun setWidgetBlurEnabled(enabled: Boolean) {
+        update { it.copy(settings = it.settings.copy(widgetBlurEnabled = enabled)) }
+    }
+
+    fun setWidgetBlurRadiusDp(radiusDp: Int) {
+        val clamped = radiusDp.coerceIn(
+            ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP,
+            ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP
+        )
+        update { it.copy(settings = it.settings.copy(widgetBlurRadiusDp = clamped)) }
+    }
+
     fun setShowWidgetBorders(show: Boolean) {
         update { it.copy(settings = it.settings.copy(showWidgetBorders = show)) }
     }

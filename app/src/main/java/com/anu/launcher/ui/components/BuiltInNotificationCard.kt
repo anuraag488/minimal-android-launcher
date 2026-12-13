@@ -91,7 +91,10 @@ import com.anu.launcher.service.NotificationHub
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
+import com.anu.launcher.ui.theme.LocalWallpaperBlurBackdrop
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -704,14 +707,24 @@ fun BuiltInNotificationCard(
         !isOnScrollableHomePage &&
         (behavior.onSwipeUpHome != null || behavior.onSwipeDownHome != null)
 
+    val outerCardHasFrame = !isResizing && !hideOuterBackground && (
+        showFrostedFrame || (!palette.isTransparentTheme && palette.cardSurface.alpha > 0.02f)
+    )
+    val outerCardBlurred = outerCardHasFrame && LocalWallpaperBlurBackdrop.current != null
     Box(modifier = outerSizeModifier) {
         CompositionLocalProvider(
             LocalDensity provides scaledDensity,
-            LocalNotificationTextDensityApplied provides true
+            LocalNotificationTextDensityApplied provides true,
+            LocalParentHasWallpaperBlur provides outerCardBlurred
         ) {
         Column(
             modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
                 .padding(if (isResizing) 9.dp else outerPaddingDp.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP).dp)
+                .wallpaperBlurBackdrop(
+                    shape = outerShape,
+                    enabled = outerCardHasFrame,
+                    ignoreParentBlur = true
+                )
                 .then(
                     when {
                         isResizing -> Modifier
@@ -1506,6 +1519,7 @@ private fun NotificationsSectionHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .wallpaperBlurBackdrop(shape = headerPillShape, enabled = useGlassHeaderPill)
             .then(
                 if (useGlassHeaderPill) {
                     Modifier.frostedGlassSurface(
@@ -1922,6 +1936,7 @@ private fun GroupedAppNotificationCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .wallpaperBlurBackdrop(shape = shape)
             .then(
                 if (palette.isTransparentTheme) {
                     Modifier.frostedGlassSurface(

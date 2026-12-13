@@ -65,6 +65,9 @@ import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.RecentSearchConfig
 import com.anu.launcher.model.RecentSearchStyleOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalWallpaperBlurStatus
+import com.anu.launcher.ui.theme.WallpaperBlurRepository
+import com.anu.launcher.ui.theme.WallpaperBlurStatus
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.MostUsedConfig
 import com.anu.launcher.model.NotificationWidgetConfig
@@ -95,10 +98,13 @@ internal fun ThemeAndSystemBarsSettingsSection(
     stateHolder: LauncherStateHolder,
     summary: String,
     expanded: Boolean,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    onRequestWallpaperBlurPermission: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     val settings = stateHolder.state.settings
     val palette = LocalLauncherPalette.current
+    val widgetBlurStatus = LocalWallpaperBlurStatus.current
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_wallpaper,
         title = "Theme & Surfaces",
@@ -279,6 +285,56 @@ internal fun ThemeAndSystemBarsSettingsSection(
             checked = settings.showWidgetBorders,
             onCheckedChange = { stateHolder.setShowWidgetBorders(it) }
         )
+
+        Spacer(modifier = Modifier.height(6.dp))
+        SettingToggleRow(
+            title = "Blur wallpaper behind built-in widgets",
+            subtitle = "Automatically blurs your system wallpaper behind Smart Hub and App Drawer widgets",
+            checked = settings.widgetBlurEnabled,
+            onCheckedChange = { enabled ->
+                stateHolder.setWidgetBlurEnabled(enabled)
+                if (enabled && !WallpaperBlurRepository.hasWallpaperReadAccess(context)) {
+                    onRequestWallpaperBlurPermission()
+                }
+            }
+        )
+        if (settings.widgetBlurEnabled) {
+            when (widgetBlurStatus) {
+                WallpaperBlurStatus.PERMISSION_REQUIRED -> {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_wallpaper,
+                        label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            "Grant All Files Access to read system wallpaper"
+                        } else {
+                            "Grant Storage permission to read system wallpaper"
+                        },
+                        tint = palette.warning,
+                        onClick = onRequestWallpaperBlurPermission
+                    )
+                }
+                WallpaperBlurStatus.LIVE_WALLPAPER -> {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Live wallpaper active — automatic blur requires a static wallpaper; using frosted glass tint.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textHint
+                    )
+                }
+                else -> Unit
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            SettingSliderRow(
+                title = "Built-in widget blur radius",
+                subtitle = "Blur strength behind Smart Hub & App Drawer widgets (updates automatically when wallpaper changes)",
+                value = settings.widgetBlurRadiusDp,
+                min = ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP,
+                max = ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP,
+                step = ThemeAppearanceConfig.WIDGET_BLUR_STEP_DP,
+                valueSuffix = "dp",
+                onValueChange = { stateHolder.setWidgetBlurRadiusDp(it) }
+            )
+        }
 
         SettingsGroupSubheader("System Bars")
         SettingToggleRow(

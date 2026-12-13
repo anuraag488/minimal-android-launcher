@@ -588,6 +588,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 onConfigureWeatherClick = { ui.isWeatherConfigOpen = true },
                 onOpenNotificationAccessSettings = callbacks.onOpenNotificationAccessSettings,
                 onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
+                onRequestWallpaperBlurPermission = callbacks.onRequestWallpaperBlurPermission,
                 onRequestContactsPermission = callbacks.onRequestContactsPermission,
                 onBackupLayout = callbacks.onBackupLayout,
                 onRestoreLayout = callbacks.onRestoreLayout,

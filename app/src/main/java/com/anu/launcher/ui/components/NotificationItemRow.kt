@@ -104,6 +104,7 @@ import com.anu.launcher.service.NotificationCallInfo
 import com.anu.launcher.service.NotificationChronometerInfo
 import com.anu.launcher.service.NotificationProgressInfo
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -409,6 +410,7 @@ private fun SwipeableNotificationRowContent(
                 .fillMaxWidth()
                 .offset { IntOffset(if (allowSwipe) offsetX.value.roundToInt() else 0, 0) }
                 .alpha(1f - 0.35f * swipeProgress)
+                .wallpaperBlurBackdrop(shape = cardShape)
                 .clip(cardShape)
                 .background(baseRowBackground)
                 .then(

@@ -14,6 +14,7 @@ import android.content.pm.LauncherApps
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.provider.Settings
@@ -107,6 +108,16 @@ class MainActivity : ComponentActivity() {
         permissionTick++
         if (!granted) {
             showToast("Contacts permission denied")
+        }
+    }
+
+    private val storagePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionTick++
+        themeConfigTick++
+        if (!granted) {
+            showToast("Storage permission needed to blur system wallpaper")
         }
     }
 
@@ -326,7 +337,9 @@ class MainActivity : ComponentActivity() {
                 themeAccent = currentSettings.themeAccent,
                 themeContrast = currentSettings.themeContrast,
                 surfaceOpacityPercent = currentSettings.surfaceOpacityPercent,
-                refreshTick = resumeTick + themeConfigTick
+                widgetBlurEnabled = currentSettings.widgetBlurEnabled,
+                widgetBlurRadiusDp = currentSettings.widgetBlurRadiusDp,
+                refreshTick = resumeTick + themeConfigTick + permissionTick
             ) {
                 LaunchedEffect(pendingCreatedContactResult) {
                     val pending = pendingCreatedContactResult ?: return@LaunchedEffect
@@ -408,6 +421,7 @@ class MainActivity : ComponentActivity() {
                         onOpenWeatherDetails = ::openWeatherDetails,
                         onOpenNotificationAccessSettings = ::openNotificationAccessSettings,
                         onOpenAccessibilitySettings = ::openAccessibilitySettings,
+                        onRequestWallpaperBlurPermission = ::openWallpaperBlurPermissionSettings,
                         onOpenNotification = ::openNotificationContent,
                         onTriggerNotificationAction = ::triggerNotificationAction,
                         onSendDirectReply = ::sendDirectReply,
@@ -1128,6 +1142,31 @@ class MainActivity : ComponentActivity() {
         }
         runCatching { startActivity(intent) }.onFailure {
             showToast("Unable to open Accessibility settings")
+        }
+    }
+
+    private fun openWallpaperBlurPermissionSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (Environment.isExternalStorageManager()) {
+                themeConfigTick++
+                return
+            }
+            val pkgIntent = Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:$packageName")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching { startActivity(pkgIntent) }.onFailure {
+                val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                runCatching { startActivity(fallback) }.onFailure {
+                    showToast("Enable All Files Access in App Settings for wallpaper blur")
+                }
+            }
+        } else {
+            storagePermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
     }
 

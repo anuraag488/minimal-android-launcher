@@ -91,6 +91,7 @@ import com.anu.launcher.ui.screens.DrawerOverflowMenuButton
 import com.anu.launcher.ui.screens.DrawerSortButton
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.TextStyle
 import com.anu.launcher.model.CompactChipMetrics
@@ -790,6 +791,7 @@ internal fun NotificationCardQuickContainerCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .wallpaperBlurBackdrop(shape = shape)
             .then(
                 if (palette.isTransparentTheme) {
                     Modifier.frostedGlassSurface(

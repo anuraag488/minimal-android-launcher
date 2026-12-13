@@ -53,6 +53,7 @@ import com.anu.launcher.data.WeatherSnapshot
 import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.LocalDate
@@ -97,6 +98,7 @@ internal fun WeatherCalendarCombinedCard(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
+            .wallpaperBlurBackdrop(shape = combinedShape, enabled = !isTransparentNonGlass)
             .then(
                 when {
                     palette.isTransparentTheme -> Modifier.frostedGlassSurface(
