@@ -96,6 +96,8 @@ import androidx.compose.ui.text.TextStyle
 import com.anu.launcher.model.CompactChipMetrics
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.FolderSortMode
+import androidx.compose.runtime.LaunchedEffect
+import com.anu.launcher.model.SmartHubWidget
 
 
 class NotificationCardQuickHubBridge(
@@ -109,6 +111,7 @@ class NotificationCardQuickHubBridge(
     val notifiedAppKeys: List<String> = emptyList(),
     val searchPosition: NotificationCardSearchPosition = NotificationCardSearchPosition.OFF,
     val containers: List<NotificationCardItemContainer> = emptyList(),
+    val smartHubWidgets: List<SmartHubWidget> = emptyList(),
     val azPadRows: List<List<DrawerAzPadCell>> = emptyList(),
     val foldersCount: Int = 0,
     val addedItemsCount: Int = 0,
@@ -135,7 +138,13 @@ class NotificationCardQuickHubBridge(
     val onOpenSettings: () -> Unit = {},
     val onBackupLayout: () -> Unit = {},
     val onRestoreLayout: () -> Unit = {},
-    val onManageContainers: () -> Unit = {}
+    val onManageContainers: () -> Unit = {},
+    val onResizeSmartHubWidget: (String, Int) -> Unit = { _, _ -> },
+    val onToggleSmartHubWidgetPadding: (String) -> Unit = {},
+    val onUpdateSmartHubWidget: (SmartHubWidget) -> Unit = {},
+    val onOpenSmartHubWidgetSettings: (Int) -> Unit = {},
+    val onRebindSmartHubWidget: (SmartHubWidget) -> Unit = {},
+    val onDeleteSmartHubWidget: (String) -> Unit = {}
 )
 
 val LocalNotificationCardQuickHubBridge = compositionLocalOf { NotificationCardQuickHubBridge() }
@@ -728,7 +737,20 @@ internal fun NotificationCardQuickContainerCard(
     }
     if (items.isEmpty()) return
 
-    var expanded by remember(container.id) { mutableStateOf(true) }
+    val isLauncherStarted = LocalIsLauncherStarted.current
+    var expanded by remember(container.id, container.autoCollapse, container.showHeader) {
+        mutableStateOf(!(container.autoCollapse && container.showHeader))
+    }
+    LaunchedEffect(isLauncherStarted, container.autoCollapse, container.showHeader) {
+        if (!isLauncherStarted && container.autoCollapse && container.showHeader) {
+            expanded = false
+        }
+    }
+    val onTileActivated: () -> Unit = {
+        if (container.autoCollapse && container.showHeader) {
+            expanded = false
+        }
+    }
     val shape = RoundedCornerShape(cardCornerRadius)
     val onWallpaper = palette.isTransparentTheme || palette.cardSurface.alpha < 0.05f
     val iconShape = bridge.launcherState.settings.iconShape
@@ -806,7 +828,10 @@ internal fun NotificationCardQuickContainerCard(
                                 .onGloballyPositioned { tileBounds = it.boundsInRoot() }
                                 .clip(RoundedCornerShape(12.dp))
                                 .combinedClickable(
-                                    onClick = { triggerQuickHubTileClick(tile, tileBounds, bridge) },
+                                    onClick = {
+                                        onTileActivated()
+                                        triggerQuickHubTileClick(tile, tileBounds, bridge)
+                                    },
                                     onLongClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         triggerQuickHubTileLongPress(tile, tileBounds, bridge)
@@ -864,6 +889,7 @@ internal fun NotificationCardQuickContainerCard(
                                         chipLabelStyle = chipLabelStyle,
                                         badgesByPackage = badgesByPackage,
                                         fillLabelWeight = true,
+                                        onAfterClick = onTileActivated,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -889,7 +915,8 @@ internal fun NotificationCardQuickContainerCard(
                                 chipBg = chipBg,
                                 chipLabelStyle = chipLabelStyle,
                                 badgesByPackage = badgesByPackage,
-                                fillLabelWeight = false
+                                fillLabelWeight = false,
+                                onAfterClick = onTileActivated
                             )
                         }
                     }
@@ -921,7 +948,10 @@ internal fun NotificationCardQuickContainerCard(
                                             .onGloballyPositioned { tileBounds = it.boundsInRoot() }
                                             .clip(RoundedCornerShape(12.dp))
                                             .combinedClickable(
-                                                onClick = { triggerQuickHubTileClick(tile, tileBounds, bridge) },
+                                                onClick = {
+                                                    onTileActivated()
+                                                    triggerQuickHubTileClick(tile, tileBounds, bridge)
+                                                },
                                                 onLongClick = {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                     triggerQuickHubTileLongPress(tile, tileBounds, bridge)
@@ -965,6 +995,7 @@ private fun QuickHubCompactChipItem(
     chipLabelStyle: TextStyle,
     badgesByPackage: Map<String, NotificationBadgeInfo>,
     fillLabelWeight: Boolean,
+    onAfterClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
@@ -992,7 +1023,10 @@ private fun QuickHubCompactChipItem(
             .background(chipBg)
             .border(0.75.dp, palette.borderSubtle, chipShape)
             .combinedClickable(
-                onClick = { triggerQuickHubTileClick(tile, tileBounds, bridge) },
+                onClick = {
+                    onAfterClick()
+                    triggerQuickHubTileClick(tile, tileBounds, bridge)
+                },
                 onLongClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     triggerQuickHubTileLongPress(tile, tileBounds, bridge)

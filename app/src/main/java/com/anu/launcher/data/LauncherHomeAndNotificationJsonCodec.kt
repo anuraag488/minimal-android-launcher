@@ -26,6 +26,7 @@ import com.anu.launcher.model.SmartFolders
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import com.anu.launcher.model.SmartHubWidget
 
 
 internal fun parseHomePagesJson(
@@ -192,6 +193,17 @@ internal fun parseHomeItemsJson(
                         }
                     }.distinct()
                 } else null
+                val hubWidgetIdsOv = if (obj.has("enabledHubWidgetIdsOverride") && !obj.isNull("enabledHubWidgetIdsOverride")) {
+                    val arrWIds = obj.optJSONArray("enabledHubWidgetIdsOverride")
+                    buildList {
+                        if (arrWIds != null) {
+                            for (k in 0 until arrWIds.length()) {
+                                val wid = arrWIds.optString(k)
+                                if (wid.isNotBlank()) add(wid)
+                            }
+                        }
+                    }.distinct()
+                } else null
                 placed.add(
                     HomeItem.NotificationCard(
                         id = id,
@@ -203,7 +215,8 @@ internal fun parseHomeItemsJson(
                         showWeatherCalendarOverride = showWcOv,
                         pinWeatherCalendarOverride = pinWcOv,
                         searchPositionOverride = searchPosOv,
-                        enabledContainerIdsOverride = containerIdsOv
+                        enabledContainerIdsOverride = containerIdsOv,
+                        enabledHubWidgetIdsOverride = hubWidgetIdsOv
                     )
                 )
             }
@@ -316,6 +329,7 @@ internal fun homePagesToJson(
                     if (item.pinWeatherCalendarOverride != null) obj.put("pinWeatherCalendarOverride", item.pinWeatherCalendarOverride)
                     if (item.searchPositionOverride != null) obj.put("searchPositionOverride", item.searchPositionOverride.storageKey)
                     if (item.enabledContainerIdsOverride != null) obj.put("enabledContainerIdsOverride", JSONArray(item.enabledContainerIdsOverride))
+                    if (item.enabledHubWidgetIdsOverride != null) obj.put("enabledHubWidgetIdsOverride", JSONArray(item.enabledHubWidgetIdsOverride))
                 }
                 is HomeItem.AppDrawerWidget -> {
                     obj.put("type", "app_drawer_widget")
@@ -567,7 +581,8 @@ internal fun parseNotificationCardContainersJson(arr: JSONArray?): List<Notifica
                                 if (fid.isNotBlank()) add(fid)
                             }
                         }
-                    }.distinct()
+                    }.distinct(),
+                    autoCollapse = obj.optBoolean("autoCollapse", false)
                 )
             )
         }
@@ -637,8 +652,75 @@ internal fun notificationCardContainersToJson(containers: List<NotificationCardI
             if (container.sourceFolderIds.isNotEmpty()) {
                 put("sourceFolderIds", JSONArray(container.sourceFolderIds))
             }
+            if (container.autoCollapse) {
+                put("autoCollapse", true)
+            }
         }
         containersArr.put(cObj)
     }
     return containersArr
+}
+
+internal fun parseSmartHubWidgetsJson(arr: JSONArray?): List<SmartHubWidget> {
+    return buildList {
+        val wArr = arr ?: return emptyList()
+        for (i in 0 until wArr.length()) {
+            val obj = wArr.optJSONObject(i) ?: continue
+            val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
+            val appWidgetId = obj.optInt("appWidgetId", AppWidgetManager.INVALID_APPWIDGET_ID)
+            val providerComponent = obj.optString("providerComponent").takeIf { it.isNotBlank() }
+            if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID && providerComponent == null) continue
+            val title = obj.optString("title").ifBlank {
+                providerComponent?.substringAfterLast('/')?.substringAfterLast('.') ?: "Widget"
+            }
+            val heightDp = obj.optInt("heightDp", 180).coerceIn(90, 600)
+            val removePadding = if (obj.has("removePadding") && !obj.isNull("removePadding")) {
+                obj.optBoolean("removePadding")
+            } else {
+                null
+            }
+            add(
+                SmartHubWidget(
+                    id = id,
+                    title = title,
+                    appWidgetId = appWidgetId,
+                    heightDp = heightDp,
+                    providerComponent = providerComponent,
+                    removePadding = removePadding,
+                    enabled = obj.optBoolean("enabled", true),
+                    showHeader = obj.optBoolean("showHeader", true),
+                    autoCollapse = obj.optBoolean("autoCollapse", false)
+                )
+            )
+        }
+    }
+}
+
+internal fun smartHubWidgetsToJson(
+    widgets: List<SmartHubWidget>,
+    resolveProvider: ((Int) -> String?)?
+): JSONArray {
+    val arr = JSONArray()
+    widgets.forEach { w ->
+        val provider = w.providerComponent ?: resolveProvider?.invoke(w.appWidgetId)
+        val obj = JSONObject().apply {
+            put("id", w.id)
+            put("title", w.title)
+            put("appWidgetId", w.appWidgetId)
+            put("heightDp", w.heightDp.coerceIn(90, 600))
+            if (!provider.isNullOrBlank()) {
+                put("providerComponent", provider)
+            }
+            if (w.removePadding != null) {
+                put("removePadding", w.removePadding)
+            }
+            put("enabled", w.enabled)
+            put("showHeader", w.showHeader)
+            if (w.autoCollapse) {
+                put("autoCollapse", true)
+            }
+        }
+        arr.put(obj)
+    }
+    return arr
 }

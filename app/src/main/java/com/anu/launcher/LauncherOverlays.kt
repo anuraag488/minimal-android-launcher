@@ -1247,14 +1247,14 @@ internal fun LauncherInWindowOverlays(
                     }
                     val togglePerWidgetOverride = item.showWeatherCalendarOverride != null || hubCount > 1
                     WidgetOptionsOverlay(
-                        title = "Notifications, Weather & Calendar",
+                        title = "Smart Hub",
                         spanSubtitle = if (item.hasCustomOverrides) "$spanSub • Custom" else spanSub,
                         anchorRect = anchor,
                         onDismiss = { ui.widgetMenuTargetId = null },
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
                         onCustomizeHubWidget = { ui.configuringNotificationCardId = item.id },
                         onWidgetSettings = { ui.openSettings(LauncherSettingsSection.NOTIFICATIONS) },
-                        widgetSettingsLabel = "Notification & card settings",
+                        widgetSettingsLabel = "Smart Hub & notification settings",
                         onManageQuickContainers = { ui.isNotificationContainersOpen = true },
                         onNotificationHistory = { ui.isNotificationHistoryOpen = true },
                         isWeatherCalendarVisible = wcVisible,
@@ -1267,11 +1267,12 @@ internal fun LauncherInWindowOverlays(
                                     showWeatherCalendarOverride = nextVisible,
                                     pinWeatherCalendarOverride = item.pinWeatherCalendarOverride,
                                     searchPositionOverride = item.searchPositionOverride,
-                                    enabledContainerIdsOverride = item.enabledContainerIdsOverride
+                                    enabledContainerIdsOverride = item.enabledContainerIdsOverride,
+                                    enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride
                                 )
                                 callbacks.onShowToast(
-                                    if (nextVisible) "Weather & Calendar shown on this widget"
-                                    else "Weather & Calendar hidden on this widget"
+                                    if (nextVisible) "Weather & Calendar shown on this Smart Hub"
+                                    else "Weather & Calendar hidden on this Smart Hub"
                                 )
                             } else {
                                 stateHolder.setShowWeatherCalendarCard(nextVisible)
@@ -1285,7 +1286,7 @@ internal fun LauncherInWindowOverlays(
                             if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
                             NotificationUiRuntimeStore.clearCard(context, item.id)
                             stateHolder.removeHomeItem(item.id)
-                            callbacks.onShowToast("Notification widget removed")
+                            callbacks.onShowToast("Smart Hub removed")
                         }
                     )
                 }

@@ -1181,6 +1181,7 @@ internal fun LauncherRoot(
             notifiedAppKeys = notifiedAppKeys,
             searchPosition = launcherState.settings.notificationCardSearchPosition,
             containers = launcherState.notificationCardContainers,
+            smartHubWidgets = launcherState.smartHubWidgets,
             azPadRows = notifCardAzPadRows,
             foldersCount = launcherState.drawerFolderIds.size,
             addedItemsCount = addedCount,
@@ -1291,7 +1292,20 @@ internal fun LauncherRoot(
             onOpenSettings = { ui.openSettings(LauncherSettingsSection.NOTIFICATIONS) },
             onBackupLayout = callbacks.onBackupLayout,
             onRestoreLayout = callbacks.onRestoreLayout,
-            onManageContainers = { ui.isNotificationContainersOpen = true }
+            onManageContainers = { ui.isNotificationContainersOpen = true },
+            onResizeSmartHubWidget = { hwId, delta -> stateHolder.resizeSmartHubWidget(hwId, delta) },
+            onToggleSmartHubWidgetPadding = { hwId -> stateHolder.toggleSmartHubWidgetPadding(hwId) },
+            onUpdateSmartHubWidget = { hw -> stateHolder.updateSmartHubWidget(hw) },
+            onOpenSmartHubWidgetSettings = { appWidgetId -> callbacks.onOpenWidgetSettings(appWidgetId) },
+            onRebindSmartHubWidget = { hw ->
+                hw.providerComponent?.let { comp ->
+                    callbacks.onRequestRebindWidget(comp, WidgetDestination.RebindSmartHubWidget(hw.id))
+                }
+            },
+            onDeleteSmartHubWidget = { hwId ->
+                stateHolder.deleteSmartHubWidget(hwId)
+                callbacks.onShowToast("Removed widget from Smart Hub")
+            }
         )
     }
 

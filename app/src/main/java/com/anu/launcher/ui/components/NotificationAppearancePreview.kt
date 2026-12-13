@@ -1036,8 +1036,8 @@ internal fun NotificationAppearanceControls(
     )
 
     SettingSliderRow(
-        title = "Notification card padding",
-        subtitle = "Inner padding around content inside the Notification widget (0dp = flush edges)",
+        title = "Smart Hub card padding",
+        subtitle = "Inner padding around content inside Smart Hub (0dp = flush edges)",
         value = settings.notificationCardPaddingDp,
         min = NotificationWidgetConfig.MIN_CARD_PADDING_DP,
         max = NotificationWidgetConfig.MAX_CARD_PADDING_DP,
@@ -1049,8 +1049,8 @@ internal fun NotificationAppearanceControls(
     Spacer(modifier = Modifier.height(6.dp))
 
     SettingToggleRow(
-        title = "Hide Notification widget background",
-        subtitle = "Remove the outer widget frame & border and make the Notifications header row background transparent",
+        title = "Hide Smart Hub background",
+        subtitle = "Remove the outer Smart Hub frame & border and make the Notifications header row background transparent",
         checked = settings.hideNotificationCardBackground,
         onCheckedChange = { stateHolder.setHideNotificationCardBackground(it) }
     )

@@ -417,6 +417,7 @@ class LauncherStorage(context: Context) {
 
         val notificationRules = parseNotificationRulesJson(root.optJSONArray("notificationRules"))
         val notificationCardContainers = parseNotificationCardContainersJson(root.optJSONArray("notificationCardContainers"))
+        val smartHubWidgets = parseSmartHubWidgetsJson(root.optJSONArray("smartHubWidgets"))
 
         val rememberedAppLabels = linkedMapOf<String, String>()
         val remObj = root.optJSONObject("rememberedAppLabels")
@@ -449,7 +450,8 @@ class LauncherStorage(context: Context) {
             rememberedAppLabels = rememberedAppLabels,
             recentSearchItems = recentSearchItems,
             notificationRules = notificationRules,
-            notificationCardContainers = notificationCardContainers
+            notificationCardContainers = notificationCardContainers,
+            smartHubWidgets = smartHubWidgets
         )
     }
 
@@ -607,6 +609,9 @@ class LauncherStorage(context: Context) {
 
         root.put("notificationRules", notificationRulesToJson(state.notificationRules))
         root.put("notificationCardContainers", notificationCardContainersToJson(state.notificationCardContainers))
+        if (state.smartHubWidgets.isNotEmpty()) {
+            root.put("smartHubWidgets", smartHubWidgetsToJson(state.smartHubWidgets, resolveProvider))
+        }
 
         return root
     }

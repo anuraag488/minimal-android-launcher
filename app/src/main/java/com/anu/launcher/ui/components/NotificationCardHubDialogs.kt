@@ -60,12 +60,28 @@ import com.anu.launcher.model.NotificationCardItemContainer
 import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import java.util.UUID
+import com.anu.launcher.model.SmartHubSectionKeys
+import com.anu.launcher.model.SmartHubWidget
 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NotificationCardContainersSheetDialog(
     containers: List<NotificationCardItemContainer>,
+    hubWidgets: List<SmartHubWidget> = emptyList(),
+    sectionOrder: List<String> = emptyList(),
+    showWeatherCalendar: Boolean = true,
+    showNotifications: Boolean = true,
+    pinWeatherCalendar: Boolean = false,
+    onToggleWeatherCalendar: (Boolean) -> Unit = {},
+    onToggleNotifications: (Boolean) -> Unit = {},
+    onMoveSection: (String, Int) -> Unit = { _, _ -> },
+    onResetSectionOrder: () -> Unit = {},
+    onAddThirdPartyWidget: () -> Unit = {},
+    onUpdateHubWidget: (SmartHubWidget) -> Unit = {},
+    onToggleHubWidget: (String, Boolean) -> Unit = { _, _ -> },
+    onDeleteHubWidget: (String) -> Unit = {},
+    onOpenHubWidgetSettings: (Int) -> Unit = {},
     onDismiss: () -> Unit,
     onCreatePreset: (NotificationCardItemContainer) -> Unit,
     onCreateCustom: () -> Unit,
@@ -81,6 +97,23 @@ fun NotificationCardContainersSheetDialog(
         allFolders.values.sortedBy { it.name.lowercase() }
     }
     var showQuickFolderPicker by remember { mutableStateOf(false) }
+    var editingHubWidgetId by remember { mutableStateOf<String?>(null) }
+    val containersById = remember(containers) { containers.associateBy { it.id } }
+    val widgetsById = remember(hubWidgets) { hubWidgets.associateBy { it.id } }
+    val orderedTokens = remember(sectionOrder, containers, hubWidgets) {
+        SmartHubSectionKeys.sanitizeOrder(
+            rawOrder = sectionOrder,
+            containerIds = containers.map { it.id },
+            widgetIds = hubWidgets.map { it.id }
+        )
+    }
+    val defaultOrder = remember(containers, hubWidgets) {
+        SmartHubSectionKeys.sanitizeOrder(
+            rawOrder = emptyList(),
+            containerIds = containers.map { it.id },
+            widgetIds = hubWidgets.map { it.id }
+        )
+    }
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
@@ -113,13 +146,13 @@ fun NotificationCardContainersSheetDialog(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Quick Item Containers",
+                            text = "Smart Hub Sections & Widgets",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Show Pinned, Most Used, Recently Used & Folder contents in widget",
+                            text = "Reorder Weather, Notifications, containers & 3rd-party widgets",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted
                         )
@@ -204,6 +237,10 @@ fun NotificationCardContainersSheetDialog(
                         )
                     )
                 }
+                QuickContainerPresetChip("+ 3rd-Party Widget", highlighted = true) {
+                    onDismiss()
+                    onAddThirdPartyWidget()
+                }
                 QuickContainerPresetChip("+ Custom", highlighted = true, onClick = onCreateCustom)
             }
 
@@ -281,176 +318,434 @@ fun NotificationCardContainersSheetDialog(
             HorizontalDivider(color = palette.divider)
             Spacer(modifier = Modifier.height(8.dp))
 
-            if (containers.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(140.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No containers yet. Tap a preset or + Custom above to add one.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textMuted
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .heightIn(max = 420.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    itemsIndexed(containers, key = { _, item -> item.id }) { idx, container ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
-                                .clickable { onEditContainer(container) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                itemsIndexed(orderedTokens, key = { _, tok -> tok }) { idx, token ->
+                    val canMoveUp = idx > 0
+                    val canMoveDown = idx < orderedTokens.lastIndex
+                    when {
+                        token == SmartHubSectionKeys.WEATHER_CALENDAR -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(palette.cardSurfaceSubtle)
+                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = container.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_weather),
+                                        contentDescription = null,
+                                        tint = palette.primary,
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                    val sourceLabelOf: (NotificationCardContainerSource) -> String = { src ->
-                                        if (src == NotificationCardContainerSource.FOLDER_CONTENTS && container.sourceFolderIds.isNotEmpty()) {
-                                            val names = container.sourceFolderIds.mapNotNull { allFolders[it]?.name }
-                                            when (names.size) {
-                                                0 -> src.label
-                                                1 -> "Folder: ${names.first()}"
-                                                else -> "Folders: ${names.take(2).joinToString(", ")}" + if (names.size > 2) " +${names.size - 2}" else ""
-                                            }
-                                        } else {
-                                            src.label
-                                        }
-                                    }
-                                    val sourcesDesc = if (container.sources.size >= 2 && container.sourceMaxItems.isNotEmpty()) {
-                                        container.sources.joinToString(" + ") { src ->
-                                            val lbl = sourceLabelOf(src)
-                                            val q = container.sourceMaxItems[src]
-                                            if (q != null) {
-                                                val qLabel = if (container.maxItems == 0 && q == 0) "All" else "$q"
-                                                "$lbl ($qLabel)"
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Weather & Calendar",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.textPrimary
+                                        )
+                                        Text(
+                                            text = if (pinWeatherCalendar) {
+                                                "Built-in • Pinned at top (unpin in Settings to reorder freely)"
                                             } else {
-                                                lbl
-                                            }
-                                        }
-                                    } else {
-                                        container.sources.joinToString(" + ", transform = sourceLabelOf)
+                                                "Built-in section • Reorder freely in Smart Hub"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textMuted
+                                        )
                                     }
-                                    val styleDesc = when (container.style) {
-                                        NotificationCardContainerStyle.GRID -> "${container.columns} cols"
-                                        NotificationCardContainerStyle.HORIZONTAL_ROW -> "Horizontal strip"
-                                        NotificationCardContainerStyle.CHIPS -> buildString {
-                                            append("Chips")
-                                            val parts = buildList {
-                                                container.chipSizePercent?.let { add("$it%") }
-                                                if (container.chipColumns > CompactChipConfig.AUTO_COLUMNS) {
-                                                    add("${container.chipColumns} cols")
+                                    Switch(
+                                        checked = showWeatherCalendar,
+                                        onCheckedChange = onToggleWeatherCalendar
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (canMoveUp) {
+                                        IconButton(
+                                            onClick = { onMoveSection(token, -1) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_arrow_up),
+                                                contentDescription = "Move up",
+                                                tint = palette.textSecondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    if (canMoveDown) {
+                                        IconButton(
+                                            onClick = { onMoveSection(token, +1) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_arrow_down),
+                                                contentDescription = "Move down",
+                                                tint = palette.textSecondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        token == SmartHubSectionKeys.NOTIFICATIONS -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(palette.cardSurfaceSubtle)
+                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_notifications),
+                                        contentDescription = null,
+                                        tint = palette.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Notifications",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.textPrimary
+                                        )
+                                        Text(
+                                            text = "Built-in section • Live notifications & media controls",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textMuted
+                                        )
+                                    }
+                                    Switch(
+                                        checked = showNotifications,
+                                        onCheckedChange = onToggleNotifications
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (canMoveUp) {
+                                        IconButton(
+                                            onClick = { onMoveSection(token, -1) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_arrow_up),
+                                                contentDescription = "Move up",
+                                                tint = palette.textSecondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    if (canMoveDown) {
+                                        IconButton(
+                                            onClick = { onMoveSection(token, +1) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_arrow_down),
+                                                contentDescription = "Move down",
+                                                tint = palette.textSecondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        SmartHubSectionKeys.containerIdFrom(token) != null -> {
+                            val cid = SmartHubSectionKeys.containerIdFrom(token)!!
+                            val container = containersById[cid]
+                            if (container != null) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(palette.cardSurfaceSubtle)
+                                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                                        .clickable { onEditContainer(container) }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = container.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = palette.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val sourceLabelOf: (NotificationCardContainerSource) -> String = { src ->
+                                                if (src == NotificationCardContainerSource.FOLDER_CONTENTS && container.sourceFolderIds.isNotEmpty()) {
+                                                    val names = container.sourceFolderIds.mapNotNull { allFolders[it]?.name }
+                                                    when (names.size) {
+                                                        0 -> src.label
+                                                        1 -> "Folder: ${names.first()}"
+                                                        else -> "Folders: ${names.take(2).joinToString(", ")}" + if (names.size > 2) " +${names.size - 2}" else ""
+                                                    }
+                                                } else {
+                                                    src.label
                                                 }
                                             }
-                                            if (parts.isNotEmpty()) {
-                                                append(" (${parts.joinToString(" • ")})")
+                                            val sourcesDesc = if (container.sources.size >= 2 && container.sourceMaxItems.isNotEmpty()) {
+                                                container.sources.joinToString(" + ") { src ->
+                                                    val lbl = sourceLabelOf(src)
+                                                    val q = container.sourceMaxItems[src]
+                                                    if (q != null) {
+                                                        val qLabel = if (container.maxItems == 0 && q == 0) "All" else "$q"
+                                                        "$lbl ($qLabel)"
+                                                    } else {
+                                                        lbl
+                                                    }
+                                                }
+                                            } else {
+                                                container.sources.joinToString(" + ", transform = sourceLabelOf)
+                                            }
+                                            val styleDesc = when (container.style) {
+                                                NotificationCardContainerStyle.GRID -> "${container.columns} cols"
+                                                NotificationCardContainerStyle.HORIZONTAL_ROW -> "Horizontal strip"
+                                                NotificationCardContainerStyle.CHIPS -> buildString {
+                                                    append("Chips")
+                                                    val parts = buildList {
+                                                        container.chipSizePercent?.let { add("$it%") }
+                                                        if (container.chipColumns > CompactChipConfig.AUTO_COLUMNS) {
+                                                            add("${container.chipColumns} cols")
+                                                        }
+                                                    }
+                                                    if (parts.isNotEmpty()) {
+                                                        append(" (${parts.joinToString(" • ")})")
+                                                    }
+                                                }
+                                            }
+                                            val maxDesc = if (container.maxItems == 0) "All" else "Max ${container.maxItems}"
+                                            val sortDesc = if (container.sortMode != NotificationCardContainerSortMode.SOURCE_ORDER) {
+                                                " • ${container.sortMode.label}"
+                                            } else {
+                                                ""
+                                            }
+                                            val exDesc = when {
+                                                container.excludeShownAbove && (
+                                                    container.excludedContainerIds.isNotEmpty() ||
+                                                        container.excludedSources.isNotEmpty() ||
+                                                        container.excludeHomeApps ||
+                                                        container.excludeFolderItems ||
+                                                        container.excludedItemTokens.isNotEmpty()
+                                                    ) -> " • Dedup + filters"
+                                                container.excludeShownAbove -> " • Dedup above"
+                                                container.hasAnyExclusion -> " • Filtered"
+                                                else -> ""
+                                            }
+                                            val foldDesc = if (container.autoCollapse && container.showHeader) " • Auto-collapse" else ""
+                                            Text(
+                                                text = "$sourcesDesc • $styleDesc$sortDesc$exDesc$foldDesc • $maxDesc",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.textMuted,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Switch(
+                                            checked = container.enabled,
+                                            onCheckedChange = { onToggleContainer(container.id, it) }
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (canMoveUp) {
+                                            IconButton(
+                                                onClick = { onMoveSection(token, -1) },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_arrow_up),
+                                                    contentDescription = "Move up",
+                                                    tint = palette.textSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
                                             }
                                         }
+                                        if (canMoveDown) {
+                                            IconButton(
+                                                onClick = { onMoveSection(token, +1) },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_arrow_down),
+                                                    contentDescription = "Move down",
+                                                    tint = palette.textSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = { onEditContainer(container) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_edit),
+                                                contentDescription = "Edit container",
+                                                tint = palette.textSecondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onDeleteContainer(container.id) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_delete),
+                                                contentDescription = "Delete container",
+                                                tint = palette.danger,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
-                                    val maxDesc = if (container.maxItems == 0) "All" else "Max ${container.maxItems}"
-                                    val sortDesc = if (container.sortMode != NotificationCardContainerSortMode.SOURCE_ORDER) {
-                                        " • ${container.sortMode.label}"
-                                    } else {
-                                        ""
-                                    }
-                                    val exDesc = when {
-                                        container.excludeShownAbove && (
-                                            container.excludedContainerIds.isNotEmpty() ||
-                                                container.excludedSources.isNotEmpty() ||
-                                                container.excludeHomeApps ||
-                                                container.excludeFolderItems ||
-                                                container.excludedItemTokens.isNotEmpty()
-                                            ) -> " • Dedup + filters"
-                                        container.excludeShownAbove -> " • Dedup above"
-                                        container.hasAnyExclusion -> " • Filtered"
-                                        else -> ""
-                                    }
-                                    Text(
-                                        text = "$sourcesDesc • $styleDesc$sortDesc$exDesc • $maxDesc",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textMuted,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
                                 }
-                                Switch(
-                                    checked = container.enabled,
-                                    onCheckedChange = { onToggleContainer(container.id, it) }
-                                )
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (idx > 0) {
-                                    IconButton(
-                                        onClick = { onMoveContainer(container.id, -1) },
-                                        modifier = Modifier.size(28.dp)
+                        }
+
+                        SmartHubSectionKeys.widgetIdFrom(token) != null -> {
+                            val wid = SmartHubSectionKeys.widgetIdFrom(token)!!
+                            val hw = widgetsById[wid]
+                            if (hw != null) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(palette.cardSurfaceSubtle)
+                                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                                        .clickable { editingHubWidgetId = hw.id }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
-                                            painter = painterResource(R.drawable.ic_arrow_up),
-                                            contentDescription = "Move up",
-                                            tint = palette.textSecondary,
-                                            modifier = Modifier.size(16.dp)
+                                            painter = painterResource(R.drawable.ic_widgets),
+                                            contentDescription = null,
+                                            tint = palette.secondary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = hw.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = palette.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val wMeta = buildList {
+                                                add("3rd-party widget")
+                                                add("${hw.heightDp}dp")
+                                                if (!hw.showHeader) add("No header")
+                                                if (hw.autoCollapse && hw.showHeader) add("Auto-collapse")
+                                                if (hw.removePadding == true) add("0dp pad")
+                                            }.joinToString(" • ")
+                                            Text(
+                                                text = wMeta,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.textMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Switch(
+                                            checked = hw.enabled,
+                                            onCheckedChange = { onToggleHubWidget(hw.id, it) }
                                         )
                                     }
-                                }
-                                if (idx < containers.lastIndex) {
-                                    IconButton(
-                                        onClick = { onMoveContainer(container.id, +1) },
-                                        modifier = Modifier.size(28.dp)
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_arrow_down),
-                                            contentDescription = "Move down",
-                                            tint = palette.textSecondary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
+                                        if (canMoveUp) {
+                                            IconButton(
+                                                onClick = { onMoveSection(token, -1) },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_arrow_up),
+                                                    contentDescription = "Move up",
+                                                    tint = palette.textSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        if (canMoveDown) {
+                                            IconButton(
+                                                onClick = { onMoveSection(token, +1) },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_arrow_down),
+                                                    contentDescription = "Move down",
+                                                    tint = palette.textSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = { editingHubWidgetId = hw.id },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_edit),
+                                                contentDescription = "Edit widget",
+                                                tint = palette.textSecondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onDeleteHubWidget(hw.id) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_delete),
+                                                contentDescription = "Delete widget",
+                                                tint = palette.danger,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
-                                }
-                                IconButton(
-                                    onClick = { onEditContainer(container) },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_edit),
-                                        contentDescription = "Edit container",
-                                        tint = palette.textSecondary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onDeleteContainer(container.id) },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_delete),
-                                        contentDescription = "Delete container",
-                                        tint = palette.danger,
-                                        modifier = Modifier.size(16.dp)
-                                    )
                                 }
                             }
                         }
@@ -461,10 +756,171 @@ fun NotificationCardContainersSheetDialog(
             Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                if (orderedTokens != defaultOrder) {
+                    TextButton(onClick = onResetSectionOrder) {
+                        Text("Reset order", color = palette.textSecondary)
+                    }
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
+                }
                 TextButton(onClick = onDismiss) {
                     Text(stringResource(R.string.done))
+                }
+            }
+        }
+    }
+
+    editingHubWidgetId?.let { editId ->
+        val targetWidget = widgetsById[editId]
+        if (targetWidget == null) {
+            editingHubWidgetId = null
+        } else {
+            SmartHubWidgetEditorDialog(
+                widget = targetWidget,
+                onDismiss = { editingHubWidgetId = null },
+                onOpenWidgetSettings = {
+                    editingHubWidgetId = null
+                    onOpenHubWidgetSettings(targetWidget.appWidgetId)
+                },
+                onSave = { updated ->
+                    onUpdateHubWidget(updated)
+                    editingHubWidgetId = null
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SmartHubWidgetEditorDialog(
+    widget: SmartHubWidget,
+    onDismiss: () -> Unit,
+    onOpenWidgetSettings: () -> Unit,
+    onSave: (SmartHubWidget) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    var title by remember(widget.id) { mutableStateOf(widget.title) }
+    var heightDp by remember(widget.id) { mutableIntStateOf(widget.heightDp.coerceIn(90, 600)) }
+    var showHeader by remember(widget.id) { mutableStateOf(widget.showHeader) }
+    var autoCollapse by remember(widget.id) { mutableStateOf(widget.autoCollapse && widget.showHeader) }
+    var zeroPadding by remember(widget.id) { mutableStateOf(widget.removePadding == true) }
+    var enabled by remember(widget.id) { mutableStateOf(widget.enabled) }
+
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.80f
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Edit Smart Hub Widget",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary
+                )
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.cancel),
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            HorizontalDivider(color = palette.divider)
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Widget header title") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            SettingSliderRow(
+                title = "Widget height",
+                subtitle = "Vertical height of this widget inside Smart Hub",
+                value = heightDp,
+                min = 90,
+                max = 600,
+                step = 15,
+                valueSuffix = "dp",
+                onValueChange = { heightDp = it }
+            )
+            SettingToggleRow(
+                title = "Show widget header",
+                subtitle = "Display collapsible title bar above this widget",
+                checked = showHeader,
+                onCheckedChange = {
+                    showHeader = it
+                    if (!it) autoCollapse = false
+                }
+            )
+            SettingToggleRow(
+                title = "Auto-collapse widget",
+                subtitle = "Start collapsed and fold back automatically when returning Home",
+                checked = autoCollapse,
+                onCheckedChange = {
+                    autoCollapse = it
+                    if (it) showHeader = true
+                }
+            )
+            SettingToggleRow(
+                title = "Edge-to-edge (0dp padding)",
+                subtitle = "Remove inner frame padding around this widget",
+                checked = zeroPadding,
+                onCheckedChange = { zeroPadding = it }
+            )
+            SettingToggleRow(
+                title = "Enabled",
+                subtitle = "Show this widget inside Smart Hub",
+                checked = enabled,
+                onCheckedChange = { enabled = it }
+            )
+            HorizontalDivider(color = palette.divider)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onOpenWidgetSettings) {
+                    Text("Widget settings", color = palette.primary)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    TextButton(
+                        onClick = {
+                            onSave(
+                                widget.copy(
+                                    title = title.trim().ifEmpty { widget.title },
+                                    heightDp = heightDp.coerceIn(90, 600),
+                                    showHeader = showHeader,
+                                    autoCollapse = autoCollapse && showHeader,
+                                    removePadding = if (zeroPadding) true else null,
+                                    enabled = enabled
+                                )
+                            )
+                        }
+                    ) {
+                        Text(
+                            text = stringResource(R.string.save),
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.primary
+                        )
+                    }
                 }
             }
         }
@@ -528,6 +984,7 @@ fun NotificationCardContainerEditorDialog(
         mutableIntStateOf(existing?.maxItems ?: NotificationCardContainerConfig.DEFAULT_MAX_ITEMS)
     }
     var showHeader by remember(existing) { mutableStateOf(existing?.showHeader ?: true) }
+    var autoCollapse by remember(existing) { mutableStateOf((existing?.autoCollapse ?: false) && (existing?.showHeader ?: true)) }
     var manualTokens by remember(existing) { mutableStateOf(existing?.manualItemTokens ?: emptyList()) }
     var sortMode by remember(existing) {
         mutableStateOf(existing?.sortMode ?: NotificationCardContainerSortMode.SOURCE_ORDER)
@@ -1870,12 +2327,25 @@ fun NotificationCardContainerEditorDialog(
                     title = "Show container header",
                     subtitle = "Show collapsible title bar with item count above this container",
                     checked = showHeader,
-                    onCheckedChange = { showHeader = it }
+                    onCheckedChange = {
+                        showHeader = it
+                        if (!it) autoCollapse = false
+                    }
+                )
+
+                SettingToggleRow(
+                    title = "Auto-collapse container",
+                    subtitle = "Start collapsed and automatically collapse after launching an item or returning Home",
+                    checked = autoCollapse,
+                    onCheckedChange = {
+                        autoCollapse = it
+                        if (it) showHeader = true
+                    }
                 )
 
                 SettingToggleRow(
                     title = "Enabled",
-                    subtitle = "Display this container inside the Notification widget",
+                    subtitle = "Display this container inside Smart Hub",
                     checked = enabled,
                     onCheckedChange = { enabled = it }
                 )
@@ -1946,7 +2416,8 @@ fun NotificationCardContainerEditorDialog(
                                     selectedSourceFolderIds.distinct()
                                 } else {
                                     emptyList()
-                                }
+                                },
+                                autoCollapse = autoCollapse && showHeader
                             )
                         )
                     }
@@ -1966,6 +2437,7 @@ fun NotificationCardContainerEditorDialog(
 fun NotificationCardHubConfigDialog(
     card: HomeItem.NotificationCard,
     allContainers: List<NotificationCardItemContainer>,
+    allHubWidgets: List<SmartHubWidget> = emptyList(),
     globalShowNotifications: Boolean,
     globalShowWeatherCalendar: Boolean,
     globalPinWeatherCalendar: Boolean,
@@ -1977,7 +2449,8 @@ fun NotificationCardHubConfigDialog(
         showWeatherCalendarOverride: Boolean?,
         pinWeatherCalendarOverride: Boolean?,
         searchPositionOverride: NotificationCardSearchPosition?,
-        enabledContainerIdsOverride: List<String>?
+        enabledContainerIdsOverride: List<String>?,
+        enabledHubWidgetIdsOverride: List<String>?
     ) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -1989,6 +2462,12 @@ fun NotificationCardHubConfigDialog(
     var selectedContainerIds by remember(card.id) {
         mutableStateOf(
             card.enabledContainerIdsOverride ?: allContainers.filter { it.enabled }.map { it.id }
+        )
+    }
+    var useCustomWidgets by remember(card.id) { mutableStateOf(card.enabledHubWidgetIdsOverride != null) }
+    var selectedHubWidgetIds by remember(card.id) {
+        mutableStateOf(
+            card.enabledHubWidgetIdsOverride ?: allHubWidgets.filter { it.enabled }.map { it.id }
         )
     }
 
@@ -2023,13 +2502,13 @@ fun NotificationCardHubConfigDialog(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Customize This Hub Widget",
+                            text = "Customize This Smart Hub",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Override sections & containers for this widget instance only",
+                            text = "Override sections, containers & widgets for this Smart Hub instance only",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted
                         )
@@ -2215,6 +2694,73 @@ fun NotificationCardHubConfigDialog(
                         }
                     }
                 }
+
+                if (allHubWidgets.isNotEmpty()) {
+                    HorizontalDivider(color = palette.divider)
+                    SettingToggleRow(
+                        title = "Custom 3rd-Party Widgets",
+                        subtitle = if (useCustomWidgets) {
+                            "Choose which 3rd-party widgets appear in this Smart Hub"
+                        } else {
+                            "Showing all globally enabled widgets (${allHubWidgets.count { it.enabled }})"
+                        },
+                        checked = useCustomWidgets,
+                        onCheckedChange = { useCustomWidgets = it }
+                    )
+                    if (useCustomWidgets) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.cardSurfaceSubtle)
+                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                .padding(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            allHubWidgets.forEach { hw ->
+                                val isSel = hw.id in selectedHubWidgetIds
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            selectedHubWidgetIds = if (isSel) {
+                                                selectedHubWidgetIds - hw.id
+                                            } else {
+                                                selectedHubWidgetIds + hw.id
+                                            }
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = isSel,
+                                        onCheckedChange = { checked ->
+                                            selectedHubWidgetIds = if (checked) {
+                                                (selectedHubWidgetIds + hw.id).distinct()
+                                            } else {
+                                                selectedHubWidgetIds - hw.id
+                                            }
+                                        }
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = hw.title,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = palette.textPrimary
+                                        )
+                                        Text(
+                                            text = "3rd-party widget • ${hw.heightDp}dp",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textMuted
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -2233,6 +2779,8 @@ fun NotificationCardHubConfigDialog(
                         searchPosOv = null
                         useCustomContainers = false
                         selectedContainerIds = allContainers.filter { it.enabled }.map { it.id }
+                        useCustomWidgets = false
+                        selectedHubWidgetIds = allHubWidgets.filter { it.enabled }.map { it.id }
                     }
                 ) {
                     Text("Reset to global", color = palette.textSecondary)
@@ -2249,7 +2797,8 @@ fun NotificationCardHubConfigDialog(
                                 showWcOv,
                                 pinWcOv,
                                 searchPosOv,
-                                if (useCustomContainers) selectedContainerIds else null
+                                if (useCustomContainers) selectedContainerIds else null,
+                                if (useCustomWidgets) selectedHubWidgetIds else null
                             )
                         }
                     ) {

@@ -78,6 +78,10 @@ import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.widget.LauncherAppWidgetHostView
 import kotlin.math.roundToInt
 import android.appwidget.AppWidgetProviderInfo
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.unit.Dp
+import com.anu.launcher.model.SmartHubWidget
+import com.anu.launcher.ui.theme.frostedGlassSurface
 
 val LocalWidgetThemeEpoch = compositionLocalOf { 0 }
 
@@ -87,7 +91,7 @@ private class WidgetLongPressTouchGuard {
 }
 
 @Composable
-private fun AppWidgetHostContent(
+internal fun AppWidgetHostContent(
     appWidgetId: Int,
     providerInfo: AppWidgetProviderInfo,
     appWidgetHost: LauncherAppWidgetHost,
@@ -578,6 +582,269 @@ fun FolderWidgetCard(
                     isDark = palette.isDark,
                     onLongPress = onLongPress
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun SmartHubAppWidgetCard(
+    hubWidget: SmartHubWidget,
+    appWidgetHost: LauncherAppWidgetHost,
+    appWidgetManager: AppWidgetManager,
+    cardCornerRadius: Dp,
+    defaultPaddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
+    onLongPressCard: () -> Unit,
+    onResizeDeltaDp: (Int) -> Unit,
+    onWidgetSettingsClick: () -> Unit,
+    onToggleRemovePadding: () -> Unit,
+    onToggleAutoCollapse: () -> Unit,
+    onRebindWidgetClick: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val isLauncherStarted = LocalIsLauncherStarted.current
+    val providerInfo = remember(hubWidget.appWidgetId) {
+        if (hubWidget.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            null
+        } else {
+            appWidgetManager.getAppWidgetInfo(hubWidget.appWidgetId)
+        }
+    }
+    val hasWidgetSettings = providerInfo?.configure != null
+    var expanded by remember(hubWidget.id, hubWidget.autoCollapse, hubWidget.showHeader) {
+        mutableStateOf(!(hubWidget.autoCollapse && hubWidget.showHeader))
+    }
+    var isEditing by remember(hubWidget.id) { mutableStateOf(false) }
+
+    LaunchedEffect(isLauncherStarted, hubWidget.autoCollapse, hubWidget.showHeader) {
+        if (!isLauncherStarted && hubWidget.autoCollapse && hubWidget.showHeader) {
+            expanded = false
+            isEditing = false
+        }
+    }
+
+    val effectivePadDp = when (hubWidget.removePadding) {
+        true -> 0
+        false -> defaultPaddingDp.takeIf { it > 0 } ?: LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
+        null -> defaultPaddingDp
+    }.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP)
+    val isZeroPadding = effectivePadDp == 0
+    val cardShape = RoundedCornerShape(cardCornerRadius)
+    val hasCardFrame = hubWidget.showHeader || isEditing || !isZeroPadding
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                when {
+                    isEditing -> Modifier
+                        .clip(cardShape)
+                        .background(palette.cardSurfaceElevated)
+                        .border(1.5.dp, palette.primary, cardShape)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                    hasCardFrame && palette.isTransparentTheme -> Modifier
+                        .frostedGlassSurface(
+                            palette = palette,
+                            shape = cardShape,
+                            surfaceColor = palette.cardSurfaceSubtle,
+                            borderWidth = 0.75.dp,
+                            elevatedSheen = false
+                        )
+                        .padding(
+                            horizontal = if (isZeroPadding) 0.dp else 8.dp,
+                            vertical = if (isZeroPadding && !hubWidget.showHeader) 0.dp else 6.dp
+                        )
+                    hasCardFrame -> Modifier
+                        .clip(cardShape)
+                        .background(palette.cardSurfaceSubtle)
+                        .border(0.75.dp, palette.borderSubtle, cardShape)
+                        .padding(
+                            horizontal = if (isZeroPadding) 0.dp else 8.dp,
+                            vertical = if (isZeroPadding && !hubWidget.showHeader) 0.dp else 6.dp
+                        )
+                    else -> Modifier.clip(cardShape)
+                }
+            )
+    ) {
+        if (hubWidget.showHeader) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .combinedClickable(
+                        onClick = { expanded = !expanded },
+                        onLongClick = { isEditing = !isEditing }
+                    )
+                    .padding(horizontal = if (isZeroPadding) 8.dp else 2.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_widgets),
+                        contentDescription = null,
+                        tint = palette.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = hubWidget.title,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+                    contentDescription = if (expanded) "Collapse widget" else "Expand widget",
+                    tint = palette.textMuted,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        if (isEditing) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "${hubWidget.heightDp}dp",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.primary
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SubGridNudgePill(
+                        label = if (isZeroPadding) "0dp" else "${effectivePadDp}dp",
+                        highlighted = isZeroPadding,
+                        onClick = onToggleRemovePadding
+                    )
+                    if (hubWidget.showHeader) {
+                        SubGridNudgePill(
+                            label = if (hubWidget.autoCollapse) "Auto-fold" else "Stay open",
+                            highlighted = hubWidget.autoCollapse,
+                            onClick = onToggleAutoCollapse
+                        )
+                    }
+                    IconButton(onClick = { onResizeDeltaDp(-32) }, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_remove),
+                            contentDescription = "Shorter",
+                            tint = palette.textPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    IconButton(onClick = { onResizeDeltaDp(+32) }, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_add),
+                            contentDescription = "Taller",
+                            tint = palette.textPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    if (hasWidgetSettings) {
+                        IconButton(onClick = onWidgetSettingsClick, modifier = Modifier.size(28.dp)) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_settings),
+                                contentDescription = "Widget settings",
+                                tint = palette.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_delete),
+                            contentDescription = "Remove widget",
+                            tint = palette.danger,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    IconButton(onClick = { isEditing = false }, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_check),
+                            contentDescription = "Done",
+                            tint = palette.secondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (expanded || !hubWidget.showHeader) {
+            if (hubWidget.showHeader && !isZeroPadding) {
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+            if (providerInfo == null) {
+                val canRestore = !hubWidget.providerComponent.isNullOrBlank()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(76.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (canRestore) palette.pillBackground else Color.Transparent)
+                        .combinedClickable(
+                            onClick = { if (canRestore) onRebindWidgetClick() },
+                            onLongClick = onLongPressCard
+                        )
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = if (canRestore) "Tap to restore '${hubWidget.title}'" else "Widget unavailable",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (canRestore) palette.primary else palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_delete),
+                                contentDescription = "Remove",
+                                tint = palette.danger,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(hubWidget.heightDp.dp)
+                        .padding(if (isZeroPadding) 0.dp else effectivePadDp.dp)
+                ) {
+                    AppWidgetHostContent(
+                        appWidgetId = hubWidget.appWidgetId,
+                        providerInfo = providerInfo,
+                        appWidgetHost = appWidgetHost,
+                        widthDp = maxWidth.value.coerceAtLeast(100f),
+                        heightDp = hubWidget.heightDp.toFloat().coerceAtLeast(64f),
+                        isDark = palette.isDark,
+                        onLongPress = {
+                            expanded = true
+                            isEditing = !isEditing
+                        }
+                    )
+                }
             }
         }
     }

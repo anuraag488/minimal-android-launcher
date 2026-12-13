@@ -877,7 +877,7 @@ enum class NotificationSwipeAction(
 object NotificationWidgetConfig {
     const val DEFAULT_MAX_HEIGHT_DP = 360
     const val MIN_MAX_HEIGHT_DP = 160
-    const val MAX_MAX_HEIGHT_DP = 640
+    const val MAX_MAX_HEIGHT_DP = 2000
     const val HEIGHT_STEP_DP = 40
 
     const val DEFAULT_CORNER_RADIUS_DP = 20
@@ -1257,7 +1257,8 @@ data class NotificationCardItemContainer(
     val chipSizePercent: Int? = null,
     val chipColumns: Int = CompactChipConfig.DEFAULT_COLUMNS,
     val sourceMaxItems: Map<NotificationCardContainerSource, Int> = emptyMap(),
-    val sourceFolderIds: List<String> = emptyList()
+    val sourceFolderIds: List<String> = emptyList(),
+    val autoCollapse: Boolean = false
 ) {
     val hasAnyExclusion: Boolean
         get() = excludeShownAbove ||
@@ -1267,6 +1268,57 @@ data class NotificationCardItemContainer(
             excludeFolderItems ||
             excludedItemTokens.isNotEmpty()
 }
+
+object SmartHubSectionKeys {
+    const val WEATHER_CALENDAR = "builtin:weather_calendar"
+    const val NOTIFICATIONS = "builtin:notifications"
+    const val CONTAINER_PREFIX = "container:"
+    const val WIDGET_PREFIX = "widget:"
+
+    fun forContainer(id: String): String = "$CONTAINER_PREFIX$id"
+    fun forWidget(id: String): String = "$WIDGET_PREFIX$id"
+
+    fun containerIdFrom(token: String): String? =
+        if (token.startsWith(CONTAINER_PREFIX)) token.removePrefix(CONTAINER_PREFIX).takeIf { it.isNotBlank() } else null
+
+    fun widgetIdFrom(token: String): String? =
+        if (token.startsWith(WIDGET_PREFIX)) token.removePrefix(WIDGET_PREFIX).takeIf { it.isNotBlank() } else null
+
+    fun sanitizeOrder(
+        rawOrder: List<String>,
+        containerIds: List<String>,
+        widgetIds: List<String>
+    ): List<String> {
+        val validContainers = containerIds.toSet()
+        val validWidgets = widgetIds.toSet()
+        val result = LinkedHashSet<String>()
+        rawOrder.forEach { token ->
+            when {
+                token == WEATHER_CALENDAR -> result.add(token)
+                token == NOTIFICATIONS -> result.add(token)
+                containerIdFrom(token)?.let { it in validContainers } == true -> result.add(token)
+                widgetIdFrom(token)?.let { it in validWidgets } == true -> result.add(token)
+            }
+        }
+        result.add(WEATHER_CALENDAR)
+        result.add(NOTIFICATIONS)
+        containerIds.forEach { result.add(forContainer(it)) }
+        widgetIds.forEach { result.add(forWidget(it)) }
+        return result.toList()
+    }
+}
+
+data class SmartHubWidget(
+    val id: String,
+    val title: String,
+    val appWidgetId: Int,
+    val heightDp: Int = 180,
+    val providerComponent: String? = null,
+    val removePadding: Boolean? = null,
+    val enabled: Boolean = true,
+    val showHeader: Boolean = true,
+    val autoCollapse: Boolean = false
+)
 
 object NotificationRuleDefaults {
     const val DEFAULT_HIGHLIGHT_COLOR_ARGB: Int = 0xFFF59E0B.toInt()
@@ -1778,14 +1830,16 @@ sealed interface HomeItem {
         val showWeatherCalendarOverride: Boolean? = null,
         val pinWeatherCalendarOverride: Boolean? = null,
         val searchPositionOverride: NotificationCardSearchPosition? = null,
-        val enabledContainerIdsOverride: List<String>? = null
+        val enabledContainerIdsOverride: List<String>? = null,
+        val enabledHubWidgetIdsOverride: List<String>? = null
     ) : HomeItem {
         val hasCustomOverrides: Boolean
             get() = showNotificationsOverride != null ||
                 showWeatherCalendarOverride != null ||
                 pinWeatherCalendarOverride != null ||
                 searchPositionOverride != null ||
-                enabledContainerIdsOverride != null
+                enabledContainerIdsOverride != null ||
+                enabledHubWidgetIdsOverride != null
     }
 
     data class AppDrawerWidget(
@@ -1894,6 +1948,7 @@ data class LauncherSettings(
     val notificationHistoryEnabled: Boolean = true,
     val notificationHistoryLimit: Int = NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT,
     val notificationCardSearchPosition: NotificationCardSearchPosition = NotificationCardSearchPosition.OFF,
+    val smartHubSectionOrder: List<String> = emptyList(),
     val showMostUsedAppsInDrawer: Boolean = true,
     val showMostUsedFolderInDrawer: Boolean = true,
     val showNotificationsFolderInDrawer: Boolean = true,
@@ -1990,7 +2045,8 @@ data class LauncherState(
     val rememberedAppLabels: Map<String, String> = emptyMap(),
     val recentSearchItems: List<RecentSearchItem> = emptyList(),
     val notificationRules: List<NotificationRule> = emptyList(),
-    val notificationCardContainers: List<NotificationCardItemContainer> = emptyList()
+    val notificationCardContainers: List<NotificationCardItemContainer> = emptyList(),
+    val smartHubWidgets: List<SmartHubWidget> = emptyList()
 ) {
     val subColumns: Int get() = settings.subColumns
     val subRows: Int get() = settings.subRows
@@ -2313,8 +2369,10 @@ enum class FolderLocation {
 sealed interface WidgetDestination {
     data class HomePageTarget(val pageIndex: Int) : WidgetDestination
     data class FolderTarget(val folderId: String) : WidgetDestination
+    data object SmartHubTarget : WidgetDestination
     data class RebindHomeWidget(val itemId: String) : WidgetDestination
     data class RebindFolderWidget(val folderId: String, val folderWidgetId: String) : WidgetDestination
+    data class RebindSmartHubWidget(val hubWidgetId: String) : WidgetDestination
 }
 
 sealed interface DragPayload {

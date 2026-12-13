@@ -278,6 +278,15 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         notificationCardSearchPosition = NotificationCardSearchPosition.fromStorageKey(
             settingsObj?.optString("notificationCardSearchPosition")
         ),
+        smartHubSectionOrder = buildList {
+            val arr = settingsObj?.optJSONArray("smartHubSectionOrder")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val tok = arr.optString(i)
+                    if (tok.isNotBlank()) add(tok)
+                }
+            }
+        }.distinct(),
         showMostUsedAppsInDrawer = DrawerSectionOption.MOST_USED !in parsedHiddenDrawerSections,
         showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
         showNotificationsFolderInDrawer = settingsObj?.optBoolean("showNotificationsFolderInDrawer", true) ?: true,
@@ -541,6 +550,9 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("notificationHistoryEnabled", settings.notificationHistoryEnabled)
         put("notificationHistoryLimit", settings.notificationHistoryLimit)
         put("notificationCardSearchPosition", settings.notificationCardSearchPosition.storageKey)
+        if (settings.smartHubSectionOrder.isNotEmpty()) {
+            put("smartHubSectionOrder", JSONArray(settings.smartHubSectionOrder.distinct()))
+        }
         put("showMostUsedAppsInDrawer", settings.showMostUsedAppsInDrawer)
         put("showMostUsedFolderInDrawer", settings.showMostUsedFolderInDrawer)
         put("showNotificationsFolderInDrawer", settings.showNotificationsFolderInDrawer)

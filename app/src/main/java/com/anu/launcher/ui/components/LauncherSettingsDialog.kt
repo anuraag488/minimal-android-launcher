@@ -77,7 +77,7 @@ enum class LauncherSettingsSection(val title: String) {
     SPACING("Page Margins & Padding"),
     ICONS("Icons & Appearance"),
     MOST_USED("Most Used"),
-    NOTIFICATIONS("Notifications, Weather & Calendar"),
+    NOTIFICATIONS("Smart Hub & Notifications"),
     SYSTEM("Permissions, Backup & System")
 }
 
@@ -160,7 +160,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.MOST_USED, "Most Used drawer & folder limits", "max items limit drawer rows folder count auto"),
     SettingsSearchEntry(LauncherSettingsSection.MOST_USED, "Reset most-used history", "clear usage stats"),
 
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Show notifications in widget", "hub weather calendar only"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Show notifications in Smart Hub", "smart hub weather calendar only"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Show & pin Weather & Calendar card", "fixed top header"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification count badges", "unread dots app icon"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification dialog on app tap", "preview alerts"),
@@ -173,7 +173,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Max visible notifications & header bar", "view all auto collapse empty"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Group notifications by app", "bundled app group expand"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification history & rules", "otp auto tap dismiss log"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Quick item containers", "pinned most used recently used folders folder contents horizontal strip chips manual split"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Smart Hub sections, containers & 3rd-party widgets", "smart hub reorder sections weather calendar notifications third party widgets auto collapse pinned most used recently used folders folder contents horizontal strip chips manual split"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Floating Search button in widget", "bottom left center right az pad"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Weather (Google Weather API)", "temperature feels like rain forecast location"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Upcoming calendar events", "schedule agenda count"),

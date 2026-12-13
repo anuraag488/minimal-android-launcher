@@ -878,6 +878,35 @@ private fun LauncherNotificationDialogsHost(
     if (ui.isNotificationContainersOpen) {
         NotificationCardContainersSheetDialog(
             containers = launcherState.notificationCardContainers,
+            hubWidgets = launcherState.smartHubWidgets,
+            sectionOrder = launcherState.settings.smartHubSectionOrder,
+            showWeatherCalendar = launcherState.settings.showWeatherCalendarCard,
+            showNotifications = launcherState.settings.showNotificationsInNotificationCard,
+            pinWeatherCalendar = launcherState.settings.pinWeatherCalendarInNotificationCard,
+            onToggleWeatherCalendar = { stateHolder.setShowWeatherCalendarCard(it) },
+            onToggleNotifications = { stateHolder.setShowNotificationsInNotificationCard(it) },
+            onMoveSection = { token, delta -> stateHolder.moveSmartHubSection(token, delta) },
+            onResetSectionOrder = {
+                stateHolder.resetSmartHubSectionOrder()
+                callbacks.onShowToast("Smart Hub section order reset")
+            },
+            onAddThirdPartyWidget = {
+                ui.widgetPickerDestination = WidgetDestination.SmartHubTarget
+            },
+            onUpdateHubWidget = { updated ->
+                stateHolder.updateSmartHubWidget(updated)
+                callbacks.onShowToast("Updated '${updated.title}'")
+            },
+            onToggleHubWidget = { id, enabled ->
+                stateHolder.toggleSmartHubWidgetEnabled(id, enabled)
+            },
+            onDeleteHubWidget = { id ->
+                stateHolder.deleteSmartHubWidget(id)
+                callbacks.onShowToast("Removed widget from Smart Hub")
+            },
+            onOpenHubWidgetSettings = { appWidgetId ->
+                callbacks.onOpenWidgetSettings(appWidgetId)
+            },
             onDismiss = { ui.isNotificationContainersOpen = false },
             onCreatePreset = { preset ->
                 stateHolder.addOrUpdateNotificationCardContainer(preset)
@@ -938,23 +967,25 @@ private fun LauncherNotificationDialogsHost(
             NotificationCardHubConfigDialog(
                 card = card,
                 allContainers = launcherState.notificationCardContainers,
+                allHubWidgets = launcherState.smartHubWidgets,
                 globalShowNotifications = launcherState.settings.showNotificationsInNotificationCard,
                 globalShowWeatherCalendar = launcherState.settings.showWeatherCalendarCard,
                 globalPinWeatherCalendar = launcherState.settings.pinWeatherCalendarInNotificationCard,
                 globalSearchPosition = launcherState.settings.notificationCardSearchPosition,
                 onDismiss = { ui.configuringNotificationCardId = null },
                 onManageGlobalContainers = { ui.isNotificationContainersOpen = true },
-                onSave = { showNotifOv, showWcOv, pinWcOv, searchPosOv, containerIdsOv ->
+                onSave = { showNotifOv, showWcOv, pinWcOv, searchPosOv, containerIdsOv, hubWidgetIdsOv ->
                     stateHolder.updateNotificationCardOverrides(
                         itemId = card.id,
                         showNotificationsOverride = showNotifOv,
                         showWeatherCalendarOverride = showWcOv,
                         pinWeatherCalendarOverride = pinWcOv,
                         searchPositionOverride = searchPosOv,
-                        enabledContainerIdsOverride = containerIdsOv
+                        enabledContainerIdsOverride = containerIdsOv,
+                        enabledHubWidgetIdsOverride = hubWidgetIdsOv
                     )
                     ui.configuringNotificationCardId = null
-                    callbacks.onShowToast("Updated widget configuration")
+                    callbacks.onShowToast("Updated Smart Hub configuration")
                 }
             )
         }
@@ -1347,21 +1378,23 @@ private fun LauncherItemPickerDialogsHost(
         val pickerTitle = when (dest) {
             is WidgetDestination.HomePageTarget -> "Add Widget to Page ${dest.pageIndex + 1}"
             is WidgetDestination.FolderTarget -> "Add Widget to ${launcherState.folders[dest.folderId]?.name ?: "Folder"}"
+            WidgetDestination.SmartHubTarget -> "Add Widget to Smart Hub"
             is WidgetDestination.RebindHomeWidget -> "Restore Widget"
             is WidgetDestination.RebindFolderWidget -> "Restore Folder Widget"
+            is WidgetDestination.RebindSmartHubWidget -> "Restore Smart Hub Widget"
         }
         val builtInWidgets = if (dest is WidgetDestination.HomePageTarget) {
             listOf(
                 LauncherBuiltinWidgetOption(
                     id = "launcher_notification_card",
-                    label = "Notifications, Weather & Calendar",
-                    subtitle = "4×2 cells • Live notifications, weather & calendar",
+                    label = "Smart Hub",
+                    subtitle = "4×2 cells • Notifications, weather, calendar, containers & widgets",
                     iconRes = R.drawable.ic_notifications,
-                    searchKeywords = "notification notifications weather calendar media card",
+                    searchKeywords = "smart hub notification notifications weather calendar media card containers widgets",
                     onSelect = {
                         ui.widgetPickerDestination = null
                         stateHolder.addNotificationCardToHome(dest.pageIndex)
-                        callbacks.onShowToast("Notification widget added")
+                        callbacks.onShowToast("Smart Hub added")
                     }
                 ),
                 LauncherBuiltinWidgetOption(

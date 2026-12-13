@@ -28,7 +28,7 @@
     <string name="move_to_folder">Move to folder</string>
     <string name="move_to_home">Move to Home</string>
     <string name="notifications_title">Notifications</string>
-    <string name="add_notification_card">Add Notification widget</string>
+    <string name="add_notification_card">Add Smart Hub</string>
     <string name="add_lock_shortcut">Add Lock Screen shortcut</string>
     <string name="lock_screen_label">Lock</string>
     <string name="accessibility_lock_service_label">Minimal Launcher Lock Screen</string>

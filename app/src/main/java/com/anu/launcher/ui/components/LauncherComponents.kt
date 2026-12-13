@@ -1307,7 +1307,7 @@ fun DragFloatingPreview(
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
-                    DragPreviewLabels("Notifications (${HomeGridConfig.formatSubSpan(payload.colSpan)}×${HomeGridConfig.formatSubSpan(payload.rowSpan)})", subtitle, accentColor)
+                    DragPreviewLabels("Smart Hub (${HomeGridConfig.formatSubSpan(payload.colSpan)}×${HomeGridConfig.formatSubSpan(payload.rowSpan)})", subtitle, accentColor)
                 }
                 is DragPayload.HomeAppDrawerWidget -> {
                     Box(

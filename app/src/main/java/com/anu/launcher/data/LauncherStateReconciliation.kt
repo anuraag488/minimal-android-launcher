@@ -342,6 +342,20 @@ internal fun prepareRestoredState(
         folder.copy(widgets = keptWidgets)
     }
 
+    val cleanedSmartHubWidgets = restoredRaw.smartHubWidgets.mapNotNull { hw ->
+        when {
+            hw.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && isWidgetBound(hw.appWidgetId) -> hw
+            hw.providerComponent != null && isProviderInstalled(hw.providerComponent) -> {
+                widgetsNeedRebind++
+                hw.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
+            }
+            else -> {
+                skippedUnavailable++
+                null
+            }
+        }
+    }
+
     val restoredWidgetIds = buildSet {
         cleanedPages.forEach { page ->
             page.items.filterIsInstance<HomeItem.Widget>()
@@ -354,6 +368,9 @@ internal fun prepareRestoredState(
                 .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
                 .forEach { add(it) }
         }
+        cleanedSmartHubWidgets.map { it.appWidgetId }
+            .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+            .forEach { add(it) }
     }
 
     val existingWidgetIds = buildSet {
@@ -368,6 +385,9 @@ internal fun prepareRestoredState(
                 .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
                 .forEach { add(it) }
         }
+        currentState.smartHubWidgets.map { it.appWidgetId }
+            .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+            .forEach { add(it) }
     }
     val widgetIdsToDelete = existingWidgetIds.filterNot { it in restoredWidgetIds }
 
@@ -376,6 +396,7 @@ internal fun prepareRestoredState(
             restoredRaw.copy(
                 folders = cleanedFolders,
                 pages = cleanedPages,
+                smartHubWidgets = cleanedSmartHubWidgets,
                 primaryPageIndex = restoredRaw.primaryPageIndex.coerceIn(0, (cleanedPages.size - 1).coerceAtLeast(0))
             )
         )

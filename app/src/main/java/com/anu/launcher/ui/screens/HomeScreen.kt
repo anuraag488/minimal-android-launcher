@@ -882,6 +882,8 @@ fun HomeScreen(
                                             BuiltInNotificationCard(
                                                 item = item,
                                                 pageIndex = pageIndex,
+                                                appWidgetHost = appWidgetHost,
+                                                appWidgetManager = appWidgetManager,
                                                 notifications = notifications,
                                                 hiddenOngoingCount = hiddenOngoingCount,
                                                 hasNotificationAccess = hasNotificationAccess,

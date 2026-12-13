@@ -813,6 +813,20 @@ class MainActivity : ComponentActivity() {
                 )
                 showToast("Widget restored")
             }
+            is WidgetDestination.SmartHubTarget -> {
+                val info = appWidgetManager.getAppWidgetInfo(widgetId)
+                val widgetLabel = runCatching { info?.loadLabel(packageManager)?.trim() }.getOrNull()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: providerComponent?.substringAfterLast('/')?.substringAfterLast('.')
+                    ?: "Widget"
+                stateHolder.addWidgetToSmartHub(
+                    title = widgetLabel,
+                    appWidgetId = widgetId,
+                    heightDp = heightDp,
+                    providerComponent = providerComponent
+                )
+                showToast("Added '$widgetLabel' to Smart Hub")
+            }
             is WidgetDestination.RebindFolderWidget -> {
                 stateHolder.updateBoundFolderWidgetId(
                     folderId = destination.folderId,
@@ -821,6 +835,14 @@ class MainActivity : ComponentActivity() {
                     providerComponent = providerComponent
                 )
                 showToast("Folder widget restored")
+            }
+            is WidgetDestination.RebindSmartHubWidget -> {
+                stateHolder.updateBoundSmartHubWidgetId(
+                    hubWidgetId = destination.hubWidgetId,
+                    newAppWidgetId = widgetId,
+                    providerComponent = providerComponent
+                )
+                showToast("Smart Hub widget restored")
             }
         }
     }

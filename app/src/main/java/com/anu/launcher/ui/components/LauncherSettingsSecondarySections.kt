@@ -668,16 +668,17 @@ internal fun NotificationsWeatherCalendarSettingsSection(
     val settings = launcherState.settings
     val notificationRuleCount = launcherState.notificationRules.count { it.enabled }
     val notificationCardContainerCount = launcherState.notificationCardContainers.count { it.enabled }
+    val smartHubWidgetCount = launcherState.smartHubWidgets.count { it.enabled }
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_notifications,
-        title = "Notifications, Weather & Calendar",
+        title = "Smart Hub & Notifications",
         summary = summary,
         expanded = expanded,
         onToggle = onToggle
     ) {
         SettingToggleRow(
-            title = "Show notifications in widget",
-            subtitle = "Turn off to use the hub for Weather, Calendar & Quick Item Containers only",
+            title = "Show notifications in Smart Hub",
+            subtitle = "Turn off to use Smart Hub for Weather, Calendar, Containers & Widgets only",
             checked = settings.showNotificationsInNotificationCard,
             onCheckedChange = { stateHolder.setShowNotificationsInNotificationCard(it) }
         )
@@ -731,27 +732,28 @@ internal fun NotificationsWeatherCalendarSettingsSection(
         Spacer(modifier = Modifier.height(6.dp))
 
         SettingToggleRow(
-            title = "Dynamic widget height",
-            subtitle = "Auto-size the Notification widget to fit active items up to the max height below",
+            title = "Dynamic Smart Hub height",
+            subtitle = "Auto-size Smart Hub to fit active sections up to the max height below",
             checked = settings.notificationDynamicHeight,
             onCheckedChange = { stateHolder.setNotificationDynamicHeight(it) }
         )
 
         if (settings.notificationDynamicHeight) {
             Spacer(modifier = Modifier.height(4.dp))
-            GridStepperRow(
-                title = "Max height",
+            SettingSliderRow(
+                title = "Smart Hub max height",
+                subtitle = "Maximum auto-expanding height before internal scrolling kicks in",
                 value = settings.notificationMaxHeightDp,
                 min = NotificationWidgetConfig.MIN_MAX_HEIGHT_DP,
                 max = NotificationWidgetConfig.MAX_MAX_HEIGHT_DP,
                 step = NotificationWidgetConfig.HEIGHT_STEP_DP,
                 valueSuffix = "dp",
-                onChange = { stateHolder.setNotificationMaxHeightDp(it) }
+                onValueChange = { stateHolder.setNotificationMaxHeightDp(it) }
             )
             Spacer(modifier = Modifier.height(6.dp))
             SettingToggleRow(
                 title = "Push content below down",
-                subtitle = "Dynamically shift icons and widgets below the Notification card downward as it expands",
+                subtitle = "Dynamically shift icons and widgets below Smart Hub downward as it expands",
                 checked = settings.notificationPushContentBelow,
                 onCheckedChange = { stateHolder.setNotificationPushContentBelow(it) }
             )
@@ -942,12 +944,16 @@ internal fun NotificationsWeatherCalendarSettingsSection(
         HorizontalDivider(color = palette.divider)
         Spacer(modifier = Modifier.height(8.dp))
 
+        val hubCustomCounts = buildList {
+            if (notificationCardContainerCount > 0) add("$notificationCardContainerCount container${if (notificationCardContainerCount == 1) "" else "s"}")
+            if (smartHubWidgetCount > 0) add("$smartHubWidgetCount widget${if (smartHubWidgetCount == 1) "" else "s"}")
+        }.joinToString(", ")
         ActionMenuRow(
             iconRes = R.drawable.ic_apps,
-            label = if (notificationCardContainerCount > 0) {
-                "Quick item containers ($notificationCardContainerCount active)"
+            label = if (hubCustomCounts.isNotEmpty()) {
+                "Smart Hub sections, containers & widgets ($hubCustomCounts)"
             } else {
-                "Quick item containers (Pinned, Most Used, Folders)"
+                "Smart Hub sections, containers & 3rd-party widgets"
             },
             tint = palette.primary
         ) {
@@ -957,7 +963,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
 
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Floating Search button in widget",
+            text = "Floating Search button in Smart Hub",
             style = MaterialTheme.typography.titleSmall,
             color = palette.textPrimary
         )

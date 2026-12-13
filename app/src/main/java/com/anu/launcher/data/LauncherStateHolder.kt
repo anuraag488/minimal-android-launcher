@@ -59,6 +59,8 @@ import com.anu.launcher.model.MostUsedConfig
 import com.anu.launcher.model.BadgeCornerPosition
 import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
+import com.anu.launcher.model.SmartHubSectionKeys
+import com.anu.launcher.model.SmartHubWidget
 
 data class RestoreSummary(
     val pageCount: Int,
@@ -602,7 +604,8 @@ class LauncherStateHolder(
         showWeatherCalendarOverride: Boolean?,
         pinWeatherCalendarOverride: Boolean?,
         searchPositionOverride: NotificationCardSearchPosition?,
-        enabledContainerIdsOverride: List<String>?
+        enabledContainerIdsOverride: List<String>?,
+        enabledHubWidgetIdsOverride: List<String>? = null
     ) {
         update { current ->
             val nextPages = current.pages.map { page ->
@@ -614,7 +617,8 @@ class LauncherStateHolder(
                                 showWeatherCalendarOverride = showWeatherCalendarOverride,
                                 pinWeatherCalendarOverride = pinWeatherCalendarOverride,
                                 searchPositionOverride = searchPositionOverride,
-                                enabledContainerIdsOverride = enabledContainerIdsOverride?.distinct()
+                                enabledContainerIdsOverride = enabledContainerIdsOverride?.distinct(),
+                                enabledHubWidgetIdsOverride = enabledHubWidgetIdsOverride?.distinct()
                             )
                         } else {
                             item
@@ -634,7 +638,19 @@ class LauncherStateHolder(
             } else {
                 current.notificationCardContainers + container
             }
-            current.copy(notificationCardContainers = next)
+            val nextOrder = if (current.settings.smartHubSectionOrder.isNotEmpty()) {
+                SmartHubSectionKeys.sanitizeOrder(
+                    rawOrder = current.settings.smartHubSectionOrder,
+                    containerIds = next.map { it.id },
+                    widgetIds = current.smartHubWidgets.map { it.id }
+                )
+            } else {
+                current.settings.smartHubSectionOrder
+            }
+            current.copy(
+                notificationCardContainers = next,
+                settings = current.settings.copy(smartHubSectionOrder = nextOrder)
+            )
         }
     }
 
@@ -650,21 +666,174 @@ class LauncherStateHolder(
 
     fun deleteNotificationCardContainer(containerId: String) {
         update { current ->
+            val nextContainers = current.notificationCardContainers.filterNot { it.id == containerId }
+            val token = SmartHubSectionKeys.forContainer(containerId)
+            val nextOrder = current.settings.smartHubSectionOrder.filterNot { it == token }
             current.copy(
-                notificationCardContainers = current.notificationCardContainers.filterNot { it.id == containerId }
+                notificationCardContainers = nextContainers,
+                settings = current.settings.copy(smartHubSectionOrder = nextOrder)
             )
         }
     }
 
     fun moveNotificationCardContainer(containerId: String, delta: Int) {
+        moveSmartHubSection(SmartHubSectionKeys.forContainer(containerId), delta)
+    }
+
+    fun moveSmartHubSection(token: String, delta: Int) {
         update { current ->
-            val list = current.notificationCardContainers.toMutableList()
-            val idx = list.indexOfFirst { it.id == containerId }
-            val targetIdx = (idx + delta).coerceIn(0, list.lastIndex)
+            val sanitized = SmartHubSectionKeys.sanitizeOrder(
+                rawOrder = current.settings.smartHubSectionOrder,
+                containerIds = current.notificationCardContainers.map { it.id },
+                widgetIds = current.smartHubWidgets.map { it.id }
+            ).toMutableList()
+            val idx = sanitized.indexOf(token)
+            val targetIdx = (idx + delta).coerceIn(0, sanitized.lastIndex)
             if (idx < 0 || idx == targetIdx) return@update current
-            val moved = list.removeAt(idx)
-            list.add(targetIdx, moved)
-            current.copy(notificationCardContainers = list)
+            val moved = sanitized.removeAt(idx)
+            sanitized.add(targetIdx, moved)
+            val containerRank = HashMap<String, Int>()
+            sanitized.forEachIndexed { i, t ->
+                SmartHubSectionKeys.containerIdFrom(t)?.let { cid -> containerRank[cid] = i }
+            }
+            val sortedContainers = current.notificationCardContainers.sortedBy { containerRank[it.id] ?: Int.MAX_VALUE }
+            current.copy(
+                notificationCardContainers = sortedContainers,
+                settings = current.settings.copy(smartHubSectionOrder = sanitized)
+            )
+        }
+    }
+
+    fun resetSmartHubSectionOrder() {
+        update { current ->
+            current.copy(
+                settings = current.settings.copy(smartHubSectionOrder = emptyList())
+            )
+        }
+    }
+
+    fun addWidgetToSmartHub(
+        title: String,
+        appWidgetId: Int,
+        heightDp: Int,
+        providerComponent: String?
+    ): SmartHubWidget {
+        val hw = SmartHubWidget(
+            id = UUID.randomUUID().toString(),
+            title = title.trim().ifEmpty { "Widget" },
+            appWidgetId = appWidgetId,
+            heightDp = heightDp.coerceIn(90, 600),
+            providerComponent = providerComponent
+        )
+        update { current ->
+            val nextWidgets = current.smartHubWidgets + hw
+            val nextOrder = if (current.settings.smartHubSectionOrder.isNotEmpty()) {
+                SmartHubSectionKeys.sanitizeOrder(
+                    rawOrder = current.settings.smartHubSectionOrder,
+                    containerIds = current.notificationCardContainers.map { it.id },
+                    widgetIds = nextWidgets.map { it.id }
+                )
+            } else {
+                current.settings.smartHubSectionOrder
+            }
+            current.copy(
+                smartHubWidgets = nextWidgets,
+                settings = current.settings.copy(smartHubSectionOrder = nextOrder)
+            )
+        }
+        return hw
+    }
+
+    fun updateBoundSmartHubWidgetId(
+        hubWidgetId: String,
+        newAppWidgetId: Int,
+        providerComponent: String?
+    ) {
+        update { current ->
+            current.copy(
+                smartHubWidgets = current.smartHubWidgets.map { hw ->
+                    if (hw.id == hubWidgetId) {
+                        hw.copy(
+                            appWidgetId = newAppWidgetId,
+                            providerComponent = providerComponent ?: hw.providerComponent
+                        )
+                    } else {
+                        hw
+                    }
+                }
+            )
+        }
+    }
+
+    fun updateSmartHubWidget(widget: SmartHubWidget) {
+        update { current ->
+            current.copy(
+                smartHubWidgets = current.smartHubWidgets.map { hw ->
+                    if (hw.id == widget.id) {
+                        widget.copy(
+                            title = widget.title.trim().ifEmpty { hw.title },
+                            heightDp = widget.heightDp.coerceIn(90, 600)
+                        )
+                    } else {
+                        hw
+                    }
+                }
+            )
+        }
+    }
+
+    fun toggleSmartHubWidgetEnabled(hubWidgetId: String, enabled: Boolean) {
+        update { current ->
+            current.copy(
+                smartHubWidgets = current.smartHubWidgets.map { hw ->
+                    if (hw.id == hubWidgetId) hw.copy(enabled = enabled) else hw
+                }
+            )
+        }
+    }
+
+    fun resizeSmartHubWidget(hubWidgetId: String, deltaDp: Int) {
+        update { current ->
+            current.copy(
+                smartHubWidgets = current.smartHubWidgets.map { hw ->
+                    if (hw.id == hubWidgetId) {
+                        hw.copy(heightDp = (hw.heightDp + deltaDp).coerceIn(90, 600))
+                    } else {
+                        hw
+                    }
+                }
+            )
+        }
+    }
+
+    fun toggleSmartHubWidgetPadding(hubWidgetId: String) {
+        update { current ->
+            val defaultZero = current.settings.widgetPaddingDp == 0
+            current.copy(
+                smartHubWidgets = current.smartHubWidgets.map { hw ->
+                    if (hw.id == hubWidgetId) {
+                        val currentlyRemoved = hw.removePadding ?: defaultZero
+                        val nextRemove = !currentlyRemoved
+                        hw.copy(removePadding = if (nextRemove == defaultZero) null else nextRemove)
+                    } else {
+                        hw
+                    }
+                }
+            )
+        }
+    }
+
+    fun deleteSmartHubWidget(hubWidgetId: String) {
+        val target = state.smartHubWidgets.firstOrNull { it.id == hubWidgetId } ?: return
+        safeDeleteWidgetId(target.appWidgetId)
+        update { current ->
+            val nextWidgets = current.smartHubWidgets.filterNot { it.id == hubWidgetId }
+            val token = SmartHubSectionKeys.forWidget(hubWidgetId)
+            val nextOrder = current.settings.smartHubSectionOrder.filterNot { it == token }
+            current.copy(
+                smartHubWidgets = nextWidgets,
+                settings = current.settings.copy(smartHubSectionOrder = nextOrder)
+            )
         }
     }
 
