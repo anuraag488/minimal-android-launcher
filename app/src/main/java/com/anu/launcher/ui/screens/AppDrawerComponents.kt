@@ -457,14 +457,25 @@ internal fun DrawerSortButton(
     sortMode: DrawerSortMode,
     isAtTop: Boolean = false,
     compact: Boolean = false,
+    expandedOverride: Boolean? = null,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
+    highlighted: Boolean = false,
     onSelectSortMode: (DrawerSortMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
     val btnSize = 44.dp
     val iconSize = 20.dp
-    var expanded by remember { mutableStateOf(false) }
-    val isActive = sortMode != DrawerSortMode.SMART
+    var internalExpanded by remember { mutableStateOf(false) }
+    val expanded = expandedOverride ?: internalExpanded
+    fun setExpanded(next: Boolean) {
+        if (onExpandedChange != null) {
+            onExpandedChange(next)
+        } else {
+            internalExpanded = next
+        }
+    }
+    val isActive = highlighted || expanded || sortMode != DrawerSortMode.SMART
 
     Box(modifier = modifier.size(btnSize)) {
         Box(
@@ -473,11 +484,11 @@ internal fun DrawerSortButton(
                 .clip(CircleShape)
                 .background(if (isActive) palette.primaryContainer else palette.cardSurfaceSubtle)
                 .border(
-                    width = if (isActive) 1.5.dp else 1.dp,
+                    width = if (highlighted) 2.dp else if (isActive) 1.5.dp else 1.dp,
                     color = if (isActive) palette.primary else palette.borderSubtle,
                     shape = CircleShape
                 )
-                .clickable { expanded = true },
+                .clickable { setExpanded(true) },
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -490,7 +501,7 @@ internal fun DrawerSortButton(
 
         LauncherPopupMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false },
+            onDismissRequest = { setExpanded(false) },
             alignment = if (isAtTop) Alignment.TopEnd else Alignment.BottomEnd
         ) {
             DrawerSortMode.entries.forEach { mode ->
@@ -505,7 +516,7 @@ internal fun DrawerSortButton(
                     iconRes = iconRes,
                     selected = sortMode == mode,
                     onClick = {
-                        expanded = false
+                        setExpanded(false)
                         onSelectSortMode(mode)
                     }
                 )
@@ -522,14 +533,25 @@ internal fun DrawerFilterButton(
     hiddenItemsCount: Int,
     isAtTop: Boolean = false,
     compact: Boolean = false,
+    expandedOverride: Boolean? = null,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
+    highlighted: Boolean = false,
     onSelectFilterMode: (DrawerFilterMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
     val btnSize = 44.dp
     val iconSize = 20.dp
-    var expanded by remember { mutableStateOf(false) }
-    val isActive = filterMode != DrawerFilterMode.ALL
+    var internalExpanded by remember { mutableStateOf(false) }
+    val expanded = expandedOverride ?: internalExpanded
+    fun setExpanded(next: Boolean) {
+        if (onExpandedChange != null) {
+            onExpandedChange(next)
+        } else {
+            internalExpanded = next
+        }
+    }
+    val isActive = highlighted || expanded || filterMode != DrawerFilterMode.ALL
 
     Box(modifier = modifier.size(btnSize)) {
         Box(
@@ -538,11 +560,11 @@ internal fun DrawerFilterButton(
                 .clip(CircleShape)
                 .background(if (isActive) palette.primaryContainer else palette.cardSurfaceSubtle)
                 .border(
-                    width = if (isActive) 1.5.dp else 1.dp,
+                    width = if (highlighted) 2.dp else if (isActive) 1.5.dp else 1.dp,
                     color = if (isActive) palette.primary else palette.borderSubtle,
                     shape = CircleShape
                 )
-                .clickable { expanded = true },
+                .clickable { setExpanded(true) },
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -565,7 +587,7 @@ internal fun DrawerFilterButton(
 
         LauncherPopupMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false },
+            onDismissRequest = { setExpanded(false) },
             alignment = if (isAtTop) Alignment.TopEnd else Alignment.BottomEnd
         ) {
             LauncherPopupMenuItem(
@@ -573,7 +595,7 @@ internal fun DrawerFilterButton(
                 iconRes = R.drawable.ic_apps,
                 selected = filterMode == DrawerFilterMode.ALL,
                 onClick = {
-                    expanded = false
+                    setExpanded(false)
                     onSelectFilterMode(DrawerFilterMode.ALL)
                 }
             )
@@ -583,7 +605,7 @@ internal fun DrawerFilterButton(
                 selected = filterMode == DrawerFilterMode.FOLDERS,
                 badgeText = foldersCount.toString(),
                 onClick = {
-                    expanded = false
+                    setExpanded(false)
                     onSelectFilterMode(DrawerFilterMode.FOLDERS)
                 }
             )
@@ -593,7 +615,7 @@ internal fun DrawerFilterButton(
                 selected = filterMode == DrawerFilterMode.ADDED,
                 badgeText = addedItemsCount.toString(),
                 onClick = {
-                    expanded = false
+                    setExpanded(false)
                     onSelectFilterMode(DrawerFilterMode.ADDED)
                 }
             )
@@ -603,7 +625,7 @@ internal fun DrawerFilterButton(
                 selected = filterMode == DrawerFilterMode.HIDDEN,
                 badgeText = hiddenItemsCount.toString(),
                 onClick = {
-                    expanded = false
+                    setExpanded(false)
                     onSelectFilterMode(DrawerFilterMode.HIDDEN)
                 }
             )
@@ -628,25 +650,31 @@ internal fun DrawerOverflowMenuButton(
     onWidgetOptionsClick: (() -> Unit)? = null,
     isAtTop: Boolean = false,
     compact: Boolean = false,
+    highlighted: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
     val btnSize = 44.dp
     val iconSize = 20.dp
+    val isActive = highlighted || overflowMenuExpanded
     Box(modifier = modifier.size(btnSize)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
-                .background(palette.cardSurfaceSubtle)
-                .border(1.dp, palette.borderSubtle, CircleShape)
+                .background(if (isActive) palette.primaryContainer else palette.cardSurfaceSubtle)
+                .border(
+                    width = if (highlighted) 2.dp else if (isActive) 1.5.dp else 1.dp,
+                    color = if (isActive) palette.primary else palette.borderSubtle,
+                    shape = CircleShape
+                )
                 .clickable { onOverflowExpandedChange(true) },
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_more_vert),
                 contentDescription = stringResource(R.string.more_options),
-                tint = palette.textPrimary,
+                tint = if (isActive) palette.onPrimaryContainer else palette.textPrimary,
                 modifier = Modifier.size(iconSize)
             )
         }

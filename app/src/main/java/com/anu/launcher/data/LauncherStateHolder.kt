@@ -36,6 +36,8 @@ import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.NotificationCardItemContainer
+import com.anu.launcher.model.FloatingSearchExtraButton
+import com.anu.launcher.model.FloatingSearchGestureAction
 import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationSwipeAction
@@ -661,6 +663,34 @@ class LauncherStateHolder(
 
     fun setNotificationCardSearchPosition(position: NotificationCardSearchPosition) {
         update { it.copy(settings = it.settings.copy(notificationCardSearchPosition = position)) }
+    }
+
+    fun setFloatingSearchTapAction(action: FloatingSearchGestureAction) {
+        update { it.copy(settings = it.settings.copy(floatingSearchTapAction = action)) }
+    }
+
+    fun setFloatingSearchLongPressAction(action: FloatingSearchGestureAction) {
+        update { it.copy(settings = it.settings.copy(floatingSearchLongPressAction = action)) }
+    }
+
+    fun setFloatingSearchSwipeUpAction(action: FloatingSearchGestureAction) {
+        update { it.copy(settings = it.settings.copy(floatingSearchSwipeUpAction = action)) }
+    }
+
+    fun setFloatingSearchSlideAction(action: FloatingSearchGestureAction) {
+        update { it.copy(settings = it.settings.copy(floatingSearchSlideAction = action)) }
+    }
+
+    fun moveFloatingSearchButtonOrder(button: FloatingSearchExtraButton, delta: Int) {
+        update { current ->
+            val list = FloatingSearchExtraButton.sanitizeOrder(current.settings.floatingSearchButtonOrder).toMutableList()
+            val idx = list.indexOf(button)
+            if (idx < 0) return@update current
+            val target = (idx + delta).coerceIn(0, list.lastIndex)
+            if (target == idx) return@update current
+            list.add(target, list.removeAt(idx))
+            current.copy(settings = current.settings.copy(floatingSearchButtonOrder = list))
+        }
     }
 
     fun updateNotificationCardOverrides(

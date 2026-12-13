@@ -1236,6 +1236,14 @@ internal fun LauncherRoot(
                     anchorRect = anchor
                 )
             },
+            onOpenDrawer = {
+                ui.resizingWidgetId = null
+                ui.drawerSearchQuery = ""
+                ui.drawerAzFilterLetter = null
+                ui.drawerFilterMode = DrawerFilterMode.ALL
+                ui.drawerAutoFocusSearch = false
+                ui.isDrawerOpen = true
+            },
             onOpenDrawerSearch = {
                 ui.resizingWidgetId = null
                 ui.drawerSearchQuery = ""

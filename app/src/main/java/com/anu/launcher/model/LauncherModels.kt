@@ -1140,6 +1140,49 @@ enum class NotificationCardSearchPosition(
     }
 }
 
+enum class FloatingSearchGestureAction(
+    val storageKey: String,
+    val label: String,
+    val shortLabel: String
+) {
+    OFF("off", "Off", "Off"),
+    OPEN_SEARCH("open_search", "Open Search", "Search"),
+    OPEN_DRAWER("open_drawer", "Open App Drawer", "Drawer"),
+    OPEN_AZ_PAD("open_az_pad", "Open A–Z Pad", "A–Z Pad"),
+    EXPAND_ACTIONS("expand_actions", "Expand Sort / Filter / Menu", "Actions");
+
+    companion object {
+        fun fromStorageKey(
+            key: String?,
+            fallback: FloatingSearchGestureAction
+        ): FloatingSearchGestureAction {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: fallback
+        }
+    }
+}
+
+enum class FloatingSearchExtraButton(
+    val storageKey: String,
+    val label: String
+) {
+    SORT("sort", "Sort"),
+    FILTER("filter", "Filter"),
+    MENU("menu", "3-Dot Menu");
+
+    companion object {
+        val DEFAULT_ORDER: List<FloatingSearchExtraButton> = listOf(SORT, FILTER, MENU)
+
+        fun fromStorageKey(key: String?): FloatingSearchExtraButton? {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
+        }
+
+        fun sanitizeOrder(raw: List<FloatingSearchExtraButton>): List<FloatingSearchExtraButton> {
+            val distinct = raw.distinct()
+            return distinct + DEFAULT_ORDER.filterNot { it in distinct }
+        }
+    }
+}
+
 object NotificationCardContainerConfig {
     const val MIN_COLUMNS = 3
     const val MAX_COLUMNS = 7
@@ -2032,6 +2075,11 @@ data class LauncherSettings(
     val notificationHistoryEnabled: Boolean = true,
     val notificationHistoryLimit: Int = NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT,
     val notificationCardSearchPosition: NotificationCardSearchPosition = NotificationCardSearchPosition.OFF,
+    val floatingSearchTapAction: FloatingSearchGestureAction = FloatingSearchGestureAction.OPEN_DRAWER,
+    val floatingSearchLongPressAction: FloatingSearchGestureAction = FloatingSearchGestureAction.OPEN_SEARCH,
+    val floatingSearchSwipeUpAction: FloatingSearchGestureAction = FloatingSearchGestureAction.OPEN_AZ_PAD,
+    val floatingSearchSlideAction: FloatingSearchGestureAction = FloatingSearchGestureAction.EXPAND_ACTIONS,
+    val floatingSearchButtonOrder: List<FloatingSearchExtraButton> = FloatingSearchExtraButton.DEFAULT_ORDER,
     val smartHubSectionOrder: List<String> = emptyList(),
     val collapseAutoCollapseContainersOnBack: Boolean = true,
     val pinNotificationsInSmartHub: Boolean = false,

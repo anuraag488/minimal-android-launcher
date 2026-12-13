@@ -76,6 +76,9 @@ import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.NotificationCardContainerSortMode
 import com.anu.launcher.model.NotificationCardContainerStyle
 import com.anu.launcher.model.NotificationCardItemContainer
+import androidx.compose.ui.geometry.Offset
+import com.anu.launcher.model.FloatingSearchExtraButton
+import com.anu.launcher.model.FloatingSearchGestureAction
 import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchItem
@@ -129,6 +132,7 @@ class NotificationCardQuickHubBridge(
     val onLongPressContact: (CachedContact, Rect?) -> Unit = { _, _ -> },
     val onOpenFolder: (LauncherFolder, Rect?) -> Unit = { _, _ -> },
     val onLongPressFolder: (LauncherFolder, Rect?) -> Unit = { _, _ -> },
+    val onOpenDrawer: () -> Unit = {},
     val onOpenDrawerSearch: () -> Unit = {},
     val onOpenDrawerWithAzLetter: (String) -> Unit = {},
     val onUpdateAzPadOverlay: (ActiveAzPadOverlayState?) -> Unit = {},
@@ -1230,11 +1234,19 @@ private class FloatingSearchCoordsHolder {
     var lastRect: Rect? = null
 }
 
+private enum class FloatingSearchActiveGestureMode {
+    NONE,
+    AZ_PAD,
+    SCRUB_ACTIONS,
+    HANDLED
+}
+
 /**
- * Floating Search button inside the Notification widget:
- * - Tap: opens App Drawer focused on Search
- * - Drag up: opens the unclipped floating A–Z pad; releasing on a letter opens App Drawer filtered to that letter
- * - Long-tap (hold still): expands/collapses the rest 3 App Drawer action buttons (Sort, Filter, Overflow Menu)
+ * Floating Search button inside Smart Hub:
+ * - Configurable Tap, Long Press, Swipe Up, and Slide Left/Right gestures
+ * - Slide Left/Right (when set to Expand Actions) expands Sort / Filter / 3-Dot Menu in user-defined order
+ *   and allows scrubbing continuously across those buttons before lifting the finger to open a menu directly
+ * - Drag up (default) opens the unclipped floating A–Z pad
  */
 @Composable
 internal fun NotificationCardFloatingSearchCluster(
@@ -1247,16 +1259,39 @@ internal fun NotificationCardFloatingSearchCluster(
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val swipeUpTriggerPx = with(density) { 14.dp.toPx() }
+    val slideTriggerPx = with(density) { 12.dp.toPx() }
     val azPadGapSlopPx = with(density) { 8.dp.toPx() }
+    val scrubVerticalSlopPx = with(density) { 18.dp.toPx() }
+    val scrubHorizSlopPx = with(density) { 4.dp.toPx() }
     val buttonCoordsHolder = remember { FloatingSearchCoordsHolder() }
     val azBoundsHolder = remember { DrawerAzPadBoundsHolder() }
+    val extraButtonRects = remember { HashMap<FloatingSearchExtraButton, Rect>() }
 
     var showExtraButtons by remember { mutableStateOf(false) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    var filterMenuExpanded by remember { mutableStateOf(false) }
     var overflowMenuExpanded by remember { mutableStateOf(false) }
+    var hoveredExtraButton by remember { mutableStateOf<FloatingSearchExtraButton?>(null) }
     var isAzPadActive by remember { mutableStateOf(false) }
+
+    val settings = bridge.launcherState.settings
+    val buttonOrder = remember(settings.floatingSearchButtonOrder) {
+        FloatingSearchExtraButton.sanitizeOrder(settings.floatingSearchButtonOrder)
+    }
 
     val latestBridge by rememberUpdatedState(bridge)
     val latestAzRows by rememberUpdatedState(bridge.azPadRows)
+    val latestTapAction by rememberUpdatedState(settings.floatingSearchTapAction)
+    val latestLongPressAction by rememberUpdatedState(settings.floatingSearchLongPressAction)
+    val latestSwipeUpAction by rememberUpdatedState(settings.floatingSearchSwipeUpAction)
+    val latestSlideAction by rememberUpdatedState(settings.floatingSearchSlideAction)
+    val latestButtonOrder by rememberUpdatedState(buttonOrder)
+
+    fun collapseExtrasIfNoMenuOpen() {
+        if (!sortMenuExpanded && !filterMenuExpanded && !overflowMenuExpanded) {
+            showExtraButtons = false
+        }
+    }
 
     @Composable
     fun SearchCircleButton() {
@@ -1285,15 +1320,14 @@ internal fun NotificationCardFloatingSearchCluster(
                         buttonCoordsHolder.coords = coords
                         buttonCoordsHolder.lastRect = coords.boundsInRoot()
                     }
-                    .pointerInput(swipeUpTriggerPx, azPadGapSlopPx) {
+                    .pointerInput(swipeUpTriggerPx, slideTriggerPx, azPadGapSlopPx) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             down.consume()
                             val startPos = down.position
                             val startTime = SystemClock.uptimeMillis()
                             val longPressMs = 280L
-                            var padOpened = false
-                            var longTapFired = false
+                            var mode = FloatingSearchActiveGestureMode.NONE
                             var pointerDown = true
                             var hoveredLetter: String? = null
                             var hasEnteredPad = false
@@ -1303,15 +1337,129 @@ internal fun NotificationCardFloatingSearchCluster(
                                 return if (c != null && c.isAttached) c.boundsInRoot() else buttonCoordsHolder.lastRect
                             }
 
-                            try {
-                                while (pointerDown && !padOpened && !longTapFired) {
-                                    val elapsed = SystemClock.uptimeMillis() - startTime
-                                    val remaining = (longPressMs - elapsed).coerceAtLeast(1L)
-                                    val event = withTimeoutOrNull(remaining) { awaitPointerEvent() }
-                                    if (event == null) {
-                                        longTapFired = true
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            fun startAzPadMode(): Boolean {
+                                if (latestAzRows.isEmpty()) return false
+                                mode = FloatingSearchActiveGestureMode.AZ_PAD
+                                isAzPadActive = true
+                                showExtraButtons = false
+                                sortMenuExpanded = false
+                                filterMenuExpanded = false
+                                overflowMenuExpanded = false
+                                hoveredExtraButton = null
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val btnRect = currentButtonRect()
+                                latestBridge.onUpdateAzPadOverlay(
+                                    ActiveAzPadOverlayState(
+                                        rows = latestAzRows,
+                                        hoveredLabel = null,
+                                        activeAzLetter = null,
+                                        anchorButtonRect = btnRect,
+                                        boundsHolder = azBoundsHolder
+                                    )
+                                )
+                                return true
+                            }
+
+                            fun executeDiscrete(action: FloatingSearchGestureAction) {
+                                when (action) {
+                                    FloatingSearchGestureAction.OFF -> Unit
+                                    FloatingSearchGestureAction.OPEN_SEARCH -> {
+                                        showExtraButtons = false
+                                        latestBridge.onOpenDrawerSearch()
+                                    }
+                                    FloatingSearchGestureAction.OPEN_DRAWER -> {
+                                        showExtraButtons = false
+                                        latestBridge.onOpenDrawer()
+                                    }
+                                    FloatingSearchGestureAction.EXPAND_ACTIONS -> {
                                         showExtraButtons = !showExtraButtons
+                                        if (!showExtraButtons) {
+                                            sortMenuExpanded = false
+                                            filterMenuExpanded = false
+                                            overflowMenuExpanded = false
+                                        }
+                                    }
+                                    FloatingSearchGestureAction.OPEN_AZ_PAD -> {
+                                        startAzPadMode()
+                                    }
+                                }
+                            }
+
+                            fun startGestureAction(
+                                action: FloatingSearchGestureAction,
+                                allowScrubOnExpand: Boolean
+                            ) {
+                                when (action) {
+                                    FloatingSearchGestureAction.OFF -> Unit
+                                    FloatingSearchGestureAction.OPEN_AZ_PAD -> {
+                                        if (!startAzPadMode()) {
+                                            mode = FloatingSearchActiveGestureMode.HANDLED
+                                        }
+                                    }
+                                    FloatingSearchGestureAction.EXPAND_ACTIONS -> {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        if (allowScrubOnExpand) {
+                                            showExtraButtons = true
+                                            sortMenuExpanded = false
+                                            filterMenuExpanded = false
+                                            overflowMenuExpanded = false
+                                            hoveredExtraButton = null
+                                            mode = FloatingSearchActiveGestureMode.SCRUB_ACTIONS
+                                        } else {
+                                            showExtraButtons = !showExtraButtons
+                                            if (!showExtraButtons) {
+                                                sortMenuExpanded = false
+                                                filterMenuExpanded = false
+                                                overflowMenuExpanded = false
+                                            }
+                                            mode = FloatingSearchActiveGestureMode.HANDLED
+                                        }
+                                    }
+                                    FloatingSearchGestureAction.OPEN_SEARCH -> {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        showExtraButtons = false
+                                        latestBridge.onOpenDrawerSearch()
+                                        mode = FloatingSearchActiveGestureMode.HANDLED
+                                    }
+                                    FloatingSearchGestureAction.OPEN_DRAWER -> {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        showExtraButtons = false
+                                        latestBridge.onOpenDrawer()
+                                        mode = FloatingSearchActiveGestureMode.HANDLED
+                                    }
+                                }
+                            }
+
+                            fun hitTestExtraButton(rootPos: Offset): FloatingSearchExtraButton? {
+                                for (btn in latestButtonOrder) {
+                                    val rect = extraButtonRects[btn] ?: continue
+                                    if (
+                                        rootPos.x >= rect.left - scrubHorizSlopPx &&
+                                        rootPos.x <= rect.right + scrubHorizSlopPx &&
+                                        rootPos.y >= rect.top - scrubVerticalSlopPx &&
+                                        rootPos.y <= rect.bottom + scrubVerticalSlopPx
+                                    ) {
+                                        return btn
+                                    }
+                                }
+                                return null
+                            }
+
+                            try {
+                                while (pointerDown && mode == FloatingSearchActiveGestureMode.NONE) {
+                                    val lpAction = latestLongPressAction
+                                    val event = if (lpAction != FloatingSearchGestureAction.OFF) {
+                                        val elapsed = SystemClock.uptimeMillis() - startTime
+                                        val remaining = (longPressMs - elapsed).coerceAtLeast(1L)
+                                        withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                                    } else {
+                                        awaitPointerEvent()
+                                    }
+                                    if (event == null) {
+                                        startGestureAction(
+                                            action = lpAction,
+                                            allowScrubOnExpand = !showExtraButtons
+                                        )
                                         break
                                     }
                                     val change = event.changes.firstOrNull { it.id == down.id }
@@ -1320,30 +1468,48 @@ internal fun NotificationCardFloatingSearchCluster(
                                         pointerDown = false
                                         break
                                     }
+                                    val dx = change.position.x - startPos.x
                                     val dyUp = startPos.y - change.position.y
-                                    if (dyUp >= swipeUpTriggerPx && latestAzRows.isNotEmpty()) {
+                                    val absDx = kotlin.math.abs(dx)
+                                    val absDy = kotlin.math.abs(dyUp)
+
+                                    if (
+                                        latestSwipeUpAction != FloatingSearchGestureAction.OFF &&
+                                        dyUp >= swipeUpTriggerPx &&
+                                        dyUp > absDx * 1.15f
+                                    ) {
                                         change.consume()
-                                        padOpened = true
-                                        isAzPadActive = true
-                                        showExtraButtons = false
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        val btnRect = currentButtonRect()
-                                        latestBridge.onUpdateAzPadOverlay(
-                                            ActiveAzPadOverlayState(
-                                                rows = latestAzRows,
-                                                hoveredLabel = null,
-                                                activeAzLetter = null,
-                                                anchorButtonRect = btnRect,
-                                                boundsHolder = azBoundsHolder
-                                            )
+                                        startGestureAction(
+                                            action = latestSwipeUpAction,
+                                            allowScrubOnExpand = true
+                                        )
+                                        break
+                                    }
+
+                                    if (
+                                        latestSlideAction != FloatingSearchGestureAction.OFF &&
+                                        absDx >= slideTriggerPx &&
+                                        absDx >= absDy
+                                    ) {
+                                        change.consume()
+                                        startGestureAction(
+                                            action = latestSlideAction,
+                                            allowScrubOnExpand = true
                                         )
                                         break
                                     }
                                 }
 
-                                if (!padOpened && !longTapFired) {
-                                    showExtraButtons = false
-                                    latestBridge.onOpenDrawerSearch()
+                                if (mode == FloatingSearchActiveGestureMode.NONE) {
+                                    val tapAction = latestTapAction
+                                    if (showExtraButtons && (tapAction == FloatingSearchGestureAction.OFF || tapAction == FloatingSearchGestureAction.EXPAND_ACTIONS)) {
+                                        showExtraButtons = false
+                                        sortMenuExpanded = false
+                                        filterMenuExpanded = false
+                                        overflowMenuExpanded = false
+                                    } else {
+                                        executeDiscrete(tapAction)
+                                    }
                                     return@awaitEachGesture
                                 }
 
@@ -1356,11 +1522,13 @@ internal fun NotificationCardFloatingSearchCluster(
                                         break
                                     }
                                     change.consume()
-                                    if (padOpened) {
-                                        val coords = buttonCoordsHolder.coords
-                                        val btnRect = currentButtonRect()
-                                        if (coords != null && coords.isAttached) {
-                                            val rootPos = coords.localToRoot(change.position)
+                                    val coords = buttonCoordsHolder.coords
+                                    if (coords == null || !coords.isAttached) continue
+                                    val rootPos = coords.localToRoot(change.position)
+
+                                    when (mode) {
+                                        FloatingSearchActiveGestureMode.AZ_PAD -> {
+                                            val btnRect = currentButtonRect()
                                             when (val hit = azBoundsHolder.hitTest(rootPos, latestAzRows, azPadGapSlopPx)) {
                                                 AzPadHitResult.NotLaidOut -> Unit
                                                 is AzPadHitResult.Cell -> {
@@ -1406,17 +1574,51 @@ internal fun NotificationCardFloatingSearchCluster(
                                                 }
                                             }
                                         }
+                                        FloatingSearchActiveGestureMode.SCRUB_ACTIONS -> {
+                                            val hitBtn = hitTestExtraButton(rootPos)
+                                            if (hitBtn != hoveredExtraButton) {
+                                                hoveredExtraButton = hitBtn
+                                                if (hitBtn != null) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                            }
+                                        }
+                                        else -> Unit
                                     }
                                 }
 
-                                if (padOpened) {
-                                    val chosen = hoveredLetter?.takeIf { it != AZ_PAD_ALL_SENTINEL }
-                                    if (chosen != null) {
-                                        latestBridge.onOpenDrawerWithAzLetter(chosen)
+                                when (mode) {
+                                    FloatingSearchActiveGestureMode.AZ_PAD -> {
+                                        val chosen = hoveredLetter?.takeIf { it != AZ_PAD_ALL_SENTINEL }
+                                        if (chosen != null) {
+                                            latestBridge.onOpenDrawerWithAzLetter(chosen)
+                                        }
                                     }
+                                    FloatingSearchActiveGestureMode.SCRUB_ACTIONS -> {
+                                        when (hoveredExtraButton) {
+                                            FloatingSearchExtraButton.SORT -> {
+                                                sortMenuExpanded = true
+                                                filterMenuExpanded = false
+                                                overflowMenuExpanded = false
+                                            }
+                                            FloatingSearchExtraButton.FILTER -> {
+                                                filterMenuExpanded = true
+                                                sortMenuExpanded = false
+                                                overflowMenuExpanded = false
+                                            }
+                                            FloatingSearchExtraButton.MENU -> {
+                                                overflowMenuExpanded = true
+                                                sortMenuExpanded = false
+                                                filterMenuExpanded = false
+                                            }
+                                            null -> Unit
+                                        }
+                                    }
+                                    else -> Unit
                                 }
                             } finally {
-                                if (padOpened) {
+                                hoveredExtraButton = null
+                                if (mode == FloatingSearchActiveGestureMode.AZ_PAD) {
                                     isAzPadActive = false
                                     latestBridge.onUpdateAzPadOverlay(null)
                                 }
@@ -1427,7 +1629,7 @@ internal fun NotificationCardFloatingSearchCluster(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_search),
-                    contentDescription = "Search apps (drag up for A–Z, hold for options)",
+                    contentDescription = "Floating Search (configurable tap, hold, swipe up & slide gestures)",
                     tint = if (highlighted) palette.onPrimaryContainer else palette.textPrimary,
                     modifier = Modifier.size(20.dp)
                 )
@@ -1441,74 +1643,115 @@ internal fun NotificationCardFloatingSearchCluster(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            DrawerSortButton(
-                sortMode = bridge.launcherState.settings.drawerSortMode,
-                isAtTop = false,
-                compact = true,
-                onSelectSortMode = { mode ->
-                    showExtraButtons = false
-                    bridge.onSelectSortModeAndOpenDrawer(mode)
+            buttonOrder.forEach { btn ->
+                val isBtnHovered = hoveredExtraButton == btn
+                val trackModifier = Modifier.onGloballyPositioned { coords ->
+                    extraButtonRects[btn] = coords.boundsInRoot()
                 }
-            )
-            DrawerFilterButton(
-                filterMode = DrawerFilterMode.ALL,
-                foldersCount = bridge.foldersCount,
-                addedItemsCount = bridge.addedItemsCount,
-                hiddenItemsCount = bridge.hiddenItemsCount,
-                isAtTop = false,
-                compact = true,
-                onSelectFilterMode = { mode ->
-                    showExtraButtons = false
-                    bridge.onSelectFilterModeAndOpenDrawer(mode)
+                when (btn) {
+                    FloatingSearchExtraButton.SORT -> {
+                        DrawerSortButton(
+                            sortMode = bridge.launcherState.settings.drawerSortMode,
+                            isAtTop = false,
+                            compact = true,
+                            expandedOverride = sortMenuExpanded,
+                            onExpandedChange = { open ->
+                                sortMenuExpanded = open
+                                if (!open) collapseExtrasIfNoMenuOpen()
+                            },
+                            highlighted = isBtnHovered,
+                            onSelectSortMode = { mode ->
+                                sortMenuExpanded = false
+                                showExtraButtons = false
+                                bridge.onSelectSortModeAndOpenDrawer(mode)
+                            },
+                            modifier = trackModifier
+                        )
+                    }
+                    FloatingSearchExtraButton.FILTER -> {
+                        DrawerFilterButton(
+                            filterMode = DrawerFilterMode.ALL,
+                            foldersCount = bridge.foldersCount,
+                            addedItemsCount = bridge.addedItemsCount,
+                            hiddenItemsCount = bridge.hiddenItemsCount,
+                            isAtTop = false,
+                            compact = true,
+                            expandedOverride = filterMenuExpanded,
+                            onExpandedChange = { open ->
+                                filterMenuExpanded = open
+                                if (!open) collapseExtrasIfNoMenuOpen()
+                            },
+                            highlighted = isBtnHovered,
+                            onSelectFilterMode = { mode ->
+                                filterMenuExpanded = false
+                                showExtraButtons = false
+                                bridge.onSelectFilterModeAndOpenDrawer(mode)
+                            },
+                            modifier = trackModifier
+                        )
+                    }
+                    FloatingSearchExtraButton.MENU -> {
+                        DrawerOverflowMenuButton(
+                            overflowMenuExpanded = overflowMenuExpanded,
+                            onOverflowExpandedChange = { open ->
+                                overflowMenuExpanded = open
+                                if (!open) collapseExtrasIfNoMenuOpen()
+                            },
+                            onCreateDrawerFolder = {
+                                overflowMenuExpanded = false
+                                showExtraButtons = false
+                                bridge.onCreateDrawerFolder()
+                            },
+                            isEditLocked = bridge.launcherState.settings.lockLayoutEditing,
+                            hasReorderablePinnedItems = bridge.hasReorderablePinnedItems,
+                            onReorderPinnedItems = {
+                                overflowMenuExpanded = false
+                                showExtraButtons = false
+                                bridge.onReorderPinnedItems()
+                            },
+                            onAddDrawerShortcut = {
+                                overflowMenuExpanded = false
+                                showExtraButtons = false
+                                bridge.onAddDrawerShortcut()
+                            },
+                            onAddDrawerContact = {
+                                overflowMenuExpanded = false
+                                showExtraButtons = false
+                                bridge.onAddDrawerContact()
+                            },
+                            onCreateContact = {
+                                overflowMenuExpanded = false
+                                showExtraButtons = false
+                                bridge.onCreateContact()
+                            },
+                            onOpenSettings = {
+                                overflowMenuExpanded = false
+                                showExtraButtons = false
+                                bridge.onOpenSettings()
+                            },
+                            onBackupLayout = {
+                                overflowMenuExpanded = false
+                                showExtraButtons = false
+                                bridge.onBackupLayout()
+                            },
+                            onRestoreLayout = {
+                                overflowMenuExpanded = false
+                                showExtraButtons = false
+                                bridge.onRestoreLayout()
+                            },
+                            onWidgetOptionsClick = {
+                                overflowMenuExpanded = false
+                                showExtraButtons = false
+                                onWidgetOptionsClick()
+                            },
+                            isAtTop = false,
+                            compact = true,
+                            highlighted = isBtnHovered,
+                            modifier = trackModifier
+                        )
+                    }
                 }
-            )
-            DrawerOverflowMenuButton(
-                overflowMenuExpanded = overflowMenuExpanded,
-                onOverflowExpandedChange = {
-                    overflowMenuExpanded = it
-                    if (!it) showExtraButtons = false
-                },
-                onCreateDrawerFolder = {
-                    showExtraButtons = false
-                    bridge.onCreateDrawerFolder()
-                },
-                isEditLocked = bridge.launcherState.settings.lockLayoutEditing,
-                hasReorderablePinnedItems = bridge.hasReorderablePinnedItems,
-                onReorderPinnedItems = {
-                    showExtraButtons = false
-                    bridge.onReorderPinnedItems()
-                },
-                onAddDrawerShortcut = {
-                    showExtraButtons = false
-                    bridge.onAddDrawerShortcut()
-                },
-                onAddDrawerContact = {
-                    showExtraButtons = false
-                    bridge.onAddDrawerContact()
-                },
-                onCreateContact = {
-                    showExtraButtons = false
-                    bridge.onCreateContact()
-                },
-                onOpenSettings = {
-                    showExtraButtons = false
-                    bridge.onOpenSettings()
-                },
-                onBackupLayout = {
-                    showExtraButtons = false
-                    bridge.onBackupLayout()
-                },
-                onRestoreLayout = {
-                    showExtraButtons = false
-                    bridge.onRestoreLayout()
-                },
-                onWidgetOptionsClick = {
-                    showExtraButtons = false
-                    onWidgetOptionsClick()
-                },
-                isAtTop = false,
-                compact = true
-            )
+            }
         }
     }
 

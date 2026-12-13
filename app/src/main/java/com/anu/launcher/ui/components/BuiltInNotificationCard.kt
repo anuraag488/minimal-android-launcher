@@ -98,6 +98,7 @@ import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.DisposableEffect
 import kotlin.math.roundToInt
 import kotlin.math.abs
@@ -874,6 +875,39 @@ fun BuiltInNotificationCard(
             }
             val notifListState = rememberLazyListState()
             val notifListScope = rememberCoroutineScope()
+            val notifHeaderLazyIndex = remember(
+                scrollableSectionTokens,
+                visibleQuickContainersById,
+                activeHubWidgetsById
+            ) {
+                var idx = 0
+                for (tok in scrollableSectionTokens) {
+                    if (tok == SmartHubSectionKeys.NOTIFICATIONS) {
+                        return@remember idx
+                    }
+                    val emitsItem = when {
+                        tok == SmartHubSectionKeys.WEATHER_CALENDAR -> true
+                        SmartHubSectionKeys.containerIdFrom(tok) != null ->
+                            visibleQuickContainersById[SmartHubSectionKeys.containerIdFrom(tok)] != null
+                        SmartHubSectionKeys.widgetIdFrom(tok) != null ->
+                            activeHubWidgetsById[SmartHubSectionKeys.widgetIdFrom(tok)] != null
+                        else -> false
+                    }
+                    if (emitsItem) idx++
+                }
+                -1
+            }
+            val onToggleNotificationsExpanded: () -> Unit = {
+                val expanding = !notificationsExpanded
+                NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, expanding)
+                if (expanding && notifHeaderLazyIndex >= 0) {
+                    notifListScope.launch {
+                        withFrameNanos { }
+                        withFrameNanos { }
+                        notifListState.animateScrollToItem(notifHeaderLazyIndex)
+                    }
+                }
+            }
 
             // Unified layout: pinned Smart Hub sections stay fixed above a single LazyColumn.
             if (pinnedTopBlockTokens.isNotEmpty()) {
@@ -967,7 +1001,8 @@ fun BuiltInNotificationCard(
                     hasAccess = hasNotificationAccess,
                     expanded = effectiveExpanded,
                     transparentBackground = hideOuterBackground,
-                    onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
+                    onToggleExpanded = onToggleNotificationsExpanded,
+                    cardCornerRadius = innerRadius,
                     badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
                     onOpenSnoozedQueue = behavior.onOpenSnoozedQueue,
                     onOpenHistory = behavior.onOpenNotificationHistory,
@@ -1096,7 +1131,8 @@ fun BuiltInNotificationCard(
                                                 hasAccess = hasNotificationAccess,
                                                 expanded = effectiveExpanded,
                                                 transparentBackground = hideOuterBackground,
-                                                onToggleExpanded = { NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, !notificationsExpanded) },
+                                                onToggleExpanded = onToggleNotificationsExpanded,
+                                                cardCornerRadius = innerRadius,
                                                 badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
                                                 onOpenSnoozedQueue = behavior.onOpenSnoozedQueue,
                                                 onOpenHistory = behavior.onOpenNotificationHistory,
@@ -1480,6 +1516,7 @@ private fun NotificationsSectionHeader(
     expanded: Boolean,
     transparentBackground: Boolean = false,
     onToggleExpanded: () -> Unit,
+    cardCornerRadius: Dp = 12.dp,
     badgeCornerRadius: Dp = 10.dp,
     onOpenSnoozedQueue: (() -> Unit)? = null,
     onOpenHistory: (() -> Unit)? = null,
@@ -1500,11 +1537,13 @@ private fun NotificationsSectionHeader(
         }
     }
 
-    val useGlassHeaderPill = !transparentBackground &&
-        (palette.isTransparentTheme || palette.cardSurface.alpha < 0.05f)
-    val headerTextColor = if (transparentBackground) palette.homeTextPrimary else palette.textPrimary
-    val headerMutedColor = if (transparentBackground) palette.homeTextMuted else palette.textMuted
-    val headerTitleStyle = if (transparentBackground) {
+    val useContainerCardSurface = !expanded ||
+        !transparentBackground ||
+        palette.isTransparentTheme ||
+        palette.cardSurface.alpha < 0.05f
+    val headerTextColor = if (!useContainerCardSurface && transparentBackground) palette.homeTextPrimary else palette.textPrimary
+    val headerMutedColor = if (!useContainerCardSurface && transparentBackground) palette.homeTextMuted else palette.textMuted
+    val headerTitleStyle = if (!useContainerCardSurface && transparentBackground) {
         MaterialTheme.typography.labelMedium.copy(
             shadow = Shadow(
                 color = palette.homeTextShadow,
@@ -1515,22 +1554,25 @@ private fun NotificationsSectionHeader(
     } else {
         MaterialTheme.typography.labelMedium
     }
-    val headerPillShape = RoundedCornerShape(badgeCornerRadius)
+    val headerCardShape = RoundedCornerShape(cardCornerRadius)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .wallpaperBlurBackdrop(shape = headerPillShape, enabled = useGlassHeaderPill)
+            .wallpaperBlurBackdrop(shape = headerCardShape, enabled = useContainerCardSurface)
             .then(
-                if (useGlassHeaderPill) {
-                    Modifier.frostedGlassSurface(
+                when {
+                    useContainerCardSurface && palette.isTransparentTheme -> Modifier.frostedGlassSurface(
                         palette = palette,
-                        shape = headerPillShape,
+                        shape = headerCardShape,
                         surfaceColor = palette.cardSurfaceSubtle,
                         borderWidth = 0.75.dp,
                         elevatedSheen = false
                     )
-                } else {
-                    Modifier.clip(headerPillShape)
+                    useContainerCardSurface -> Modifier
+                        .clip(headerCardShape)
+                        .background(palette.cardSurfaceSubtle)
+                        .border(0.75.dp, palette.borderSubtle, headerCardShape)
+                    else -> Modifier.clip(headerCardShape)
                 }
             )
             .combinedClickable(
@@ -1540,7 +1582,7 @@ private fun NotificationsSectionHeader(
                 },
                 onLongClick = onLongPress
             )
-            .padding(horizontal = if (useGlassHeaderPill) 10.dp else 4.dp, vertical = if (useGlassHeaderPill) 5.dp else 2.dp),
+            .padding(horizontal = if (useContainerCardSurface) 10.dp else 4.dp, vertical = if (useContainerCardSurface) 6.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -1593,7 +1635,7 @@ private fun NotificationsSectionHeader(
             if (onOpenHistory != null) {
                 IconButton(
                     onClick = onOpenHistory,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(22.dp)
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_history),
@@ -1607,7 +1649,7 @@ private fun NotificationsSectionHeader(
             if (onOpenRules != null) {
                 IconButton(
                     onClick = onOpenRules,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(22.dp)
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_filter_list),
@@ -1621,7 +1663,7 @@ private fun NotificationsSectionHeader(
             if (onOpenSettings != null) {
                 IconButton(
                     onClick = onOpenSettings,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(22.dp)
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_settings),

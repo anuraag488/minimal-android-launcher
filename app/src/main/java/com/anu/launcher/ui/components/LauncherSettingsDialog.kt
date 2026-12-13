@@ -158,7 +158,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Dynamic height, auto max height & push content below", "auto size max height"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Auto-collapse containers on Back press", "smart hub back button collapse fold"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Smart Hub padding & hide background", "0dp transparent background"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Floating Search button in Smart Hub", "bottom left center right az pad"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Floating Search button, gestures & button order", "bottom left center right az pad tap long press swipe up slide scrub sort filter menu order"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification count badges & app tap dialog", "unread dots app icon preview alerts"),
 
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Double-tap empty area", "lock screen gesture"),

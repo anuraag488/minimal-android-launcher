@@ -20,6 +20,8 @@ import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherSettings
+import com.anu.launcher.model.FloatingSearchExtraButton
+import com.anu.launcher.model.FloatingSearchGestureAction
 import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
@@ -260,6 +262,32 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             ).coerceIn(NotificationWidgetConfig.MIN_HISTORY_LIMIT, NotificationWidgetConfig.MAX_HISTORY_LIMIT),
         notificationCardSearchPosition = NotificationCardSearchPosition.fromStorageKey(
             settingsObj?.optString("notificationCardSearchPosition")
+        ),
+        floatingSearchTapAction = FloatingSearchGestureAction.fromStorageKey(
+            settingsObj?.optString("floatingSearchTapAction"),
+            FloatingSearchGestureAction.OPEN_DRAWER
+        ),
+        floatingSearchLongPressAction = FloatingSearchGestureAction.fromStorageKey(
+            settingsObj?.optString("floatingSearchLongPressAction"),
+            FloatingSearchGestureAction.OPEN_SEARCH
+        ),
+        floatingSearchSwipeUpAction = FloatingSearchGestureAction.fromStorageKey(
+            settingsObj?.optString("floatingSearchSwipeUpAction"),
+            FloatingSearchGestureAction.OPEN_AZ_PAD
+        ),
+        floatingSearchSlideAction = FloatingSearchGestureAction.fromStorageKey(
+            settingsObj?.optString("floatingSearchSlideAction"),
+            FloatingSearchGestureAction.EXPAND_ACTIONS
+        ),
+        floatingSearchButtonOrder = FloatingSearchExtraButton.sanitizeOrder(
+            buildList {
+                val arr = settingsObj?.optJSONArray("floatingSearchButtonOrder")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        FloatingSearchExtraButton.fromStorageKey(arr.optString(i))?.let { add(it) }
+                    }
+                }
+            }
         ),
         smartHubSectionOrder = buildList {
             val arr = settingsObj?.optJSONArray("smartHubSectionOrder")
@@ -552,6 +580,14 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("notificationHistoryEnabled", settings.notificationHistoryEnabled)
         put("notificationHistoryLimit", settings.notificationHistoryLimit)
         put("notificationCardSearchPosition", settings.notificationCardSearchPosition.storageKey)
+        put("floatingSearchTapAction", settings.floatingSearchTapAction.storageKey)
+        put("floatingSearchLongPressAction", settings.floatingSearchLongPressAction.storageKey)
+        put("floatingSearchSwipeUpAction", settings.floatingSearchSwipeUpAction.storageKey)
+        put("floatingSearchSlideAction", settings.floatingSearchSlideAction.storageKey)
+        put(
+            "floatingSearchButtonOrder",
+            JSONArray(FloatingSearchExtraButton.sanitizeOrder(settings.floatingSearchButtonOrder).map { it.storageKey })
+        )
         if (settings.smartHubSectionOrder.isNotEmpty()) {
             put("smartHubSectionOrder", JSONArray(settings.smartHubSectionOrder.distinct()))
         }

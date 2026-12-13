@@ -30,6 +30,8 @@ import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.IconAppearanceConfig
+import com.anu.launcher.model.FloatingSearchExtraButton
+import com.anu.launcher.model.FloatingSearchGestureAction
 import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -500,7 +502,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             color = palette.textPrimary
         )
         Text(
-            text = "Tap to search, drag up for A–Z pad, or hold to reveal Sort, Filter & Menu",
+            text = "Customize tap, long-press, swipe-up & slide gestures plus action button order",
             style = MaterialTheme.typography.bodySmall,
             color = palette.textMuted
         )
@@ -541,6 +543,126 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             }
         }
 
+        if (settings.notificationCardSearchPosition != NotificationCardSearchPosition.OFF) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.cardSurfaceSubtle)
+                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Floating Search gestures",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.primary
+                )
+                val tapOptions = remember {
+                    listOf(
+                        FloatingSearchGestureAction.OFF,
+                        FloatingSearchGestureAction.OPEN_DRAWER,
+                        FloatingSearchGestureAction.OPEN_SEARCH,
+                        FloatingSearchGestureAction.EXPAND_ACTIONS
+                    )
+                }
+                val dragOrHoldOptions = remember { FloatingSearchGestureAction.entries }
+
+                FloatingSearchGestureRow(
+                    label = "Tap",
+                    selected = settings.floatingSearchTapAction,
+                    options = tapOptions,
+                    onSelect = { stateHolder.setFloatingSearchTapAction(it) }
+                )
+                FloatingSearchGestureRow(
+                    label = "Long press",
+                    selected = settings.floatingSearchLongPressAction,
+                    options = dragOrHoldOptions,
+                    onSelect = { stateHolder.setFloatingSearchLongPressAction(it) }
+                )
+                FloatingSearchGestureRow(
+                    label = "Swipe up",
+                    selected = settings.floatingSearchSwipeUpAction,
+                    options = dragOrHoldOptions,
+                    onSelect = { stateHolder.setFloatingSearchSwipeUpAction(it) }
+                )
+                FloatingSearchGestureRow(
+                    label = "Slide left / right",
+                    selected = settings.floatingSearchSlideAction,
+                    options = dragOrHoldOptions,
+                    onSelect = { stateHolder.setFloatingSearchSlideAction(it) }
+                )
+                Text(
+                    text = "Tip: With Slide set to Actions, keep holding as you slide across Sort, Filter & 3-Dot Menu and lift on a button to open it directly.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textHint
+                )
+
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Action buttons order (left → right)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.primary
+                )
+                val orderedExtraButtons = remember(settings.floatingSearchButtonOrder) {
+                    FloatingSearchExtraButton.sanitizeOrder(settings.floatingSearchButtonOrder)
+                }
+                orderedExtraButtons.forEachIndexed { idx, btn ->
+                    val btnIconRes = when (btn) {
+                        FloatingSearchExtraButton.SORT -> R.drawable.ic_sort
+                        FloatingSearchExtraButton.FILTER -> R.drawable.ic_filter_list
+                        FloatingSearchExtraButton.MENU -> R.drawable.ic_more_vert
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(btnIconRes),
+                            contentDescription = null,
+                            tint = palette.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "${idx + 1}. ${btn.label}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { stateHolder.moveFloatingSearchButtonOrder(btn, -1) },
+                            enabled = idx > 0,
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_arrow_up),
+                                contentDescription = "Move ${btn.label} left",
+                                tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { stateHolder.moveFloatingSearchButtonOrder(btn, +1) },
+                            enabled = idx < orderedExtraButtons.lastIndex,
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_arrow_down),
+                                contentDescription = "Move ${btn.label} right",
+                                tint = if (idx < orderedExtraButtons.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         SettingsGroupSubheader("App Badges & Tap")
         SettingToggleRow(
             title = "Show notification count badges",
@@ -557,6 +679,53 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             checked = settings.openNotificationDialogOnAppTap,
             onCheckedChange = { stateHolder.setOpenNotificationDialogOnAppTap(it) }
         )
+    }
+}
+
+@Composable
+private fun FloatingSearchGestureRow(
+    label: String,
+    selected: FloatingSearchGestureAction,
+    options: List<FloatingSearchGestureAction>,
+    onSelect: (FloatingSearchGestureAction) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.textSecondary
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            options.forEach { opt ->
+                val isSel = opt == selected
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isSel) palette.primaryContainer else palette.cardSurfaceElevated)
+                        .border(
+                            width = if (isSel) 1.25.dp else 0.75.dp,
+                            color = if (isSel) palette.primary else palette.borderSubtle,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .clickable { onSelect(opt) }
+                        .padding(vertical = 6.dp, horizontal = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = opt.shortLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSel) palette.onPrimaryContainer else palette.textPrimary,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
     }
 }
 
