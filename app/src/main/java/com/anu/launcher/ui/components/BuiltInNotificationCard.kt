@@ -117,6 +117,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.layout
 
 /**
  * Local runtime store for Notification card expand/collapse state and expanded messaging threads.
@@ -739,87 +740,148 @@ fun BuiltInNotificationCard(
             LocalNotificationTextDensityApplied provides true,
             LocalParentHasWallpaperBlur provides outerCardBlurred
         ) {
-        Column(
-            modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
-                .padding(if (isResizing) 9.dp else outerPaddingDp.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP).dp)
-                .wallpaperBlurBackdrop(
-                    shape = outerShape,
-                    enabled = outerCardHasFrame,
-                    ignoreParentBlur = true
-                )
-                .then(
-                    when {
-                        isResizing -> Modifier
-                            .clip(outerShape)
-                            .background(palette.cardSurface)
-                            .border(2.dp, palette.primary, outerShape)
-                        hideOuterBackground -> Modifier
-                            .clip(outerShape)
-                        showFrostedFrame -> Modifier.frostedGlassSurface(
-                            palette = palette,
-                            shape = outerShape,
-                            surfaceColor = palette.cardSurfaceSubtle.copy(
-                                alpha = (palette.cardSurfaceSubtle.alpha * 0.62f).coerceIn(0.08f, 0.36f)
-                            ),
-                            borderWidth = 1.dp,
-                            elevatedSheen = false
-                        )
-                        showWidgetBorder -> Modifier
-                            .clip(outerShape)
-                            .background(palette.cardSurface)
-                            .border(1.dp, palette.borderSubtle, outerShape)
-                        else -> Modifier
-                            .clip(outerShape)
-                            .background(palette.cardSurface)
+        val stickyFrameVpPx = with(baseDensity) { resolvedViewportHeightDp.toPx() }
+        val stickyFrameOuterPadPx = with(baseDensity) {
+            (if (isResizing) 9.dp else outerPaddingDp.coerceIn(
+                LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
+                LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
+            ).dp).toPx()
+        }
+        if (outerCardHasFrame) {
+            val vpPxInt = stickyFrameVpPx.roundToInt()
+            val minFrameHeightPx = (stickyFrameOuterPadPx * 2f + with(baseDensity) { 2.dp.toPx() }).roundToInt()
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .layout { measurable, constraints ->
+                        val totalH = constraints.maxHeight
+                        if (!isOnScrollableHomePage || isResizing || totalH <= vpPxInt) {
+                            val placeable = measurable.measure(constraints)
+                            layout(constraints.maxWidth, totalH) {
+                                placeable.placeRelative(0, 0)
+                            }
+                        } else {
+                            val scrollPast = latestPageScrollOffsetFromCardTopPx()
+                            val visTop = scrollPast.roundToInt().coerceIn(0, totalH)
+                            val visBottom = (scrollPast + vpPxInt).roundToInt().coerceIn(visTop, totalH)
+                            val visH = (visBottom - visTop).coerceAtLeast(0)
+                            if (visH <= minFrameHeightPx) {
+                                layout(constraints.maxWidth, totalH) {}
+                            } else {
+                                val placeable = measurable.measure(
+                                    constraints.copy(minHeight = visH, maxHeight = visH)
+                                )
+                                layout(constraints.maxWidth, totalH) {
+                                    placeable.placeRelative(0, visTop)
+                                }
+                            }
+                        }
                     }
-                )
-                .then(
-                    if (hubGesturesEnabled) {
-                        Modifier.pointerInput(hubGesturesEnabled, hubSwipeDragThresholdPx) {
-                            val touchSlop = viewConfiguration.touchSlop
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                val startPos = down.position
-                                var triggered = false
-                                var lockedHorizontal = false
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id }
-                                    if (change == null || !change.pressed) break
-                                    if (change.isConsumed) break
-                                    if (triggered || lockedHorizontal) continue
-                                    val dx = change.position.x - startPos.x
-                                    val dy = change.position.y - startPos.y
-                                    val absX = abs(dx)
-                                    val absY = abs(dy)
-                                    if (absX > touchSlop && absX >= absY) {
-                                        lockedHorizontal = true
-                                        continue
-                                    }
-                                    if (absY >= hubSwipeDragThresholdPx && absY > absX * 1.2f) {
-                                        if (dy < 0f) {
-                                            val action = latestSwipeUpHome
-                                            if (action != null) {
-                                                change.consume()
-                                                triggered = true
-                                                action()
-                                            }
-                                        } else {
-                                            val action = latestSwipeDownHome
-                                            if (action != null) {
-                                                change.consume()
-                                                triggered = true
-                                                action()
+                    .padding(if (isResizing) 9.dp else outerPaddingDp.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP).dp)
+                    .wallpaperBlurBackdrop(
+                        shape = outerShape,
+                        enabled = outerCardHasFrame,
+                        ignoreParentBlur = true
+                    )
+                    .then(
+                        when {
+                            isResizing -> Modifier
+                                .clip(outerShape)
+                                .background(palette.cardSurface)
+                                .border(2.dp, palette.primary, outerShape)
+                            hideOuterBackground -> Modifier
+                                .clip(outerShape)
+                            showFrostedFrame -> Modifier.frostedGlassSurface(
+                                palette = palette,
+                                shape = outerShape,
+                                surfaceColor = palette.cardSurfaceSubtle.copy(
+                                    alpha = (palette.cardSurfaceSubtle.alpha * 0.62f).coerceIn(0.08f, 0.36f)
+                                ),
+                                borderWidth = 1.dp,
+                                elevatedSheen = false
+                            )
+                            showWidgetBorder -> Modifier
+                                .clip(outerShape)
+                                .background(palette.cardSurface)
+                                .border(1.dp, palette.borderSubtle, outerShape)
+                            else -> Modifier
+                                .clip(outerShape)
+                                .background(palette.cardSurface)
+                        }
+                    )
+                    .then(
+                        if (hubGesturesEnabled) {
+                            Modifier.pointerInput(hubGesturesEnabled, hubSwipeDragThresholdPx) {
+                                val touchSlop = viewConfiguration.touchSlop
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val startPos = down.position
+                                    var triggered = false
+                                    var lockedHorizontal = false
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id }
+                                        if (change == null || !change.pressed) break
+                                        if (change.isConsumed) break
+                                        if (triggered || lockedHorizontal) continue
+                                        val dx = change.position.x - startPos.x
+                                        val dy = change.position.y - startPos.y
+                                        val absX = abs(dx)
+                                        val absY = abs(dy)
+                                        if (absX > touchSlop && absX >= absY) {
+                                            lockedHorizontal = true
+                                            continue
+                                        }
+                                        if (absY >= hubSwipeDragThresholdPx && absY > absX * 1.2f) {
+                                            if (dy < 0f) {
+                                                val action = latestSwipeUpHome
+                                                if (action != null) {
+                                                    change.consume()
+                                                    triggered = true
+                                                    action()
+                                                }
+                                            } else {
+                                                val action = latestSwipeDownHome
+                                                if (action != null) {
+                                                    change.consume()
+                                                    triggered = true
+                                                    action()
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
+                        } else {
+                            Modifier
                         }
+                    )
+            )
+        }
+        Column(
+            modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
+                .padding(if (isResizing) 9.dp else outerPaddingDp.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP).dp)
+                .drawWithContent {
+                    if (!outerCardHasFrame || !isOnScrollableHomePage || isResizing) {
+                        drawContent()
                     } else {
-                        Modifier
+                        val totalCardH = size.height + stickyFrameOuterPadPx * 2f
+                        if (totalCardH <= stickyFrameVpPx) {
+                            drawContent()
+                        } else {
+                            val scrollPast = latestPageScrollOffsetFromCardTopPx()
+                            val visTop = scrollPast.coerceIn(0f, totalCardH)
+                            val visBottom = (scrollPast + stickyFrameVpPx).coerceIn(visTop, totalCardH)
+                            val clipTop = visTop.coerceIn(0f, size.height)
+                            val clipBottom = (visBottom - stickyFrameOuterPadPx * 2f).coerceIn(clipTop, size.height)
+                            if (clipBottom > clipTop) {
+                                clipRect(top = clipTop, bottom = clipBottom) {
+                                    this@drawWithContent.drawContent()
+                                }
+                            }
+                        }
                     }
-                )
+                }
                 .padding(innerPadDp)
                 .onSizeChanged { sz ->
                     if (cardInnerHeightPx != sz.height) cardInnerHeightPx = sz.height
@@ -1730,11 +1792,30 @@ fun BuiltInNotificationCard(
                     }
                 }
             } else if (!showNotificationsSection && !hasTopSections && visibleQuickContainersById.isEmpty() && activeHubWidgetsById.isEmpty()) {
+                val emptyHubShape = RoundedCornerShape(innerRadius)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .wallpaperBlurBackdrop(shape = emptyHubShape, enabled = hideOuterBackground)
+                        .then(
+                            when {
+                                hideOuterBackground && palette.isTransparentTheme -> Modifier.frostedGlassSurface(
+                                    palette = palette,
+                                    shape = emptyHubShape,
+                                    surfaceColor = palette.cardSurfaceSubtle,
+                                    borderWidth = 0.75.dp,
+                                    elevatedSheen = false
+                                )
+                                hideOuterBackground -> Modifier
+                                    .clip(emptyHubShape)
+                                    .background(palette.cardSurfaceSubtle)
+                                    .border(0.75.dp, palette.borderSubtle, emptyHubShape)
+                                else -> Modifier
+                            }
+                        )
                         .combinedClickable(onClick = {}, onLongClick = onLongPressCard)
-                        .padding(top = 12.dp, bottom = if (hasFloatingSearch) 52.dp else 12.dp),
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                        .padding(bottom = if (hasFloatingSearch) 40.dp else 0.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -2187,38 +2268,63 @@ private fun NotificationAccessPromptRow(
 @Composable
 private fun EmptyNotificationsRow(
     hiddenOngoingCount: Int,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    cardCornerRadius: Dp = 10.dp
 ) {
-    val palette = LocalLauncherPalette.current
+    val emptyCardPalette = LocalLauncherPalette.current
+    val emptyCardShape = RoundedCornerShape(cardCornerRadius)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = {}, onLongClick = onLongPress)
-            .padding(vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        val onClearBg = palette.isTransparentTheme ||
-            palette.cardSurface.alpha < 0.05f ||
-            LocalNotificationCardBehavior.current.hideCardBackground
-        Text(
-            text = if (hiddenOngoingCount > 0) {
-                "No clearable notifications ($hiddenOngoingCount ongoing hidden)"
-            } else {
-                "No active notifications"
-            },
-            style = if (onClearBg) {
-                MaterialTheme.typography.bodySmall.copy(
-                    shadow = Shadow(
-                        color = palette.homeTextShadow,
-                        offset = Offset(0f, 1.2f),
-                        blurRadius = 4f
+            .wallpaperBlurBackdrop(shape = emptyCardShape)
+            .then(
+                if (emptyCardPalette.isTransparentTheme) {
+                    Modifier.frostedGlassSurface(
+                        palette = emptyCardPalette,
+                        shape = emptyCardShape,
+                        surfaceColor = emptyCardPalette.cardSurfaceSubtle,
+                        borderWidth = 0.75.dp,
+                        elevatedSheen = false
                     )
-                )
-            } else {
-                MaterialTheme.typography.bodySmall
-            },
-            color = if (onClearBg) palette.homeTextMuted else palette.textMuted
-        )
+                } else {
+                    Modifier
+                        .clip(emptyCardShape)
+                        .background(emptyCardPalette.cardSurfaceSubtle)
+                        .border(0.75.dp, emptyCardPalette.borderSubtle, emptyCardShape)
+                }
+            )
+    ) {
+        val palette = LocalLauncherPalette.current
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = {}, onLongClick = onLongPress)
+                .padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val onClearBg = palette.isTransparentTheme ||
+                palette.cardSurface.alpha < 0.05f ||
+                LocalNotificationCardBehavior.current.hideCardBackground
+            Text(
+                text = if (hiddenOngoingCount > 0) {
+                    "No clearable notifications ($hiddenOngoingCount ongoing hidden)"
+                } else {
+                    "No active notifications"
+                },
+                style = if (onClearBg) {
+                    MaterialTheme.typography.bodySmall.copy(
+                        shadow = Shadow(
+                            color = palette.homeTextShadow,
+                            offset = Offset(0f, 1.2f),
+                            blurRadius = 4f
+                        )
+                    )
+                } else {
+                    MaterialTheme.typography.bodySmall
+                },
+                color = if (onClearBg) palette.homeTextMuted else palette.textMuted
+            )
+        }
     }
 }
 
@@ -2288,6 +2394,7 @@ private fun NotificationSectionColumnContent(
             containerNotifications.isEmpty() -> {
                 EmptyNotificationsRow(
                     hiddenOngoingCount = hiddenOngoingCount,
+                    cardCornerRadius = innerRadius,
                     onLongPress = onLongPressCard
                 )
             }
@@ -2351,12 +2458,27 @@ private fun NotificationSectionColumnContent(
                 }
                 if (truncatedCount > 0 && behavior.onOpenAllNotifications != null) {
                     val palette = LocalLauncherPalette.current
+                    val footerShape = RoundedCornerShape(innerRadius)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(innerRadius))
-                            .background(palette.cardSurfaceSubtle)
-                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(innerRadius))
+                            .wallpaperBlurBackdrop(shape = footerShape)
+                            .then(
+                                if (palette.isTransparentTheme) {
+                                    Modifier.frostedGlassSurface(
+                                        palette = palette,
+                                        shape = footerShape,
+                                        surfaceColor = palette.cardSurfaceSubtle,
+                                        borderWidth = 0.75.dp,
+                                        elevatedSheen = false
+                                    )
+                                } else {
+                                    Modifier
+                                        .clip(footerShape)
+                                        .background(palette.cardSurfaceSubtle)
+                                        .border(0.75.dp, palette.borderSubtle, footerShape)
+                                }
+                            )
                             .clickable { behavior.onOpenAllNotifications.invoke() }
                             .padding(vertical = 7.dp),
                         contentAlignment = Alignment.Center
@@ -2411,6 +2533,7 @@ private fun LazyListScope.notificationSectionItems(
             item(key = "notif_empty") {
                 EmptyNotificationsRow(
                     hiddenOngoingCount = hiddenOngoingCount,
+                    cardCornerRadius = innerRadius,
                     onLongPress = onLongPressCard
                 )
             }
@@ -2477,12 +2600,27 @@ private fun LazyListScope.notificationSectionItems(
             if (truncatedCount > 0 && behavior.onOpenAllNotifications != null) {
                 item(key = "notif_more_footer") {
                     val palette = LocalLauncherPalette.current
+                    val footerShape = RoundedCornerShape(innerRadius)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(innerRadius))
-                            .background(palette.cardSurfaceSubtle)
-                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(innerRadius))
+                            .wallpaperBlurBackdrop(shape = footerShape)
+                            .then(
+                                if (palette.isTransparentTheme) {
+                                    Modifier.frostedGlassSurface(
+                                        palette = palette,
+                                        shape = footerShape,
+                                        surfaceColor = palette.cardSurfaceSubtle,
+                                        borderWidth = 0.75.dp,
+                                        elevatedSheen = false
+                                    )
+                                } else {
+                                    Modifier
+                                        .clip(footerShape)
+                                        .background(palette.cardSurfaceSubtle)
+                                        .border(0.75.dp, palette.borderSubtle, footerShape)
+                                }
+                            )
                             .clickable { behavior.onOpenAllNotifications.invoke() }
                             .padding(vertical = 7.dp),
                         contentAlignment = Alignment.Center
