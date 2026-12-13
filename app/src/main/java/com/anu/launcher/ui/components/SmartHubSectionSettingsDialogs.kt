@@ -596,9 +596,9 @@ fun SmartHubNotificationsSettingsDialog(
                 )
 
                 SettingToggleRow(
-                    title = "Auto-collapse when empty",
-                    subtitle = "Hide the empty placeholder message when there are no active notifications",
-                    checked = settings.autoCollapseEmptyNotifications,
+                    title = "Auto-collapse container",
+                    subtitle = "Start collapsed and automatically collapse after opening a notification, on Back press, or returning Home",
+                    checked = settings.autoCollapseEmptyNotifications && settings.showNotificationCardHeader,
                     onCheckedChange = { stateHolder.setAutoCollapseEmptyNotifications(it) }
                 )
 

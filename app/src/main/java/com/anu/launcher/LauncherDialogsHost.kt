@@ -895,6 +895,8 @@ private fun LauncherNotificationDialogsHost(
             showNotifications = launcherState.settings.showNotificationsInNotificationCard,
             pinWeatherCalendar = launcherState.settings.pinWeatherCalendarInNotificationCard,
             pinNotifications = launcherState.settings.pinNotificationsInSmartHub,
+            autoCollapseNotifications = launcherState.settings.autoCollapseEmptyNotifications &&
+                launcherState.settings.showNotificationCardHeader,
             notificationIncludeCount = launcherState.settings.notificationIncludePackages.size,
             notificationExcludeCount = launcherState.settings.notificationExcludePackages.size,
             onToggleWeatherCalendar = { stateHolder.setShowWeatherCalendarCard(it) },

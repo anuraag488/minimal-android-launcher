@@ -599,7 +599,14 @@ class LauncherStateHolder(
     }
 
     fun setShowNotificationCardHeader(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showNotificationCardHeader = show)) }
+        update {
+            it.copy(
+                settings = it.settings.copy(
+                    showNotificationCardHeader = show,
+                    autoCollapseEmptyNotifications = if (!show) false else it.settings.autoCollapseEmptyNotifications
+                )
+            )
+        }
     }
 
     fun setNotificationMaxVisibleCount(count: Int) {
@@ -611,7 +618,14 @@ class LauncherStateHolder(
     }
 
     fun setAutoCollapseEmptyNotifications(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(autoCollapseEmptyNotifications = enabled)) }
+        update {
+            it.copy(
+                settings = it.settings.copy(
+                    autoCollapseEmptyNotifications = enabled,
+                    showNotificationCardHeader = if (enabled) true else it.settings.showNotificationCardHeader
+                )
+            )
+        }
     }
 
     fun setGroupNotificationsByApp(enabled: Boolean) {

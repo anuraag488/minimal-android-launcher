@@ -827,7 +827,43 @@ fun BuiltInNotificationCard(
             val cardContext = LocalContext.current
             val showNotificationsSection = effectiveShowNotifications
             val pinWeatherCalendar = effectivePinWeatherCalendar
-            val notificationsExpanded = NotificationUiRuntimeStore.isCardExpanded(cardContext, item.id)
+            val showHeaderRow = behavior.showCardHeader
+            val autoCollapseNotifications = behavior.autoCollapseWhenEmpty && showHeaderRow
+            val isLauncherStarted = LocalIsLauncherStarted.current
+            var autoCollapseNotifExpanded by remember(item.id, autoCollapseNotifications) {
+                mutableStateOf(false)
+            }
+            LaunchedEffect(isLauncherStarted, autoCollapseNotifications) {
+                if (!isLauncherStarted && autoCollapseNotifications) {
+                    autoCollapseNotifExpanded = false
+                }
+            }
+            DisposableEffect(item.id, autoCollapseNotifications) {
+                val regKey = "${item.id}:notifications"
+                if (autoCollapseNotifications) {
+                    NotificationUiRuntimeStore.registerAutoCollapseController(
+                        key = regKey,
+                        isExpanded = { autoCollapseNotifExpanded },
+                        collapse = { autoCollapseNotifExpanded = false }
+                    )
+                } else {
+                    NotificationUiRuntimeStore.unregisterAutoCollapseController(regKey)
+                }
+                onDispose {
+                    NotificationUiRuntimeStore.unregisterAutoCollapseController(regKey)
+                }
+            }
+            val notificationsExpanded = if (autoCollapseNotifications) {
+                autoCollapseNotifExpanded
+            } else {
+                NotificationUiRuntimeStore.isCardExpanded(cardContext, item.id)
+            }
+            val onOpenNotificationWithAutoCollapse: (ActiveNotificationItem) -> Unit = { notif ->
+                if (autoCollapseNotifications) {
+                    autoCollapseNotifExpanded = false
+                }
+                onOpenNotification(notif)
+            }
             LaunchedEffect(notifications, item.id) {
                 NotificationUiRuntimeStore.pruneInactiveConversations(notifications.mapTo(HashSet()) { it.key })
                 NotificationUiRuntimeStore.pruneInactiveAppGroups(item.id, notifications.mapTo(HashSet()) { it.packageName })
@@ -835,10 +871,7 @@ fun BuiltInNotificationCard(
             var menuNotification by remember(item.id) { mutableStateOf<ActiveNotificationItem?>(null) }
             val hasTopSections = effectiveShowWeatherCalendar && (showWeather || showCalendar)
 
-            val showHeaderRow = behavior.showCardHeader
-            val effectiveExpanded = showNotificationsSection &&
-                notificationsExpanded &&
-                !(behavior.autoCollapseWhenEmpty && hasNotificationAccess && containerNotifications.isEmpty())
+            val effectiveExpanded = showNotificationsSection && notificationsExpanded
             val pinNotificationsAtTop = behavior.pinNotificationsAtTop
             val showPinnedNotificationsBlock = showNotificationsSection &&
                 pinNotificationsAtTop &&
@@ -918,7 +951,11 @@ fun BuiltInNotificationCard(
             }
             val onToggleNotificationsExpanded: () -> Unit = {
                 val expanding = !notificationsExpanded
-                NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, expanding)
+                if (autoCollapseNotifications) {
+                    autoCollapseNotifExpanded = expanding
+                } else {
+                    NotificationUiRuntimeStore.setCardExpanded(cardContext, item.id, expanding)
+                }
                 if (expanding && !pinNotificationsAtTop && notifHeaderLazyIndex >= 0) {
                     notifListScope.launch {
                         withFrameNanos { }
@@ -1324,7 +1361,7 @@ fun BuiltInNotificationCard(
                                 innerRadius = innerRadius,
                                 itemSpacingDp = itemSpacingDp,
                                 onRequestNotificationAccess = onRequestNotificationAccess,
-                                onOpenNotification = onOpenNotification,
+                                onOpenNotification = onOpenNotificationWithAutoCollapse,
                                 onTriggerAction = onTriggerAction,
                                 onSendDirectReply = onSendDirectReply,
                                 onDismissNotification = onDismissNotification,
@@ -1475,7 +1512,7 @@ fun BuiltInNotificationCard(
                                             innerRadius = innerRadius,
                                             itemSpacingDp = itemSpacingDp,
                                             onRequestNotificationAccess = onRequestNotificationAccess,
-                                            onOpenNotification = onOpenNotification,
+                                            onOpenNotification = onOpenNotificationWithAutoCollapse,
                                             onTriggerAction = onTriggerAction,
                                             onSendDirectReply = onSendDirectReply,
                                             onDismissNotification = onDismissNotification,
@@ -1615,7 +1652,7 @@ fun BuiltInNotificationCard(
                                         innerRadius = innerRadius,
                                         itemSpacingDp = itemSpacingDp,
                                         onRequestNotificationAccess = onRequestNotificationAccess,
-                                        onOpenNotification = onOpenNotification,
+                                        onOpenNotification = onOpenNotificationWithAutoCollapse,
                                         onTriggerAction = onTriggerAction,
                                         onSendDirectReply = onSendDirectReply,
                                         onDismissNotification = onDismissNotification,
@@ -1710,7 +1747,7 @@ fun BuiltInNotificationCard(
                     onDismiss = { menuNotification = null },
                     onOpenNotification = {
                         menuNotification = null
-                        onOpenNotification(liveSelected)
+                        onOpenNotificationWithAutoCollapse(liveSelected)
                     },
                     onDismissNotification = {
                         menuNotification = null

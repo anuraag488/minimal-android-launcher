@@ -64,6 +64,7 @@ fun NotificationCardContainersSheetDialog(
     showNotifications: Boolean = true,
     pinWeatherCalendar: Boolean = false,
     pinNotifications: Boolean = false,
+    autoCollapseNotifications: Boolean = false,
     notificationIncludeCount: Int = 0,
     notificationExcludeCount: Int = 0,
     onToggleWeatherCalendar: (Boolean) -> Unit = {},
@@ -445,6 +446,7 @@ fun NotificationCardContainersSheetDialog(
                                         val notifSub = buildList {
                                             add("Built-in")
                                             if (pinNotifications) add("Pinned")
+                                            if (autoCollapseNotifications) add("Auto-collapse")
                                             if (notificationIncludeCount > 0) add("Only $notificationIncludeCount app${if (notificationIncludeCount == 1) "" else "s"}")
                                             if (notificationExcludeCount > 0) add("$notificationExcludeCount excluded")
                                             if (size == 1) add("Tap for settings & app filters")
