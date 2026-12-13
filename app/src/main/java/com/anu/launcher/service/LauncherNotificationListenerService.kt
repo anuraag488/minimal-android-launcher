@@ -206,6 +206,10 @@ object NotificationHub {
         this.historyLimit = historyLimit
         this.hideOngoingNotifications = hideOngoing
         rulesLoaded = true
+        LauncherLogger.d(
+            "NotificationHub",
+            "Config updated: rules=${newRules.size} enabled=${newRules.count { it.enabled }} history=$historyEnabled limit=$historyLimit hideOngoing=$hideOngoing"
+        )
         activeService?.scheduleSync(0L)
     }
 
@@ -300,6 +304,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     private var syncPending: Boolean = false
     @Volatile
     private var lastSyncCompletedElapsedMs: Long = 0L
+    @Volatile
+    private var lastLoggedSyncSummary: String = ""
     private val syncRunnable = Runnable {
         syncPending = false
         try {
@@ -456,6 +462,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         super.onListenerConnected()
         pendingCancelKeys.clear()
         NotificationHub.activeService = this
+        LauncherLogger.i(TAG, "Notification listener connected")
         ensureSyncHandler().post {
             if (!NotificationHub.rulesLoaded) {
                 runCatching {
@@ -475,6 +482,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        LauncherLogger.i(TAG, "Notification listener disconnected")
         pendingCancelKeys.clear()
         clearMediaSessions()
         clearCaches()
@@ -1017,6 +1025,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                                     allowBareDigitsFallback = true
                                 )
                                 if (!code.isNullOrBlank()) {
+                                    LauncherLogger.i(TAG, "Rule action: autoCopyOtp pkg=${sbn.packageName}")
                                     val appCtx = applicationContext
                                     mainHandler.post {
                                         runCatching {
@@ -1042,6 +1051,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                                 val tapKey = "$fingerprint|${autoTapRule.id}"
                                 if (processedAutoTapFingerprints.putIfAbsent(tapKey, nowRuleMs) == null) {
                                     pruneFingerprintMap(processedAutoTapFingerprints)
+                                    LauncherLogger.i(TAG, "Rule action: autoTap rule='${autoTapRule.name}' pkg=${sbn.packageName}")
                                     triggerActionPendingIntent(targetAction.actionIntent)
                                 }
                             }
@@ -1060,6 +1070,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                                     LauncherLogger.e(TAG, "Failed to snooze notification ${sbn.packageName}", err)
                                 }.getOrDefault(false)
                                 if (snoozedOk) {
+                                    LauncherLogger.i(TAG, "Rule action: snooze rule='${snoozeRule.name}' mins=$durationMinutes pkg=${sbn.packageName}")
                                     val appCtx = applicationContext
                                     val keyCopy = sbn.key
                                     val pkgCopy = sbn.packageName
@@ -1099,6 +1110,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
                         // 4. Auto-dismiss
                         if (matchedRules.any { it.actionAutoDismiss }) {
+                            LauncherLogger.i(TAG, "Rule action: autoDismiss pkg=${sbn.packageName} clearable=${sbn.isClearable}")
                             if (sbn.isClearable) {
                                 pendingCancelKeys[sbn.key] = nowRuleMs
                                 runCatching { cancelNotification(sbn.key) }
@@ -1205,6 +1217,11 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         }
 
         NotificationHub.publish(mapped)
+        val syncSummary = "sync: raw=${rawList.size} published=${mapped.size} media=${activeMediaKeys.size} ruleHandled=${ruleHandledForHistory.size}"
+        if (syncSummary != lastLoggedSyncSummary) {
+            lastLoggedSyncSummary = syncSummary
+            LauncherLogger.d(TAG, syncSummary)
+        }
 
         val activeKeySet = mapped.mapTo(HashSet()) { it.key }
         val historyEligible = mapped.filter { notif ->

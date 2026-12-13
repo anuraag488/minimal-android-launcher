@@ -35,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
+import com.anu.launcher.data.LauncherLogger
 
 
 @Composable
@@ -210,6 +211,10 @@ internal fun LauncherDataEffects(
         }
 
         ui.lastWeatherFetchKey = configKey
+        LauncherLogger.d(
+            "WeatherSync",
+            "Fetching weather provider=${settings.weatherProvider.storageKey} manual=$isManualRefresh cfgChanged=$isConfigChanged stale=$isStale sunBoundary=$crossedSunBoundary hasManualLoc=${settings.weatherManualLocation.isNotBlank()}"
+        )
         ui.weatherState = WeatherUiState.Loading(previous = if (isConfigChanged) null else prevSnapshot)
         ui.weatherState = WeatherRepository.fetchCurrentWeather(
             context = context,
@@ -222,6 +227,14 @@ internal fun LauncherDataEffects(
             provider = settings.weatherProvider,
             includeForecastDetails = includeOwmForecast
         )
+        val weatherResultSummary = when (val res = ui.weatherState) {
+            is WeatherUiState.Loaded -> "Loaded(unit=${res.snapshot.unitSymbol}, hasIcon=${res.snapshot.iconBitmap != null})"
+            is WeatherUiState.Error -> "Error(${res.message})"
+            WeatherUiState.MissingApiKey -> "MissingApiKey"
+            WeatherUiState.NeedsLocation -> "NeedsLocation"
+            is WeatherUiState.Loading -> "Loading"
+        }
+        LauncherLogger.d("WeatherSync", "Weather result: $weatherResultSummary")
     }
 
     LaunchedEffect(
@@ -260,6 +273,10 @@ internal fun LauncherDataEffects(
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
+                LauncherLogger.d(
+                    "LauncherData",
+                    "Package broadcast action=${intent?.action} pkg=${intent?.data?.schemeSpecificPart ?: "unknown"}"
+                )
                 ui.refreshTrigger++
             }
         }
@@ -287,6 +304,10 @@ internal fun LauncherDataEffects(
         )
         ui.allApps = loadedApps
         stateHolder.reconcileInstalledApps(loadedApps)
+        LauncherLogger.d(
+            "LauncherData",
+            "Loaded ${loadedApps.size} apps (shape=${launcherState.settings.iconShape.storageKey} reshape=${launcherState.settings.reshapeLegacyIcons} norm=${launcherState.settings.normalizeIconSizes})"
+        )
     }
 
     LaunchedEffect(

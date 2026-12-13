@@ -108,7 +108,7 @@ object DebugLogExporter {
             val scopeLabel = if (errorsOnly) {
                 "Errors & Fatal (*:E) + Crash Log + Persistent Error Log + Exit Reasons"
             } else {
-                "All Process Logs + Crash Log + Persistent Error Log + Exit Reasons"
+                "All Process Logs + Recent Launcher Events + Crash Log + Persistent Error Log + Exit Reasons"
             }
             appendLine("Scope: $scopeLabel")
             appendLine()
@@ -173,6 +173,13 @@ object DebugLogExporter {
             val persistedErrors = LauncherLogger.readErrorLog(appContext)
             appendLine(if (persistedErrors.isNotBlank()) persistedErrors else "(none recorded)")
             appendLine()
+
+            if (!errorsOnly) {
+                appendLine("=== Recent Launcher Events (In-Memory Ring Buffer) ===")
+                val recentEvents = LauncherLogger.readRecentEvents()
+                appendLine(if (recentEvents.isNotBlank()) recentEvents else "(none recorded)")
+                appendLine()
+            }
 
             val pid = Process.myPid()
             appendLine(

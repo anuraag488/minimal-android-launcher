@@ -212,6 +212,7 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 writeResult.onSuccess {
+                    LauncherLogger.i(ERROR_TAG, "Backup exported (${json.length} chars)")
                     showToast("Backup saved")
                 }.onFailure { err ->
                     LauncherLogger.e(ERROR_TAG, "Backup export failed", err)
@@ -244,6 +245,10 @@ class MainActivity : ComponentActivity() {
                         isWidgetBound = { widgetId -> appWidgetManager.getAppWidgetInfo(widgetId) != null },
                         isProviderInstalled = { comp -> comp in installedProviders }
                     ).onSuccess { summary ->
+                        LauncherLogger.i(
+                            ERROR_TAG,
+                            "Backup restored: pages=${summary.pageCount} folders=${summary.folderCount} needRebind=${summary.widgetsNeedRebind} skipped=${summary.skippedUnavailableWidgets}"
+                        )
                         val notes = buildList {
                             if (summary.widgetsNeedRebind > 0) {
                                 add("${summary.widgetsNeedRebind} widget(s) ready to tap-to-restore")
@@ -308,10 +313,9 @@ class MainActivity : ComponentActivity() {
         clearSavedStateOnNextCreate = false
         super.onCreate(if (cleanRestart) null else savedInstanceState)
         lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        Log.d(
-            LIFECYCLE_TAG,
-            "onCreate@${System.identityHashCode(this)} cleanRestart=$cleanRestart savedState=${savedInstanceState != null} orient=${resources.configuration.orientation}"
-        )
+        val createMsg = "onCreate@${System.identityHashCode(this)} cleanRestart=$cleanRestart savedState=${savedInstanceState != null} orient=${resources.configuration.orientation}"
+        Log.d(LIFECYCLE_TAG, createMsg)
+        LauncherLogger.i(LIFECYCLE_TAG, createMsg)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -495,17 +499,15 @@ class MainActivity : ComponentActivity() {
         if (nightChanged) {
             themeConfigTick++
         }
-        Log.d(
-            LIFECYCLE_TAG,
-            "onConfigurationChanged@${System.identityHashCode(this)} orient=${newConfig.orientation} size=${newConfig.screenWidthDp}x${newConfig.screenHeightDp}dp nightChanged=$nightChanged"
-        )
+        val cfgMsg = "onConfigurationChanged@${System.identityHashCode(this)} orient=${newConfig.orientation} size=${newConfig.screenWidthDp}x${newConfig.screenHeightDp}dp nightChanged=$nightChanged"
+        Log.d(LIFECYCLE_TAG, cfgMsg)
+        LauncherLogger.d(LIFECYCLE_TAG, cfgMsg)
     }
 
     override fun onDestroy() {
-        Log.d(
-            LIFECYCLE_TAG,
-            "onDestroy@${System.identityHashCode(this)} finishing=$isFinishing changingConfigs=$isChangingConfigurations"
-        )
+        val destroyMsg = "onDestroy@${System.identityHashCode(this)} finishing=$isFinishing changingConfigs=$isChangingConfigurations"
+        Log.d(LIFECYCLE_TAG, destroyMsg)
+        LauncherLogger.i(LIFECYCLE_TAG, destroyMsg)
         stateHolder.shutdown()
         super.onDestroy()
     }
@@ -802,6 +804,10 @@ class MainActivity : ComponentActivity() {
         destination: WidgetDestination,
         providerComponent: String?
     ) {
+        LauncherLogger.i(
+            ERROR_TAG,
+            "commitWidget id=$widgetId dest=${destination::class.simpleName} span=${colSpan}x${rowSpan} h=${heightDp}dp provider=${providerComponent ?: "unknown"}"
+        )
         when (destination) {
             is WidgetDestination.HomePageTarget -> {
                 stateHolder.addWidgetToHome(
@@ -982,6 +988,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun restartLauncher() {
+        LauncherLogger.i(ERROR_TAG, "User triggered launcher restart")
         clearSavedStateOnNextCreate = true
         showToast("Restarting launcher…")
         NotificationHub.refresh()

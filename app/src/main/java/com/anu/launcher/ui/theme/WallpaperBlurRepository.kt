@@ -173,10 +173,12 @@ object WallpaperBlurRepository {
 
         val isLiveWallpaper = runCatching { wm.wallpaperInfo != null }.getOrDefault(false)
         if (isLiveWallpaper) {
+            LauncherLogger.d(TAG, "Wallpaper blur skipped: live wallpaper active")
             return@withContext null to WallpaperBlurStatus.LIVE_WALLPAPER
         }
 
         if (!hasWallpaperReadAccess(appCtx)) {
+            LauncherLogger.d(TAG, "Wallpaper blur skipped: missing wallpaper read permission")
             return@withContext null to WallpaperBlurStatus.PERMISSION_REQUIRED
         }
 
@@ -234,6 +236,10 @@ object WallpaperBlurRepository {
             LauncherLogger.w(TAG, "Failed to blur wallpaper bitmap", err)
         }.getOrNull() ?: return@withContext null to WallpaperBlurStatus.UNAVAILABLE
 
+        LauncherLogger.d(
+            TAG,
+            "Wallpaper blur ready: radius=${blurRadiusDp}dp vibrancy=${clampedVibrancy}% grain=$grainEnabled screen=${screenW}x${screenH} ver=$wallpaperVersionKey"
+        )
         WallpaperBlurBackdrop(
             imageBitmap = processedBitmap.asImageBitmap(),
             screenWidthPx = screenW,

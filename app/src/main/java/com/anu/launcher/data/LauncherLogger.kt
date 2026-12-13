@@ -6,12 +6,15 @@ import android.util.Log
 import java.io.File
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.ArrayDeque
 import java.util.concurrent.Executors
 
 /**
- * Lightweight persistent error/warning logger that writes to both Android Logcat and a
- * rolling on-disk file (`filesDir/launcher_errors.log`) so caught failures survive process
- * restarts and PID changes.
+ * Lightweight launcher logger:
+ * - Writes warnings/errors to both Android Logcat and a rolling on-disk file
+ *   (`filesDir/launcher_errors.log`) so caught failures survive process restarts.
+ * - Captures debug/info/warning/error events in a bounded in-memory ring buffer
+ *   (zero disk I/O) included in full debug log exports.
  */
 object LauncherLogger {
 
@@ -20,8 +23,15 @@ object LauncherLogger {
     private const val TRIM_TO_BYTES = 160 * 1024
     private const val NEWLINE_BYTE: Byte = 10
 
+    private const val MAX_MEMORY_EVENTS = 400
+    private const val MAX_MEMORY_CHARS = 96 * 1024
+
     private val timeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS z")
     private val fileLock = Any()
+    private val memoryLock = Any()
+    private val recentEvents = ArrayDeque<String>(MAX_MEMORY_EVENTS)
+    private var recentEventsChars = 0
+
     private val writerExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "LauncherErrorLogWriter").apply { isDaemon = true }
     }
@@ -29,10 +39,31 @@ object LauncherLogger {
     @Volatile
     private var appContext: Context? = null
 
+    /**
+     * When true, d() and i() events are also echoed to Android Logcat.
+     * Kept false by default to avoid noisy Logcat output while still recording to RAM.
+     */
+    @Volatile
+    var mirrorDebugToLogcat: Boolean = false
+
     fun init(context: Context) {
         if (appContext == null) {
             appContext = context.applicationContext
         }
+    }
+
+    fun d(tag: String, message: String) {
+        if (mirrorDebugToLogcat) {
+            Log.d(tag, message)
+        }
+        recordInMemory("D", tag, message, null)
+    }
+
+    fun i(tag: String, message: String) {
+        if (mirrorDebugToLogcat) {
+            Log.i(tag, message)
+        }
+        recordInMemory("I", tag, message, null)
     }
 
     fun e(tag: String, message: String, throwable: Throwable? = null) {
@@ -41,6 +72,7 @@ object LauncherLogger {
         } else {
             Log.e(tag, message)
         }
+        recordInMemory("E", tag, message, throwable)
         enqueueWrite("E", tag, message, throwable)
     }
 
@@ -50,7 +82,22 @@ object LauncherLogger {
         } else {
             Log.w(tag, message)
         }
+        recordInMemory("W", tag, message, throwable)
         enqueueWrite("W", tag, message, throwable)
+    }
+
+    fun readRecentEvents(): String {
+        synchronized(memoryLock) {
+            if (recentEvents.isEmpty()) return ""
+            return recentEvents.joinToString("\n")
+        }
+    }
+
+    fun clearRecentEvents() {
+        synchronized(memoryLock) {
+            recentEvents.clear()
+            recentEventsChars = 0
+        }
     }
 
     fun hasSavedErrorLog(context: Context): Boolean {
@@ -82,6 +129,55 @@ object LauncherLogger {
 
     private fun logFile(context: Context): File =
         File(context.applicationContext.filesDir, ERROR_LOG_FILE_NAME)
+
+    private fun formatLine(
+        level: String,
+        tag: String,
+        message: String,
+        throwable: Throwable?
+    ): String {
+        val timestamp = runCatching { timeFormatter.format(ZonedDateTime.now()) }.getOrDefault("")
+        val pid = Process.myPid()
+        return buildString {
+            append(timestamp)
+            append(" | PID ")
+            append(pid)
+            append(" | ")
+            append(level)
+            append('/')
+            append(tag)
+            append(": ")
+            append(message)
+            if (throwable != null) {
+                val summary = throwable.javaClass.simpleName +
+                    (throwable.message?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: "")
+                append(" [")
+                append(summary)
+                append(']')
+            }
+        }
+    }
+
+    private fun recordInMemory(
+        level: String,
+        tag: String,
+        message: String,
+        throwable: Throwable?
+    ) {
+        val line = formatLine(level, tag, message, throwable)
+        synchronized(memoryLock) {
+            while (recentEvents.size >= MAX_MEMORY_EVENTS) {
+                val dropped = recentEvents.removeFirst()
+                recentEventsChars = (recentEventsChars - (dropped.length + 1)).coerceAtLeast(0)
+            }
+            recentEvents.addLast(line)
+            recentEventsChars += line.length + 1
+            while (recentEventsChars > MAX_MEMORY_CHARS && recentEvents.size > 1) {
+                val dropped = recentEvents.removeFirst()
+                recentEventsChars = (recentEventsChars - (dropped.length + 1)).coerceAtLeast(0)
+            }
+        }
+    }
 
     private fun enqueueWrite(
         level: String,

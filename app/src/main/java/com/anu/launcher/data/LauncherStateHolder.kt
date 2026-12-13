@@ -189,6 +189,7 @@ class LauncherStateHolder(
         if (pendingSaveState.get() != null || saveScheduled.get()) return
         val diskMod = storage.lastModifiedMillis()
         if (diskMod <= 0L || diskMod == lastKnownDiskTimestamp) return
+        LauncherLogger.d("LauncherStateHolder", "Reloading state from disk (diskMod=$diskMod)")
         state = deduplicateDrawerShortcutsAndContacts(storage.load())
         lastKnownDiskTimestamp = storage.lastModifiedMillis()
     }
@@ -1761,6 +1762,7 @@ class LauncherStateHolder(
         val clampedCols = columns.coerceIn(HomeGridConfig.MIN_COLUMNS, HomeGridConfig.MAX_COLUMNS)
         val clampedRows = rows.coerceIn(HomeGridConfig.MIN_ROWS, HomeGridConfig.MAX_ROWS)
         if (clampedCols == state.settings.homeColumns && clampedRows == state.settings.homeRows) return
+        LauncherLogger.d("LauncherStateHolder", "Home grid resized to ${clampedCols}x${clampedRows}")
         update { current -> reflowHomeGridSize(current, clampedCols, clampedRows) }
     }
     // -----------------------------------------------------------------------
@@ -1805,6 +1807,7 @@ class LauncherStateHolder(
     fun setPageVerticalScrollEnabled(pageIndex: Int, enabled: Boolean) {
         if (pageIndex !in state.pages.indices) return
         if (state.pages[pageIndex].verticalScrollEnabled == enabled) return
+        LauncherLogger.d("LauncherStateHolder", "Page $pageIndex verticalScrollEnabled=$enabled")
         update { current ->
             if (enabled) {
                 current.copy(
