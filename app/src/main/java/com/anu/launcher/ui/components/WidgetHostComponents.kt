@@ -601,6 +601,7 @@ fun SmartHubAppWidgetCard(
     onToggleSlotRemovePadding: (slotId: String) -> Unit = {},
     onRebindSlotClick: (SmartHubWidgetSlot) -> Unit = {},
     onRemoveSlot: (slotId: String) -> Unit = {},
+    stickyScrollPastTopPx: (() -> Float)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
@@ -671,42 +672,32 @@ fun SmartHubAppWidgetCard(
     val cardShape = RoundedCornerShape(cardCornerRadius)
     val hasCardFrame = hubWidget.showHeader || isAnySlotEditing || !isContainerZeroPad
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .wallpaperBlurBackdrop(shape = cardShape, enabled = hasCardFrame && !isAnySlotEditing)
-            .then(
-                when {
-                    isAnySlotEditing -> Modifier
-                        .clip(cardShape)
-                        .background(palette.cardSurfaceElevated)
-                        .border(1.5.dp, palette.primary, cardShape)
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                    hasCardFrame && palette.isTransparentTheme -> Modifier
-                        .frostedGlassSurface(
-                            palette = palette,
-                            shape = cardShape,
-                            surfaceColor = palette.cardSurfaceSubtle,
-                            borderWidth = 0.75.dp,
-                            elevatedSheen = false
-                        )
-                        .padding(
-                            horizontal = if (isContainerZeroPad) 0.dp else 8.dp,
-                            vertical = if (isContainerZeroPad && !hubWidget.showHeader) 0.dp else 6.dp
-                        )
-                    hasCardFrame -> Modifier
-                        .clip(cardShape)
-                        .background(palette.cardSurfaceSubtle)
-                        .border(0.75.dp, palette.borderSubtle, cardShape)
-                        .padding(
-                            horizontal = if (isContainerZeroPad) 0.dp else 8.dp,
-                            vertical = if (isContainerZeroPad && !hubWidget.showHeader) 0.dp else 6.dp
-                        )
-                    else -> Modifier.clip(cardShape)
-                }
-            )
-    ) {
-        if (hubWidget.showHeader) {
+    val useStickyWidgetHeader = hubWidget.showHeader && expanded && !isAnySlotEditing && stickyScrollPastTopPx != null
+    val widgetCardSurfaceMod = Modifier
+        .wallpaperBlurBackdrop(shape = cardShape, enabled = hasCardFrame && !isAnySlotEditing)
+        .then(
+            when {
+                isAnySlotEditing -> Modifier
+                    .clip(cardShape)
+                    .background(palette.cardSurfaceElevated)
+                    .border(1.5.dp, palette.primary, cardShape)
+                hasCardFrame && palette.isTransparentTheme -> Modifier
+                    .frostedGlassSurface(
+                        palette = palette,
+                        shape = cardShape,
+                        surfaceColor = palette.cardSurfaceSubtle,
+                        borderWidth = 0.75.dp,
+                        elevatedSheen = false
+                    )
+                hasCardFrame -> Modifier
+                    .clip(cardShape)
+                    .background(palette.cardSurfaceSubtle)
+                    .border(0.75.dp, palette.borderSubtle, cardShape)
+                else -> Modifier.clip(cardShape)
+            }
+        )
+
+    val renderWidgetHeader: @Composable () -> Unit = {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -750,8 +741,156 @@ fun SmartHubAppWidgetCard(
                     modifier = Modifier.size(16.dp)
                 )
             }
-        }
+    }
 
+    val renderWidgetBody: @Composable () -> Unit = {
+            if (hubWidget.showHeader && !isContainerZeroPad && !useStickyWidgetHeader) {
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                packedRows.forEach { rowSlots ->
+                    val rowSum = rowSlots.sumOf { SmartHubWidgetSlotConfig.sanitizeWidthSpan(it.widthSpan) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        rowSlots.forEach { slot ->
+                            val spanWeight = SmartHubWidgetSlotConfig.sanitizeWidthSpan(slot.widthSpan).toFloat()
+                            val slotProvider = remember(slot.appWidgetId) {
+                                if (slot.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+                                    null
+                                } else {
+                                    appWidgetManager.getAppWidgetInfo(slot.appWidgetId)
+                                }
+                            }
+                            val slotPadDp = when (slot.removePadding ?: hubWidget.removePadding) {
+                                true -> 0
+                                false -> defaultPaddingDp.takeIf { it > 0 } ?: LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
+                                null -> defaultPaddingDp
+                            }.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP)
+                            val isThisSlotEditing = activeEditingSlotId == slot.id
+                            val slotToken = "${hubWidget.id}:${slot.id}"
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(spanWeight)
+                                    .then(
+                                        if (isThisSlotEditing) {
+                                            Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .border(1.5.dp, palette.primary, RoundedCornerShape(12.dp))
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                            ) {
+                                if (slotProvider == null) {
+                                    val canRestore = !slot.providerComponent.isNullOrBlank()
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(76.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (canRestore) palette.pillBackground else Color.Transparent)
+                                            .combinedClickable(
+                                                onClick = { if (canRestore) onRebindSlotClick(slot) },
+                                                onLongClick = onLongPressCard
+                                            )
+                                            .padding(horizontal = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = if (canRestore) "Restore '${slot.label}'" else "Unavailable",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (canRestore) palette.primary else palette.textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            IconButton(
+                                                onClick = { onRemoveSlot(slot.id) },
+                                                modifier = Modifier.size(26.dp)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_delete),
+                                                    contentDescription = "Remove",
+                                                    tint = palette.danger,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    BoxWithConstraints(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(slot.heightDp.dp)
+                                            .padding(if (slotPadDp == 0) 0.dp else slotPadDp.dp)
+                                    ) {
+                                        AppWidgetHostContent(
+                                            appWidgetId = slot.appWidgetId,
+                                            providerInfo = slotProvider,
+                                            appWidgetHost = appWidgetHost,
+                                            widthDp = maxWidth.value.coerceAtLeast(60f),
+                                            heightDp = slot.heightDp.toFloat().coerceAtLeast(60f),
+                                            isDark = palette.isDark,
+                                            onLongPress = {
+                                                expanded = true
+                                                onSetEditingSlotToken(if (isThisSlotEditing) null else slotToken)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        val leftover = SmartHubWidgetSlotConfig.ROW_UNITS - rowSum
+                        if (leftover > 0) {
+                            Spacer(modifier = Modifier.weight(leftover.toFloat()))
+                        }
+                    }
+                }
+            }
+    }
+
+    if (useStickyWidgetHeader) {
+        StickyHeaderCard(
+            stickyEnabled = true,
+            scrollPastTopPx = stickyScrollPastTopPx!!,
+            cornerRadius = cardCornerRadius,
+            surfaceModifier = widgetCardSurfaceMod,
+            horizontalPadding = if (isContainerZeroPad) 0.dp else 8.dp,
+            verticalPadding = 6.dp,
+            headerGap = if (isContainerZeroPad) 0.dp else 6.dp,
+            topBorderColor = palette.borderSubtle,
+            header = renderWidgetHeader,
+            body = { renderWidgetBody() },
+            modifier = modifier
+        )
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .then(widgetCardSurfaceMod)
+                .then(
+                    when {
+                        isAnySlotEditing -> Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                        hasCardFrame -> Modifier.padding(
+                            horizontal = if (isContainerZeroPad) 0.dp else 8.dp,
+                            vertical = if (isContainerZeroPad && !hubWidget.showHeader) 0.dp else 6.dp
+                        )
+                        else -> Modifier
+                    }
+                )
+        ) {
+            if (hubWidget.showHeader) {
+                renderWidgetHeader()
+            }
         if (activeEditingSlot != null) {
             val editSlotProvider = remember(activeEditingSlot.appWidgetId) {
                 if (activeEditingSlot.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) null
@@ -873,118 +1012,8 @@ fun SmartHubAppWidgetCard(
             }
         }
 
-        if (expanded || !hubWidget.showHeader) {
-            if (hubWidget.showHeader && !isContainerZeroPad) {
-                Spacer(modifier = Modifier.height(6.dp))
-            }
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                packedRows.forEach { rowSlots ->
-                    val rowSum = rowSlots.sumOf { SmartHubWidgetSlotConfig.sanitizeWidthSpan(it.widthSpan) }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        rowSlots.forEach { slot ->
-                            val spanWeight = SmartHubWidgetSlotConfig.sanitizeWidthSpan(slot.widthSpan).toFloat()
-                            val slotProvider = remember(slot.appWidgetId) {
-                                if (slot.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-                                    null
-                                } else {
-                                    appWidgetManager.getAppWidgetInfo(slot.appWidgetId)
-                                }
-                            }
-                            val slotPadDp = when (slot.removePadding ?: hubWidget.removePadding) {
-                                true -> 0
-                                false -> defaultPaddingDp.takeIf { it > 0 } ?: LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
-                                null -> defaultPaddingDp
-                            }.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP)
-                            val isThisSlotEditing = activeEditingSlotId == slot.id
-                            val slotToken = "${hubWidget.id}:${slot.id}"
-
-                            Box(
-                                modifier = Modifier
-                                    .weight(spanWeight)
-                                    .then(
-                                        if (isThisSlotEditing) {
-                                            Modifier
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .border(1.5.dp, palette.primary, RoundedCornerShape(12.dp))
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
-                            ) {
-                                if (slotProvider == null) {
-                                    val canRestore = !slot.providerComponent.isNullOrBlank()
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(76.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(if (canRestore) palette.pillBackground else Color.Transparent)
-                                            .combinedClickable(
-                                                onClick = { if (canRestore) onRebindSlotClick(slot) },
-                                                onLongClick = onLongPressCard
-                                            )
-                                            .padding(horizontal = 8.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                text = if (canRestore) "Restore '${slot.label}'" else "Unavailable",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = if (canRestore) palette.primary else palette.textSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            IconButton(
-                                                onClick = { onRemoveSlot(slot.id) },
-                                                modifier = Modifier.size(26.dp)
-                                            ) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.ic_delete),
-                                                    contentDescription = "Remove",
-                                                    tint = palette.danger,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    BoxWithConstraints(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(slot.heightDp.dp)
-                                            .padding(if (slotPadDp == 0) 0.dp else slotPadDp.dp)
-                                    ) {
-                                        AppWidgetHostContent(
-                                            appWidgetId = slot.appWidgetId,
-                                            providerInfo = slotProvider,
-                                            appWidgetHost = appWidgetHost,
-                                            widthDp = maxWidth.value.coerceAtLeast(60f),
-                                            heightDp = slot.heightDp.toFloat().coerceAtLeast(60f),
-                                            isDark = palette.isDark,
-                                            onLongPress = {
-                                                expanded = true
-                                                onSetEditingSlotToken(if (isThisSlotEditing) null else slotToken)
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        val leftover = SmartHubWidgetSlotConfig.ROW_UNITS - rowSum
-                        if (leftover > 0) {
-                            Spacer(modifier = Modifier.weight(leftover.toFloat()))
-                        }
-                    }
-                }
+            if (expanded || !hubWidget.showHeader) {
+                renderWidgetBody()
             }
         }
     }

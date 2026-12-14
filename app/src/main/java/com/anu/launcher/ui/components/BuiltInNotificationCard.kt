@@ -1519,7 +1519,8 @@ fun BuiltInNotificationCard(
                                             onDismissNotification = onDismissNotification,
                                             onSelectMenuNotification = { menuNotification = it },
                                             onLongPressCard = onLongPressCard,
-                                            embeddedInContainer = true
+                                            embeddedInContainer = true,
+                                            bodyScrollPastTopPx = { computeNotifHeaderRelOffsetPx().toFloat() }
                                         )
                                     }
                                 }
@@ -1694,7 +1695,10 @@ fun BuiltInNotificationCard(
                                                     onDismissNotification = onDismissNotification,
                                                     onSelectMenuNotification = { menuNotification = it },
                                                     onLongPressCard = onLongPressCard,
-                                                    embeddedInContainer = true
+                                                    embeddedInContainer = true,
+                                                    groupScrollPastTopPx = { slotKey ->
+                                                        lazyItemScrolledPastPx(pinnedNotifListState, slotKey)
+                                                    }
                                                 )
                                             }
                                         }
@@ -1735,6 +1739,16 @@ fun BuiltInNotificationCard(
                     onSwipeDown = { latestSwipeDownHome?.invoke() },
                     onSwipeUp = { latestSwipeUpHome?.invoke() }
                 )
+
+                val pageStickyIntoNotifListPx: () -> Float = {
+                    if (!isOnScrollableHomePage || isResizing) {
+                        0f
+                    } else if (pinnedTopBlockTokens.isNotEmpty()) {
+                        computeBodyStickyOffsetPx().toFloat()
+                    } else {
+                        latestPageScrollOffsetFromCardTopPx().coerceAtLeast(0f)
+                    }
+                }
 
                 LazyColumn(
                     state = notifListState,
@@ -1794,20 +1808,23 @@ fun BuiltInNotificationCard(
 
                             token == SmartHubSectionKeys.NOTIFICATIONS -> {
                                 item(key = "notifications_container_card") {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .unifiedNotifContainerSurface(
-                                                palette = hubPalette,
-                                                shape = notifCardShape,
-                                                highlightUnseen = highlightCollapsedNotifCard
-                                            )
-                                            .padding(horizontal = notifContainerPadH, vertical = notifContainerPadV)
-                                    ) {
+                                    val activeNotifPalette = LocalLauncherPalette.current
+                                    val notifSurfaceMod = Modifier.unifiedNotifContainerSurface(
+                                        palette = activeNotifPalette,
+                                        shape = notifCardShape,
+                                        highlightUnseen = highlightCollapsedNotifCard
+                                    )
+                                    val notifScrollPastPx: () -> Float = {
+                                        lazyItemScrolledPastPx(
+                                            listState = notifListState,
+                                            itemKey = "notifications_container_card",
+                                            extraTopInsetPx = pageStickyIntoNotifListPx
+                                        )
+                                    }
+                                    val renderNotifHeader: @Composable () -> Unit = {
                                         CompositionLocalProvider(
                                             LocalParentHasWallpaperBlur provides notifCardProvidesBlur
                                         ) {
-                                            if (showHeaderRow) {
                                                 NotificationsSectionHeader(
                                                     count = containerNotifications.size,
                                                     unseenCount = unseenContainerCount,
@@ -1827,34 +1844,69 @@ fun BuiltInNotificationCard(
                                                     onLongPress = onLongPressCard,
                                                     embeddedInContainer = true
                                                 )
+                                        }
+                                    }
+                                    val renderNotifBody: @Composable ((() -> Float)?) -> Unit = { bodyScroll ->
+                                        CompositionLocalProvider(
+                                            LocalParentHasWallpaperBlur provides notifCardProvidesBlur
+                                        ) {
+                                            NotificationSectionColumnContent(
+                                                cardId = item.id,
+                                                hasNotificationAccess = hasNotificationAccess,
+                                                hasTopSections = hasTopSections,
+                                                containerNotifications = containerNotifications,
+                                                hiddenOngoingCount = hiddenOngoingCount,
+                                                groupedSlots = groupedSlots,
+                                                truncatedCount = truncatedCount,
+                                                behavior = behavior,
+                                                quickHub = quickHub,
+                                                showCloseButton = showCloseButton,
+                                                closeButtonOnLeft = closeButtonOnLeft,
+                                                innerRadius = innerRadius,
+                                                itemSpacingDp = itemSpacingDp,
+                                                onRequestNotificationAccess = onRequestNotificationAccess,
+                                                onOpenNotification = onOpenNotificationWithAutoCollapse,
+                                                onTriggerAction = onTriggerAction,
+                                                onSendDirectReply = onSendDirectReply,
+                                                onDismissNotification = onDismissNotification,
+                                                onSelectMenuNotification = { menuNotification = it },
+                                                onLongPressCard = onLongPressCard,
+                                                embeddedInContainer = true,
+                                                bodyScrollPastTopPx = bodyScroll
+                                            )
+                                        }
+                                    }
+                                    if (showHeaderRow && effectiveExpanded) {
+                                        StickyHeaderCard(
+                                            stickyEnabled = true,
+                                            scrollPastTopPx = notifScrollPastPx,
+                                            cornerRadius = innerRadius,
+                                            surfaceModifier = notifSurfaceMod,
+                                            horizontalPadding = notifContainerPadH,
+                                            verticalPadding = notifContainerPadV,
+                                            headerGap = notifContainerGapDp,
+                                            topBorderColor = if (highlightCollapsedNotifCard) Color(0xFF16A34A).copy(alpha = 0.75f) else activeNotifPalette.borderSubtle,
+                                            topBorderWidth = if (highlightCollapsedNotifCard) 1.25.dp else 0.75.dp,
+                                            header = renderNotifHeader,
+                                            body = { bodyScroll -> renderNotifBody(bodyScroll) }
+                                        )
+                                    } else {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .then(notifSurfaceMod)
+                                                .padding(horizontal = notifContainerPadH, vertical = notifContainerPadV)
+                                        ) {
+                                            if (showHeaderRow) {
+                                                renderNotifHeader()
                                             }
                                             if (effectiveExpanded) {
                                                 if (showHeaderRow) {
                                                     Spacer(modifier = Modifier.height(notifContainerGapDp))
                                                 }
-                                                NotificationSectionColumnContent(
-                                                    cardId = item.id,
-                                                    hasNotificationAccess = hasNotificationAccess,
-                                                    hasTopSections = hasTopSections,
-                                                    containerNotifications = containerNotifications,
-                                                    hiddenOngoingCount = hiddenOngoingCount,
-                                                    groupedSlots = groupedSlots,
-                                                    truncatedCount = truncatedCount,
-                                                    behavior = behavior,
-                                                    quickHub = quickHub,
-                                                    showCloseButton = showCloseButton,
-                                                    closeButtonOnLeft = closeButtonOnLeft,
-                                                    innerRadius = innerRadius,
-                                                    itemSpacingDp = itemSpacingDp,
-                                                    onRequestNotificationAccess = onRequestNotificationAccess,
-                                                    onOpenNotification = onOpenNotificationWithAutoCollapse,
-                                                    onTriggerAction = onTriggerAction,
-                                                    onSendDirectReply = onSendDirectReply,
-                                                    onDismissNotification = onDismissNotification,
-                                                    onSelectMenuNotification = { menuNotification = it },
-                                                    onLongPressCard = onLongPressCard,
-                                                    embeddedInContainer = true
-                                                )
+                                                renderNotifBody {
+                                                    (notifScrollPastPx() - notifPadVPx.toFloat()).coerceAtLeast(0f)
+                                                }
                                             }
                                         }
                                     }
@@ -1865,14 +1917,22 @@ fun BuiltInNotificationCard(
                                 val cid = SmartHubSectionKeys.containerIdFrom(token)!!
                                 val container = visibleQuickContainersById[cid]
                                 if (container != null) {
-                                    item(key = "quick_container_${container.id}") {
+                                    val quickKey = "quick_container_${container.id}"
+                                    item(key = quickKey) {
                                         NotificationCardQuickContainerCard(
                                             container = container,
                                             bridge = quickHub,
                                             cardCornerRadius = innerRadius,
                                             cardId = item.id,
                                             onLongPressCard = onLongPressCard,
-                                            preResolvedItems = resolvedQuickContainerItems[container.id]
+                                            preResolvedItems = resolvedQuickContainerItems[container.id],
+                                            stickyScrollPastTopPx = {
+                                                lazyItemScrolledPastPx(
+                                                    listState = notifListState,
+                                                    itemKey = quickKey,
+                                                    extraTopInsetPx = pageStickyIntoNotifListPx
+                                                )
+                                            }
                                         )
                                     }
                                 }
@@ -1882,7 +1942,8 @@ fun BuiltInNotificationCard(
                                 val wid = SmartHubSectionKeys.widgetIdFrom(token)!!
                                 val hubWidget = activeHubWidgetsById[wid]
                                 if (hubWidget != null) {
-                                    item(key = "hub_widget_${hubWidget.id}") {
+                                    val widgetKey = "hub_widget_${hubWidget.id}"
+                                    item(key = widgetKey) {
                                         SmartHubAppWidgetCard(
                                             hubWidget = hubWidget,
                                             appWidgetHost = appWidgetHost,
@@ -1913,6 +1974,13 @@ fun BuiltInNotificationCard(
                                             },
                                             onRemoveSlot = { slotId ->
                                                 quickHub.onDeleteSmartHubWidgetSlot(hubWidget.id, slotId)
+                                            },
+                                            stickyScrollPastTopPx = {
+                                                lazyItemScrolledPastPx(
+                                                    listState = notifListState,
+                                                    itemKey = widgetKey,
+                                                    extraTopInsetPx = pageStickyIntoNotifListPx
+                                                )
                                             }
                                         )
                                     }
@@ -2543,10 +2611,14 @@ private fun NotificationSectionColumnContent(
     onDismissNotification: (String) -> Unit,
     onSelectMenuNotification: (ActiveNotificationItem) -> Unit,
     onLongPressCard: () -> Unit,
-    embeddedInContainer: Boolean = false
+    embeddedInContainer: Boolean = false,
+    bodyScrollPastTopPx: (() -> Float)? = null
 ) {
+    val columnCoordsHolder = remember { StickyCoordsHolder() }
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { columnCoordsHolder.coords = it },
         verticalArrangement = Arrangement.spacedBy(itemSpacingDp)
     ) {
         when {
@@ -2595,6 +2667,7 @@ private fun NotificationSectionColumnContent(
                             }
                             is NotificationDisplaySlot.AppGroup -> {
                                 val groupExpanded = NotificationUiRuntimeStore.isAppGroupExpanded(cardId, slot.packageName)
+                                val groupCoordsHolder = remember(slot.slotKey) { StickyCoordsHolder() }
                                 GroupedAppNotificationCard(
                                     packageName = slot.packageName,
                                     appName = slot.appName,
@@ -2618,7 +2691,17 @@ private fun NotificationSectionColumnContent(
                                     onSendDirectReply = onSendDirectReply,
                                     onDismissNotification = onDismissNotification,
                                     onLongPressNotification = { onSelectMenuNotification(it) },
-                                    onLongPressGroup = onLongPressCard
+                                    onLongPressGroup = onLongPressCard,
+                                    stickyScrollPastTopPx = bodyScrollPastTopPx?.let { parentScroll ->
+                                        {
+                                            childScrolledPastInParentPx(
+                                                parentCoordsHolder = columnCoordsHolder,
+                                                childCoordsHolder = groupCoordsHolder,
+                                                parentScrollPastTopPx = parentScroll
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.onGloballyPositioned { groupCoordsHolder.coords = it }
                                 )
                             }
                         }
@@ -2685,7 +2768,8 @@ private fun LazyListScope.notificationSectionItems(
     onDismissNotification: (String) -> Unit,
     onSelectMenuNotification: (ActiveNotificationItem) -> Unit,
     onLongPressCard: () -> Unit,
-    embeddedInContainer: Boolean = false
+    embeddedInContainer: Boolean = false,
+    groupScrollPastTopPx: ((slotKey: String) -> Float)? = null
 ) {
     when {
         !hasNotificationAccess -> {
@@ -2762,7 +2846,10 @@ private fun LazyListScope.notificationSectionItems(
                             onSendDirectReply = onSendDirectReply,
                             onDismissNotification = onDismissNotification,
                             onLongPressNotification = onSelectMenuNotification,
-                            onLongPressGroup = onLongPressCard
+                            onLongPressGroup = onLongPressCard,
+                            stickyScrollPastTopPx = groupScrollPastTopPx?.let { provider ->
+                                { provider(slot.slotKey) }
+                            }
                         )
                     }
                 }
@@ -2879,7 +2966,9 @@ private fun GroupedAppNotificationCard(
     onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
     onDismissNotification: (String) -> Unit,
     onLongPressNotification: (ActiveNotificationItem) -> Unit,
-    onLongPressGroup: () -> Unit
+    onLongPressGroup: () -> Unit,
+    stickyScrollPastTopPx: (() -> Float)? = null,
+    modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
     val shape = RoundedCornerShape(cardCornerRadius)
@@ -2912,38 +3001,36 @@ private fun GroupedAppNotificationCard(
         }.joinToString(" • ")
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .wallpaperBlurBackdrop(shape = shape)
-            .then(
-                if (palette.isTransparentTheme) {
-                    Modifier.frostedGlassSurface(
-                        palette = palette,
-                        shape = shape,
-                        surfaceColor = palette.cardSurfaceElevated,
-                        borderWidth = if (hasUnseen && !expanded) 1.25.dp else 0.75.dp,
-                        elevatedSheen = false
-                    ).then(
-                        if (hasUnseen && !expanded) {
-                            Modifier.border(1.25.dp, Color(0xFF16A34A).copy(alpha = 0.75f), shape)
-                        } else {
-                            Modifier
-                        }
+    val groupSurfaceMod = Modifier
+        .wallpaperBlurBackdrop(shape = shape)
+        .then(
+            if (palette.isTransparentTheme) {
+                Modifier.frostedGlassSurface(
+                    palette = palette,
+                    shape = shape,
+                    surfaceColor = palette.cardSurfaceElevated,
+                    borderWidth = if (hasUnseen && !expanded) 1.25.dp else 0.75.dp,
+                    elevatedSheen = false
+                ).then(
+                    if (hasUnseen && !expanded) {
+                        Modifier.border(1.25.dp, Color(0xFF16A34A).copy(alpha = 0.75f), shape)
+                    } else {
+                        Modifier
+                    }
+                )
+            } else {
+                Modifier
+                    .clip(shape)
+                    .background(palette.cardSurfaceElevated)
+                    .border(
+                        width = if (hasUnseen && !expanded) 1.25.dp else 0.75.dp,
+                        color = if (hasUnseen && !expanded) Color(0xFF16A34A).copy(alpha = 0.75f) else palette.borderSubtle,
+                        shape = shape
                     )
-                } else {
-                    Modifier
-                        .clip(shape)
-                        .background(palette.cardSurfaceElevated)
-                        .border(
-                            width = if (hasUnseen && !expanded) 1.25.dp else 0.75.dp,
-                            color = if (hasUnseen && !expanded) Color(0xFF16A34A).copy(alpha = 0.75f) else palette.borderSubtle,
-                            shape = shape
-                        )
-                }
-            )
-            .padding(horizontal = 8.dp, vertical = 7.dp)
-    ) {
+            }
+        )
+
+    val renderGroupHeader: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -3061,37 +3148,65 @@ private fun GroupedAppNotificationCard(
                 modifier = Modifier.size(16.dp)
             )
         }
+    }
 
-        if (expanded) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(itemSpacingDp)
-            ) {
-                items.forEach { child ->
-                    SwipeableNotificationRow(
-                        notification = child,
-                        swipeLeftAction = behavior.swipeLeftAction,
-                        swipeRightAction = behavior.swipeRightAction,
-                        defaultSnoozeMinutes = behavior.defaultSnoozeMinutes,
-                        showCloseButton = showCloseButton,
-                        closeButtonOnLeft = closeButtonOnLeft,
-                        cardCornerRadius = (cardCornerRadius * 0.85f).coerceAtLeast(0.dp),
-                        onOpen = {
-                            NotificationUiRuntimeStore.markNotificationsSeen(listOf(child))
-                            onOpenNotification(child)
-                        },
-                        onTriggerAction = { action -> onTriggerAction(child, action) },
-                        onSendDirectReply = { action, replyText, fromChoice ->
-                            onSendDirectReply(child, action, replyText, fromChoice)
-                        },
-                        onDismiss = { onDismissNotification(child.key) },
-                        onSnooze = { mins -> behavior.onSnoozeNotification(child.key, mins) },
-                        onLongPress = { onLongPressNotification(child) }
-                    )
-                }
+    val renderGroupChildren: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(itemSpacingDp)
+        ) {
+            items.forEach { child ->
+                SwipeableNotificationRow(
+                    notification = child,
+                    swipeLeftAction = behavior.swipeLeftAction,
+                    swipeRightAction = behavior.swipeRightAction,
+                    defaultSnoozeMinutes = behavior.defaultSnoozeMinutes,
+                    showCloseButton = showCloseButton,
+                    closeButtonOnLeft = closeButtonOnLeft,
+                    cardCornerRadius = (cardCornerRadius * 0.85f).coerceAtLeast(0.dp),
+                    onOpen = {
+                        NotificationUiRuntimeStore.markNotificationsSeen(listOf(child))
+                        onOpenNotification(child)
+                    },
+                    onTriggerAction = { action -> onTriggerAction(child, action) },
+                    onSendDirectReply = { action, replyText, fromChoice ->
+                        onSendDirectReply(child, action, replyText, fromChoice)
+                    },
+                    onDismiss = { onDismissNotification(child.key) },
+                    onSnooze = { mins -> behavior.onSnoozeNotification(child.key, mins) },
+                    onLongPress = { onLongPressNotification(child) }
+                )
+            }
+        }
+    }
+
+    if (expanded && stickyScrollPastTopPx != null) {
+        StickyHeaderCard(
+            stickyEnabled = true,
+            scrollPastTopPx = stickyScrollPastTopPx,
+            cornerRadius = cardCornerRadius,
+            surfaceModifier = groupSurfaceMod,
+            horizontalPadding = 8.dp,
+            verticalPadding = 7.dp,
+            headerGap = 6.dp,
+            topBorderColor = palette.borderSubtle,
+            header = renderGroupHeader,
+            body = { renderGroupChildren() },
+            modifier = modifier
+        )
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .then(groupSurfaceMod)
+                .padding(horizontal = 8.dp, vertical = 7.dp)
+        ) {
+            renderGroupHeader()
+            if (expanded) {
+                Spacer(modifier = Modifier.height(6.dp))
+                renderGroupChildren()
             }
         }
     }

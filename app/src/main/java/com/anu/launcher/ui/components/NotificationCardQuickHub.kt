@@ -746,7 +746,8 @@ internal fun NotificationCardQuickContainerCard(
     cardCornerRadius: Dp,
     cardId: String = "",
     onLongPressCard: () -> Unit,
-    preResolvedItems: List<QuickHubTileItem>? = null
+    preResolvedItems: List<QuickHubTileItem>? = null,
+    stickyScrollPastTopPx: (() -> Float)? = null
 ) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
@@ -794,64 +795,58 @@ internal fun NotificationCardQuickContainerCard(
     val iconShape = bridge.launcherState.settings.iconShape
     val state = bridge.launcherState
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .wallpaperBlurBackdrop(shape = shape)
-            .then(
-                if (palette.isTransparentTheme) {
-                    Modifier.frostedGlassSurface(
-                        palette = palette,
-                        shape = shape,
-                        surfaceColor = palette.cardSurfaceSubtle,
-                        borderWidth = 0.75.dp,
-                        elevatedSheen = false
-                    )
-                } else {
-                    Modifier
-                        .clip(shape)
-                        .background(palette.cardSurfaceSubtle)
-                        .border(0.75.dp, palette.borderSubtle, shape)
-                }
-            )
-            .combinedClickable(onClick = {}, onLongClick = onLongPressCard)
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-    ) {
-        if (container.showHeader) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .combinedClickable(
-                        onClick = { expanded = !expanded },
-                        onLongClick = onLongPressCard
-                    )
-                    .padding(horizontal = 2.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "${container.title} (${items.size})",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+    val cardSurfaceMod = Modifier
+        .wallpaperBlurBackdrop(shape = shape)
+        .then(
+            if (palette.isTransparentTheme) {
+                Modifier.frostedGlassSurface(
+                    palette = palette,
+                    shape = shape,
+                    surfaceColor = palette.cardSurfaceSubtle,
+                    borderWidth = 0.75.dp,
+                    elevatedSheen = false
                 )
-                Icon(
-                    painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
-                    contentDescription = if (expanded) "Collapse" else "Expand",
-                    tint = palette.textMuted,
-                    modifier = Modifier.size(16.dp)
-                )
+            } else {
+                Modifier
+                    .clip(shape)
+                    .background(palette.cardSurfaceSubtle)
+                    .border(0.75.dp, palette.borderSubtle, shape)
             }
-            if (expanded) {
-                Spacer(modifier = Modifier.height(6.dp))
-            }
-        }
+        )
+        .combinedClickable(onClick = {}, onLongClick = onLongPressCard)
 
-        if (expanded || !container.showHeader) {
+    val renderHeader: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .combinedClickable(
+                    onClick = { expanded = !expanded },
+                    onLongClick = onLongPressCard
+                )
+                .padding(horizontal = 2.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "${container.title} (${items.size})",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+                contentDescription = if (expanded) "Collapse" else "Expand",
+                tint = palette.textMuted,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+
+    val renderBody: @Composable () -> Unit = {
             if (container.style == NotificationCardContainerStyle.HORIZONTAL_ROW) {
                 val iconSize = (42.dp * (state.settings.iconSizePercent / 100f)).coerceIn(28.dp, 54.dp)
                 val tileWidth = (iconSize + 18.dp).coerceIn(52.dp, 74.dp)
@@ -1022,6 +1017,37 @@ internal fun NotificationCardQuickContainerCard(
                         }
                     }
                 }
+            }
+    }
+
+    if (container.showHeader && expanded && stickyScrollPastTopPx != null) {
+        StickyHeaderCard(
+            stickyEnabled = true,
+            scrollPastTopPx = stickyScrollPastTopPx,
+            cornerRadius = cardCornerRadius,
+            surfaceModifier = cardSurfaceMod,
+            horizontalPadding = 8.dp,
+            verticalPadding = 6.dp,
+            headerGap = 6.dp,
+            topBorderColor = palette.borderSubtle,
+            header = renderHeader,
+            body = { renderBody() }
+        )
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(cardSurfaceMod)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+        ) {
+            if (container.showHeader) {
+                renderHeader()
+                if (expanded) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+            }
+            if (expanded || !container.showHeader) {
+                renderBody()
             }
         }
     }
