@@ -115,6 +115,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Card & widget corner radius", "smart hub app drawer widget section header roundness corners"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Widget borders", "outline frame border"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Transparent status & navigation bar", "system bars black"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Reset theme & surfaces to defaults", "restore default theme glass blur opacity reset"),
 
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon size & label size", "font size sp scale"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon label background", "pill backdrop text shadow"),
@@ -166,7 +167,8 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Swipe down to close App Drawer", "pull down dismiss"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Permissions (Notification, Accessibility, Contacts)", "access grant"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Backup & restore layout", "export import json"),
-    SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Export debug & error logs", "crash log clear"),
+    SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Enable verbose debug logging & export logs", "logcat logging diagnostics crash log clear"),
+    SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Reset all settings to defaults", "factory reset restore default settings values"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Default Home app & restart launcher", "system home")
 )
 
@@ -389,6 +391,8 @@ fun LauncherSettingsDialog(
     val context = LocalContext.current
     var hasSavedCrashLog by remember { mutableStateOf(DebugLogExporter.hasSavedCrashLog(context)) }
     var hasSavedErrorLog by remember { mutableStateOf(DebugLogExporter.hasSavedErrorLog(context)) }
+    var showResetAllSettingsConfirm by remember { mutableStateOf(false) }
+    var keepWeatherKeysOnReset by remember { mutableStateOf(true) }
     val systemSummary = "2×tap ${settings.doubleTapHomeAction.label} • $enabledPermissionsCount/3 permissions • Backup & Logs"
 
     LauncherBottomSheetDialog(
@@ -610,7 +614,8 @@ fun LauncherSettingsDialog(
                         summary = effectiveSummary(LauncherSettingsSection.THEME, themeSummary),
                         expanded = isSectionExpanded(LauncherSettingsSection.THEME),
                         onToggle = { toggleSection(LauncherSettingsSection.THEME) },
-                        onRequestWallpaperBlurPermission = uiCallbacks.onRequestWallpaperBlurPermission
+                        onRequestWallpaperBlurPermission = uiCallbacks.onRequestWallpaperBlurPermission,
+                        onShowToast = uiCallbacks.onShowToast
                     )
                 }
             }
@@ -719,6 +724,10 @@ fun LauncherSettingsDialog(
                             hasSavedCrashLog = false
                             hasSavedErrorLog = false
                             uiCallbacks.onClearCrashLog()
+                        },
+                        onRequestResetAllSettings = {
+                            keepWeatherKeysOnReset = true
+                            showResetAllSettingsConfirm = true
                         }
                     )
                 }
@@ -737,6 +746,53 @@ fun LauncherSettingsDialog(
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.done))
             }
+        }
+
+        if (showResetAllSettingsConfirm) {
+            val currentSettings = stateHolder.state.settings
+            val hasWeatherKeys = currentSettings.weatherApiKey.isNotBlank() ||
+                currentSettings.openWeatherApiKey.isNotBlank()
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showResetAllSettingsConfirm = false },
+                containerColor = palette.cardSurfaceElevated,
+                titleContentColor = palette.textPrimary,
+                textContentColor = palette.textSecondary,
+                title = { Text("Reset all settings?") },
+                text = {
+                    androidx.compose.foundation.layout.Column {
+                        Text(
+                            text = "Resets all launcher settings (theme, icons, grid, drawer, folders, Smart Hub, and gestures) to defaults. Your Home pages, folders, widgets, shortcuts, contacts, and notification rules will be kept.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary
+                        )
+                        if (hasWeatherKeys) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            SettingToggleRow(
+                                title = "Keep saved Weather API keys",
+                                subtitle = "Preserve your Google Weather / OpenWeatherMap API keys",
+                                checked = keepWeatherKeysOnReset,
+                                onCheckedChange = { keepWeatherKeysOnReset = it }
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showResetAllSettingsConfirm = false
+                            stateHolder.resetAllSettingsToDefaults(keepWeatherApiKeys = keepWeatherKeysOnReset)
+                            uiCallbacks.onShowToast("All settings reset to defaults")
+                        }
+                    ) {
+                        Text("Reset settings", color = palette.danger)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showResetAllSettingsConfirm = false }) {
+                        Text("Cancel", color = palette.textSecondary)
+                    }
+                }
+            )
         }
     }
 }

@@ -507,7 +507,8 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             settingsObj?.optString("swipeDownHomeAction"),
             HomeGestureAction.OPEN_SEARCH
         ),
-        drawerSwipeDownToClose = settingsObj?.optBoolean("drawerSwipeDownToClose", true) ?: true
+        drawerSwipeDownToClose = settingsObj?.optBoolean("drawerSwipeDownToClose", true) ?: true,
+        enableDebugLogging = settingsObj?.optBoolean("enableDebugLogging", false) ?: false
     )
 }
 
@@ -649,6 +650,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("iconShape", settings.iconShape.storageKey)
         put("normalizeIconSizes", settings.normalizeIconSizes)
         put("reshapeLegacyIcons", settings.reshapeLegacyIcons)
+        put("enableDebugLogging", settings.enableDebugLogging)
         put("iconBadgeSizePercent", settings.iconBadgeSizePercent)
         put(
             "iconBadgeOrder",

@@ -80,7 +80,7 @@ class LauncherStateHolder(
     private val storage: LauncherStorage,
     private val onDeleteWidgetId: (Int) -> Unit
 ) {
-    var state by mutableStateOf(deduplicateDrawerShortcutsAndContacts(storage.load()))
+    var state by mutableStateOf(storage.load())
         private set
 
     private val saveExecutor = Executors.newSingleThreadExecutor { runnable ->
@@ -190,7 +190,7 @@ class LauncherStateHolder(
         val diskMod = storage.lastModifiedMillis()
         if (diskMod <= 0L || diskMod == lastKnownDiskTimestamp) return
         LauncherLogger.d("LauncherStateHolder", "Reloading state from disk (diskMod=$diskMod)")
-        state = deduplicateDrawerShortcutsAndContacts(storage.load())
+        state = storage.load()
         lastKnownDiskTimestamp = storage.lastModifiedMillis()
     }
 
@@ -1752,6 +1752,59 @@ class LauncherStateHolder(
                 )
             )
         }
+    }
+
+    fun setEnableDebugLogging(enabled: Boolean) {
+        LauncherLogger.mirrorDebugToLogcat = enabled
+        update { it.copy(settings = it.settings.copy(enableDebugLogging = enabled)) }
+    }
+
+    fun resetThemeAndSurfacesToDefaults() {
+        val defaults = com.anu.launcher.model.LauncherSettings()
+        update {
+            it.copy(
+                settings = it.settings.copy(
+                    themeMode = defaults.themeMode,
+                    wallpaperThemeVariant = defaults.wallpaperThemeVariant,
+                    wallpaperColorSource = defaults.wallpaperColorSource,
+                    themeAccent = defaults.themeAccent,
+                    themeContrast = defaults.themeContrast,
+                    surfaceOpacityPercent = defaults.surfaceOpacityPercent,
+                    glassBlurRadiusDp = defaults.glassBlurRadiusDp,
+                    notificationCornerRadiusDp = defaults.notificationCornerRadiusDp,
+                    showWidgetBorders = defaults.showWidgetBorders,
+                    widgetBlurEnabled = defaults.widgetBlurEnabled,
+                    widgetBlurRadiusDp = defaults.widgetBlurRadiusDp,
+                    widgetBlurVibrancyPercent = defaults.widgetBlurVibrancyPercent,
+                    widgetBlurGrainEnabled = defaults.widgetBlurGrainEnabled,
+                    transparentStatusBar = defaults.transparentStatusBar,
+                    transparentNavigationBar = defaults.transparentNavigationBar
+                )
+            )
+        }
+    }
+
+    fun resetAllSettingsToDefaults(keepWeatherApiKeys: Boolean = true) {
+        val defaults = com.anu.launcher.model.LauncherSettings()
+        update { current ->
+            val nextSettings = if (keepWeatherApiKeys) {
+                defaults.copy(
+                    weatherApiKey = current.settings.weatherApiKey,
+                    openWeatherApiKey = current.settings.openWeatherApiKey
+                )
+            } else {
+                defaults
+            }
+            val withSettings = current.copy(settings = nextSettings)
+            if (current.settings.homeColumns != nextSettings.homeColumns ||
+                current.settings.homeRows != nextSettings.homeRows
+            ) {
+                reflowHomeGridSize(withSettings, nextSettings.homeColumns, nextSettings.homeRows)
+            } else {
+                withSettings
+            }
+        }
+        LauncherLogger.mirrorDebugToLogcat = state.settings.enableDebugLogging
     }
 
     /**

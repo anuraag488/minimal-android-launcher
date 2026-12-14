@@ -788,7 +788,8 @@ internal fun SystemPermissionsSettingsSection(
     expanded: Boolean,
     onToggle: () -> Unit,
     onDismiss: () -> Unit,
-    onClearSavedLogs: () -> Unit
+    onClearSavedLogs: () -> Unit,
+    onRequestResetAllSettings: () -> Unit = {}
 ) {
     val settings = stateHolder.state.settings
     val palette = LocalLauncherPalette.current
@@ -971,6 +972,15 @@ internal fun SystemPermissionsSettingsSection(
             uiCallbacks.onRestoreLayout()
         }
 
+        Spacer(modifier = Modifier.height(6.dp))
+        SettingToggleRow(
+            title = "Enable verbose debug logging",
+            subtitle = "Mirror debug & info events to Android Logcat in real time (warnings, errors & crashes are always captured)",
+            checked = settings.enableDebugLogging,
+            onCheckedChange = { stateHolder.setEnableDebugLogging(it) }
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+
         val logBadgeSuffix = when {
             hasSavedCrashLog && hasSavedErrorLog -> " (crash & errors captured)"
             hasSavedCrashLog -> " (crash log captured)"
@@ -1009,6 +1019,14 @@ internal fun SystemPermissionsSettingsSection(
             ) {
                 onClearSavedLogs()
             }
+        }
+
+        ActionMenuRow(
+            iconRes = R.drawable.ic_refresh,
+            label = "Reset all settings to defaults",
+            tint = palette.danger
+        ) {
+            onRequestResetAllSettings()
         }
 
         SettingsGroupSubheader("System")

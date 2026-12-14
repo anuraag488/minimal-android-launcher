@@ -371,8 +371,6 @@ internal fun parseNotificationRulesJson(arr: JSONArray?): List<NotificationRule>
                     id = id,
                     name = name,
                     enabled = obj.optBoolean("enabled", true),
-                    packageName = parsedPkgs.firstOrNull(),
-                    appLabel = parsedLabels.firstOrNull(),
                     packageNames = parsedPkgs,
                     appLabels = parsedLabels,
                     titleMatchMode = NotificationTextMatchMode.fromStorageKey(obj.optString("titleMatchMode")),

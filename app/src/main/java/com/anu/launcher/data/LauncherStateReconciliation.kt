@@ -67,147 +67,6 @@ internal fun findExistingContactLookupKey(
     return null
 }
 
-internal fun deduplicateDrawerShortcutsAndContacts(raw: LauncherState): LauncherState {
-    // 1. Collapse equivalent shortcuts (same builtin, same pkg+shortcutId, or same intentUri)
-    val canonicalByKey = HashMap<String, String>()
-    val scRemap = HashMap<String, String>()
-    val orderedScIds = (raw.drawerShortcutIds + raw.pinnedShortcuts.keys).distinct()
-    for (sid in orderedScIds) {
-        val sc = raw.pinnedShortcuts[sid] ?: continue
-        val key = shortcutCanonicalKey(sc)
-        val canonical = canonicalByKey.putIfAbsent(key, sid) ?: sid
-        if (canonical != sid) {
-            scRemap[sid] = canonical
-        }
-    }
-
-    // 2. Collapse duplicate contacts (same lookupKey or same contactId > 0)
-    val canonicalByContactId = HashMap<Long, String>()
-    val contactRemap = HashMap<String, String>()
-    val orderedContactKeys = (raw.drawerContactLookupKeys + raw.cachedContacts.keys).distinct()
-    for (lk in orderedContactKeys) {
-        val c = raw.cachedContacts[lk] ?: continue
-        if (c.contactId > 0L) {
-            val canonical = canonicalByContactId.putIfAbsent(c.contactId, lk) ?: lk
-            if (canonical != lk) {
-                contactRemap[lk] = canonical
-            }
-        }
-    }
-
-    val hasListDups = raw.drawerShortcutIds.size != raw.drawerShortcutIds.distinct().size ||
-        raw.drawerContactLookupKeys.size != raw.drawerContactLookupKeys.distinct().size
-    if (scRemap.isEmpty() && contactRemap.isEmpty() && !hasListDups) {
-        return raw
-    }
-
-    fun mapSc(id: String): String = scRemap[id] ?: id
-    fun mapContact(lk: String): String = contactRemap[lk] ?: lk
-
-    val nextDrawerShortcuts = raw.drawerShortcutIds.map(::mapSc).distinct()
-    val nextPinnedDrawerShortcuts = raw.pinnedDrawerShortcutIds.map(::mapSc).distinct()
-    val nextPinnedOrder = raw.pinnedDrawerItemOrder.map { token ->
-        val sid = DrawerPinnedItemKeys.shortcutIdFrom(token)
-        if (sid != null) DrawerPinnedItemKeys.forShortcut(mapSc(sid)) else token
-    }.distinct()
-    val nextDrawerContacts = raw.drawerContactLookupKeys.map(::mapContact).distinct()
-    val nextHidden = raw.hiddenDrawerItemKeys.mapTo(LinkedHashSet()) { token ->
-        val sid = DrawerHiddenItemKeys.shortcutIdFrom(token)
-        val lk = DrawerHiddenItemKeys.contactLookupKeyFrom(token)
-        when {
-            sid != null -> DrawerHiddenItemKeys.forShortcut(mapSc(sid))
-            lk != null -> DrawerHiddenItemKeys.forContact(mapContact(lk))
-            else -> token
-        }
-    }
-    val nextFolders = raw.folders.mapValues { (_, f) ->
-        f.copy(
-            shortcutIds = f.shortcutIds.map(::mapSc).distinct(),
-            contactLookupKeys = f.contactLookupKeys.map(::mapContact).distinct(),
-            customItemOrder = f.customItemOrder.map { tok ->
-                when {
-                    tok.startsWith("shortcut:") -> FolderItemOrderKeys.forShortcut(mapSc(tok.removePrefix("shortcut:")))
-                    tok.startsWith("contact:") -> FolderItemOrderKeys.forContact(mapContact(tok.removePrefix("contact:")))
-                    else -> tok
-                }
-            }.distinct()
-        )
-    }
-    val nextPages = raw.pages.map { page ->
-        val seenScOnPage = HashSet<String>()
-        val seenContactOnPage = HashSet<String>()
-        val cleanedItems = page.items.mapNotNull { item ->
-            when (item) {
-                is HomeItem.PinnedShortcutRef -> {
-                    val mapped = mapSc(item.shortcutId)
-                    if (seenScOnPage.add(mapped)) item.copy(shortcutId = mapped) else null
-                }
-                is HomeItem.ContactRef -> {
-                    val mapped = mapContact(item.lookupKey)
-                    if (seenContactOnPage.add(mapped)) item.copy(lookupKey = mapped) else null
-                }
-                else -> item
-            }
-        }
-        page.copy(items = cleanedItems)
-    }
-    val nextRecent = raw.recentSearchItems.map { item ->
-        when (item) {
-            is RecentSearchItem.Shortcut -> RecentSearchItem.Shortcut(mapSc(item.shortcutId))
-            is RecentSearchItem.Contact -> RecentSearchItem.Contact(mapContact(item.lookupKey))
-            else -> item
-        }
-    }.distinctBy { it.id }
-    fun remapContainerToken(tok: String): String = when {
-        tok.startsWith("shortcut:") -> "shortcut:${mapSc(tok.removePrefix("shortcut:"))}"
-        tok.startsWith("contact:") -> "contact:${mapContact(tok.removePrefix("contact:"))}"
-        else -> tok
-    }
-    val nextContainers = raw.notificationCardContainers.map { container ->
-        container.copy(
-            manualItemTokens = container.manualItemTokens.map(::remapContainerToken).distinct(),
-            customItemOrder = container.customItemOrder.map(::remapContainerToken).distinct(),
-            excludedItemTokens = container.excludedItemTokens.map(::remapContainerToken).distinct()
-        )
-    }
-    val nextUsageStats = LinkedHashMap<String, AppUsageStats>(raw.appUsageStats.size)
-    raw.appUsageStats.forEach { (key, stats) ->
-        val sid = MostUsedKeys.shortcutIdFromKey(key)
-        val lk = MostUsedKeys.contactLookupKeyFromKey(key)
-        val mappedKey = when {
-            sid != null -> MostUsedKeys.forShortcut(mapSc(sid))
-            lk != null -> MostUsedKeys.forContact(mapContact(lk))
-            else -> key
-        }
-        val prev = nextUsageStats[mappedKey]
-        nextUsageStats[mappedKey] = if (prev == null) {
-            stats
-        } else {
-            AppUsageStats(
-                score = prev.score + stats.score,
-                lastLaunchMillis = maxOf(prev.lastLaunchMillis, stats.lastLaunchMillis),
-                totalLaunches = prev.totalLaunches + stats.totalLaunches
-            )
-        }
-    }
-    val nextShortcutsMap = raw.pinnedShortcuts.filterKeys { it !in scRemap }
-    val nextContactsMap = raw.cachedContacts.filterKeys { it !in contactRemap }
-
-    return raw.copy(
-        folders = nextFolders,
-        pages = nextPages,
-        drawerShortcutIds = nextDrawerShortcuts,
-        pinnedDrawerShortcutIds = nextPinnedDrawerShortcuts,
-        pinnedDrawerItemOrder = nextPinnedOrder,
-        drawerContactLookupKeys = nextDrawerContacts,
-        hiddenDrawerItemKeys = nextHidden,
-        appUsageStats = nextUsageStats,
-        recentSearchItems = nextRecent,
-        notificationCardContainers = nextContainers,
-        pinnedShortcuts = nextShortcutsMap,
-        cachedContacts = nextContactsMap
-    )
-}
 
 internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
     val referencedShortcuts = buildSet {
@@ -452,14 +311,14 @@ internal fun prepareRestoredState(
     val widgetIdsToDelete = existingWidgetIds.filterNot { it in restoredWidgetIds }
 
     val cleanedState = pruneOrphanPinnedShortcuts(
-        deduplicateDrawerShortcutsAndContacts(
+        
             restoredRaw.copy(
                 folders = cleanedFolders,
                 pages = cleanedPages,
                 smartHubWidgets = cleanedSmartHubWidgets,
                 primaryPageIndex = restoredRaw.primaryPageIndex.coerceIn(0, (cleanedPages.size - 1).coerceAtLeast(0))
             )
-        )
+        
     )
 
     return PreparedRestoreResult(

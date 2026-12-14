@@ -105,6 +105,9 @@ class LauncherStorage(context: Context) {
         }
 
         val settings = parseLauncherSettingsJson(root.optJSONObject("settings"))
+        if (!requireLauncherKeys) {
+            LauncherLogger.mirrorDebugToLogcat = settings.enableDebugLogging
+        }
 
         val shortcutsMap = linkedMapOf<String, PinnedShortcut>()
         val shortcutsArray = root.optJSONArray("pinnedShortcuts") ?: JSONArray()

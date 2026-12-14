@@ -100,7 +100,8 @@ internal fun ThemeAndSystemBarsSettingsSection(
     summary: String,
     expanded: Boolean,
     onToggle: () -> Unit,
-    onRequestWallpaperBlurPermission: () -> Unit = {}
+    onRequestWallpaperBlurPermission: () -> Unit = {},
+    onShowToast: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val settings = stateHolder.state.settings
@@ -369,6 +370,41 @@ internal fun ThemeAndSystemBarsSettingsSection(
             checked = settings.transparentNavigationBar,
             onCheckedChange = { stateHolder.setTransparentNavigationBar(it) }
         )
+
+        val themeDefaults = com.anu.launcher.model.LauncherSettings()
+        val isCustomThemeAndSurfaces = settings.themeMode != themeDefaults.themeMode ||
+            settings.wallpaperThemeVariant != themeDefaults.wallpaperThemeVariant ||
+            settings.wallpaperColorSource != themeDefaults.wallpaperColorSource ||
+            settings.themeAccent != themeDefaults.themeAccent ||
+            settings.themeContrast != themeDefaults.themeContrast ||
+            settings.surfaceOpacityPercent != themeDefaults.surfaceOpacityPercent ||
+            settings.glassBlurRadiusDp != themeDefaults.glassBlurRadiusDp ||
+            settings.notificationCornerRadiusDp != themeDefaults.notificationCornerRadiusDp ||
+            settings.showWidgetBorders != themeDefaults.showWidgetBorders ||
+            settings.widgetBlurEnabled != themeDefaults.widgetBlurEnabled ||
+            settings.widgetBlurRadiusDp != themeDefaults.widgetBlurRadiusDp ||
+            settings.widgetBlurVibrancyPercent != themeDefaults.widgetBlurVibrancyPercent ||
+            settings.widgetBlurGrainEnabled != themeDefaults.widgetBlurGrainEnabled ||
+            settings.transparentStatusBar != themeDefaults.transparentStatusBar ||
+            settings.transparentNavigationBar != themeDefaults.transparentNavigationBar
+
+        Spacer(modifier = Modifier.height(8.dp))
+        ActionMenuRow(
+            iconRes = R.drawable.ic_refresh,
+            label = if (isCustomThemeAndSurfaces) {
+                "Reset theme & surfaces to defaults"
+            } else {
+                "Theme & surfaces (at defaults)"
+            },
+            tint = if (isCustomThemeAndSurfaces) palette.primary else palette.textMuted
+        ) {
+            if (isCustomThemeAndSurfaces) {
+                stateHolder.resetThemeAndSurfacesToDefaults()
+                onShowToast("Theme & surfaces reset to defaults")
+            } else {
+                onShowToast("Theme & surfaces are already at defaults")
+            }
+        }
     }
 }
 

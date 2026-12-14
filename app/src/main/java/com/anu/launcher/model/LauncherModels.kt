@@ -1470,8 +1470,6 @@ data class NotificationRule(
     val name: String,
     val enabled: Boolean = true,
     // Match conditions
-    val packageName: String? = null,
-    val appLabel: String? = null,
     val packageNames: List<String> = emptyList(),
     val appLabels: List<String> = emptyList(),
     val titleMatchMode: NotificationTextMatchMode = NotificationTextMatchMode.IGNORE,
@@ -1497,18 +1495,10 @@ data class NotificationRule(
     val actionSkipHistory: Boolean = false
 ) {
     val effectivePackageNames: List<String>
-        get() = when {
-            packageNames.isNotEmpty() -> packageNames.filter { it.isNotBlank() }.distinct()
-            !packageName.isNullOrBlank() -> listOf(packageName)
-            else -> emptyList()
-        }
+        get() = packageNames.filter { it.isNotBlank() }.distinct()
 
     val effectiveAppLabels: List<String>
-        get() = when {
-            appLabels.isNotEmpty() -> appLabels.filter { it.isNotBlank() }
-            !appLabel.isNullOrBlank() -> listOf(appLabel)
-            else -> effectivePackageNames
-        }
+        get() = appLabels.filter { it.isNotBlank() }.ifEmpty { effectivePackageNames }
 
     val hasAnyCondition: Boolean
         get() = effectivePackageNames.isNotEmpty() ||
@@ -2166,7 +2156,8 @@ data class LauncherSettings(
     val doubleTapHomeAction: HomeGestureAction = HomeGestureAction.LOCK_SCREEN,
     val swipeUpHomeAction: HomeGestureAction = HomeGestureAction.OPEN_DRAWER,
     val swipeDownHomeAction: HomeGestureAction = HomeGestureAction.OPEN_SEARCH,
-    val drawerSwipeDownToClose: Boolean = true
+    val drawerSwipeDownToClose: Boolean = true,
+    val enableDebugLogging: Boolean = false
 ) {
     val activeWeatherApiKey: String
         get() = when (weatherProvider) {

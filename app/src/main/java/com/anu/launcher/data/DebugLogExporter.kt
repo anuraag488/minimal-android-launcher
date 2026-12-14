@@ -154,6 +154,7 @@ object DebugLogExporter {
             appendLine("Gestures: doubleTap=${settings.doubleTapHomeAction.storageKey}, swipeUp=${settings.swipeUpHomeAction.storageKey}, swipeDown=${settings.swipeDownHomeAction.storageKey}, drawerSwipeClose=${settings.drawerSwipeDownToClose}")
             appendLine("Icons: size=${settings.iconSizePercent}%, shape=${settings.iconShape.storageKey}, normalizeSizes=${settings.normalizeIconSizes}, reshapeLegacy=${settings.reshapeLegacyIcons}, widgetPaddingDp=${settings.widgetPaddingDp}dp")
             appendLine("Weather: enabled=${settings.showWeatherInNotificationCard}, provider=${settings.weatherProvider.storageKey}, apiKey=${if (settings.activeWeatherApiKey.isBlank()) "<empty>" else "<set>"}, manualLocation=${if (settings.weatherManualLocation.isBlank()) "<empty>" else "<set>"}, intervalMin=${settings.weatherUpdateIntervalMinutes}")
+            appendLine("Diagnostics: verboseDebugLogging=${settings.enableDebugLogging}")
             appendLine()
 
             appendLine("=== Recent Process Exit Reasons (OS Kills / ANRs / Crashes) ===")

@@ -1,0 +1,742 @@
+package com.anu.launcher.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.anu.launcher.R
+import com.anu.launcher.data.DebugLogExporter
+import com.anu.launcher.data.LauncherStateHolder
+import com.anu.launcher.model.AppSearchMatcher
+import com.anu.launcher.model.CompactChipConfig
+import com.anu.launcher.model.DrawerAzRailPosition
+import com.anu.launcher.model.DrawerLayoutStyle
+import com.anu.launcher.model.DrawerScrollMode
+import com.anu.launcher.model.DrawerSearchBarPosition
+import com.anu.launcher.model.FolderGridConfig
+import com.anu.launcher.model.ThemeAccentOption
+import com.anu.launcher.model.ThemeContrastOption
+import com.anu.launcher.model.ThemeModeOption
+import com.anu.launcher.model.WallpaperColorSource
+import com.anu.launcher.ui.theme.LocalLauncherPalette
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+import com.anu.launcher.model.MostUsedConfig
+import com.anu.launcher.model.IconBadgeConfig
+import com.anu.launcher.model.IconBadgeType
+
+enum class LauncherSettingsSection(val title: String) {
+    THEME("Theme & Surfaces"),
+    ICONS("Icons, Chips & Badges"),
+    HOME("Home Screen"),
+    APP_DRAWER("App Drawer"),
+    FOLDERS("Folders & Smart Lists"),
+    NOTIFICATIONS("Smart Hub & Notifications"),
+    SYSTEM("Gestures & System")
+}
+
+class LauncherSettingsUiCallbacks(
+    val onOpenReorderPinnedItems: () -> Unit,
+    val onOpenNotificationHistory: () -> Unit,
+    val onOpenNotificationRules: () -> Unit,
+    val onOpenNotificationCardContainers: () -> Unit,
+    val onOpenNotificationsContainerSettings: () -> Unit = {},
+    val onOpenWeatherCalendarContainerSettings: () -> Unit = {},
+    val onConfigureWeatherClick: () -> Unit,
+    val onOpenNotificationAccessSettings: () -> Unit,
+    val onOpenAccessibilitySettings: () -> Unit,
+    val onRequestWallpaperBlurPermission: () -> Unit = {},
+    val onRequestContactsPermission: () -> Unit,
+    val onBackupLayout: () -> Unit,
+    val onRestoreLayout: () -> Unit,
+    val onExportDebugLogs: () -> Unit,
+    val onExportErrorLogs: () -> Unit,
+    val onClearCrashLog: () -> Unit,
+    val onOpenDefaultHomeSettings: () -> Unit,
+    val onRestartLauncher: () -> Unit,
+    val onShowToast: (String) -> Unit
+)
+
+private data class SettingsSearchEntry(
+    val section: LauncherSettingsSection,
+    val label: String,
+    val keywords: String = ""
+)
+
+private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Theme mode", "dark amoled light system wallpaper transparent glass"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Frosted glass tone & overlay blur", "backdrop blur radius transparent frosted"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Vibrant wallpaper blur, vibrancy & frost grain", "widget blur smart hub app drawer folder menu vibrancy saturation frost grain wallpaper permission"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Wallpaper theme variant & color source", "material you direct dynamic colors"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Accent color & contrast level", "cobalt teal sage amber terracotta rose violet mono contrast wcag"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface opacity / frost", "transparency card alpha"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Card & widget corner radius", "smart hub app drawer widget section header roundness corners"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Widget borders", "outline frame border"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Transparent status & navigation bar", "system bars black"),
+
+    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon size & label size", "font size sp scale"),
+    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon label background", "pill backdrop text shadow"),
+    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon shape", "circle squircle rounded square teardrop system"),
+    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Normalize & reshape legacy icons", "uniform adaptive plate"),
+    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Compact chip size & corner radius", "chips pill size scale roundness corners radius drawer recent"),
+    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Badges & pills (size, order, corner, shortcut owner)", "pin count link shortcut owner badge pill size scale order corner hide show"),
+
+    SettingsSearchEntry(LauncherSettingsSection.HOME, "Home columns & rows", "grid size layout density"),
+    SettingsSearchEntry(LauncherSettingsSection.HOME, "Lock layout editing", "prevent move resize edit lock"),
+    SettingsSearchEntry(LauncherSettingsSection.HOME, "Sub-grid positioning (0.5 cell)", "half cell precision"),
+    SettingsSearchEntry(LauncherSettingsSection.HOME, "Show page indicator", "dots multi page"),
+    SettingsSearchEntry(LauncherSettingsSection.HOME, "Auto-remove empty pages", "delete blank page"),
+    SettingsSearchEntry(LauncherSettingsSection.HOME, "Vertical scroll per page", "scrollable home page extra rows"),
+    SettingsSearchEntry(LauncherSettingsSection.HOME, "Home side & vertical margins", "edge padding spacing"),
+    SettingsSearchEntry(LauncherSettingsSection.HOME, "Icon tile & widget padding", "icon gap spacing 0dp edge to edge"),
+
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "App Drawer layout & chip columns", "compact chips icon grid columns auto"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer columns & height", "sheet height thumb reach"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Scroll to expand drawer height", "full screen expand"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer scroll behavior", "continuous snap row paged page scrolling"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer search bar position", "top bottom search"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "A–Z fast-scroll rail & pad", "alphabet index pad width dim background"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Controls & Go-to-Top button position", "left center right scroll top"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Reset sort to Smart on Back", "sort name installed updated"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Hide Home screen apps", "duplicate home drawer"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer sections & section order", "headers dividers pinned folders reorder"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Reorder pinned items", "pin order"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Smart folders in Drawer", "most used notifications folder"),
+
+    SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Folder grid columns & rows", "auto folder size"),
+    SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Default folder sort order", "name usage custom user defined"),
+    SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Show sections in folders", "headers widgets folders apps shortcuts contacts"),
+    SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Hide folder items in App Drawer", "hide drawer folder highlights"),
+    SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Include in Most Used & limits", "apps shortcuts contacts drawer rows folder count auto reset history"),
+    SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Recently used items, types & layout", "recently used recent searches chips grid limit clear"),
+
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Smart Hub sections, containers & 3rd-party widgets", "smart hub reorder sections weather calendar notifications third party widgets auto collapse pinned most used recently used folders folder contents horizontal strip chips manual split include item types apps shortcuts contacts"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notifications container settings (include/exclude apps, pin)", "smart hub notifications include exclude filter apps pin swipe snooze preview rules history"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Weather & Calendar container settings", "google weather openweathermap owm api key temperature forecast location upcoming calendar events pin"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Dynamic height, auto max height & push content below", "auto size max height"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Auto-collapse containers on Back press", "smart hub back button collapse fold"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Smart Hub padding & hide background", "0dp transparent background"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Floating Search button, gestures & button order", "bottom left center right az pad tap long press swipe up slide scrub sort filter menu order lock screen"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification count badges & app tap dialog", "unread dots app icon preview alerts"),
+
+    SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Double-tap empty area", "lock screen gesture"),
+    SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Swipe up & swipe down on Home", "open drawer search settings lock"),
+    SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Swipe down to close App Drawer", "pull down dismiss"),
+    SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Permissions (Notification, Accessibility, Contacts)", "access grant"),
+    SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Backup & restore layout", "export import json"),
+    SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Export debug & error logs", "crash log clear"),
+    SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Default Home app & restart launcher", "system home")
+)
+
+private fun matchSettingsSearch(query: String): List<SettingsSearchEntry> {
+    val q = query.trim()
+    if (q.isEmpty()) return emptyList()
+    val tokens = q.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+    val ranked = mutableListOf<Pair<Int, SettingsSearchEntry>>()
+    SETTINGS_SEARCH_CATALOG.forEach { entry ->
+        val labelRank = AppSearchMatcher.labelOrPackageMatchRank(entry.label, "", q)
+        val sectionRank = AppSearchMatcher.labelOrPackageMatchRank(entry.section.title, "", q)
+        val combinedText = "${entry.label} ${entry.section.title} ${entry.keywords}".lowercase()
+        val allTokensMatch = tokens.all { tok -> combinedText.contains(tok) }
+        val rank = when {
+            labelRank in 0..2 -> labelRank
+            allTokensMatch && entry.label.contains(q, ignoreCase = true) -> 2
+            labelRank in 3..4 -> 3
+            allTokensMatch -> 4
+            sectionRank in 0..2 -> 5
+            labelRank >= 0 -> 6
+            else -> -1
+        }
+        if (rank >= 0) {
+            ranked.add(rank to entry)
+        }
+    }
+    return ranked
+        .sortedWith(compareBy<Pair<Int, SettingsSearchEntry>> { it.first }.thenBy { it.second.section.ordinal })
+        .map { it.second }
+}
+
+@Composable
+fun LauncherSettingsDialog(
+    stateHolder: LauncherStateHolder,
+    initialExpandedSection: LauncherSettingsSection? = null,
+    hasNotificationAccess: Boolean,
+    hasLockAccessibility: Boolean,
+    hasContactsPermission: Boolean,
+    uiCallbacks: LauncherSettingsUiCallbacks,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val scope = rememberCoroutineScope()
+    val launcherState = stateHolder.state
+    val settings = launcherState.settings
+    val notificationRuleCount = launcherState.notificationRules.count { it.enabled }
+
+    var searchQuery by remember { mutableStateOf("") }
+    var debouncedSettingsSearchQuery by remember { mutableStateOf("") }
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.isBlank()) {
+            debouncedSettingsSearchQuery = ""
+        } else {
+            delay(200L)
+            debouncedSettingsSearchQuery = searchQuery
+        }
+    }
+    var expandedSections by remember(initialExpandedSection) {
+        mutableStateOf(
+            if (initialExpandedSection != null) setOf(initialExpandedSection) else emptySet()
+        )
+    }
+    val allExpanded = expandedSections.size == LauncherSettingsSection.entries.size
+    val settingsScrollState = rememberScrollState()
+    val sectionOffsetsY = remember { HashMap<LauncherSettingsSection, Int>() }
+
+    val isSearching = debouncedSettingsSearchQuery.isNotBlank()
+    val searchMatches = remember(debouncedSettingsSearchQuery) { matchSettingsSearch(debouncedSettingsSearchQuery) }
+    val matchingSections = remember(searchMatches) {
+        searchMatches.mapTo(LinkedHashSet()) { it.section }
+    }
+    val matchLabelsBySection = remember(searchMatches) {
+        searchMatches.groupBy({ it.section }, { it.label })
+    }
+
+    LaunchedEffect(initialExpandedSection) {
+        val target = initialExpandedSection ?: return@LaunchedEffect
+        delay(40L)
+        val y = sectionOffsetsY[target]
+        if (y != null && y > 0) {
+            settingsScrollState.animateScrollTo(y)
+        }
+    }
+
+    fun toggleSection(id: LauncherSettingsSection) {
+        expandedSections = if (id in expandedSections) {
+            expandedSections - id
+        } else {
+            expandedSections + id
+        }
+    }
+
+    fun jumpToSection(target: LauncherSettingsSection) {
+        searchQuery = ""
+        expandedSections = expandedSections + target
+        scope.launch {
+            delay(50L)
+            val y = sectionOffsetsY[target]
+            if (y != null) {
+                settingsScrollState.animateScrollTo(y.coerceAtLeast(0))
+            }
+        }
+    }
+
+    fun isSectionVisible(id: LauncherSettingsSection): Boolean =
+        !isSearching || id in matchingSections
+
+    fun isSectionExpanded(id: LauncherSettingsSection): Boolean =
+        if (isSearching) id in matchingSections else id in expandedSections
+
+    fun effectiveSummary(id: LauncherSettingsSection, baseSummary: String): String {
+        if (!isSearching) return baseSummary
+        val labels = matchLabelsBySection[id].orEmpty()
+        return if (labels.isEmpty()) baseSummary else "Matches: ${labels.take(3).joinToString(" • ")}"
+    }
+
+    val themeSummary = buildString {
+        append(settings.themeMode.label)
+        if (settings.themeMode == ThemeModeOption.WALLPAPER) {
+            val srcShort = if (settings.wallpaperColorSource == WallpaperColorSource.DIRECT) "Direct" else "Material You"
+            append(" (${settings.wallpaperThemeVariant.label}, $srcShort)")
+        } else if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
+            val blurPart = if (settings.glassBlurRadiusDp > 0) ", ${settings.glassBlurRadiusDp}dp blur" else ", no blur"
+            append(" (${settings.wallpaperThemeVariant.label}$blurPart)")
+        }
+        if (settings.themeAccent != ThemeAccentOption.AUTO) {
+            append(" • ${settings.themeAccent.label}")
+        }
+        if (settings.themeContrast != ThemeContrastOption.STANDARD) {
+            append(" • ${settings.themeContrast.label} contrast")
+        }
+        append(" • ${settings.surfaceOpacityPercent}% ${if (settings.themeMode == ThemeModeOption.TRANSPARENT) "frost" else "opacity"}")
+        if (settings.widgetBlurEnabled) {
+            append(" • ${settings.widgetBlurRadiusDp}dp blur (${settings.widgetBlurVibrancyPercent}%)")
+        }
+        append(" • ${settings.notificationCornerRadiusDp}dp cards")
+    }
+
+    val iconsSummary = buildString {
+        append("${settings.iconSizePercent}% • ${settings.iconLabelSizeSp}sp • ${settings.iconShape.label}")
+        append(" • Chips ${settings.compactChipSizePercent}% (${settings.compactChipCornerRadiusDp}dp)")
+        val hasCustomBadges = settings.iconBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
+            IconBadgeType.sanitizeOrder(settings.iconBadgeOrder) != IconBadgeType.DEFAULT_ORDER ||
+            settings.pinBadgeCorner != IconBadgeConfig.DEFAULT_PIN_CORNER ||
+            settings.countBadgeCorner != IconBadgeConfig.DEFAULT_COUNT_CORNER ||
+            settings.linkBadgeCorner != IconBadgeConfig.DEFAULT_LINK_CORNER ||
+            settings.shortcutBadgeCorner != IconBadgeConfig.DEFAULT_SHORTCUT_CORNER ||
+            !settings.showShortcutOwnerBadge
+        if (hasCustomBadges) append(" • Custom pills")
+    }
+
+    val homeSummary = buildString {
+        append("${settings.homeColumns}×${settings.homeRows} grid")
+        if (settings.subGridPositioning) append(" • 0.5-cell")
+        if (settings.lockLayoutEditing) append(" • Locked")
+        append(" • Margins ${settings.homeHorizontalMarginDp}/${settings.homeVerticalMarginDp}dp")
+        append(" • Pad ${settings.iconTilePaddingDp}/${settings.widgetPaddingDp}dp")
+    }
+
+    val appDrawerSummary = buildString {
+        if (settings.drawerLayoutStyle == DrawerLayoutStyle.COMPACT_CHIPS) {
+            val colsPart = if (settings.drawerCompactChipColumns > CompactChipConfig.AUTO_COLUMNS) {
+                "${settings.drawerCompactChipColumns} cols"
+            } else {
+                "Auto"
+            }
+            append("Compact chips ($colsPart)")
+        } else {
+            append("${settings.drawerColumns} cols")
+        }
+        if (settings.drawerScrollMode != DrawerScrollMode.CONTINUOUS) {
+            append(" • ${settings.drawerScrollMode.label}")
+        }
+        if (settings.drawerHeightPercent < 100) append(" • ${settings.drawerHeightPercent}% height")
+        if (settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM) append(" • Bottom search")
+        if (settings.drawerAzRailPosition == DrawerAzRailPosition.PAD) append(" • A–Z Pad (${settings.drawerAzPadPosition.label})") else if (settings.drawerAzRailPosition != DrawerAzRailPosition.OFF) append(" • A–Z ${settings.drawerAzRailPosition.label}")
+        if (settings.showDrawerSections) append(" • Sections")
+        if (settings.hiddenDrawerSections.isNotEmpty()) append(" • ${settings.hiddenDrawerSections.size} hidden")
+        if (settings.hideHomeAppsInDrawer) append(" • Hide Home apps")
+    }
+
+    val foldersSummary = buildList {
+        val colsShort = FolderGridConfig.formatColumnsShort(settings.folderColumns)
+        val rowsShort = FolderGridConfig.formatRowsLabel(settings.folderRows)
+        add("Folders $colsShort×$rowsShort")
+        add(settings.folderSortMode.label)
+        val drawerMostUsedLabel = if (settings.mostUsedDrawerLimit <= MostUsedConfig.DRAWER_LIMIT_AUTO) {
+            "Auto"
+        } else {
+            "${settings.mostUsedDrawerLimit}"
+        }
+        add("Most Used $drawerMostUsedLabel/${settings.mostUsedFolderLimit}")
+        add("Recent ${settings.recentSearchLimit}")
+    }.joinToString(" • ")
+
+    val notifSummary = buildList {
+        val activeContainers = launcherState.notificationCardContainers.count { it.enabled }
+        val activeWidgets = launcherState.smartHubWidgets.count { it.enabled }
+        if (activeContainers > 0) add("$activeContainers container${if (activeContainers == 1) "" else "s"}")
+        if (activeWidgets > 0) add("$activeWidgets widget${if (activeWidgets == 1) "" else "s"}")
+        if (notificationRuleCount > 0) {
+            add("$notificationRuleCount rule${if (notificationRuleCount == 1) "" else "s"}")
+        }
+        if (settings.showWeatherInNotificationCard) {
+            add(if (settings.weatherUseFahrenheit) "Weather (°F)" else "Weather (°C)")
+        }
+        if (settings.showCalendarInNotificationCard) {
+            add("Calendar (${settings.calendarEventCount})")
+        }
+        if (settings.hideNotificationCardBackground) {
+            add("No bg")
+        }
+    }.joinToString(" • ").ifEmpty { "Notifications, Weather, Calendar & Widgets" }
+
+    val enabledPermissionsCount = listOf(
+        hasNotificationAccess,
+        hasLockAccessibility,
+        hasContactsPermission
+    ).count { it }
+    val context = LocalContext.current
+    var hasSavedCrashLog by remember { mutableStateOf(DebugLogExporter.hasSavedCrashLog(context)) }
+    var hasSavedErrorLog by remember { mutableStateOf(DebugLogExporter.hasSavedErrorLog(context)) }
+    val systemSummary = "2×tap ${settings.doubleTapHomeAction.label} • $enabledPermissionsCount/3 permissions • Backup & Logs"
+
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.88f
+    ) {
+        // Sticky top header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 18.dp, end = 12.dp, top = 16.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_settings),
+                        contentDescription = null,
+                        tint = palette.primary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Launcher Settings",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (!isSearching) {
+                TextButton(
+                    onClick = {
+                        expandedSections = if (allExpanded) {
+                            emptySet()
+                        } else {
+                            LauncherSettingsSection.entries.toSet()
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = if (allExpanded) "Collapse all" else "Expand all",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.primary
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_close),
+                    contentDescription = stringResource(R.string.done),
+                    tint = palette.textSecondary,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+        }
+
+        // Sticky Settings Search bar
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(21.dp))
+                    .background(palette.cardSurfaceSubtle)
+                    .border(
+                        width = if (isSearching) 1.5.dp else 1.dp,
+                        color = if (isSearching) palette.primary else palette.borderSubtle,
+                        shape = RoundedCornerShape(21.dp)
+                    )
+                    .padding(start = 12.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_search),
+                    contentDescription = null,
+                    tint = if (isSearching) palette.primary else palette.textMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (searchQuery.isEmpty()) {
+                        Text(
+                            text = "Search settings (blur, snooze, pad, swipe…)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textHint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),
+                        cursorBrush = SolidColor(palette.primary),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(
+                        onClick = { searchQuery = "" },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(palette.borderSubtle),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_close),
+                                contentDescription = "Clear search",
+                                tint = palette.textPrimary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isSearching && searchMatches.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    searchMatches.take(8).forEach { match ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(palette.primaryContainer.copy(alpha = 0.85f))
+                                .border(0.75.dp, palette.primary.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
+                                .clickable { jumpToSection(match.section) }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = match.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = palette.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        HorizontalDivider(color = palette.divider)
+
+        // Collapsible settings sections
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(settingsScrollState)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (isSearching && matchingSections.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 36.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "No settings match \"${debouncedSettingsSearchQuery.trim()}\"",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        TextButton(onClick = { searchQuery = "" }) {
+                            Text("Clear search", color = palette.primary)
+                        }
+                    }
+                }
+            }
+
+            if (isSectionVisible(LauncherSettingsSection.THEME)) {
+                Box(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        sectionOffsetsY[LauncherSettingsSection.THEME] = coords.positionInParent().y.roundToInt()
+                    }
+                ) {
+                    ThemeAndSystemBarsSettingsSection(
+                        stateHolder = stateHolder,
+                        summary = effectiveSummary(LauncherSettingsSection.THEME, themeSummary),
+                        expanded = isSectionExpanded(LauncherSettingsSection.THEME),
+                        onToggle = { toggleSection(LauncherSettingsSection.THEME) },
+                        onRequestWallpaperBlurPermission = uiCallbacks.onRequestWallpaperBlurPermission
+                    )
+                }
+            }
+
+            if (isSectionVisible(LauncherSettingsSection.ICONS)) {
+                Box(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        sectionOffsetsY[LauncherSettingsSection.ICONS] = coords.positionInParent().y.roundToInt()
+                    }
+                ) {
+                    IconsAppearanceSettingsSection(
+                        stateHolder = stateHolder,
+                        summary = effectiveSummary(LauncherSettingsSection.ICONS, iconsSummary),
+                        expanded = isSectionExpanded(LauncherSettingsSection.ICONS),
+                        onToggle = { toggleSection(LauncherSettingsSection.ICONS) }
+                    )
+                }
+            }
+
+            if (isSectionVisible(LauncherSettingsSection.HOME)) {
+                Box(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        sectionOffsetsY[LauncherSettingsSection.HOME] = coords.positionInParent().y.roundToInt()
+                    }
+                ) {
+                    HomeGridSettingsSection(
+                        stateHolder = stateHolder,
+                        uiCallbacks = uiCallbacks,
+                        summary = effectiveSummary(LauncherSettingsSection.HOME, homeSummary),
+                        expanded = isSectionExpanded(LauncherSettingsSection.HOME),
+                        onToggle = { toggleSection(LauncherSettingsSection.HOME) }
+                    )
+                }
+            }
+
+            if (isSectionVisible(LauncherSettingsSection.APP_DRAWER)) {
+                Box(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        sectionOffsetsY[LauncherSettingsSection.APP_DRAWER] = coords.positionInParent().y.roundToInt()
+                    }
+                ) {
+                    AppDrawerSettingsSection(
+                        stateHolder = stateHolder,
+                        uiCallbacks = uiCallbacks,
+                        summary = effectiveSummary(LauncherSettingsSection.APP_DRAWER, appDrawerSummary),
+                        expanded = isSectionExpanded(LauncherSettingsSection.APP_DRAWER),
+                        onToggle = { toggleSection(LauncherSettingsSection.APP_DRAWER) },
+                        onDismiss = onDismiss
+                    )
+                }
+            }
+
+            if (isSectionVisible(LauncherSettingsSection.FOLDERS)) {
+                Box(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        sectionOffsetsY[LauncherSettingsSection.FOLDERS] = coords.positionInParent().y.roundToInt()
+                    }
+                ) {
+                    FoldersSettingsSection(
+                        stateHolder = stateHolder,
+                        uiCallbacks = uiCallbacks,
+                        summary = effectiveSummary(LauncherSettingsSection.FOLDERS, foldersSummary),
+                        expanded = isSectionExpanded(LauncherSettingsSection.FOLDERS),
+                        onToggle = { toggleSection(LauncherSettingsSection.FOLDERS) }
+                    )
+                }
+            }
+
+            if (isSectionVisible(LauncherSettingsSection.NOTIFICATIONS)) {
+                Box(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        sectionOffsetsY[LauncherSettingsSection.NOTIFICATIONS] = coords.positionInParent().y.roundToInt()
+                    }
+                ) {
+                    NotificationsWeatherCalendarSettingsSection(
+                        stateHolder = stateHolder,
+                        uiCallbacks = uiCallbacks,
+                        hasLockAccessibility = hasLockAccessibility,
+                        summary = effectiveSummary(LauncherSettingsSection.NOTIFICATIONS, notifSummary),
+                        expanded = isSectionExpanded(LauncherSettingsSection.NOTIFICATIONS),
+                        onToggle = { toggleSection(LauncherSettingsSection.NOTIFICATIONS) },
+                        onDismiss = onDismiss
+                    )
+                }
+            }
+
+            if (isSectionVisible(LauncherSettingsSection.SYSTEM)) {
+                Box(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        sectionOffsetsY[LauncherSettingsSection.SYSTEM] = coords.positionInParent().y.roundToInt()
+                    }
+                ) {
+                    SystemPermissionsSettingsSection(
+                        stateHolder = stateHolder,
+                        uiCallbacks = uiCallbacks,
+                        hasNotificationAccess = hasNotificationAccess,
+                        hasLockAccessibility = hasLockAccessibility,
+                        hasContactsPermission = hasContactsPermission,
+                        hasSavedCrashLog = hasSavedCrashLog,
+                        hasSavedErrorLog = hasSavedErrorLog,
+                        summary = effectiveSummary(LauncherSettingsSection.SYSTEM, systemSummary),
+                        expanded = isSectionExpanded(LauncherSettingsSection.SYSTEM),
+                        onToggle = { toggleSection(LauncherSettingsSection.SYSTEM) },
+                        onDismiss = onDismiss,
+                        onClearSavedLogs = {
+                            hasSavedCrashLog = false
+                            hasSavedErrorLog = false
+                            uiCallbacks.onClearCrashLog()
+                        }
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider(color = palette.divider)
+
+        // Sticky bottom footer
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.done))
+            }
+        }
+    }
+}

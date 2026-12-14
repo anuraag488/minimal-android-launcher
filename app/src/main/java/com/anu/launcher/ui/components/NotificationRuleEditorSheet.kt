@@ -451,8 +451,6 @@ fun NotificationRuleEditorSheetDialog(
         id = existing?.id ?: UUID.randomUUID().toString(),
         name = name.trim().ifEmpty { "Notification Rule" },
         enabled = enabled,
-        packageName = selectedPackages.firstOrNull(),
-        appLabel = selectedPackages.firstOrNull()?.let { appLabelByPackage[it] ?: it },
         packageNames = selectedPackages.toList(),
         appLabels = selectedPackages.map { appLabelByPackage[it] ?: it },
         titleMatchMode = titleMatchMode,
