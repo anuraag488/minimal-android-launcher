@@ -47,6 +47,7 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import android.os.Build
 
 private val OTP_KEYWORD_REGEX = Regex(
     "(?i)(?:otp|code|passcode|pin|verification|verify|security|login|sign[ -]?in|2fa|auth|one[- ]?time)"
@@ -82,6 +83,25 @@ private fun shareNotificationText(context: Context, title: String, text: String)
     }
     runCatching { context.startActivity(chooser) }
         .onFailure { Toast.makeText(context, "Unable to share", Toast.LENGTH_SHORT).show() }
+}
+
+internal fun openNotificationChannelSettings(
+    context: Context,
+    packageName: String,
+    channelId: String?
+) {
+    val cleanChannelId = channelId?.trim().orEmpty()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && cleanChannelId.isNotEmpty()) {
+        val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            putExtra(Settings.EXTRA_CHANNEL_ID, cleanChannelId)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (runCatching { context.startActivity(intent) }.isSuccess) {
+            return
+        }
+    }
+    openAppNotificationSettings(context, packageName)
 }
 
 private fun openAppNotificationSettings(context: Context, packageName: String) {
@@ -316,6 +336,24 @@ internal fun NotificationItemOptionsDialog(
                     label = "Open notification"
                 ) {
                     onOpenNotification()
+                }
+
+                if (!notification.channelId.isNullOrBlank()) {
+                    val categoryLabel = notification.channelName
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { "Notification category: $it" }
+                        ?: "Notification category"
+                    NotificationMenuRow(
+                        iconRes = R.drawable.ic_filter_list,
+                        label = categoryLabel
+                    ) {
+                        openNotificationChannelSettings(
+                            context = context,
+                            packageName = notification.packageName,
+                            channelId = notification.channelId
+                        )
+                        onDismiss()
+                    }
                 }
 
                 NotificationMenuRow(

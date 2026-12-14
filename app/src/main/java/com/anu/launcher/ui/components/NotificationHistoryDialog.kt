@@ -54,6 +54,19 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.text.format.DateFormat
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Color
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import com.anu.launcher.service.NotificationHub
 
 private enum class NotificationHistoryFilter(val label: String) {
     ALL("All"),
@@ -62,6 +75,7 @@ private enum class NotificationHistoryFilter(val label: String) {
     RULE_MATCHED("Rules")
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NotificationHistoryDialog(
     entries: List<NotificationHistoryEntry>,
@@ -75,10 +89,10 @@ fun NotificationHistoryDialog(
     onCopiedToast: (String) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val context = LocalContext.current
     var search by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(NotificationHistoryFilter.ALL) }
     var confirmClear by remember { mutableStateOf(false) }
+    var menuEntry by remember { mutableStateOf<NotificationHistoryEntry?>(null) }
 
     val filteredEntries = remember(entries, search, filter) {
         val q = search.trim()
@@ -137,7 +151,7 @@ fun NotificationHistoryDialog(
                         )
                         Text(
                             text = if (historyEnabled) {
-                                "${entries.size} saved"
+                                "${entries.size} saved • Hold for options"
                             } else {
                                 "Recording paused in Settings"
                             },
@@ -299,10 +313,16 @@ fun NotificationHistoryDialog(
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(palette.cardSurfaceSubtle)
                                 .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
-                                .clickable {
-                                    onDismiss()
-                                    onOpenAppPackage(entry.packageName)
-                                }
+                                .combinedClickable(
+                                    onClick = {
+                                        onDismiss()
+                                        onOpenAppPackage(entry.packageName)
+                                    },
+                                    onLongClick = {
+                                        confirmClear = false
+                                        menuEntry = entry
+                                    }
+                                )
                                 .padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
                             Row(
@@ -404,69 +424,6 @@ fun NotificationHistoryDialog(
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(palette.primaryContainer.copy(alpha = 0.72f))
-                                        .clickable {
-                                            onDismiss()
-                                            onCreateRuleFromEntry(entry)
-                                        }
-                                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_rule),
-                                        contentDescription = "Create rule",
-                                        tint = palette.onPrimaryContainer,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "Create rule",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = palette.onPrimaryContainer
-                                    )
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = {
-                                        val payload = listOf(entry.title, entry.text)
-                                            .filter { it.isNotBlank() }
-                                            .joinToString("\n")
-                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        cm?.setPrimaryClip(ClipData.newPlainText("Notification", payload))
-                                        onCopiedToast("Notification copied")
-                                    },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_copy),
-                                        contentDescription = "Copy text",
-                                        tint = palette.textSecondary,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onDeleteEntry(entry.id) },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_delete),
-                                        contentDescription = "Delete history entry",
-                                        tint = palette.danger,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                                }
-                            }
                         }
                     }
                 }
@@ -482,6 +439,418 @@ fun NotificationHistoryDialog(
                 }
             }
         }
+    }
+
+    menuEntry?.let { selected ->
+        NotificationHistoryEntryOptionsDialog(
+            entry = selected,
+            appIcon = appIconByPackage[selected.packageName],
+            onDismiss = { menuEntry = null },
+            onOpenApp = {
+                menuEntry = null
+                onDismiss()
+                onOpenAppPackage(selected.packageName)
+            },
+            onCreateRule = {
+                menuEntry = null
+                onDismiss()
+                onCreateRuleFromEntry(selected)
+            },
+            onDeleteEntry = {
+                menuEntry = null
+                onDeleteEntry(selected.id)
+            },
+            onCopiedToast = onCopiedToast
+        )
+    }
+}
+
+private val HISTORY_OTP_KEYWORD_REGEX = Regex(
+    "(?i)(?:otp|code|passcode|pin|verification|verify|security|login|sign[ -]?in|2fa|auth|one[- ]?time)"
+)
+private val HISTORY_OTP_DIGITS_REGEX = Regex("\\b(\\d{4,8})\\b")
+
+private fun extractHistoryVerificationCode(title: String, body: String): String? {
+    val combined = "$title\n$body"
+    if (!HISTORY_OTP_KEYWORD_REGEX.containsMatchIn(combined)) return null
+    return HISTORY_OTP_DIGITS_REGEX.find(combined)?.groupValues?.getOrNull(1)
+}
+
+private fun copyHistoryTextToClipboard(
+    context: Context,
+    label: String,
+    text: String,
+    toastMessage: String,
+    onToast: (String) -> Unit
+) {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    onToast(toastMessage)
+}
+
+private fun shareHistoryEntryText(
+    context: Context,
+    title: String,
+    text: String,
+    onToast: (String) -> Unit
+) {
+    val combined = when {
+        title.isNotBlank() && text.isNotBlank() && !text.equals(title, ignoreCase = true) -> "$title\n$text"
+        text.isNotBlank() -> text
+        else -> title
+    }
+    if (combined.isBlank()) return
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        putExtra(Intent.EXTRA_TEXT, combined)
+    }
+    val chooser = Intent.createChooser(sendIntent, "Share notification").apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(chooser) }
+        .onFailure { onToast("Unable to share") }
+}
+
+private fun openHistoryAppNotificationSettings(context: Context, packageName: String) {
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }.onFailure {
+        openHistoryPackageAppInfo(context, packageName)
+    }
+}
+
+private fun openHistoryPackageAppInfo(context: Context, packageName: String) {
+    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+        data = Uri.fromParts("package", packageName, null)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }
+}
+
+@Composable
+private fun NotificationHistoryEntryOptionsDialog(
+    entry: NotificationHistoryEntry,
+    appIcon: ImageBitmap?,
+    onDismiss: () -> Unit,
+    onOpenApp: () -> Unit,
+    onCreateRule: () -> Unit,
+    onDeleteEntry: () -> Unit,
+    onCopiedToast: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val palette = LocalLauncherPalette.current
+
+    val titleText = entry.title.trim()
+    val bodyText = entry.text.trim()
+    val detectedCode = remember(titleText, bodyText) {
+        extractHistoryVerificationCode(titleText, bodyText)
+    }
+    val is24Hour = DateFormat.is24HourFormat(context)
+    val timeLabel = remember(entry.postTime, is24Hour) {
+        if (entry.postTime > 0L) {
+            SimpleDateFormat(
+                if (is24Hour) "MMM d, HH:mm" else "MMM d, h:mm a",
+                Locale.getDefault()
+            ).format(Date(entry.postTime))
+        } else {
+            ""
+        }
+    }
+    val subtitle = buildList {
+        add(entry.appName)
+        if (timeLabel.isNotEmpty()) add(timeLabel)
+        add(if (entry.dismissed) "Dismissed" else "Active")
+    }.joinToString(" • ")
+
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.78f
+    ) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (appIcon != null) {
+                    Image(
+                        bitmap = appIcon,
+                        contentDescription = entry.appName,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_notifications),
+                        contentDescription = null,
+                        tint = palette.primary,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = titleText.ifEmpty { entry.appName },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (bodyText.isNotEmpty() && !bodyText.equals(titleText, ignoreCase = true)) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = bodyText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.cardSurfaceSubtle)
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                )
+            }
+
+            if (!entry.matchedRuleName.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(palette.primaryContainer.copy(alpha = 0.6f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_rule),
+                        contentDescription = null,
+                        tint = palette.onPrimaryContainer,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    val ruleTag = if (!entry.matchedRuleActions.isNullOrBlank()) {
+                        "${entry.matchedRuleName} • ${entry.matchedRuleActions}"
+                    } else {
+                        entry.matchedRuleName
+                    }
+                    Text(
+                        text = ruleTag,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.onPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (detectedCode != null) {
+                HistoryEntryMenuRow(
+                    iconRes = R.drawable.ic_copy,
+                    label = "Copy code: $detectedCode",
+                    tint = palette.primary
+                ) {
+                    copyHistoryTextToClipboard(
+                        context = context,
+                        label = "Verification code",
+                        text = detectedCode,
+                        toastMessage = "Copied $detectedCode",
+                        onToast = onCopiedToast
+                    )
+                    onDismiss()
+                }
+            }
+
+            if (titleText.isNotEmpty()) {
+                HistoryEntryMenuRow(
+                    iconRes = R.drawable.ic_copy,
+                    label = "Copy title"
+                ) {
+                    copyHistoryTextToClipboard(
+                        context = context,
+                        label = "Notification title",
+                        text = titleText,
+                        toastMessage = "Title copied",
+                        onToast = onCopiedToast
+                    )
+                    onDismiss()
+                }
+            }
+
+            if (bodyText.isNotEmpty()) {
+                HistoryEntryMenuRow(
+                    iconRes = R.drawable.ic_copy,
+                    label = "Copy text"
+                ) {
+                    copyHistoryTextToClipboard(
+                        context = context,
+                        label = "Notification text",
+                        text = bodyText,
+                        toastMessage = "Text copied",
+                        onToast = onCopiedToast
+                    )
+                    onDismiss()
+                }
+            }
+
+            if (titleText.isNotEmpty() && bodyText.isNotEmpty() && !bodyText.equals(titleText, ignoreCase = true)) {
+                HistoryEntryMenuRow(
+                    iconRes = R.drawable.ic_copy,
+                    label = "Copy title & text"
+                ) {
+                    copyHistoryTextToClipboard(
+                        context = context,
+                        label = "Notification",
+                        text = "$titleText\n$bodyText",
+                        toastMessage = "Title & text copied",
+                        onToast = onCopiedToast
+                    )
+                    onDismiss()
+                }
+            }
+
+            if (titleText.isNotEmpty() || bodyText.isNotEmpty()) {
+                HistoryEntryMenuRow(
+                    iconRes = R.drawable.ic_share,
+                    label = "Share text"
+                ) {
+                    shareHistoryEntryText(context, titleText, bodyText, onCopiedToast)
+                    onDismiss()
+                }
+            }
+
+            HorizontalDivider(
+                color = palette.divider,
+                modifier = Modifier.padding(vertical = 6.dp)
+            )
+
+            HistoryEntryMenuRow(
+                iconRes = R.drawable.ic_rule,
+                label = "Create rule from this notification",
+                tint = palette.primary
+            ) {
+                onCreateRule()
+            }
+
+            HistoryEntryMenuRow(
+                iconRes = R.drawable.ic_notifications,
+                label = "Open app"
+            ) {
+                onOpenApp()
+            }
+
+            if (!entry.channelId.isNullOrBlank()) {
+                val categoryLabel = entry.channelName
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { "Notification category: $it" }
+                    ?: "Notification category"
+                HistoryEntryMenuRow(
+                    iconRes = R.drawable.ic_filter_list,
+                    label = categoryLabel
+                ) {
+                    openNotificationChannelSettings(
+                        context = context,
+                        packageName = entry.packageName,
+                        channelId = entry.channelId
+                    )
+                    onDismiss()
+                }
+            }
+
+            HistoryEntryMenuRow(
+                iconRes = R.drawable.ic_settings,
+                label = "App notification settings"
+            ) {
+                openHistoryAppNotificationSettings(context, entry.packageName)
+                onDismiss()
+            }
+
+            HistoryEntryMenuRow(
+                iconRes = R.drawable.ic_info,
+                label = "App info"
+            ) {
+                openHistoryPackageAppInfo(context, entry.packageName)
+                onDismiss()
+            }
+
+            HorizontalDivider(
+                color = palette.divider,
+                modifier = Modifier.padding(vertical = 6.dp)
+            )
+
+            if (!entry.dismissed) {
+                HistoryEntryMenuRow(
+                    iconRes = R.drawable.ic_close,
+                    label = "Dismiss active notification",
+                    tint = palette.danger
+                ) {
+                    NotificationHub.dismiss(entry.notificationKey)
+                    onDismiss()
+                }
+            }
+
+            HistoryEntryMenuRow(
+                iconRes = R.drawable.ic_delete,
+                label = "Delete from history",
+                tint = palette.danger
+            ) {
+                onDeleteEntry()
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryEntryMenuRow(
+    iconRes: Int,
+    label: String,
+    tint: Color = LocalLauncherPalette.current.textPrimary,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(19.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

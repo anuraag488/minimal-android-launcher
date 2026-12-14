@@ -1016,6 +1016,9 @@ fun BuiltInNotificationCard(
             }
             val onToggleNotificationsExpanded: () -> Unit = {
                 val expanding = !notificationsExpanded
+                if (expanding) {
+                    NotificationUiRuntimeStore.markNotificationsSeen(containerNotifications)
+                }
                 if (autoCollapseNotifications) {
                     autoCollapseNotifExpanded = expanding
                 } else {

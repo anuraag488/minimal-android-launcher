@@ -29,7 +29,9 @@ data class NotificationHistoryEntry(
     val dismissed: Boolean = false,
     val dismissedAtMillis: Long? = null,
     val matchedRuleName: String? = null,
-    val matchedRuleActions: String? = null
+    val matchedRuleActions: String? = null,
+    val channelId: String? = null,
+    val channelName: String? = null
 ) {
     val dedupSignature: String
         get() = "$notificationKey|$postTime|${title.hashCode()}|${text.hashCode()}"
@@ -135,7 +137,9 @@ object NotificationHistoryStore {
                         dismissed = false,
                         dismissedAtMillis = null,
                         matchedRuleName = ruleMatch?.first,
-                        matchedRuleActions = ruleMatch?.second
+                        matchedRuleActions = ruleMatch?.second,
+                        channelId = item.channelId,
+                        channelName = item.channelName
                     )
                     current.add(0, entry)
                     existingSignatures.add(sig)
@@ -149,12 +153,16 @@ object NotificationHistoryStore {
                             existingEntry.matchedRuleName != ruleMatch.first ||
                                 existingEntry.matchedRuleActions != ruleMatch.second
                             )
-                        if (needsUndismiss || needsRuleUpdate) {
+                        val needsChannelUpdate = (existingEntry.channelId == null && !item.channelId.isNullOrBlank()) ||
+                            (existingEntry.channelName == null && !item.channelName.isNullOrBlank())
+                        if (needsUndismiss || needsRuleUpdate || needsChannelUpdate) {
                             current[idx] = existingEntry.copy(
                                 dismissed = false,
                                 dismissedAtMillis = null,
                                 matchedRuleName = ruleMatch?.first ?: existingEntry.matchedRuleName,
-                                matchedRuleActions = ruleMatch?.second ?: existingEntry.matchedRuleActions
+                                matchedRuleActions = ruleMatch?.second ?: existingEntry.matchedRuleActions,
+                                channelId = existingEntry.channelId ?: item.channelId,
+                                channelName = existingEntry.channelName ?: item.channelName
                             )
                             changed = true
                         }
@@ -182,7 +190,9 @@ object NotificationHistoryStore {
                         dismissed = true,
                         dismissedAtMillis = nowMs,
                         matchedRuleName = ruleMatch?.first,
-                        matchedRuleActions = ruleMatch?.second
+                        matchedRuleActions = ruleMatch?.second,
+                        channelId = item.channelId,
+                        channelName = item.channelName
                     )
                     current.add(0, entry)
                     existingSignatures.add(sig)
@@ -196,12 +206,16 @@ object NotificationHistoryStore {
                             existingEntry.matchedRuleName != ruleMatch.first ||
                                 existingEntry.matchedRuleActions != ruleMatch.second
                             )
-                        if (needsDismiss || needsRuleUpdate) {
+                        val needsChannelUpdate = (existingEntry.channelId == null && !item.channelId.isNullOrBlank()) ||
+                            (existingEntry.channelName == null && !item.channelName.isNullOrBlank())
+                        if (needsDismiss || needsRuleUpdate || needsChannelUpdate) {
                             current[idx] = existingEntry.copy(
                                 dismissed = true,
                                 dismissedAtMillis = existingEntry.dismissedAtMillis ?: nowMs,
                                 matchedRuleName = ruleMatch?.first ?: existingEntry.matchedRuleName,
-                                matchedRuleActions = ruleMatch?.second ?: existingEntry.matchedRuleActions
+                                matchedRuleActions = ruleMatch?.second ?: existingEntry.matchedRuleActions,
+                                channelId = existingEntry.channelId ?: item.channelId,
+                                channelName = existingEntry.channelName ?: item.channelName
                             )
                             changed = true
                         }
@@ -304,6 +318,8 @@ object NotificationHistoryStore {
                         if (e.dismissedAtMillis != null) put("dismissedAtMillis", e.dismissedAtMillis)
                         if (!e.matchedRuleName.isNullOrBlank()) put("matchedRuleName", e.matchedRuleName)
                         if (!e.matchedRuleActions.isNullOrBlank()) put("matchedRuleActions", e.matchedRuleActions)
+                        if (!e.channelId.isNullOrBlank()) put("channelId", e.channelId)
+                        if (!e.channelName.isNullOrBlank()) put("channelName", e.channelName)
                     }
                 )
             }
@@ -347,7 +363,9 @@ object NotificationHistoryStore {
                             null
                         },
                         matchedRuleName = obj.optString("matchedRuleName").takeIf { it.isNotBlank() },
-                        matchedRuleActions = obj.optString("matchedRuleActions").takeIf { it.isNotBlank() }
+                        matchedRuleActions = obj.optString("matchedRuleActions").takeIf { it.isNotBlank() },
+                        channelId = obj.optString("channelId").takeIf { it.isNotBlank() },
+                        channelName = obj.optString("channelName").takeIf { it.isNotBlank() }
                     )
                 )
             }

@@ -157,7 +157,9 @@ data class ActiveNotificationItem(
     val ruleHighlightColorArgb: Int? = null,
     val isRuleForceIncluded: Boolean = false,
     val customContentView: RemoteViews? = null,
-    val customBigContentView: RemoteViews? = null
+    val customBigContentView: RemoteViews? = null,
+    val channelId: String? = null,
+    val channelName: String? = null
 ) {
     val hasCustomContentView: Boolean
         get() = customBigContentView != null || customContentView != null
@@ -1100,7 +1102,24 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                                             isMedia = isMedia,
                                             appIcon = null,
                                             contentIntent = null,
-                                            actions = emptyList()
+                                            actions = emptyList(),
+                                            channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                                runCatching { sbn.notification?.channelId?.takeIf { it.isNotBlank() } }.getOrNull()
+                                            } else {
+                                                null
+                                            },
+                                            channelName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                                runCatching {
+                                                    val ranking = NotificationListenerService.Ranking()
+                                                    if (this@LauncherNotificationListenerService.currentRanking?.getRanking(sbn.key, ranking) == true) {
+                                                        ranking.channel?.name?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                                                    } else {
+                                                        null
+                                                    }
+                                                }.getOrNull()
+                                            } else {
+                                                null
+                                            }
                                         )
                                     )
                                 }
@@ -1129,7 +1148,24 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                                         isMedia = isMedia,
                                         appIcon = null,
                                         contentIntent = null,
-                                        actions = emptyList()
+                                        actions = emptyList(),
+                                        channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                            runCatching { sbn.notification?.channelId?.takeIf { it.isNotBlank() } }.getOrNull()
+                                        } else {
+                                            null
+                                        },
+                                        channelName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                            runCatching {
+                                                val ranking = NotificationListenerService.Ranking()
+                                                if (this@LauncherNotificationListenerService.currentRanking?.getRanking(sbn.key, ranking) == true) {
+                                                    ranking.channel?.name?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                                                } else {
+                                                    null
+                                                }
+                                            }.getOrNull()
+                                        } else {
+                                            null
+                                        }
                                     )
                                 )
                             }
@@ -1194,7 +1230,24 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         ruleHighlightColorArgb = ruleHighlightColor,
                         isRuleForceIncluded = ruleForceIncluded,
                         customContentView = customContentView,
-                        customBigContentView = customBigContentView
+                        customBigContentView = customBigContentView,
+                        channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            runCatching { sbn.notification?.channelId?.takeIf { it.isNotBlank() } }.getOrNull()
+                        } else {
+                            null
+                        },
+                        channelName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            runCatching {
+                                val ranking = NotificationListenerService.Ranking()
+                                if (this@LauncherNotificationListenerService.currentRanking?.getRanking(sbn.key, ranking) == true) {
+                                    ranking.channel?.name?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                                } else {
+                                    null
+                                }
+                            }.getOrNull()
+                        } else {
+                            null
+                        }
                     )
                 }.onFailure { err ->
                     LauncherLogger.e(TAG, "Failed to parse notification from ${sbn.packageName}", err)
