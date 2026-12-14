@@ -1039,9 +1039,9 @@ fun PopupWidgetShortcutIcon(
     val palette = LocalLauncherPalette.current
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
     val plateBg = if (palette.isDark) {
-        lerp(Color(0xFF151C28), palette.secondaryContainer, 0.28f)
+        lerp(Color(0xFF151C28), palette.primaryContainer, 0.28f)
     } else {
-        lerp(Color(0xFFF8FAFC), palette.secondaryContainer, 0.38f)
+        lerp(Color(0xFFF8FAFC), palette.primaryContainer, 0.38f)
     }
     val badgeSize = (size * 0.36f).coerceIn(13.dp, 20.dp)
     Box(modifier = modifier.size(size)) {
