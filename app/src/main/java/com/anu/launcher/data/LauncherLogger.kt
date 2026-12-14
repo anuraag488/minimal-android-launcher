@@ -40,8 +40,8 @@ object LauncherLogger {
     private var appContext: Context? = null
 
     /**
-     * When true, d() and i() events are also echoed to Android Logcat.
-     * Kept false by default to avoid noisy Logcat output while still recording to RAM.
+     * When true, d() and i() events are recorded in the in-memory ring buffer and echoed to Android Logcat.
+     * Kept false by default so only warnings, errors, and crashes are captured unless verbose logging is enabled.
      */
     @Volatile
     var mirrorDebugToLogcat: Boolean = false
@@ -53,16 +53,14 @@ object LauncherLogger {
     }
 
     fun d(tag: String, message: String) {
-        if (mirrorDebugToLogcat) {
-            Log.d(tag, message)
-        }
+        if (!mirrorDebugToLogcat) return
+        Log.d(tag, message)
         recordInMemory("D", tag, message, null)
     }
 
     fun i(tag: String, message: String) {
-        if (mirrorDebugToLogcat) {
-            Log.i(tag, message)
-        }
+        if (!mirrorDebugToLogcat) return
+        Log.i(tag, message)
         recordInMemory("I", tag, message, null)
     }
 

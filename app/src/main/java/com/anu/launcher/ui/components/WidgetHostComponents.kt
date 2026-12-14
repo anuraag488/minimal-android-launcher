@@ -81,6 +81,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.unit.Dp
 import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import androidx.compose.runtime.DisposableEffect
 import com.anu.launcher.model.SmartHubWidgetSlot
 import com.anu.launcher.model.SmartHubWidgetSlotConfig
@@ -673,6 +674,7 @@ fun SmartHubAppWidgetCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .wallpaperBlurBackdrop(shape = cardShape, enabled = hasCardFrame && !isAnySlotEditing)
             .then(
                 when {
                     isAnySlotEditing -> Modifier

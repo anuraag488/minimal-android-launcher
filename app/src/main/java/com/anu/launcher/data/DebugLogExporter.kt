@@ -71,6 +71,7 @@ object DebugLogExporter {
     fun clearSavedCrashAndErrorLogs(context: Context): Pair<Boolean, Boolean> {
         val crashCleared = clearSavedCrashLog(context)
         val errorCleared = LauncherLogger.clearErrorLog(context)
+        LauncherLogger.clearRecentEvents()
         return crashCleared to errorCleared
     }
 
@@ -178,7 +179,13 @@ object DebugLogExporter {
             if (!errorsOnly) {
                 appendLine("=== Recent Launcher Events (In-Memory Ring Buffer) ===")
                 val recentEvents = LauncherLogger.readRecentEvents()
-                appendLine(if (recentEvents.isNotBlank()) recentEvents else "(none recorded)")
+                appendLine(
+                    when {
+                        recentEvents.isNotBlank() -> recentEvents
+                        !settings.enableDebugLogging -> "(verbose debug logging is off — only warnings/errors are recorded)"
+                        else -> "(none recorded)"
+                    }
+                )
                 appendLine()
             }
 

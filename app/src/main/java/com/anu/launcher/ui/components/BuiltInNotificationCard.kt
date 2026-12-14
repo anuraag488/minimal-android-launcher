@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -636,6 +637,13 @@ fun BuiltInNotificationCard(
         behavior.showWidgetBorders &&
         !palette.isTransparentTheme &&
         palette.cardSurface.alpha > 0.02f
+    val hubPalette = remember(palette, hideOuterBackground, behavior.showWidgetBorders) {
+        resolveSmartHubContentPalette(
+            palette = palette,
+            hideOuterBackground = hideOuterBackground,
+            showWidgetBorders = behavior.showWidgetBorders
+        )
+    }
     val barPosHolder = remember(item.id) { NotificationBarOffsetHolder() }
     val latestItem by rememberUpdatedState(item)
     val latestPage by rememberUpdatedState(pageIndex)
@@ -739,7 +747,8 @@ fun BuiltInNotificationCard(
         CompositionLocalProvider(
             LocalDensity provides scaledDensity,
             LocalNotificationTextDensityApplied provides true,
-            LocalParentHasWallpaperBlur provides outerCardBlurred
+            LocalParentHasWallpaperBlur provides outerCardBlurred,
+            LocalLauncherPalette provides hubPalette
         ) {
         val stickyFrameVpPx = with(baseDensity) { resolvedViewportHeightDp.toPx() }
         val stickyFrameOuterPadPx = with(baseDensity) {
@@ -1416,7 +1425,7 @@ fun BuiltInNotificationCard(
                                     }
                                 }
                                 .unifiedNotifContainerSurface(
-                                    palette = palette,
+                                    palette = hubPalette,
                                     shape = notifCardShape,
                                     highlightUnseen = highlightCollapsedNotifCard
                                 )
@@ -1578,7 +1587,7 @@ fun BuiltInNotificationCard(
                                 Column(
                                     modifier = unifiedPinnedNotifCardMod
                                         .unifiedNotifContainerSurface(
-                                            palette = palette,
+                                            palette = hubPalette,
                                             shape = notifCardShape,
                                             highlightUnseen = highlightCollapsedNotifCard
                                         )
@@ -1780,7 +1789,7 @@ fun BuiltInNotificationCard(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .unifiedNotifContainerSurface(
-                                                palette = palette,
+                                                palette = hubPalette,
                                                 shape = notifCardShape,
                                                 highlightUnseen = highlightCollapsedNotifCard
                                             )
@@ -1911,17 +1920,17 @@ fun BuiltInNotificationCard(
                         .wallpaperBlurBackdrop(shape = emptyHubShape, enabled = hideOuterBackground)
                         .then(
                             when {
-                                hideOuterBackground && palette.isTransparentTheme -> Modifier.frostedGlassSurface(
-                                    palette = palette,
+                                hideOuterBackground && hubPalette.isTransparentTheme -> Modifier.frostedGlassSurface(
+                                    palette = hubPalette,
                                     shape = emptyHubShape,
-                                    surfaceColor = palette.cardSurfaceSubtle,
+                                    surfaceColor = hubPalette.cardSurfaceSubtle,
                                     borderWidth = 0.75.dp,
                                     elevatedSheen = false
                                 )
                                 hideOuterBackground -> Modifier
                                     .clip(emptyHubShape)
-                                    .background(palette.cardSurfaceSubtle)
-                                    .border(0.75.dp, palette.borderSubtle, emptyHubShape)
+                                    .background(hubPalette.cardSurfaceSubtle)
+                                    .border(0.75.dp, hubPalette.borderSubtle, emptyHubShape)
                                 else -> Modifier
                             }
                         )
@@ -1942,26 +1951,28 @@ fun BuiltInNotificationCard(
 
             menuNotification?.let { selected ->
                 val liveSelected = notifications.firstOrNull { it.key == selected.key } ?: selected
-                NotificationItemOptionsDialog(
-                    notification = liveSelected,
-                    onDismiss = { menuNotification = null },
-                    onOpenNotification = {
-                        menuNotification = null
-                        onOpenNotificationWithAutoCollapse(liveSelected)
-                    },
-                    onDismissNotification = {
-                        menuNotification = null
-                        onDismissNotification(liveSelected.key)
-                    },
-                    onCreateRule = {
-                        menuNotification = null
-                        onCreateRuleFromNotification(liveSelected)
-                    },
-                    onResizeWidget = {
-                        menuNotification = null
-                        onLongPressCard()
-                    }
-                )
+                CompositionLocalProvider(LocalLauncherPalette provides palette) {
+                    NotificationItemOptionsDialog(
+                        notification = liveSelected,
+                        onDismiss = { menuNotification = null },
+                        onOpenNotification = {
+                            menuNotification = null
+                            onOpenNotificationWithAutoCollapse(liveSelected)
+                        },
+                        onDismissNotification = {
+                            menuNotification = null
+                            onDismissNotification(liveSelected.key)
+                        },
+                        onCreateRule = {
+                            menuNotification = null
+                            onCreateRuleFromNotification(liveSelected)
+                        },
+                        onResizeWidget = {
+                            menuNotification = null
+                            onLongPressCard()
+                        }
+                    )
+                }
             }
         }
 
@@ -2440,6 +2451,31 @@ internal fun resolveNotificationBorderColor(
 private class NotificationBarOffsetHolder {
     var coords: LayoutCoordinates? = null
     var rootPos: Offset = Offset.Zero
+}
+
+/**
+ * Preserves the exact framed surface opacity and tonal blend on standalone Smart Hub sub-cards
+ * when the outer Smart Hub background frame is hidden, preventing translucent cards from washing
+ * out against the wallpaper.
+ */
+internal fun resolveSmartHubContentPalette(
+    palette: LauncherPalette,
+    hideOuterBackground: Boolean,
+    showWidgetBorders: Boolean
+): LauncherPalette {
+    if (!hideOuterBackground) return palette
+    val outerLayer: Color? = when {
+        palette.isTransparentTheme && showWidgetBorders -> palette.cardSurfaceSubtle.copy(
+            alpha = (palette.cardSurfaceSubtle.alpha * 0.62f).coerceIn(0.08f, 0.36f)
+        )
+        !palette.isTransparentTheme && palette.cardSurface.alpha > 0.02f -> palette.cardSurface
+        else -> null
+    }
+    if (outerLayer == null || outerLayer.alpha <= 0.001f) return palette
+    return palette.copy(
+        cardSurfaceSubtle = palette.cardSurfaceSubtle.compositeOver(outerLayer),
+        cardSurfaceElevated = palette.cardSurfaceElevated.compositeOver(outerLayer)
+    )
 }
 
 @Composable

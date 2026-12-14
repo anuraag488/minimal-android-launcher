@@ -18,7 +18,6 @@ import android.os.Environment
 import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.provider.Settings
-import android.util.Log
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -313,9 +312,6 @@ class MainActivity : ComponentActivity() {
         clearSavedStateOnNextCreate = false
         super.onCreate(if (cleanRestart) null else savedInstanceState)
         lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        val createMsg = "onCreate@${System.identityHashCode(this)} cleanRestart=$cleanRestart savedState=${savedInstanceState != null} orient=${resources.configuration.orientation}"
-        Log.d(LIFECYCLE_TAG, createMsg)
-        LauncherLogger.i(LIFECYCLE_TAG, createMsg)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -329,6 +325,8 @@ class MainActivity : ComponentActivity() {
                 runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
             }
         )
+        val createMsg = "onCreate@${System.identityHashCode(this)} cleanRestart=$cleanRestart savedState=${savedInstanceState != null} orient=${resources.configuration.orientation}"
+        LauncherLogger.i(LIFECYCLE_TAG, createMsg)
 
         handleIncomingPinIntent(intent)
 
@@ -500,13 +498,11 @@ class MainActivity : ComponentActivity() {
             themeConfigTick++
         }
         val cfgMsg = "onConfigurationChanged@${System.identityHashCode(this)} orient=${newConfig.orientation} size=${newConfig.screenWidthDp}x${newConfig.screenHeightDp}dp nightChanged=$nightChanged"
-        Log.d(LIFECYCLE_TAG, cfgMsg)
         LauncherLogger.d(LIFECYCLE_TAG, cfgMsg)
     }
 
     override fun onDestroy() {
         val destroyMsg = "onDestroy@${System.identityHashCode(this)} finishing=$isFinishing changingConfigs=$isChangingConfigurations"
-        Log.d(LIFECYCLE_TAG, destroyMsg)
         LauncherLogger.i(LIFECYCLE_TAG, destroyMsg)
         stateHolder.shutdown()
         super.onDestroy()

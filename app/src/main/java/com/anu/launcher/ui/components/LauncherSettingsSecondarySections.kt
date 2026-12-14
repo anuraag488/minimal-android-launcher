@@ -493,7 +493,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
 
         SettingToggleRow(
             title = "Hide Smart Hub background",
-            subtitle = "Remove the outer Smart Hub frame & border and make the Notifications header row background transparent",
+            subtitle = "Remove the outer Smart Hub frame & border so Weather, Notifications, Containers & Widgets float separately with the same card styling",
             checked = settings.hideNotificationCardBackground,
             onCheckedChange = { stateHolder.setHideNotificationCardBackground(it) }
         )
@@ -975,7 +975,7 @@ internal fun SystemPermissionsSettingsSection(
         Spacer(modifier = Modifier.height(6.dp))
         SettingToggleRow(
             title = "Enable verbose debug logging",
-            subtitle = "Mirror debug & info events to Android Logcat in real time (warnings, errors & crashes are always captured)",
+            subtitle = "Record debug & info events in RAM and Android Logcat (warnings, errors & crashes are always captured)",
             checked = settings.enableDebugLogging,
             onCheckedChange = { stateHolder.setEnableDebugLogging(it) }
         )

@@ -597,11 +597,19 @@ internal fun NotificationAppearanceLivePreviewCard(
             }
         }
 
+        val previewContentPalette = remember(palette, hideOuterBackground, settings.showWidgetBorders) {
+            resolveSmartHubContentPalette(
+                palette = palette,
+                hideOuterBackground = hideOuterBackground,
+                showWidgetBorders = settings.showWidgetBorders
+            )
+        }
         // Exact outer Notification card frame with scaledDensity + LocalNotificationCardBehavior
         CompositionLocalProvider(
             LocalNotificationCardBehavior provides previewBehavior,
             LocalDensity provides scaledDensity,
-            LocalNotificationTextDensityApplied provides true
+            LocalNotificationTextDensityApplied provides true,
+            LocalLauncherPalette provides previewContentPalette
         ) {
             Column(
                 modifier = Modifier
@@ -1050,7 +1058,7 @@ internal fun NotificationAppearanceControls(
 
     SettingToggleRow(
         title = "Hide Smart Hub background",
-        subtitle = "Remove the outer Smart Hub frame & border and make the Notifications header row background transparent",
+        subtitle = "Remove the outer Smart Hub frame & border so Weather, Notifications, Containers & Widgets float separately with the same card styling",
         checked = settings.hideNotificationCardBackground,
         onCheckedChange = { stateHolder.setHideNotificationCardBackground(it) }
     )
