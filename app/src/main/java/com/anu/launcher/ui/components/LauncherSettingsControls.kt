@@ -53,6 +53,7 @@ import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeContrastOption
+import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.ui.theme.ColorMath
 import com.anu.launcher.ui.theme.LocalWallpaperBlurBackdrop
@@ -579,6 +580,44 @@ internal fun ThemeContrastPickerRow(
 }
 
 @Composable
+internal fun ThemeSurfaceTintPickerRow(
+    selectedTint: ThemeSurfaceTintOption,
+    onSelectTint: (ThemeSurfaceTintOption) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        ThemeSurfaceTintOption.entries.forEach { option ->
+            val isSelected = option == selectedTint
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle)
+                    .border(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) palette.primary else palette.borderSubtle,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onSelectTint(option) }
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = option.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun ThemeLivePreviewCard(
     cornerRadiusDp: Int,
     themeModeLabel: String,
@@ -714,15 +753,28 @@ internal fun ThemeLivePreviewCard(
 internal fun WallpaperVariantPickerRow(
     selectedVariant: WallpaperThemeVariant,
     systemLabel: String = WallpaperThemeVariant.SYSTEM.label,
+    includeAmoled: Boolean = false,
     onSelectVariant: (WallpaperThemeVariant) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val options = remember(includeAmoled) {
+        if (includeAmoled) {
+            WallpaperThemeVariant.entries
+        } else {
+            WallpaperThemeVariant.entries.filterNot { it == WallpaperThemeVariant.AMOLED }
+        }
+    }
+    val effectiveSelected = if (!includeAmoled && selectedVariant == WallpaperThemeVariant.AMOLED) {
+        WallpaperThemeVariant.DARK
+    } else {
+        selectedVariant
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        WallpaperThemeVariant.entries.forEach { variant ->
-            val isSelected = variant == selectedVariant
+        options.forEach { variant ->
+            val isSelected = variant == effectiveSelected
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -734,7 +786,7 @@ internal fun WallpaperVariantPickerRow(
                         shape = RoundedCornerShape(12.dp)
                     )
                     .clickable { onSelectVariant(variant) }
-                    .padding(vertical = 8.dp, horizontal = 6.dp),
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(

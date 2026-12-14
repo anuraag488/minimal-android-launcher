@@ -335,9 +335,11 @@ class MainActivity : ComponentActivity() {
             MinimalLauncherTheme(
                 themeMode = currentSettings.themeMode,
                 wallpaperVariant = currentSettings.wallpaperThemeVariant,
+                useAmoledInSystemDark = currentSettings.useAmoledInSystemDark,
                 wallpaperColorSource = currentSettings.wallpaperColorSource,
                 themeAccent = currentSettings.themeAccent,
                 themeContrast = currentSettings.themeContrast,
+                themeSurfaceTint = currentSettings.themeSurfaceTint,
                 surfaceOpacityPercent = currentSettings.surfaceOpacityPercent,
                 widgetBlurEnabled = currentSettings.widgetBlurEnabled,
                 widgetBlurRadiusDp = currentSettings.widgetBlurRadiusDp,

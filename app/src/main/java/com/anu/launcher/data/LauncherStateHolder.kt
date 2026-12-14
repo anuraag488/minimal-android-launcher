@@ -50,6 +50,7 @@ import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeContrastOption
+import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
@@ -585,6 +586,14 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MAX_ITEM_SPACING_DP
         )
         update { it.copy(settings = it.settings.copy(notificationItemSpacingDp = clamped)) }
+    }
+
+    fun setSmartHubContainerSpacingDp(spacingDp: Int) {
+        val clamped = spacingDp.coerceIn(
+            NotificationWidgetConfig.MIN_CONTAINER_SPACING_DP,
+            NotificationWidgetConfig.MAX_CONTAINER_SPACING_DP
+        )
+        update { it.copy(settings = it.settings.copy(smartHubContainerSpacingDp = clamped)) }
     }
 
     fun setNotificationCardPaddingDp(paddingDp: Int) {
@@ -1305,6 +1314,10 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(wallpaperThemeVariant = variant)) }
     }
 
+    fun setUseAmoledInSystemDark(enabled: Boolean) {
+        update { it.copy(settings = it.settings.copy(useAmoledInSystemDark = enabled)) }
+    }
+
     fun setWallpaperColorSource(source: WallpaperColorSource) {
         update { it.copy(settings = it.settings.copy(wallpaperColorSource = source)) }
     }
@@ -1315,6 +1328,10 @@ class LauncherStateHolder(
 
     fun setThemeContrast(contrast: ThemeContrastOption) {
         update { it.copy(settings = it.settings.copy(themeContrast = contrast)) }
+    }
+
+    fun setThemeSurfaceTint(tint: ThemeSurfaceTintOption) {
+        update { it.copy(settings = it.settings.copy(themeSurfaceTint = tint)) }
     }
 
     fun setSurfaceOpacityPercent(percent: Int) {
@@ -1766,9 +1783,11 @@ class LauncherStateHolder(
                 settings = it.settings.copy(
                     themeMode = defaults.themeMode,
                     wallpaperThemeVariant = defaults.wallpaperThemeVariant,
+                    useAmoledInSystemDark = defaults.useAmoledInSystemDark,
                     wallpaperColorSource = defaults.wallpaperColorSource,
                     themeAccent = defaults.themeAccent,
                     themeContrast = defaults.themeContrast,
+                    themeSurfaceTint = defaults.themeSurfaceTint,
                     surfaceOpacityPercent = defaults.surfaceOpacityPercent,
                     glassBlurRadiusDp = defaults.glassBlurRadiusDp,
                     notificationCornerRadiusDp = defaults.notificationCornerRadiusDp,

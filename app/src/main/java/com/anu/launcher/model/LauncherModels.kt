@@ -729,6 +729,22 @@ enum class ThemeContrastOption(
     }
 }
 
+enum class ThemeSurfaceTintOption(
+    val storageKey: String,
+    val label: String
+) {
+    NEUTRAL("neutral", "Neutral"),
+    SUBTLE("subtle", "Subtle"),
+    TINTED("tinted", "Tinted"),
+    RICH("rich", "Rich");
+
+    companion object {
+        fun fromStorageKey(key: String?): ThemeSurfaceTintOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SUBTLE
+        }
+    }
+}
+
 object ThemeAppearanceConfig {
     const val DEFAULT_SURFACE_OPACITY_PERCENT = 85
     const val MIN_SURFACE_OPACITY_PERCENT = 0
@@ -758,7 +774,8 @@ enum class WallpaperThemeVariant(
 ) {
     SYSTEM("system", "System"),
     LIGHT("light", "Light"),
-    DARK("dark", "Dark");
+    DARK("dark", "Dark"),
+    AMOLED("amoled", "AMOLED");
 
     companion object {
         fun fromStorageKey(key: String?): WallpaperThemeVariant {
@@ -956,6 +973,11 @@ object NotificationWidgetConfig {
     const val MIN_ITEM_SPACING_DP = 2
     const val MAX_ITEM_SPACING_DP = 14
     const val ITEM_SPACING_STEP_DP = 2
+
+    const val DEFAULT_CONTAINER_SPACING_DP = 6
+    const val MIN_CONTAINER_SPACING_DP = 0
+    const val MAX_CONTAINER_SPACING_DP = 16
+    const val CONTAINER_SPACING_STEP_DP = 2
 
     const val DEFAULT_CARD_PADDING_DP = 8
     const val MIN_CARD_PADDING_DP = 0
@@ -2068,6 +2090,7 @@ data class LauncherSettings(
     val notificationBigPictureScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
     val notificationChatPhotoScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
     val notificationItemSpacingDp: Int = NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP,
+    val smartHubContainerSpacingDp: Int = NotificationWidgetConfig.DEFAULT_CONTAINER_SPACING_DP,
     val notificationCardPaddingDp: Int = NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP,
     val hideNotificationCardBackground: Boolean = false,
     val showNotificationCardHeader: Boolean = true,
@@ -2127,9 +2150,11 @@ data class LauncherSettings(
     val transparentNavigationBar: Boolean = true,
     val themeMode: ThemeModeOption = ThemeModeOption.DARK,
     val wallpaperThemeVariant: WallpaperThemeVariant = WallpaperThemeVariant.SYSTEM,
+    val useAmoledInSystemDark: Boolean = false,
     val wallpaperColorSource: WallpaperColorSource = WallpaperColorSource.DIRECT,
     val themeAccent: ThemeAccentOption = ThemeAccentOption.AUTO,
     val themeContrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
+    val themeSurfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
     val surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
     val glassBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_GLASS_BLUR_RADIUS_DP,
     val widgetBlurEnabled: Boolean = false,

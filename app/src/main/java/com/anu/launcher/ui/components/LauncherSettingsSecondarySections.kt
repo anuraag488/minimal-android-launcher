@@ -479,17 +479,32 @@ internal fun NotificationsWeatherCalendarSettingsSection(
         Spacer(modifier = Modifier.height(6.dp))
 
         SettingSliderRow(
-            title = "Smart Hub card padding",
-            subtitle = "Inner padding around content inside Smart Hub (0dp = flush edges)",
-            value = settings.notificationCardPaddingDp,
-            min = NotificationWidgetConfig.MIN_CARD_PADDING_DP,
-            max = NotificationWidgetConfig.MAX_CARD_PADDING_DP,
-            step = NotificationWidgetConfig.CARD_PADDING_STEP_DP,
+            title = "Smart Hub container spacing",
+            subtitle = "Vertical gap between Weather/Calendar, Notifications, Quick Containers & Widgets",
+            value = settings.smartHubContainerSpacingDp,
+            min = NotificationWidgetConfig.MIN_CONTAINER_SPACING_DP,
+            max = NotificationWidgetConfig.MAX_CONTAINER_SPACING_DP,
+            step = NotificationWidgetConfig.CONTAINER_SPACING_STEP_DP,
             valueSuffix = "dp",
-            onValueChange = { stateHolder.setNotificationCardPaddingDp(it) }
+            onValueChange = { stateHolder.setSmartHubContainerSpacingDp(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
+
+        if (!settings.hideNotificationCardBackground) {
+            SettingSliderRow(
+                title = "Smart Hub card padding",
+                subtitle = "Inner padding around content inside Smart Hub (0dp = flush edges)",
+                value = settings.notificationCardPaddingDp,
+                min = NotificationWidgetConfig.MIN_CARD_PADDING_DP,
+                max = NotificationWidgetConfig.MAX_CARD_PADDING_DP,
+                step = NotificationWidgetConfig.CARD_PADDING_STEP_DP,
+                valueSuffix = "dp",
+                onValueChange = { stateHolder.setNotificationCardPaddingDp(it) }
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+        }
 
         SettingToggleRow(
             title = "Hide Smart Hub background",

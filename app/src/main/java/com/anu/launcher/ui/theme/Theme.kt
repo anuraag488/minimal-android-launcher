@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeContrastOption
+import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
@@ -311,7 +312,8 @@ private fun buildTonalColorScheme(
     seeds: TonalSeeds,
     isDark: Boolean,
     isAmoled: Boolean,
-    contrast: ThemeContrastOption
+    contrast: ThemeContrastOption,
+    surfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE
 ): ColorScheme {
     val chromaBoost = when (contrast) {
         ThemeContrastOption.STANDARD -> 1.0f
@@ -345,14 +347,34 @@ private fun buildTonalColorScheme(
         TonalRamp.fromSeed(seeds.tertiary, minChroma = 0.07f, maxChroma = 0.18f, chromaScale = 0.95f)
     }
     val neutralChroma = when {
-        isAmoled -> 0.006f
         seeds.isMonochrome -> 0.006f
-        else -> 0.018f
+        isAmoled -> when (surfaceTint) {
+            ThemeSurfaceTintOption.NEUTRAL -> 0.003f
+            ThemeSurfaceTintOption.SUBTLE -> 0.006f
+            ThemeSurfaceTintOption.TINTED -> 0.022f
+            ThemeSurfaceTintOption.RICH -> 0.038f
+        }
+        else -> when (surfaceTint) {
+            ThemeSurfaceTintOption.NEUTRAL -> 0.004f
+            ThemeSurfaceTintOption.SUBTLE -> 0.018f
+            ThemeSurfaceTintOption.TINTED -> 0.038f
+            ThemeSurfaceTintOption.RICH -> 0.062f
+        }
     }
     val neutralVariantChroma = when {
-        isAmoled -> 0.012f
         seeds.isMonochrome -> 0.010f
-        else -> 0.032f
+        isAmoled -> when (surfaceTint) {
+            ThemeSurfaceTintOption.NEUTRAL -> 0.006f
+            ThemeSurfaceTintOption.SUBTLE -> 0.012f
+            ThemeSurfaceTintOption.TINTED -> 0.032f
+            ThemeSurfaceTintOption.RICH -> 0.052f
+        }
+        else -> when (surfaceTint) {
+            ThemeSurfaceTintOption.NEUTRAL -> 0.008f
+            ThemeSurfaceTintOption.SUBTLE -> 0.032f
+            ThemeSurfaceTintOption.TINTED -> 0.056f
+            ThemeSurfaceTintOption.RICH -> 0.082f
+        }
     }
     val neutralSeedLch = ColorMath.toOklch(seeds.neutralTint)
     val neutralRamp = TonalRamp(hue = neutralSeedLch.h, baseChroma = neutralChroma)
@@ -360,15 +382,27 @@ private fun buildTonalColorScheme(
     val errorRamp = TonalRamp(hue = 24f, baseChroma = 0.19f)
 
     return if (isDark) {
+        val amoledTintMix = when (surfaceTint) {
+            ThemeSurfaceTintOption.NEUTRAL -> 0f
+            ThemeSurfaceTintOption.SUBTLE -> 0f
+            ThemeSurfaceTintOption.TINTED -> 0.42f
+            ThemeSurfaceTintOption.RICH -> 0.78f
+        }
+        fun amoledElevated(baseHex: Color, toneVal: Int): Color =
+            if (amoledTintMix > 0f && !seeds.isMonochrome) {
+                ColorMath.mixOklab(baseHex, neutralRamp.tone(toneVal), amoledTintMix)
+            } else {
+                baseHex
+            }
         val bg = if (isAmoled) Color.Black else neutralRamp.tone(11)
         val surface = if (isAmoled) Color.Black else neutralRamp.tone(14)
         val surfaceDim = if (isAmoled) Color.Black else neutralRamp.tone(10)
         val surfaceBright = if (isAmoled) neutralRamp.tone(24) else neutralRamp.tone(28)
         val surfLowest = if (isAmoled) Color.Black else neutralRamp.tone(9)
-        val surfLow = if (isAmoled) Color(0xFF0A0C10) else neutralRamp.tone(17)
-        val surfContainer = if (isAmoled) Color(0xFF101319) else neutralRamp.tone(20)
-        val surfHigh = if (isAmoled) Color(0xFF171B24) else neutralRamp.tone(24)
-        val surfHighest = if (isAmoled) Color(0xFF1F2430) else neutralRamp.tone(29)
+        val surfLow = if (isAmoled) amoledElevated(Color(0xFF0A0C10), 10) else neutralRamp.tone(17)
+        val surfContainer = if (isAmoled) amoledElevated(Color(0xFF101319), 14) else neutralRamp.tone(20)
+        val surfHigh = if (isAmoled) amoledElevated(Color(0xFF171B24), 19) else neutralRamp.tone(24)
+        val surfHighest = if (isAmoled) amoledElevated(Color(0xFF1F2430), 24) else neutralRamp.tone(29)
 
         val onSurface = ColorMath.ensureContrast(
             foreground = neutralRamp.tone(if (contrast == ThemeContrastOption.HIGH) 99 else 94),
@@ -612,10 +646,17 @@ private fun applyAccentAndContrastToDynamicScheme(
     base: ColorScheme,
     accent: ThemeAccentOption,
     isDark: Boolean,
+    isAmoled: Boolean,
     contrast: ThemeContrastOption,
+    surfaceTint: ThemeSurfaceTintOption,
     wallpaperColors: WallpaperColors?
 ): ColorScheme {
-    if (accent == ThemeAccentOption.AUTO && contrast == ThemeContrastOption.STANDARD) {
+    if (
+        accent == ThemeAccentOption.AUTO &&
+        contrast == ThemeContrastOption.STANDARD &&
+        !isAmoled &&
+        surfaceTint == ThemeSurfaceTintOption.SUBTLE
+    ) {
         return base
     }
     val seeds = resolveSeedsForConfig(
@@ -628,25 +669,74 @@ private fun applyAccentAndContrastToDynamicScheme(
     val tuned = buildTonalColorScheme(
         seeds = seeds,
         isDark = isDark,
-        isAmoled = false,
-        contrast = contrast
+        isAmoled = isAmoled,
+        contrast = contrast,
+        surfaceTint = surfaceTint
     )
+    val surfaceAdjusted = when {
+        isAmoled && isDark -> base.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceDim = Color.Black,
+            surfaceBright = tuned.surfaceBright,
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = tuned.surfaceContainerLow,
+            surfaceContainer = tuned.surfaceContainer,
+            surfaceContainerHigh = tuned.surfaceContainerHigh,
+            surfaceContainerHighest = tuned.surfaceContainerHighest,
+            surfaceVariant = tuned.surfaceContainerHigh,
+            primaryContainer = ColorMath.mixOklab(Color(0xFF0E1117), base.primary, 0.28f)
+        )
+        surfaceTint != ThemeSurfaceTintOption.SUBTLE -> base.copy(
+            background = tuned.background,
+            surface = tuned.surface,
+            surfaceDim = tuned.surfaceDim,
+            surfaceBright = tuned.surfaceBright,
+            surfaceContainerLowest = tuned.surfaceContainerLowest,
+            surfaceContainerLow = tuned.surfaceContainerLow,
+            surfaceContainer = tuned.surfaceContainer,
+            surfaceContainerHigh = tuned.surfaceContainerHigh,
+            surfaceContainerHighest = tuned.surfaceContainerHighest,
+            surfaceVariant = tuned.surfaceVariant
+        )
+        else -> base
+    }
+    val minRatio = when (contrast) {
+        ThemeContrastOption.STANDARD -> 4.5f
+        ThemeContrastOption.MEDIUM -> 5.6f
+        ThemeContrastOption.HIGH -> 7.0f
+    }
+    val onSurfTarget = if (contrast == ThemeContrastOption.HIGH) 13.0f else 10.5f
     return if (accent == ThemeAccentOption.AUTO) {
-        val minRatio = if (contrast == ThemeContrastOption.HIGH) 7.0f else 5.5f
-        val adjPrimary = ColorMath.ensureContrast(base.primary, base.surfaceContainer, minRatio, preferLighter = isDark)
-        base.copy(
+        val adjPrimary = ColorMath.ensureContrast(surfaceAdjusted.primary, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
+        val adjPrimaryCont = if (isAmoled && isDark) {
+            ColorMath.mixOklab(Color(0xFF0E1117), adjPrimary, 0.28f)
+        } else {
+            surfaceAdjusted.primaryContainer
+        }
+        val adjOnPrimaryCont = ColorMath.ensureContrast(
+            surfaceAdjusted.onPrimaryContainer,
+            adjPrimaryCont,
+            minRatio,
+            preferLighter = isDark
+        )
+        surfaceAdjusted.copy(
             primary = adjPrimary,
             onPrimary = ColorMath.bestOnColor(adjPrimary),
-            onSurface = ColorMath.ensureContrast(base.onSurface, base.surface, if (contrast == ThemeContrastOption.HIGH) 13.0f else 10.0f, preferLighter = isDark),
-            onSurfaceVariant = ColorMath.ensureContrast(base.onSurfaceVariant, base.surfaceContainer, minRatio, preferLighter = isDark)
+            primaryContainer = adjPrimaryCont,
+            onPrimaryContainer = adjOnPrimaryCont,
+            onSurface = ColorMath.ensureContrast(surfaceAdjusted.onSurface, surfaceAdjusted.surface, onSurfTarget, preferLighter = isDark),
+            onSurfaceVariant = ColorMath.ensureContrast(surfaceAdjusted.onSurfaceVariant, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
         )
     } else {
-        base.copy(
+        surfaceAdjusted.copy(
             primary = tuned.primary,
             onPrimary = tuned.onPrimary,
             primaryContainer = tuned.primaryContainer,
             onPrimaryContainer = tuned.onPrimaryContainer,
-            surfaceTint = tuned.primary
+            surfaceTint = tuned.primary,
+            onSurface = ColorMath.ensureContrast(surfaceAdjusted.onSurface, surfaceAdjusted.surface, onSurfTarget, preferLighter = isDark),
+            onSurfaceVariant = ColorMath.ensureContrast(surfaceAdjusted.onSurfaceVariant, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
         )
     }
 }
@@ -673,6 +763,7 @@ private fun buildPaletteFromColorScheme(
     homeUsesDarkText: Boolean,
     surfaceOpacityPercent: Int,
     contrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
+    surfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
     extractedWallpaperColors: List<Color>
 ): LauncherPalette {
     val contrastBoost = when (contrast) {
@@ -682,19 +773,23 @@ private fun buildPaletteFromColorScheme(
     }
 
     if (isTransparentTheme) {
-        val wallpaperTint = extractedWallpaperColors.firstOrNull()
+        val glassTintColor = extractedWallpaperColors.firstOrNull() ?: scheme.primary
+        val darkGlassTintWeight = when (surfaceTint) {
+            ThemeSurfaceTintOption.NEUTRAL -> 0.03f
+            ThemeSurfaceTintOption.SUBTLE -> 0.14f
+            ThemeSurfaceTintOption.TINTED -> 0.26f
+            ThemeSurfaceTintOption.RICH -> 0.38f
+        }
+        val lightGlassTintWeight = when (surfaceTint) {
+            ThemeSurfaceTintOption.NEUTRAL -> 0.02f
+            ThemeSurfaceTintOption.SUBTLE -> 0.10f
+            ThemeSurfaceTintOption.TINTED -> 0.20f
+            ThemeSurfaceTintOption.RICH -> 0.28f
+        }
         val glassAnchor = if (isDark) {
-            if (wallpaperTint != null) {
-                ColorMath.mixOklab(Color(0xFF0A0E17), wallpaperTint, 0.14f)
-            } else {
-                Color(0xFF0B101B)
-            }
+            ColorMath.mixOklab(Color(0xFF0A0E17), glassTintColor, darkGlassTintWeight)
         } else {
-            if (wallpaperTint != null) {
-                ColorMath.mixOklab(Color(0xFFF6F8FC), wallpaperTint, 0.10f)
-            } else {
-                Color(0xFFF6F9FF)
-            }
+            ColorMath.mixOklab(Color(0xFFF6F8FC), glassTintColor, lightGlassTintWeight)
         }
 
         val rawFrost = surfaceOpacityPercent.coerceIn(
@@ -965,9 +1060,11 @@ val LocalLauncherPalette = staticCompositionLocalOf {
 fun MinimalLauncherTheme(
     themeMode: ThemeModeOption = ThemeModeOption.DARK,
     wallpaperVariant: WallpaperThemeVariant = WallpaperThemeVariant.SYSTEM,
+    useAmoledInSystemDark: Boolean = false,
     wallpaperColorSource: WallpaperColorSource = WallpaperColorSource.DIRECT,
     themeAccent: ThemeAccentOption = ThemeAccentOption.AUTO,
     themeContrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
+    themeSurfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
     surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
     widgetBlurEnabled: Boolean = false,
     widgetBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP,
@@ -1005,7 +1102,6 @@ fun MinimalLauncherTheme(
         }
     }
 
-    val isAmoled = themeMode == ThemeModeOption.AMOLED
     val isTransparentTheme = themeMode == ThemeModeOption.TRANSPARENT
     val isWallpaperMode = themeMode == ThemeModeOption.WALLPAPER
     val wallpaperColors = remember(context, wallpaperTick) {
@@ -1024,8 +1120,15 @@ fun MinimalLauncherTheme(
         ThemeModeOption.WALLPAPER, ThemeModeOption.TRANSPARENT -> when (wallpaperVariant) {
             WallpaperThemeVariant.SYSTEM -> systemDark
             WallpaperThemeVariant.LIGHT -> false
-            WallpaperThemeVariant.DARK -> true
+            WallpaperThemeVariant.DARK, WallpaperThemeVariant.AMOLED -> true
         }
+    }
+    val isAmoled = when (themeMode) {
+        ThemeModeOption.AMOLED -> true
+        ThemeModeOption.SYSTEM -> systemDark && useAmoledInSystemDark
+        ThemeModeOption.WALLPAPER -> wallpaperVariant == WallpaperThemeVariant.AMOLED ||
+            (wallpaperVariant == WallpaperThemeVariant.SYSTEM && systemDark && useAmoledInSystemDark)
+        else -> false
     }
     val homeUsesDarkText = remember(isDark, isTransparentTheme, wallpaperIsBright) {
         if (isTransparentTheme) {
@@ -1043,6 +1146,7 @@ fun MinimalLauncherTheme(
         wallpaperColorSource,
         themeAccent,
         themeContrast,
+        themeSurfaceTint,
         wallpaperTick,
         refreshTick,
         wallpaperColors
@@ -1057,7 +1161,9 @@ fun MinimalLauncherTheme(
                 base = dynamicBase,
                 accent = themeAccent,
                 isDark = isDark,
+                isAmoled = isAmoled,
                 contrast = themeContrast,
+                surfaceTint = themeSurfaceTint,
                 wallpaperColors = wallpaperColors
             )
         } else {
@@ -1072,7 +1178,8 @@ fun MinimalLauncherTheme(
                 seeds = seeds,
                 isDark = isDark,
                 isAmoled = isAmoled,
-                contrast = themeContrast
+                contrast = themeContrast,
+                surfaceTint = themeSurfaceTint
             )
         }
     }
@@ -1085,6 +1192,7 @@ fun MinimalLauncherTheme(
         homeUsesDarkText,
         surfaceOpacityPercent,
         themeContrast,
+        themeSurfaceTint,
         extractedSwatches
     ) {
         buildPaletteFromColorScheme(
@@ -1095,6 +1203,7 @@ fun MinimalLauncherTheme(
             homeUsesDarkText = homeUsesDarkText,
             surfaceOpacityPercent = surfaceOpacityPercent,
             contrast = themeContrast,
+            surfaceTint = themeSurfaceTint,
             extractedWallpaperColors = extractedSwatches
         )
     }

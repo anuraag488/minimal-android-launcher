@@ -92,30 +92,29 @@ internal fun WeatherCalendarCombinedCard(
     onLongPress: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val isTransparentNonGlass = !palette.isTransparentTheme && palette.cardSurface.alpha < 0.05f
     val combinedShape = RoundedCornerShape(cardCornerRadius)
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .wallpaperBlurBackdrop(shape = combinedShape, enabled = !isTransparentNonGlass)
+            .wallpaperBlurBackdrop(shape = combinedShape)
             .then(
-                when {
-                    palette.isTransparentTheme -> Modifier.frostedGlassSurface(
+                if (palette.isTransparentTheme) {
+                    Modifier.frostedGlassSurface(
                         palette = palette,
                         shape = combinedShape,
-                        surfaceColor = palette.cardSurfaceElevated,
-                        borderWidth = 0.85.dp,
-                        elevatedSheen = true
+                        surfaceColor = palette.cardSurfaceSubtle,
+                        borderWidth = 0.75.dp,
+                        elevatedSheen = false
                     )
-                    isTransparentNonGlass -> Modifier.clip(combinedShape)
-                    else -> Modifier
+                } else {
+                    Modifier
                         .clip(combinedShape)
-                        .background(palette.cardSurfaceElevated)
+                        .background(palette.cardSurfaceSubtle)
                         .border(0.75.dp, palette.borderSubtle, combinedShape)
                 }
             )
-            .padding(horizontal = if (isTransparentNonGlass) 4.dp else 8.dp, vertical = 6.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
         val sideBySide = showWeather && showCalendar && maxWidth >= 220.dp
 

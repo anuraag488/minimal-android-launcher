@@ -469,10 +469,14 @@ internal fun NotificationAppearanceLivePreviewCard(
     )
     val outerShape = RoundedCornerShape(safeRadiusDp.dp)
     val innerRadius = (safeRadiusDp * 0.72f).roundToInt().coerceIn(0, safeRadiusDp).dp
-    val cardPad = settings.notificationCardPaddingDp.coerceIn(
-        NotificationWidgetConfig.MIN_CARD_PADDING_DP,
-        NotificationWidgetConfig.MAX_CARD_PADDING_DP
-    ).dp
+    val cardPad = if (settings.hideNotificationCardBackground) {
+        0.dp
+    } else {
+        settings.notificationCardPaddingDp.coerceIn(
+            NotificationWidgetConfig.MIN_CARD_PADDING_DP,
+            NotificationWidgetConfig.MAX_CARD_PADDING_DP
+        ).dp
+    }
     val itemGap = settings.notificationItemSpacingDp.coerceIn(
         NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
         NotificationWidgetConfig.MAX_ITEM_SPACING_DP
@@ -1034,7 +1038,7 @@ internal fun NotificationAppearanceControls(
 
     SettingSliderRow(
         title = "Notification item spacing",
-        subtitle = "Vertical gap between notification rows in the card",
+        subtitle = "Vertical gap between notification rows inside the Notifications container",
         value = settings.notificationItemSpacingDp,
         min = NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
         max = NotificationWidgetConfig.MAX_ITEM_SPACING_DP,
@@ -1043,16 +1047,18 @@ internal fun NotificationAppearanceControls(
         onValueChange = { stateHolder.setNotificationItemSpacingDp(it) }
     )
 
-    SettingSliderRow(
-        title = "Smart Hub card padding",
-        subtitle = "Inner padding around content inside Smart Hub (0dp = flush edges)",
-        value = settings.notificationCardPaddingDp,
-        min = NotificationWidgetConfig.MIN_CARD_PADDING_DP,
-        max = NotificationWidgetConfig.MAX_CARD_PADDING_DP,
-        step = NotificationWidgetConfig.CARD_PADDING_STEP_DP,
-        valueSuffix = "dp",
-        onValueChange = { stateHolder.setNotificationCardPaddingDp(it) }
-    )
+    if (!settings.hideNotificationCardBackground) {
+        SettingSliderRow(
+            title = "Smart Hub card padding",
+            subtitle = "Inner padding around content inside Smart Hub (0dp = flush edges)",
+            value = settings.notificationCardPaddingDp,
+            min = NotificationWidgetConfig.MIN_CARD_PADDING_DP,
+            max = NotificationWidgetConfig.MAX_CARD_PADDING_DP,
+            step = NotificationWidgetConfig.CARD_PADDING_STEP_DP,
+            valueSuffix = "dp",
+            onValueChange = { stateHolder.setNotificationCardPaddingDp(it) }
+        )
+    }
 
     Spacer(modifier = Modifier.height(6.dp))
 

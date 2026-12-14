@@ -31,6 +31,7 @@ import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeContrastOption
+import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
@@ -244,6 +245,10 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             settingsObj?.optInt("notificationItemSpacingDp", NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP)
                 ?: NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP
             ).coerceIn(NotificationWidgetConfig.MIN_ITEM_SPACING_DP, NotificationWidgetConfig.MAX_ITEM_SPACING_DP),
+        smartHubContainerSpacingDp = (
+            settingsObj?.optInt("smartHubContainerSpacingDp", NotificationWidgetConfig.DEFAULT_CONTAINER_SPACING_DP)
+                ?: NotificationWidgetConfig.DEFAULT_CONTAINER_SPACING_DP
+            ).coerceIn(NotificationWidgetConfig.MIN_CONTAINER_SPACING_DP, NotificationWidgetConfig.MAX_CONTAINER_SPACING_DP),
         notificationCardPaddingDp = (
             settingsObj?.optInt("notificationCardPaddingDp", NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP)
                 ?: NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP
@@ -439,9 +444,11 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         transparentNavigationBar = settingsObj?.optBoolean("transparentNavigationBar", true) ?: true,
         themeMode = ThemeModeOption.fromStorageKey(settingsObj?.optString("themeMode")),
         wallpaperThemeVariant = WallpaperThemeVariant.fromStorageKey(settingsObj?.optString("wallpaperThemeVariant")),
+        useAmoledInSystemDark = settingsObj?.optBoolean("useAmoledInSystemDark", false) ?: false,
         wallpaperColorSource = WallpaperColorSource.fromStorageKey(settingsObj?.optString("wallpaperColorSource")),
         themeAccent = ThemeAccentOption.fromStorageKey(settingsObj?.optString("themeAccent")),
         themeContrast = ThemeContrastOption.fromStorageKey(settingsObj?.optString("themeContrast")),
+        themeSurfaceTint = ThemeSurfaceTintOption.fromStorageKey(settingsObj?.optString("themeSurfaceTint")),
         surfaceOpacityPercent = (
             settingsObj?.optInt("surfaceOpacityPercent", ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT)
                 ?: ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT
@@ -575,6 +582,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("notificationBigPictureScalePercent", settings.notificationBigPictureScalePercent)
         put("notificationChatPhotoScalePercent", settings.notificationChatPhotoScalePercent)
         put("notificationItemSpacingDp", settings.notificationItemSpacingDp)
+        put("smartHubContainerSpacingDp", settings.smartHubContainerSpacingDp)
         put("notificationCardPaddingDp", settings.notificationCardPaddingDp)
         put("hideNotificationCardBackground", settings.hideNotificationCardBackground)
         put("showNotificationCardHeader", settings.showNotificationCardHeader)
@@ -665,9 +673,11 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("transparentNavigationBar", settings.transparentNavigationBar)
         put("themeMode", settings.themeMode.storageKey)
         put("wallpaperThemeVariant", settings.wallpaperThemeVariant.storageKey)
+        put("useAmoledInSystemDark", settings.useAmoledInSystemDark)
         put("wallpaperColorSource", settings.wallpaperColorSource.storageKey)
         put("themeAccent", settings.themeAccent.storageKey)
         put("themeContrast", settings.themeContrast.storageKey)
+        put("themeSurfaceTint", settings.themeSurfaceTint.storageKey)
         put("surfaceOpacityPercent", settings.surfaceOpacityPercent)
         put("glassBlurRadiusDp", settings.glassBlurRadiusDp)
         put("widgetBlurEnabled", settings.widgetBlurEnabled)

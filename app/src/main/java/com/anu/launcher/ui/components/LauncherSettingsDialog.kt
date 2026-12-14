@@ -57,6 +57,8 @@ import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeContrastOption
+import com.anu.launcher.model.ThemeSurfaceTintOption
+import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -109,8 +111,8 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Theme mode", "dark amoled light system wallpaper transparent glass"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Frosted glass tone & overlay blur", "backdrop blur radius transparent frosted"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Vibrant wallpaper blur, vibrancy & frost grain", "widget blur smart hub app drawer folder menu vibrancy saturation frost grain wallpaper permission"),
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Wallpaper theme variant & color source", "material you direct dynamic colors"),
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Accent color & contrast level", "cobalt teal sage amber terracotta rose violet mono contrast wcag"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Wallpaper & System AMOLED dark variant", "material you direct dynamic colors amoled black dark mode"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Accent color, contrast & surface tint intensity", "cobalt teal sage amber terracotta rose violet mono contrast wcag surface tint neutral subtle tinted rich"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface opacity / frost", "transparency card alpha"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Card & widget corner radius", "smart hub app drawer widget section header roundness corners"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Widget borders", "outline frame border"),
@@ -158,7 +160,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Weather & Calendar container settings", "google weather openweathermap owm api key temperature forecast location upcoming calendar events pin"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Dynamic height, auto max height & push content below", "auto size max height"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Auto-collapse containers on Back press", "smart hub back button collapse fold"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Smart Hub padding & hide background", "0dp transparent background"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Smart Hub container spacing, padding & hide background", "0dp gap space between containers transparent background"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Floating Search button, gestures & button order", "bottom left center right az pad tap long press swipe up slide scrub sort filter menu order lock screen"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification count badges & app tap dialog", "unread dots app icon preview alerts"),
 
@@ -287,18 +289,33 @@ fun LauncherSettingsDialog(
 
     val themeSummary = buildString {
         append(settings.themeMode.label)
-        if (settings.themeMode == ThemeModeOption.WALLPAPER) {
+        if (settings.themeMode == ThemeModeOption.SYSTEM && settings.useAmoledInSystemDark) {
+            append(" (AMOLED dark)")
+        } else if (settings.themeMode == ThemeModeOption.WALLPAPER) {
             val srcShort = if (settings.wallpaperColorSource == WallpaperColorSource.DIRECT) "Direct" else "Material You"
-            append(" (${settings.wallpaperThemeVariant.label}, $srcShort)")
+            val variantLabel = if (settings.wallpaperThemeVariant == WallpaperThemeVariant.SYSTEM && settings.useAmoledInSystemDark) {
+                "System AMOLED"
+            } else {
+                settings.wallpaperThemeVariant.label
+            }
+            append(" ($variantLabel, $srcShort)")
         } else if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
             val blurPart = if (settings.glassBlurRadiusDp > 0) ", ${settings.glassBlurRadiusDp}dp blur" else ", no blur"
-            append(" (${settings.wallpaperThemeVariant.label}$blurPart)")
+            val toneLabel = if (settings.wallpaperThemeVariant == WallpaperThemeVariant.AMOLED) {
+                WallpaperThemeVariant.DARK.label
+            } else {
+                settings.wallpaperThemeVariant.label
+            }
+            append(" ($toneLabel$blurPart)")
         }
         if (settings.themeAccent != ThemeAccentOption.AUTO) {
             append(" • ${settings.themeAccent.label}")
         }
         if (settings.themeContrast != ThemeContrastOption.STANDARD) {
             append(" • ${settings.themeContrast.label} contrast")
+        }
+        if (settings.themeSurfaceTint != ThemeSurfaceTintOption.SUBTLE) {
+            append(" • ${settings.themeSurfaceTint.label} tint")
         }
         append(" • ${settings.surfaceOpacityPercent}% ${if (settings.themeMode == ThemeModeOption.TRANSPARENT) "frost" else "opacity"}")
         if (settings.widgetBlurEnabled) {

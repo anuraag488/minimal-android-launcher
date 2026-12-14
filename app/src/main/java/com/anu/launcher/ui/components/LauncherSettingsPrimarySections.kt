@@ -63,6 +63,7 @@ import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
+import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.RecentSearchConfig
 import com.anu.launcher.model.RecentSearchStyleOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -133,6 +134,16 @@ internal fun ThemeAndSystemBarsSettingsSection(
             onSelectMode = { stateHolder.setThemeMode(it) }
         )
 
+        if (settings.themeMode == ThemeModeOption.SYSTEM) {
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingToggleRow(
+                title = "Use AMOLED black in dark mode",
+                subtitle = "Switch to pure black OLED surfaces whenever the system is in Dark theme",
+                checked = settings.useAmoledInSystemDark,
+                onCheckedChange = { stateHolder.setUseAmoledInSystemDark(it) }
+            )
+        }
+
         if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -186,8 +197,18 @@ internal fun ThemeAndSystemBarsSettingsSection(
             Spacer(modifier = Modifier.height(6.dp))
             WallpaperVariantPickerRow(
                 selectedVariant = settings.wallpaperThemeVariant,
+                includeAmoled = true,
                 onSelectVariant = { stateHolder.setWallpaperThemeVariant(it) }
             )
+            if (settings.wallpaperThemeVariant == WallpaperThemeVariant.SYSTEM) {
+                Spacer(modifier = Modifier.height(6.dp))
+                SettingToggleRow(
+                    title = "Use AMOLED black in dark mode",
+                    subtitle = "Use pure black OLED surfaces with dynamic wallpaper accents when system dark mode is active",
+                    checked = settings.useAmoledInSystemDark,
+                    onCheckedChange = { stateHolder.setUseAmoledInSystemDark(it) }
+                )
+            }
 
             Spacer(modifier = Modifier.height(10.dp))
             Text(
@@ -247,6 +268,24 @@ internal fun ThemeAndSystemBarsSettingsSection(
         ThemeContrastPickerRow(
             selectedContrast = settings.themeContrast,
             onSelectContrast = { stateHolder.setThemeContrast(it) }
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "Surface tint intensity",
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.textPrimary
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Control how much accent or wallpaper color tints cards, drawer & glass surfaces",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textMuted
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        ThemeSurfaceTintPickerRow(
+            selectedTint = settings.themeSurfaceTint,
+            onSelectTint = { stateHolder.setThemeSurfaceTint(it) }
         )
 
         SettingsGroupSubheader("Surfaces & Corners")
@@ -374,9 +413,11 @@ internal fun ThemeAndSystemBarsSettingsSection(
         val themeDefaults = com.anu.launcher.model.LauncherSettings()
         val isCustomThemeAndSurfaces = settings.themeMode != themeDefaults.themeMode ||
             settings.wallpaperThemeVariant != themeDefaults.wallpaperThemeVariant ||
+            settings.useAmoledInSystemDark != themeDefaults.useAmoledInSystemDark ||
             settings.wallpaperColorSource != themeDefaults.wallpaperColorSource ||
             settings.themeAccent != themeDefaults.themeAccent ||
             settings.themeContrast != themeDefaults.themeContrast ||
+            settings.themeSurfaceTint != themeDefaults.themeSurfaceTint ||
             settings.surfaceOpacityPercent != themeDefaults.surfaceOpacityPercent ||
             settings.glassBlurRadiusDp != themeDefaults.glassBlurRadiusDp ||
             settings.notificationCornerRadiusDp != themeDefaults.notificationCornerRadiusDp ||

@@ -490,6 +490,7 @@ data class NotificationCardBehaviorConfig(
     val controlButtonScalePercent: Int = NotificationWidgetConfig.DEFAULT_CONTROL_BUTTON_SCALE_PERCENT,
     val actionButtonScalePercent: Int = NotificationWidgetConfig.DEFAULT_ACTION_BUTTON_SCALE_PERCENT,
     val itemSpacingDp: Int = NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP,
+    val containerSpacingDp: Int = NotificationWidgetConfig.DEFAULT_CONTAINER_SPACING_DP,
     val cardPaddingDp: Int = NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP,
     val hideCardBackground: Boolean = false,
     val showCardHeader: Boolean = true,
@@ -694,13 +695,21 @@ fun BuiltInNotificationCard(
         ) / 100f
         Density(density = baseDensity.density, fontScale = baseDensity.fontScale * factor)
     }
-    val innerPadDp = behavior.cardPaddingDp.coerceIn(
-        NotificationWidgetConfig.MIN_CARD_PADDING_DP,
-        NotificationWidgetConfig.MAX_CARD_PADDING_DP
-    ).dp
+    val innerPadDp = if (hideOuterBackground) {
+        0.dp
+    } else {
+        behavior.cardPaddingDp.coerceIn(
+            NotificationWidgetConfig.MIN_CARD_PADDING_DP,
+            NotificationWidgetConfig.MAX_CARD_PADDING_DP
+        ).dp
+    }
     val itemSpacingDp = behavior.itemSpacingDp.coerceIn(
         NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
         NotificationWidgetConfig.MAX_ITEM_SPACING_DP
+    ).dp
+    val containerSpacingDp = behavior.containerSpacingDp.coerceIn(
+        NotificationWidgetConfig.MIN_CONTAINER_SPACING_DP,
+        NotificationWidgetConfig.MAX_CONTAINER_SPACING_DP
     ).dp
     val maxVisibleCap = behavior.maxVisibleCount.coerceIn(
         NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
@@ -1137,7 +1146,7 @@ fun BuiltInNotificationCard(
             val fixedAboveListsDp = (outerPadDpVal * 2) + (innerPadDp * 2) +
                 notifCardExtraChromeDp +
                 with(baseDensity) { (otherPinnedSumPx + if (showHeaderRow) notifHeaderHeightPx else 0).toDp() } +
-                (itemSpacingDp * pinnedSpacingCount)
+                (containerSpacingDp * pinnedSpacingCount)
             val effectiveViewportDp = minOf(cardMaxHeightDp, resolvedViewportHeightDp)
             val availableInViewportDp = (effectiveViewportDp - fixedAboveListsDp).coerceAtLeast(120.dp)
             val pinnedNotifMaxHeightDp = if (!hasLazyListItems) {
@@ -1184,7 +1193,7 @@ fun BuiltInNotificationCard(
             val viewportPx = with(baseDensity) { resolvedViewportHeightDp.toPx() }
             val notifPadVPx = with(baseDensity) { notifContainerPadV.toPx() }.roundToInt()
             val extraChromePx = with(baseDensity) {
-                ((outerPadDpVal * 2) + (innerPadDp * 2) + (itemSpacingDp * 2)).toPx()
+                ((outerPadDpVal * 2) + (innerPadDp * 2) + (containerSpacingDp * 2)).toPx()
             }
             val minStickyBodyPx = with(baseDensity) { 80.dp.toPx() }.roundToInt()
             val minBottomWindowPx = with(baseDensity) { 150.dp.toPx() }
@@ -1375,11 +1384,11 @@ fun BuiltInNotificationCard(
                                 )
                         ) {
                             pinnedBeforeNotifTokens.forEachIndexed { idx, tok ->
-                                if (idx > 0) Spacer(modifier = Modifier.height(itemSpacingDp))
+                                if (idx > 0) Spacer(modifier = Modifier.height(containerSpacingDp))
                                 RenderPinnedNonNotifToken(tok)
                             }
                         }
-                        Spacer(modifier = Modifier.height(itemSpacingDp))
+                        Spacer(modifier = Modifier.height(containerSpacingDp))
                     } else if (pinnedBeforeHeightPx != 0) {
                         pinnedBeforeHeightPx = 0
                     }
@@ -1523,7 +1532,7 @@ fun BuiltInNotificationCard(
                     }
 
                     if (pinnedAfterNotifTokens.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(itemSpacingDp))
+                        Spacer(modifier = Modifier.height(containerSpacingDp))
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1541,7 +1550,7 @@ fun BuiltInNotificationCard(
                                 )
                         ) {
                             pinnedAfterNotifTokens.forEachIndexed { idx, tok ->
-                                if (idx > 0) Spacer(modifier = Modifier.height(itemSpacingDp))
+                                if (idx > 0) Spacer(modifier = Modifier.height(containerSpacingDp))
                                 RenderPinnedNonNotifToken(tok)
                             }
                             if (!hasLazyListItems && hasFloatingSearch) {
@@ -1574,7 +1583,7 @@ fun BuiltInNotificationCard(
                     ) {
                         pinnedTopBlockTokens.forEachIndexed { pinnedIdx, pinnedTok ->
                             if (pinnedIdx > 0) {
-                                Spacer(modifier = Modifier.height(itemSpacingDp))
+                                Spacer(modifier = Modifier.height(containerSpacingDp))
                             }
                             if (pinnedTok == SmartHubSectionKeys.NOTIFICATIONS) {
                                 val unifiedPinnedNotifCardMod = if (!hasLazyListItems && !useDynamicSizing && effectiveExpanded) {
@@ -1698,7 +1707,7 @@ fun BuiltInNotificationCard(
                     }
                 }
                 if (hasLazyListItems) {
-                    Spacer(modifier = Modifier.height(itemSpacingDp))
+                    Spacer(modifier = Modifier.height(containerSpacingDp))
                 }
             }
 
@@ -1757,7 +1766,7 @@ fun BuiltInNotificationCard(
                             }
                         }
                         .nestedScroll(notifListBoundarySwipe),
-                    verticalArrangement = Arrangement.spacedBy(itemSpacingDp),
+                    verticalArrangement = Arrangement.spacedBy(containerSpacingDp),
                     contentPadding = PaddingValues(bottom = floatingBottomPad)
                 ) {
                     scrollableSectionTokens.forEach { token ->
