@@ -478,6 +478,15 @@ internal fun NotificationsWeatherCalendarSettingsSection(
 
         Spacer(modifier = Modifier.height(6.dp))
 
+        SettingToggleRow(
+            title = "Stick container headers while scrolling",
+            subtitle = "Keep container and expanded notification group headers pinned at the top until completely scrolled past",
+            checked = settings.smartHubStickyContainerHeaders,
+            onCheckedChange = { stateHolder.setSmartHubStickyContainerHeaders(it) }
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
         SettingSliderRow(
             title = "Smart Hub container spacing",
             subtitle = "Vertical gap between Weather/Calendar, Notifications, Quick Containers & Widgets",

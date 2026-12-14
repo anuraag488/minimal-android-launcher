@@ -698,6 +698,7 @@ internal fun LauncherRoot(
         launcherState.settings.notificationMaxVisibleCount,
         launcherState.settings.autoCollapseEmptyNotifications,
         launcherState.settings.groupNotificationsByApp,
+        launcherState.settings.smartHubStickyContainerHeaders,
         NotificationSnoozeStore.entries.size
     ) {
         NotificationCardBehaviorConfig(
@@ -745,6 +746,7 @@ internal fun LauncherRoot(
             maxVisibleCount = launcherState.settings.notificationMaxVisibleCount,
             autoCollapseWhenEmpty = launcherState.settings.autoCollapseEmptyNotifications,
             groupNotificationsByApp = launcherState.settings.groupNotificationsByApp,
+            stickyContainerHeaders = launcherState.settings.smartHubStickyContainerHeaders,
             snoozedCount = NotificationSnoozeStore.entries.size,
             onOpenSnoozedQueue = {
                 ui.openFolderTarget = null

@@ -305,6 +305,7 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             }
         }.distinct(),
         collapseAutoCollapseContainersOnBack = settingsObj?.optBoolean("collapseAutoCollapseContainersOnBack", true) ?: true,
+        smartHubStickyContainerHeaders = settingsObj?.optBoolean("smartHubStickyContainerHeaders", true) ?: true,
         pinNotificationsInSmartHub = settingsObj?.optBoolean("pinNotificationsInSmartHub", false) ?: false,
         notificationIncludePackages = buildList {
             val arr = settingsObj?.optJSONArray("notificationIncludePackages")
@@ -604,6 +605,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
             put("smartHubSectionOrder", JSONArray(settings.smartHubSectionOrder.distinct()))
         }
         put("collapseAutoCollapseContainersOnBack", settings.collapseAutoCollapseContainersOnBack)
+        put("smartHubStickyContainerHeaders", settings.smartHubStickyContainerHeaders)
         put("pinNotificationsInSmartHub", settings.pinNotificationsInSmartHub)
         if (settings.notificationIncludePackages.isNotEmpty()) {
             put("notificationIncludePackages", JSONArray(settings.notificationIncludePackages.distinct()))

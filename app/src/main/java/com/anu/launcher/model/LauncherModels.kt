@@ -2107,6 +2107,7 @@ data class LauncherSettings(
     val floatingSearchButtonOrder: List<FloatingSearchExtraButton> = FloatingSearchExtraButton.DEFAULT_ORDER,
     val smartHubSectionOrder: List<String> = emptyList(),
     val collapseAutoCollapseContainersOnBack: Boolean = true,
+    val smartHubStickyContainerHeaders: Boolean = true,
     val pinNotificationsInSmartHub: Boolean = false,
     val notificationIncludePackages: List<String> = emptyList(),
     val notificationExcludePackages: List<String> = emptyList(),

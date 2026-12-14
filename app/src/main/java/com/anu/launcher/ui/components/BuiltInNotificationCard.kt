@@ -497,6 +497,7 @@ data class NotificationCardBehaviorConfig(
     val maxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
     val autoCollapseWhenEmpty: Boolean = false,
     val groupNotificationsByApp: Boolean = false,
+    val stickyContainerHeaders: Boolean = true,
     val snoozedCount: Int = 0,
     val onOpenSnoozedQueue: (() -> Unit)? = null,
     val onOpenNotificationHistory: (() -> Unit)? = null,
@@ -954,6 +955,30 @@ fun BuiltInNotificationCard(
             val hasTopSections = effectiveShowWeatherCalendar && (showWeather || showCalendar)
 
             val effectiveExpanded = showNotificationsSection && notificationsExpanded
+            LaunchedEffect(
+                isLauncherStarted,
+                effectiveExpanded,
+                hasNotificationAccess,
+                groupedSlots
+            ) {
+                if (isLauncherStarted && effectiveExpanded && hasNotificationAccess) {
+                    val visibleExpandedItems = buildList {
+                        groupedSlots.forEach { slot ->
+                            when (slot) {
+                                is NotificationDisplaySlot.Single -> add(slot.item)
+                                is NotificationDisplaySlot.AppGroup -> {
+                                    if (NotificationUiRuntimeStore.isAppGroupExpanded(item.id, slot.packageName)) {
+                                        addAll(slot.items)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (visibleExpandedItems.isNotEmpty()) {
+                        NotificationUiRuntimeStore.markNotificationsSeen(visibleExpandedItems)
+                    }
+                }
+            }
             val pinNotificationsAtTop = behavior.pinNotificationsAtTop
             val showPinnedNotificationsBlock = showNotificationsSection &&
                 pinNotificationsAtTop &&
@@ -1520,7 +1545,11 @@ fun BuiltInNotificationCard(
                                             onSelectMenuNotification = { menuNotification = it },
                                             onLongPressCard = onLongPressCard,
                                             embeddedInContainer = true,
-                                            bodyScrollPastTopPx = { computeNotifHeaderRelOffsetPx().toFloat() }
+                                            bodyScrollPastTopPx = if (behavior.stickyContainerHeaders) {
+                                                { computeNotifHeaderRelOffsetPx().toFloat() }
+                                            } else {
+                                                null
+                                            }
                                         )
                                     }
                                 }
@@ -1696,8 +1725,12 @@ fun BuiltInNotificationCard(
                                                     onSelectMenuNotification = { menuNotification = it },
                                                     onLongPressCard = onLongPressCard,
                                                     embeddedInContainer = true,
-                                                    groupScrollPastTopPx = { slotKey ->
-                                                        lazyItemScrolledPastPx(pinnedNotifListState, slotKey)
+                                                    groupScrollPastTopPx = if (behavior.stickyContainerHeaders) {
+                                                        { slotKey ->
+                                                            lazyItemScrolledPastPx(pinnedNotifListState, slotKey)
+                                                        }
+                                                    } else {
+                                                        null
                                                     }
                                                 )
                                             }
@@ -1876,7 +1909,7 @@ fun BuiltInNotificationCard(
                                             )
                                         }
                                     }
-                                    if (showHeaderRow && effectiveExpanded) {
+                                    if (behavior.stickyContainerHeaders && showHeaderRow && effectiveExpanded) {
                                         StickyHeaderCard(
                                             stickyEnabled = true,
                                             scrollPastTopPx = notifScrollPastPx,
@@ -1904,9 +1937,13 @@ fun BuiltInNotificationCard(
                                                 if (showHeaderRow) {
                                                     Spacer(modifier = Modifier.height(notifContainerGapDp))
                                                 }
-                                                renderNotifBody {
-                                                    (notifScrollPastPx() - notifPadVPx.toFloat()).coerceAtLeast(0f)
-                                                }
+                                                renderNotifBody(
+                                                    if (behavior.stickyContainerHeaders) {
+                                                        { (notifScrollPastPx() - notifPadVPx.toFloat()).coerceAtLeast(0f) }
+                                                    } else {
+                                                        null
+                                                    }
+                                                )
                                             }
                                         }
                                     }
@@ -1926,12 +1963,16 @@ fun BuiltInNotificationCard(
                                             cardId = item.id,
                                             onLongPressCard = onLongPressCard,
                                             preResolvedItems = resolvedQuickContainerItems[container.id],
-                                            stickyScrollPastTopPx = {
-                                                lazyItemScrolledPastPx(
-                                                    listState = notifListState,
-                                                    itemKey = quickKey,
-                                                    extraTopInsetPx = pageStickyIntoNotifListPx
-                                                )
+                                            stickyScrollPastTopPx = if (behavior.stickyContainerHeaders) {
+                                                {
+                                                    lazyItemScrolledPastPx(
+                                                        listState = notifListState,
+                                                        itemKey = quickKey,
+                                                        extraTopInsetPx = pageStickyIntoNotifListPx
+                                                    )
+                                                }
+                                            } else {
+                                                null
                                             }
                                         )
                                     }
@@ -1975,12 +2016,16 @@ fun BuiltInNotificationCard(
                                             onRemoveSlot = { slotId ->
                                                 quickHub.onDeleteSmartHubWidgetSlot(hubWidget.id, slotId)
                                             },
-                                            stickyScrollPastTopPx = {
-                                                lazyItemScrolledPastPx(
-                                                    listState = notifListState,
-                                                    itemKey = widgetKey,
-                                                    extraTopInsetPx = pageStickyIntoNotifListPx
-                                                )
+                                            stickyScrollPastTopPx = if (behavior.stickyContainerHeaders) {
+                                                {
+                                                    lazyItemScrolledPastPx(
+                                                        listState = notifListState,
+                                                        itemKey = widgetKey,
+                                                        extraTopInsetPx = pageStickyIntoNotifListPx
+                                                    )
+                                                }
+                                            } else {
+                                                null
                                             }
                                         )
                                     }
@@ -2251,7 +2296,7 @@ private fun NotificationsSectionHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
-            if (hasUnseen) {
+            if (hasUnseen && !expanded) {
                 Spacer(modifier = Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
@@ -2971,6 +3016,12 @@ private fun GroupedAppNotificationCard(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
+    val isLauncherStarted = LocalIsLauncherStarted.current
+    LaunchedEffect(isLauncherStarted, expanded, items) {
+        if (isLauncherStarted && expanded && items.isNotEmpty()) {
+            NotificationUiRuntimeStore.markNotificationsSeen(items)
+        }
+    }
     val shape = RoundedCornerShape(cardCornerRadius)
     val latest = items.first()
     val unseenCount = items.count { !NotificationUiRuntimeStore.isNotificationSeen(it) }
@@ -3083,9 +3134,9 @@ private fun GroupedAppNotificationCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     NotificationCountBadge(
                         count = items.size,
-                        hasUnseen = hasUnseen
+                        hasUnseen = hasUnseen && !expanded
                     )
-                    if (unseenCount > 0) {
+                    if (unseenCount > 0 && !expanded) {
                         Spacer(modifier = Modifier.width(5.dp))
                         Box(
                             modifier = Modifier
