@@ -4,7 +4,7 @@ import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -575,13 +575,17 @@ internal fun SmartHubCanvasCard(
                         val wDp = subCellWidthDp * slot.colSpan
                         val hDp = subCellHeightDp * slot.rowSpan
                         var slotBounds by remember(slot.id) { mutableStateOf<Rect?>(null) }
+                        var slotCoords by remember(slot.id) { mutableStateOf<LayoutCoordinates?>(null) }
 
                         Box(
                             modifier = Modifier
                                 .offset { IntOffset(xPx, yPx) }
                                 .width(wDp)
                                 .height(hDp)
-                                .onGloballyPositioned { slotBounds = it.boundsInRoot() }
+                                .onGloballyPositioned { coords ->
+                                    slotCoords = coords
+                                    slotBounds = coords.boundsInRoot()
+                                }
                                 .zIndex(when {
                                     isThisDragging -> 6f
                                     isThisSelected -> 4f
@@ -681,13 +685,22 @@ internal fun SmartHubCanvasCard(
                                         }
                                         .pointerInput(slot.id, subCols, subRows, subCellWidthPx, subCellHeightPx, snapStep) {
                                             var acc = Offset.Zero
+                                            var startRoot = Offset.Zero
+                                            var hasRootAnchor = false
                                             var startRect = GridRect(0, 0, 2, 2)
                                             detectDragGestures(
-                                                onDragStart = {
+                                                onDragStart = { localOffset ->
                                                     val cur = latestHubWidget.slots.firstOrNull { it.id == slot.id }
                                                         ?: return@detectDragGestures
                                                     startRect = cur.gridRect()
                                                     acc = Offset.Zero
+                                                    val coords = slotCoords?.takeIf { it.isAttached }
+                                                    if (coords != null) {
+                                                        startRoot = coords.localToRoot(localOffset)
+                                                        hasRootAnchor = true
+                                                    } else {
+                                                        hasRootAnchor = false
+                                                    }
                                                     onSetEditingSlotToken("${hubWidget.id}:slot:${slot.id}")
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                     activeDrag = CanvasDragState(
@@ -701,7 +714,12 @@ internal fun SmartHubCanvasCard(
                                                 },
                                                 onDrag = { change, dragAmount ->
                                                     change.consume()
-                                                    acc += dragAmount
+                                                    val coords = slotCoords?.takeIf { it.isAttached }
+                                                    acc = if (hasRootAnchor && coords != null) {
+                                                        coords.localToRoot(change.position) - startRoot
+                                                    } else {
+                                                        acc + dragAmount
+                                                    }
                                                     val dColRaw = (acc.x / subCellWidthPx).roundToInt()
                                                     val dRowRaw = (acc.y / subCellHeightPx).roundToInt()
                                                     val snappedCol = (((startRect.col + dColRaw).toFloat() / snapStep).roundToInt() * snapStep)
@@ -771,13 +789,17 @@ internal fun SmartHubCanvasCard(
                             val iconSizeDp = ((minSideDp - 24.dp).coerceIn(26.dp, 50.dp) * (settings.iconSizePercent / 100f))
                                 .coerceIn(24.dp, (minSideDp - 18.dp).coerceAtLeast(24.dp))
                             var tileBounds by remember(iconItem.id) { mutableStateOf<Rect?>(null) }
+                            var iconCoords by remember(iconItem.id) { mutableStateOf<LayoutCoordinates?>(null) }
 
                             Box(
                                 modifier = Modifier
                                     .offset { IntOffset(xPx, yPx) }
                                     .width(wDp)
                                     .height(hDp)
-                                    .onGloballyPositioned { tileBounds = it.boundsInRoot() }
+                                    .onGloballyPositioned { coords ->
+                                        iconCoords = coords
+                                        tileBounds = coords.boundsInRoot()
+                                    }
                                     .zIndex(when {
                                         isThisDragging -> 7f
                                         isThisSelected -> 5f
@@ -815,13 +837,22 @@ internal fun SmartHubCanvasCard(
                                                 }
                                                 .pointerInput(iconItem.id, subCols, subRows, subCellWidthPx, subCellHeightPx, snapStep) {
                                                     var acc = Offset.Zero
+                                                    var startRoot = Offset.Zero
+                                                    var hasRootAnchor = false
                                                     var startRect = GridRect(0, 0, 2, 2)
                                                     detectDragGestures(
-                                                        onDragStart = {
+                                                        onDragStart = { localOffset ->
                                                             val cur = latestHubWidget.canvasIcons.firstOrNull { it.id == iconItem.id }
                                                                 ?: return@detectDragGestures
                                                             startRect = cur.gridRect()
                                                             acc = Offset.Zero
+                                                            val coords = iconCoords?.takeIf { it.isAttached }
+                                                            if (coords != null) {
+                                                                startRoot = coords.localToRoot(localOffset)
+                                                                hasRootAnchor = true
+                                                            } else {
+                                                                hasRootAnchor = false
+                                                            }
                                                             onSetEditingSlotToken("${hubWidget.id}:icon:${iconItem.id}")
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                             activeDrag = CanvasDragState(
@@ -835,7 +866,12 @@ internal fun SmartHubCanvasCard(
                                                         },
                                                         onDrag = { change, dragAmount ->
                                                             change.consume()
-                                                            acc += dragAmount
+                                                            val coords = iconCoords?.takeIf { it.isAttached }
+                                                            acc = if (hasRootAnchor && coords != null) {
+                                                                coords.localToRoot(change.position) - startRoot
+                                                            } else {
+                                                                acc + dragAmount
+                                                            }
                                                             val dColRaw = (acc.x / subCellWidthPx).roundToInt()
                                                             val dRowRaw = (acc.y / subCellHeightPx).roundToInt()
                                                             val snappedCol = (((startRect.col + dColRaw).toFloat() / snapStep).roundToInt() * snapStep)

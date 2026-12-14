@@ -294,18 +294,21 @@ internal fun LauncherStateHolder.deleteShortcutEverywhereImpl(shortcutId: String
                 f
             }
         }
-        current.copy(
-            pages = nextPages,
-            folders = nextFolders,
-            drawerShortcutIds = current.drawerShortcutIds.filterNot { it == shortcutId },
-            pinnedDrawerShortcutIds = current.pinnedDrawerShortcutIds.filterNot { it == shortcutId },
-            pinnedDrawerItemOrder = current.pinnedDrawerItemOrder.filterNot { it == pinToken },
-            hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken,
-            appUsageStats = current.appUsageStats - MostUsedKeys.forShortcut(shortcutId),
-            recentSearchItems = current.recentSearchItems.filterNot {
-                it is RecentSearchItem.Shortcut && it.shortcutId == shortcutId
-            },
-            pinnedShortcuts = current.pinnedShortcuts - shortcutId
+        pruneDeletedTokensFromHubs(
+            current.copy(
+                pages = nextPages,
+                folders = nextFolders,
+                drawerShortcutIds = current.drawerShortcutIds.filterNot { it == shortcutId },
+                pinnedDrawerShortcutIds = current.pinnedDrawerShortcutIds.filterNot { it == shortcutId },
+                pinnedDrawerItemOrder = current.pinnedDrawerItemOrder.filterNot { it == pinToken },
+                hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken,
+                appUsageStats = current.appUsageStats - MostUsedKeys.forShortcut(shortcutId),
+                recentSearchItems = current.recentSearchItems.filterNot {
+                    it is RecentSearchItem.Shortcut && it.shortcutId == shortcutId
+                },
+                pinnedShortcuts = current.pinnedShortcuts - shortcutId
+            ),
+            deletedShortcutIds = setOf(shortcutId)
         )
     }
 }
@@ -662,16 +665,19 @@ internal fun LauncherStateHolder.deleteContactEverywhereImpl(lookupKey: String) 
                 f
             }
         }
-        current.copy(
-            pages = nextPages,
-            folders = nextFolders,
-            drawerContactLookupKeys = current.drawerContactLookupKeys.filterNot { it == lookupKey },
-            hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken,
-            appUsageStats = current.appUsageStats - MostUsedKeys.forContact(lookupKey),
-            recentSearchItems = current.recentSearchItems.filterNot {
-                it is RecentSearchItem.Contact && it.lookupKey == lookupKey
-            },
-            cachedContacts = current.cachedContacts - lookupKey
+        pruneDeletedTokensFromHubs(
+            current.copy(
+                pages = nextPages,
+                folders = nextFolders,
+                drawerContactLookupKeys = current.drawerContactLookupKeys.filterNot { it == lookupKey },
+                hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken,
+                appUsageStats = current.appUsageStats - MostUsedKeys.forContact(lookupKey),
+                recentSearchItems = current.recentSearchItems.filterNot {
+                    it is RecentSearchItem.Contact && it.lookupKey == lookupKey
+                },
+                cachedContacts = current.cachedContacts - lookupKey
+            ),
+            deletedContactKeys = setOf(lookupKey)
         )
     }
 }
@@ -886,6 +892,15 @@ internal fun LauncherStateHolder.updateBoundHomeWidgetIdImpl(
     newAppWidgetId: Int,
     providerComponent: String?
 ) {
+    val oldId = state.pages
+        .asSequence()
+        .flatMap { it.items.asSequence() }
+        .filterIsInstance<HomeItem.Widget>()
+        .firstOrNull { it.id == itemId }
+        ?.appWidgetId
+    if (oldId != null && oldId != newAppWidgetId) {
+        safeDeleteWidgetId(oldId)
+    }
     update { current ->
         val nextPages = current.pages.map { page ->
             page.copy(

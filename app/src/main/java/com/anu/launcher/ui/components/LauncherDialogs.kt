@@ -1452,7 +1452,6 @@ fun ContactOptionsOverlay(
     isInDrawerContext: Boolean = false,
     isInFolderContext: Boolean = false,
     isAlreadyInDrawer: Boolean = false,
-    isInMostUsed: Boolean = false,
     isPointerStillDown: Boolean = false,
     anchorRect: Rect? = null,
     folders: List<LauncherFolder> = emptyList(),

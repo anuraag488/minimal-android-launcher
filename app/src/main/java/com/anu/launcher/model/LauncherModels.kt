@@ -1453,26 +1453,10 @@ object SmartHubWidgetSlotConfig {
     const val MAX_HEIGHT_DP = 600
     const val DEFAULT_HEIGHT_DP = 180
 
-    val WIDTH_OPTIONS: List<Pair<Int, String>> = listOf(
-        3 to "1/4",
-        4 to "1/3",
-        6 to "1/2",
-        8 to "2/3",
-        9 to "3/4",
-        12 to "Full"
-    )
+    private val VALID_WIDTH_SPANS: IntArray = intArrayOf(3, 4, 6, 8, 9, 12)
 
     fun sanitizeWidthSpan(span: Int): Int =
-        WIDTH_OPTIONS.minByOrNull { kotlin.math.abs(it.first - span) }?.first ?: ROW_UNITS
-
-    fun formatWidthLabel(span: Int): String =
-        WIDTH_OPTIONS.firstOrNull { it.first == sanitizeWidthSpan(span) }?.second ?: "Full"
-
-    fun nextWidthSpan(currentSpan: Int): Int {
-        val safe = sanitizeWidthSpan(currentSpan)
-        val idx = WIDTH_OPTIONS.indexOfFirst { it.first == safe }.coerceAtLeast(0)
-        return WIDTH_OPTIONS[(idx + 1) % WIDTH_OPTIONS.size].first
-    }
+        VALID_WIDTH_SPANS.minByOrNull { kotlin.math.abs(it - span) } ?: ROW_UNITS
 }
 
 object SmartHubCanvasConfig {

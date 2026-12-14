@@ -1596,7 +1596,7 @@ fun BuiltInNotificationCard(
                                             onSendDirectReply = onSendDirectReply,
                                             onDismissNotification = onDismissNotification,
                                             onSelectMenuNotification = { menuNotification = it },
-                                            onLongPressCard = onLongPressCard,
+                                            onLongPressCard = { onLongPressSection(SmartHubSectionKeys.NOTIFICATIONS) },
                                             embeddedInContainer = true,
                                             bodyScrollPastTopPx = if (behavior.stickyContainerHeaders) {
                                                 { computeNotifHeaderRelOffsetPx().toFloat() }
@@ -1776,7 +1776,7 @@ fun BuiltInNotificationCard(
                                                     onSendDirectReply = onSendDirectReply,
                                                     onDismissNotification = onDismissNotification,
                                                     onSelectMenuNotification = { menuNotification = it },
-                                                    onLongPressCard = onLongPressCard,
+                                                    onLongPressCard = { onLongPressSection(SmartHubSectionKeys.NOTIFICATIONS) },
                                                     embeddedInContainer = true,
                                                     groupScrollPastTopPx = if (behavior.stickyContainerHeaders) {
                                                         { slotKey ->
@@ -1956,7 +1956,7 @@ fun BuiltInNotificationCard(
                                                 onSendDirectReply = onSendDirectReply,
                                                 onDismissNotification = onDismissNotification,
                                                 onSelectMenuNotification = { menuNotification = it },
-                                                onLongPressCard = onLongPressCard,
+                                                onLongPressCard = { onLongPressSection(SmartHubSectionKeys.NOTIFICATIONS) },
                                                 embeddedInContainer = true,
                                                 bodyScrollPastTopPx = bodyScroll
                                             )

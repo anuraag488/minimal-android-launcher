@@ -79,13 +79,6 @@ import com.anu.launcher.widget.LauncherAppWidgetHostView
 import kotlin.math.roundToInt
 import android.appwidget.AppWidgetProviderInfo
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.unit.Dp
-import com.anu.launcher.model.SmartHubWidget
-import com.anu.launcher.ui.theme.frostedGlassSurface
-import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
-import androidx.compose.runtime.DisposableEffect
-import com.anu.launcher.model.SmartHubWidgetSlot
-import com.anu.launcher.model.SmartHubWidgetSlotConfig
 
 val LocalWidgetThemeEpoch = compositionLocalOf { 0 }
 

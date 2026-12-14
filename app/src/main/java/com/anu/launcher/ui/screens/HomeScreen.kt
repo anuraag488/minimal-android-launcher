@@ -178,6 +178,9 @@ fun HomeScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val palette = LocalLauncherPalette.current
     val notifiedAppKeys = LocalNotifiedAppKeys.current
+    val appIconByPackage = remember(appsByKey) {
+        appsByKey.values.associate { it.packageName to it.icon }
+    }
     val isDoubleTapEnabled = state.settings.doubleTapHomeAction != HomeGestureAction.NONE
     val isSwipeUpEnabled = state.settings.swipeUpHomeAction != HomeGestureAction.NONE
     val isSwipeDownEnabled = state.settings.swipeDownHomeAction != HomeGestureAction.NONE
@@ -409,51 +412,84 @@ fun HomeScreen(
                         pageSwipeThresholdPx
                     ) {
                         object : NestedScrollConnection {
+                            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                                if (source != NestedScrollSource.UserInput || isDragActive || resizingWidgetId != null) {
+                                    pageBoundaryTracker.invalidate()
+                                    return Offset.Zero
+                                }
+                                if (available.y < -2f) {
+                                    pageBoundaryTracker.movedUpDuringDown = true
+                                    pageBoundaryTracker.pullDownAtTop = 0f
+                                } else if (available.y > 2f) {
+                                    pageBoundaryTracker.movedDownDuringUp = true
+                                    pageBoundaryTracker.pullUpAtBottom = 0f
+                                }
+                                return Offset.Zero
+                            }
+
                             override fun onPostScroll(
                                 consumed: Offset,
                                 available: Offset,
                                 source: NestedScrollSource
                             ): Offset {
                                 if (source != NestedScrollSource.UserInput || isDragActive || resizingWidgetId != null) {
-                                    pageBoundaryTracker.resetAccumulators()
+                                    pageBoundaryTracker.invalidate()
                                     return Offset.Zero
                                 }
                                 if (consumed.y != 0f) {
-                                    pageBoundaryTracker.reset()
+                                    pageBoundaryTracker.consumedScroll = true
+                                    pageBoundaryTracker.resetAccumulators()
                                     return Offset.Zero
                                 }
-                                if (!pageBoundaryTracker.triggered && available.y > 0f && isSwipeDownEnabled && pageScrollState.value == 0) {
-                                    pageBoundaryTracker.pullUpAtBottom = 0f
+                                if (pageBoundaryTracker.canTriggerDown() && available.y > 0f && isSwipeDownEnabled && pageScrollState.value == 0) {
                                     pageBoundaryTracker.pullDownAtTop += available.y
                                     if (pageBoundaryTracker.pullDownAtTop >= pageSwipeThresholdPx) {
-                                        pageBoundaryTracker.triggered = true
-                                        pageBoundaryTracker.pullDownAtTop = 0f
+                                        pageBoundaryTracker.invalidate()
                                         latestOnSwipeDown()
                                     }
-                                } else if (!pageBoundaryTracker.triggered && available.y < 0f && isSwipeUpEnabled && !pageScrollState.canScrollForward) {
-                                    pageBoundaryTracker.pullDownAtTop = 0f
+                                } else if (pageBoundaryTracker.canTriggerUp() && available.y < 0f && isSwipeUpEnabled && !pageScrollState.canScrollForward) {
                                     pageBoundaryTracker.pullUpAtBottom += -available.y
                                     if (pageBoundaryTracker.pullUpAtBottom >= pageSwipeThresholdPx) {
-                                        pageBoundaryTracker.triggered = true
-                                        pageBoundaryTracker.pullUpAtBottom = 0f
+                                        pageBoundaryTracker.invalidate()
                                         latestOnSwipeUp()
                                     }
                                 }
                                 return Offset.Zero
                             }
 
+                            override suspend fun onPreFling(available: Velocity): Velocity {
+                                if (available.y <= 0f) {
+                                    pageBoundaryTracker.movedUpDuringDown = true
+                                    pageBoundaryTracker.pullDownAtTop = 0f
+                                }
+                                if (available.y >= 0f) {
+                                    pageBoundaryTracker.movedDownDuringUp = true
+                                    pageBoundaryTracker.pullUpAtBottom = 0f
+                                }
+                                return Velocity.Zero
+                            }
+
                             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                                if (!pageBoundaryTracker.triggered && consumed.y == 0f && !isDragActive && resizingWidgetId == null) {
+                                if (consumed.y == 0f && !isDragActive && resizingWidgetId == null) {
                                     val flingThresholdPx = pageSwipeThresholdPx * 11f
-                                    if (isSwipeDownEnabled && pageScrollState.value == 0 && available.y > flingThresholdPx) {
-                                        pageBoundaryTracker.triggered = true
+                                    val triggerDown = pageBoundaryTracker.canTriggerDown() &&
+                                        isSwipeDownEnabled &&
+                                        pageScrollState.value == 0 &&
+                                        available.y > flingThresholdPx
+                                    val triggerUp = !triggerDown &&
+                                        pageBoundaryTracker.canTriggerUp() &&
+                                        isSwipeUpEnabled &&
+                                        !pageScrollState.canScrollForward &&
+                                        available.y < -flingThresholdPx
+                                    pageBoundaryTracker.invalidate()
+                                    if (triggerDown) {
                                         latestOnSwipeDown()
-                                    } else if (isSwipeUpEnabled && !pageScrollState.canScrollForward && available.y < -flingThresholdPx) {
-                                        pageBoundaryTracker.triggered = true
+                                    } else if (triggerUp) {
                                         latestOnSwipeUp()
                                     }
+                                } else {
+                                    pageBoundaryTracker.invalidate()
                                 }
-                                pageBoundaryTracker.reset()
                                 return Velocity.Zero
                             }
                         }
@@ -605,13 +641,16 @@ fun HomeScreen(
                                 .then(
                                     if (effectiveVerticalScroll) {
                                         Modifier
-                                            .pointerInput(pageBoundaryTracker) {
+                                            .pointerInput(pageBoundaryTracker, pageScrollState) {
                                                 awaitEachGesture {
                                                     awaitFirstDown(
                                                         requireUnconsumed = false,
                                                         pass = PointerEventPass.Initial
                                                     )
-                                                    pageBoundaryTracker.reset()
+                                                    pageBoundaryTracker.onTouchDown(
+                                                        isRestingAtTop = pageScrollState.value == 0 && !pageScrollState.isScrollInProgress,
+                                                        isRestingAtBottom = !pageScrollState.canScrollForward && !pageScrollState.isScrollInProgress
+                                                    )
                                                 }
                                             }
                                             .nestedScroll(pageBoundaryNestedScroll)
@@ -1068,8 +1107,7 @@ fun HomeScreen(
                                     is HomeItem.PinnedShortcutRef -> {
                                         val sc = state.pinnedShortcuts[item.shortcutId]
                                         if (sc != null) {
-                                            val parentIcon = appsByKey.values
-                                                .firstOrNull { it.packageName == sc.packageName }?.icon
+                                            val parentIcon = appIconByPackage[sc.packageName]
                                             Box(
                                                 modifier = itemModifier,
                                                 contentAlignment = Alignment.Center
@@ -1248,19 +1286,44 @@ private class HomeViewportBoundsHolder {
 }
 
 private class HomePageBoundarySwipeTracker {
+    var startedAtTop: Boolean = false
+    var startedAtBottom: Boolean = false
+    var consumedScroll: Boolean = false
+    var movedUpDuringDown: Boolean = false
+    var movedDownDuringUp: Boolean = false
     var pullDownAtTop: Float = 0f
     var pullUpAtBottom: Float = 0f
     var triggered: Boolean = false
+
+    fun onTouchDown(isRestingAtTop: Boolean, isRestingAtBottom: Boolean) {
+        startedAtTop = isRestingAtTop
+        startedAtBottom = isRestingAtBottom
+        consumedScroll = false
+        movedUpDuringDown = false
+        movedDownDuringUp = false
+        pullDownAtTop = 0f
+        pullUpAtBottom = 0f
+        triggered = false
+    }
+
+    fun canTriggerDown(): Boolean =
+        startedAtTop && !consumedScroll && !movedUpDuringDown && !triggered
+
+    fun canTriggerUp(): Boolean =
+        startedAtBottom && !consumedScroll && !movedDownDuringUp && !triggered
 
     fun resetAccumulators() {
         pullDownAtTop = 0f
         pullUpAtBottom = 0f
     }
 
-    fun reset() {
+    fun invalidate() {
+        startedAtTop = false
+        startedAtBottom = false
+        consumedScroll = true
         pullDownAtTop = 0f
         pullUpAtBottom = 0f
-        triggered = false
+        triggered = true
     }
 }
 

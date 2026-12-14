@@ -254,6 +254,13 @@ object NotificationHub {
         return true
     }
 
+    fun unsnoozeNow(key: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        val service = activeService ?: return false
+        service.unsnoozeNow(key)
+        return true
+    }
+
     fun clearAllClearable() {
         val service = activeService ?: return
         service.clearAllClearableWithGroupCleanup()
@@ -702,6 +709,17 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                 pendingCancelKeys.remove(key)
                 scheduleSync(150L)
             }
+        }
+    }
+
+    internal fun unsnoozeNow(key: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        pendingCancelKeys.remove(key)
+        ensureSyncHandler().post {
+            runCatching { snoozeNotification(key, 100L) }.onFailure { err ->
+                LauncherLogger.w(TAG, "Failed to restore snoozed notification $key", err)
+            }
+            scheduleSync(250L)
         }
     }
 

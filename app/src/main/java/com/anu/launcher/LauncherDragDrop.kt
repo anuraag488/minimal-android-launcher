@@ -83,6 +83,7 @@ internal fun handleLauncherDragEnd(
 
     var livePageIndex = currentPageIndex
     var scrollToPageAfterDrop: Int? = null
+    var scrollToPageIdAfterDrop: String? = null
     var effectivePayload = drag.payload
     var droppedOnPageBar = false
 
@@ -90,6 +91,7 @@ internal fun handleLauncherDragEnd(
         is HoverTarget.TopPageDropZone -> {
             livePageIndex = finalHover.pageIndex.coerceIn(0, (liveState.pages.size - 1).coerceAtLeast(0))
             scrollToPageAfterDrop = livePageIndex
+            scrollToPageIdAfterDrop = stateHolder.state.pages.getOrNull(livePageIndex)?.id
             droppedOnPageBar = true
         }
         is HoverTarget.TopNewPageDropZone -> {
@@ -99,9 +101,11 @@ internal fun handleLauncherDragEnd(
                 livePageIndex = 0
                 effectivePayload = shiftHomePayloadPageIndex(drag.payload, +1)
                 scrollToPageAfterDrop = 0
+                scrollToPageIdAfterDrop = stateHolder.state.pages.getOrNull(0)?.id
             } else {
                 livePageIndex = stateHolder.addHomePage()
                 scrollToPageAfterDrop = livePageIndex
+                scrollToPageIdAfterDrop = stateHolder.state.pages.getOrNull(livePageIndex)?.id
             }
         }
         else -> Unit
@@ -885,7 +889,11 @@ internal fun handleLauncherDragEnd(
     }
     stateHolder.pruneEmptyPagesIfEnabled()
     scrollToPageAfterDrop?.let { targetIdx ->
-        val safeTarget = targetIdx.coerceIn(0, (stateHolder.state.pages.size - 1).coerceAtLeast(0))
+        val pagesAfterPrune = stateHolder.state.pages
+        val resolvedIdx = scrollToPageIdAfterDrop
+            ?.let { id -> pagesAfterPrune.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
+            ?: targetIdx
+        val safeTarget = resolvedIdx.coerceIn(0, (pagesAfterPrune.size - 1).coerceAtLeast(0))
         scope.launch {
             delay(16L)
             pagerState.animateScrollToPage(safeTarget)

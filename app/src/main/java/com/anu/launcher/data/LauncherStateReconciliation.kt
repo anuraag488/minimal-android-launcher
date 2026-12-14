@@ -94,6 +94,14 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
                 }
             }
         }
+        current.smartHubWidgets.forEach { hw ->
+            hw.canvasIcons.forEach { icon ->
+                if (icon.token.startsWith("shortcut:")) {
+                    val sid = icon.token.removePrefix("shortcut:")
+                    if (sid.isNotBlank()) add(sid)
+                }
+            }
+        }
     }
     val nextPinned = if (
         current.pinnedShortcuts.isNotEmpty() &&
@@ -122,6 +130,14 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
             container.manualItemTokens.forEach { tok ->
                 if (tok.startsWith("contact:")) {
                     val lk = tok.removePrefix("contact:")
+                    if (lk.isNotBlank()) add(lk)
+                }
+            }
+        }
+        current.smartHubWidgets.forEach { hw ->
+            hw.canvasIcons.forEach { icon ->
+                if (icon.token.startsWith("contact:")) {
+                    val lk = icon.token.removePrefix("contact:")
                     if (lk.isNotBlank()) add(lk)
                 }
             }
@@ -175,9 +191,67 @@ internal fun isShortcutPinnedAnywhere(current: LauncherState, shortcutId: String
     if (current.folders.values.any { shortcutId in it.shortcutIds }) return true
     val manualToken = "shortcut:$shortcutId"
     if (current.notificationCardContainers.any { manualToken in it.manualItemTokens }) return true
+    if (current.smartHubWidgets.any { hw -> hw.canvasIcons.any { it.token == manualToken } }) return true
     return current.pages.any { page ->
         page.items.any { it is HomeItem.PinnedShortcutRef && it.shortcutId == shortcutId }
     }
+}
+
+internal fun pruneDeletedTokensFromHubs(
+    current: LauncherState,
+    deletedFolderIds: Set<String> = emptySet(),
+    deletedShortcutIds: Set<String> = emptySet(),
+    deletedContactKeys: Set<String> = emptySet()
+): LauncherState {
+    if (deletedFolderIds.isEmpty() && deletedShortcutIds.isEmpty() && deletedContactKeys.isEmpty()) {
+        return current
+    }
+    val removedTokens = buildSet {
+        deletedFolderIds.forEach { add("folder:$it") }
+        deletedShortcutIds.forEach { add("shortcut:$it") }
+        deletedContactKeys.forEach { add("contact:$it") }
+    }
+    var containersChanged = false
+    val nextContainers = current.notificationCardContainers.map { container ->
+        val nextManual = container.manualItemTokens.filterNot { it in removedTokens }
+        val nextOrder = container.customItemOrder.filterNot { it in removedTokens }
+        val nextExcluded = container.excludedItemTokens.filterNot { it in removedTokens }
+        val nextSourceFolders = if (deletedFolderIds.isNotEmpty()) {
+            container.sourceFolderIds.filterNot { it in deletedFolderIds }
+        } else {
+            container.sourceFolderIds
+        }
+        if (
+            nextManual.size != container.manualItemTokens.size ||
+            nextOrder.size != container.customItemOrder.size ||
+            nextExcluded.size != container.excludedItemTokens.size ||
+            nextSourceFolders.size != container.sourceFolderIds.size
+        ) {
+            containersChanged = true
+            container.copy(
+                manualItemTokens = nextManual,
+                customItemOrder = nextOrder,
+                excludedItemTokens = nextExcluded,
+                sourceFolderIds = nextSourceFolders
+            )
+        } else {
+            container
+        }
+    }
+    var widgetsChanged = false
+    val nextHubWidgets = current.smartHubWidgets.map { hw ->
+        if (hw.canvasIcons.any { it.token in removedTokens }) {
+            widgetsChanged = true
+            hw.copy(canvasIcons = hw.canvasIcons.filterNot { it.token in removedTokens })
+        } else {
+            hw
+        }
+    }
+    if (!containersChanged && !widgetsChanged) return current
+    return current.copy(
+        notificationCardContainers = if (containersChanged) nextContainers else current.notificationCardContainers,
+        smartHubWidgets = if (widgetsChanged) nextHubWidgets else current.smartHubWidgets
+    )
 }
 
 internal fun collectExclusivelyOwnedSubtree(current: LauncherState, rootFolderId: String): Set<String> {
@@ -340,19 +414,44 @@ internal fun prepareRestoredState(
     }
     val widgetIdsToDelete = existingWidgetIds.filterNot { it in allRestoredWidgetIds }
 
-    val cleanedState = pruneOrphanPinnedShortcuts(
-            restoredRaw.copy(
-                folders = cleanedFolders,
-                pages = cleanedPages,
-                smartHubWidgets = cleanedSmartHubWidgets,
-                pinnedShortcuts = cleanedPinnedShortcuts,
-                settings = restoredRaw.settings.copy(
-                    weatherApiKey = restoredRaw.settings.weatherApiKey.ifBlank { currentState.settings.weatherApiKey },
-                    openWeatherApiKey = restoredRaw.settings.openWeatherApiKey.ifBlank { currentState.settings.openWeatherApiKey }
-                ),
-                primaryPageIndex = restoredRaw.primaryPageIndex.coerceIn(0, (cleanedPages.size - 1).coerceAtLeast(0))
+    val droppedShortcutIds = restoredRaw.pinnedShortcuts.keys - cleanedPinnedShortcuts.keys
+    val finalPages = if (droppedShortcutIds.isEmpty()) cleanedPages else cleanedPages.map { page ->
+        page.copy(items = page.items.filterNot { it is HomeItem.PinnedShortcutRef && it.shortcutId in droppedShortcutIds })
+    }
+    val finalFolders = if (droppedShortcutIds.isEmpty()) cleanedFolders else cleanedFolders.mapValues { (_, f) ->
+        if (f.shortcutIds.any { it in droppedShortcutIds }) {
+            f.copy(
+                shortcutIds = f.shortcutIds.filterNot { it in droppedShortcutIds },
+                customItemOrder = f.customItemOrder.filterNot { tok ->
+                    droppedShortcutIds.any { sid -> tok == FolderItemOrderKeys.forShortcut(sid) }
+                }
             )
-        
+        } else {
+            f
+        }
+    }
+    val droppedPinTokens = droppedShortcutIds.mapTo(HashSet()) { DrawerPinnedItemKeys.forShortcut(it) }
+    val droppedUsageKeys = droppedShortcutIds.mapTo(HashSet()) { MostUsedKeys.forShortcut(it) }
+    val restoredDraft = restoredRaw.copy(
+        folders = finalFolders,
+        pages = finalPages,
+        drawerShortcutIds = restoredRaw.drawerShortcutIds.filterNot { it in droppedShortcutIds },
+        pinnedDrawerShortcutIds = restoredRaw.pinnedDrawerShortcutIds.filterNot { it in droppedShortcutIds },
+        pinnedDrawerItemOrder = restoredRaw.pinnedDrawerItemOrder.filterNot { it in droppedPinTokens },
+        recentSearchItems = restoredRaw.recentSearchItems.filterNot {
+            it is RecentSearchItem.Shortcut && it.shortcutId in droppedShortcutIds
+        },
+        appUsageStats = if (droppedUsageKeys.isEmpty()) restoredRaw.appUsageStats else restoredRaw.appUsageStats - droppedUsageKeys,
+        smartHubWidgets = cleanedSmartHubWidgets,
+        pinnedShortcuts = cleanedPinnedShortcuts,
+        settings = restoredRaw.settings.copy(
+            weatherApiKey = restoredRaw.settings.weatherApiKey.ifBlank { currentState.settings.weatherApiKey },
+            openWeatherApiKey = restoredRaw.settings.openWeatherApiKey.ifBlank { currentState.settings.openWeatherApiKey }
+        ),
+        primaryPageIndex = restoredRaw.primaryPageIndex.coerceIn(0, (finalPages.size - 1).coerceAtLeast(0))
+    )
+    val cleanedState = pruneOrphanPinnedShortcuts(
+        pruneDeletedTokensFromHubs(restoredDraft, deletedShortcutIds = droppedShortcutIds)
     )
 
     return PreparedRestoreResult(

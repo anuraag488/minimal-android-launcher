@@ -169,7 +169,6 @@ fun AppDrawerOverlay(
     onSelectSortMode: (DrawerSortMode) -> Unit = {},
     autoFocusSearch: Boolean,
     refreshKey: Int = 0,
-    scrollToTopTrigger: Int = 0,
     isDraggingOverHome: Boolean,
     isDraggingDrawerAppInDrawer: Boolean,
     draggedAppKey: String?,
@@ -352,11 +351,6 @@ fun AppDrawerOverlay(
             onUnregisterSearchOverlayCloser?.invoke()
         }
     }
-    LaunchedEffect(scrollToTopTrigger) {
-        if (scrollToTopTrigger > 0) {
-            gridState.fastScrollToTop(drawerCols)
-        }
-    }
     var prevAzLetter by remember { mutableStateOf(selectedAzLetter) }
     LaunchedEffect(selectedAzLetter) {
         if (prevAzLetter != null && selectedAzLetter == null) {
@@ -511,25 +505,34 @@ fun AppDrawerOverlay(
     }
 
     val hasVisibleOtherAppsSection = DrawerSectionOption.OTHER_APPS in azData.activeOrderedSections
+    val restTilesByStableKey = remember(catalog.restUnifiedTiles) {
+        catalog.restUnifiedTiles.associateBy { it.stableKey }
+    }
     val currentVisibleRailLabelState = remember(
         azData.azRailEntries,
-        catalog.restUnifiedTiles,
-        azData.restStartIndex,
+        restTilesByStableKey,
         hasVisibleOtherAppsSection
     ) {
         derivedStateOf {
             if (azData.azRailEntries.isEmpty()) return@derivedStateOf null
-            val firstVis = gridState.firstVisibleItemIndex
-            val restEndExclusive = azData.restStartIndex + catalog.restUnifiedTiles.size
-            if (hasVisibleOtherAppsSection && catalog.restUnifiedTiles.isNotEmpty() && firstVis in azData.restStartIndex until restEndExclusive) {
-                val rel = (firstVis - azData.restStartIndex).coerceIn(0, catalog.restUnifiedTiles.lastIndex)
-                val ch = catalog.restUnifiedTiles[rel].sortLabel.trimStart().firstOrNull()?.uppercaseChar()
-                if (ch != null && ch in 'A'..'Z') ch.toString() else "#"
-            } else if (!hasVisibleOtherAppsSection || azData.restStartIndex > 0 || firstVis >= restEndExclusive) {
-                "★"
-            } else {
-                azData.azRailEntries.first().label
+            if (!hasVisibleOtherAppsSection || restTilesByStableKey.isEmpty()) return@derivedStateOf "★"
+            val visibleItems = gridState.layoutInfo.visibleItemsInfo
+            for (info in visibleItems) {
+                val keyStr = info.key as? String ?: continue
+                val direct = restTilesByStableKey[keyStr]
+                val tile = direct ?: if (keyStr.startsWith("other_apps_chip_row_")) {
+                    val restPart = keyStr.removePrefix("other_apps_chip_row_")
+                    val firstUnderscore = restPart.indexOf('_')
+                    if (firstUnderscore >= 0) restTilesByStableKey[restPart.substring(firstUnderscore + 1)] else null
+                } else {
+                    null
+                }
+                if (tile != null) {
+                    val ch = tile.sortLabel.trimStart().firstOrNull()?.uppercaseChar()
+                    return@derivedStateOf if (ch != null && ch in 'A'..'Z') ch.toString() else "#"
+                }
             }
+            "★"
         }
     }
 
@@ -805,15 +808,36 @@ fun AppDrawerOverlay(
                             onSelectAzLetter = onSelectAzLetter,
                             onRegisterDrawerBounds = onRegisterDrawerBounds,
                             onUnregisterDrawerBounds = onUnregisterDrawerBounds,
-                            onLaunchApp = onLaunchApp,
-                            onLaunchPinnedShortcut = onLaunchPinnedShortcut,
-                            onLaunchAvailableShortcut = onLaunchAvailableShortcut,
+                            onLaunchApp = { app ->
+                                clearSearchFocus()
+                                onLaunchApp(app)
+                            },
+                            onLaunchPinnedShortcut = { sc ->
+                                clearSearchFocus()
+                                onLaunchPinnedShortcut(sc)
+                            },
+                            onLaunchAvailableShortcut = { scItem ->
+                                clearSearchFocus()
+                                onLaunchAvailableShortcut(scItem)
+                            },
                             onPinAvailableShortcut = onPinAvailableShortcut,
-                            onOpenContact = onOpenContact,
-                            onDialContact = onDialContact,
-                            onMessageContact = onMessageContact,
+                            onOpenContact = { contact ->
+                                clearSearchFocus()
+                                onOpenContact(contact)
+                            },
+                            onDialContact = { contact ->
+                                clearSearchFocus()
+                                onDialContact(contact)
+                            },
+                            onMessageContact = { contact ->
+                                clearSearchFocus()
+                                onMessageContact(contact)
+                            },
                             onLongPressContact = onLongPressContact,
-                            onFolderClick = onFolderClick,
+                            onFolderClick = { folder ->
+                                clearSearchFocus()
+                                onFolderClick(folder)
+                            },
                             onLongPressRecentSearchItem = onLongPressRecentSearchItem,
                             onClearRecentSearches = onClearRecentSearches,
                             onRequestContactsPermission = onRequestContactsPermission,

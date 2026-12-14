@@ -640,7 +640,6 @@ internal fun LauncherInWindowOverlays(
             isInDrawerContext = target.isInDrawer && !isFromCanvas,
             isInFolderContext = target.folderId != null,
             isAlreadyInDrawer = launcherState.isContactInDrawer(contact.lookupKey),
-            isInMostUsed = isInMostUsed,
             isPointerStillDown = isLongPressHeld,
             anchorRect = target.anchorRect,
             folders = launcherState.folders.values.sortedBy { it.name.lowercase() },

@@ -173,9 +173,6 @@ object NotificationHistoryStore {
             dismissedItems.forEach { upsertNotification(it, markDismissed = true) }
 
             if (current.size > clampedLimit) {
-                val trimmed = current.take(clampedLimit)
-                current.clear()
-                current.addAll(trimmed)
                 changed = true
             }
 

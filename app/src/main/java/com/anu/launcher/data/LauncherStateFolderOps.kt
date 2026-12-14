@@ -68,12 +68,15 @@ internal fun LauncherStateHolder.removeHomePageImpl(pageIndex: Int, removeConten
             )
             if (foldersToDelete.isNotEmpty()) {
                 val deletedFolderHiddenTokens = foldersToDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
-                cleaned = cleaned.copy(
-                    folders = cleaned.folders - foldersToDelete,
-                    hiddenDrawerItemKeys = cleaned.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
-                    recentSearchItems = cleaned.recentSearchItems.filterNot {
-                        it is RecentSearchItem.Folder && it.folderId in foldersToDelete
-                    }
+                cleaned = pruneDeletedTokensFromHubs(
+                    cleaned.copy(
+                        folders = cleaned.folders - foldersToDelete,
+                        hiddenDrawerItemKeys = cleaned.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
+                        recentSearchItems = cleaned.recentSearchItems.filterNot {
+                            it is RecentSearchItem.Folder && it.folderId in foldersToDelete
+                        }
+                    ),
+                    deletedFolderIds = foldersToDelete
                 )
             }
             val removedShortcutIds = targetPage.items
@@ -510,7 +513,7 @@ internal fun LauncherStateHolder.updateFolderCustomOrderImpl(
     switchToUserDefined: Boolean
 ) {
     if (SmartFolders.isSmartFolder(folderId)) return
-    val existing = state.folders[folderId] ?: return
+    if (folderId !in state.folders) return
     val deduped = newOrderTokens.filter { it.isNotBlank() }.distinct()
     update { current ->
         val cur = current.folders[folderId] ?: return@update current
@@ -764,13 +767,16 @@ internal fun LauncherStateHolder.unlinkFolderFromHomeImpl(folderId: String) {
             current.copy(pages = nextPages)
         } else {
             val deletedFolderHiddenTokens = toDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
-            current.copy(
-                folders = current.folders - toDelete,
-                pages = nextPages,
-                hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
-                recentSearchItems = current.recentSearchItems.filterNot {
-                    it is RecentSearchItem.Folder && it.folderId in toDelete
-                }
+            pruneDeletedTokensFromHubs(
+                current.copy(
+                    folders = current.folders - toDelete,
+                    pages = nextPages,
+                    hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
+                    recentSearchItems = current.recentSearchItems.filterNot {
+                        it is RecentSearchItem.Folder && it.folderId in toDelete
+                    }
+                ),
+                deletedFolderIds = toDelete
             )
         }
     }
@@ -800,13 +806,16 @@ internal fun LauncherStateHolder.unlinkFolderFromDrawerImpl(folderId: String) {
             current.copy(drawerFolderIds = nextDrawer)
         } else {
             val deletedFolderHiddenTokens = toDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
-            current.copy(
-                folders = current.folders - toDelete,
-                drawerFolderIds = nextDrawer,
-                hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
-                recentSearchItems = current.recentSearchItems.filterNot {
-                    it is RecentSearchItem.Folder && it.folderId in toDelete
-                }
+            pruneDeletedTokensFromHubs(
+                current.copy(
+                    folders = current.folders - toDelete,
+                    drawerFolderIds = nextDrawer,
+                    hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
+                    recentSearchItems = current.recentSearchItems.filterNot {
+                        it is RecentSearchItem.Folder && it.folderId in toDelete
+                    }
+                ),
+                deletedFolderIds = toDelete
             )
         }
     }
@@ -844,14 +853,17 @@ internal fun LauncherStateHolder.deleteFolderEverywhereImpl(folderId: String) {
             }
         }
         val deletedFolderHiddenTokens = toDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
-        current.copy(
-            folders = cleanedFolders,
-            drawerFolderIds = current.drawerFolderIds.filterNot { it in toDelete },
-            pages = nextPages,
-            hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
-            recentSearchItems = current.recentSearchItems.filterNot {
-                it is RecentSearchItem.Folder && it.folderId in toDelete
-            }
+        pruneDeletedTokensFromHubs(
+            current.copy(
+                folders = cleanedFolders,
+                drawerFolderIds = current.drawerFolderIds.filterNot { it in toDelete },
+                pages = nextPages,
+                hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
+                recentSearchItems = current.recentSearchItems.filterNot {
+                    it is RecentSearchItem.Folder && it.folderId in toDelete
+                }
+            ),
+            deletedFolderIds = toDelete
         )
     }
 }
@@ -883,6 +895,10 @@ internal fun LauncherStateHolder.updateBoundFolderWidgetIdImpl(
     newAppWidgetId: Int,
     providerComponent: String?
 ) {
+    val oldId = state.folders[folderId]?.widgets?.firstOrNull { it.id == folderWidgetId }?.appWidgetId
+    if (oldId != null && oldId != newAppWidgetId) {
+        safeDeleteWidgetId(oldId)
+    }
     update { current ->
         val folder = current.folders[folderId] ?: return@update current
         val nextWidgets = folder.widgets.map { fw ->

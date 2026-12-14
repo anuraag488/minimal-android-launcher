@@ -288,10 +288,12 @@ internal fun LauncherRoot(
     LaunchedEffect(pagerState.currentPage) {
         ui.activeWidgetAzPadOverlay = null
         ui.editingSmartHubWidgetId = null
-        if (ui.focusedDrawerWidgetId != null) {
+        val prevFocused = ui.focusedDrawerWidgetId
+        if (prevFocused != null) {
             ui.focusedDrawerWidgetId = null
             keyboardController?.hide()
             focusManager.clearFocus()
+            ui.drawerWidgetSearchOverlayClosers[prevFocused]?.second?.invoke()
         }
     }
 
@@ -1337,16 +1339,9 @@ internal fun LauncherRoot(
             onOpenSettings = { ui.openSettings(LauncherSettingsSection.NOTIFICATIONS) },
             onBackupLayout = requestBackupLayout,
             onRestoreLayout = callbacks.onRestoreLayout,
-            onManageContainers = { ui.isNotificationContainersOpen = true },
             onSetEditingSmartHubWidgetId = { tok -> ui.editingSmartHubWidgetId = tok },
             onAddWidgetToSmartHubContainer = { containerId ->
                 ui.widgetPickerDestination = WidgetDestination.SmartHubContainerTarget(containerId)
-            },
-            onResizeSmartHubWidgetSlot = { containerId, slotId, delta ->
-                stateHolder.resizeSmartHubWidgetSlot(containerId, slotId, delta)
-            },
-            onCycleSmartHubWidgetSlotWidth = { containerId, slotId, nextSpan ->
-                stateHolder.setSmartHubWidgetSlotWidth(containerId, slotId, nextSpan)
             },
             onToggleSmartHubWidgetSlotPadding = { containerId, slotId ->
                 stateHolder.toggleSmartHubWidgetSlotPadding(containerId, slotId)

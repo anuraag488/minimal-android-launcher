@@ -412,12 +412,16 @@ object AppRepository {
                 runCatching {
                     val bytes = Base64.decode(pinned.iconBase64, Base64.DEFAULT)
                     val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
-                    BitmapDrawable(context.resources, bmp).toShapedIconBitmap(
-                        sizePx = iconSizePx,
-                        iconShape = iconShape,
-                        reshapeLegacy = reshapeLegacyIcons,
-                        normalizeSize = normalizeIconSizes
-                    )
+                    try {
+                        BitmapDrawable(context.resources, bmp).toShapedIconBitmap(
+                            sizePx = iconSizePx,
+                            iconShape = iconShape,
+                            reshapeLegacy = reshapeLegacyIcons,
+                            normalizeSize = normalizeIconSizes
+                        )
+                    } finally {
+                        bmp.recycle()
+                    }
                 }.getOrNull()
             } else if (pinned.packageName.isNotBlank()) {
                 runCatching {

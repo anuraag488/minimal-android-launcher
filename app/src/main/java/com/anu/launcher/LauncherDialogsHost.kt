@@ -396,12 +396,16 @@ private fun LauncherPinConfirmDialogsHost(
                 runCatching {
                     val bytes = Base64.decode(b64, Base64.DEFAULT)
                     val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
-                    BitmapDrawable(context.resources, bmp).toShapedIconBitmap(
-                        sizePx = 128,
-                        iconShape = launcherState.settings.iconShape,
-                        reshapeLegacy = launcherState.settings.reshapeLegacyIcons,
-                        normalizeSize = launcherState.settings.normalizeIconSizes
-                    )
+                    try {
+                        BitmapDrawable(context.resources, bmp).toShapedIconBitmap(
+                            sizePx = 128,
+                            iconShape = launcherState.settings.iconShape,
+                            reshapeLegacy = launcherState.settings.reshapeLegacyIcons,
+                            normalizeSize = launcherState.settings.normalizeIconSizes
+                        )
+                    } finally {
+                        bmp.recycle()
+                    }
                 }.getOrNull()
             }
         }
@@ -1209,9 +1213,8 @@ private fun LauncherNotificationDialogsHost(
             appIconByPackage = appIconByPackage,
             onDismiss = { ui.isSnoozedQueueOpen = false },
             onRestoreNow = { entry ->
-                val ok = NotificationHub.snooze(entry.key, 100L)
+                val ok = NotificationHub.unsnoozeNow(entry.key)
                 NotificationSnoozeStore.removeByKey(entry.key, context)
-                NotificationHub.refresh()
                 callbacks.onShowToast(
                     if (ok) "Restoring '${entry.appName}' notification"
                     else "Removed from snoozed queue"

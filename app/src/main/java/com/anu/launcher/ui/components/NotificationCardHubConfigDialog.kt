@@ -818,15 +818,9 @@ fun NotificationCardHubConfigDialog(
                                             fontWeight = FontWeight.Medium,
                                             color = palette.textPrimary
                                         )
+                                        val sizeLbl = if (hw.dynamicCanvasHeight) "${hw.gridColumns} cols, Auto" else "${hw.gridColumns}×${hw.gridRows}"
                                         Text(
-                                            text = when {
-                                                hw.isCanvasGrid -> {
-                                                    val sizeLbl = if (hw.dynamicCanvasHeight) "${hw.gridColumns} cols, Auto" else "${hw.gridColumns}×${hw.gridRows}"
-                                                    "Free-Grid Canvas • $sizeLbl (${hw.slots.size}w, ${hw.canvasIcons.size} icons)"
-                                                }
-                                                hw.slots.size == 1 -> "Widget container • ${hw.slots.first().heightDp}dp"
-                                                else -> "Widget container • ${hw.slots.size} widgets"
-                                            },
+                                            text = "Free-Grid Canvas • $sizeLbl (${hw.slots.size}w, ${hw.canvasIcons.size} icons)", 
                                             style = MaterialTheme.typography.labelSmall,
                                             color = palette.textMuted
                                         )

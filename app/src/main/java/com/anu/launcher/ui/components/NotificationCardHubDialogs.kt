@@ -53,7 +53,6 @@ import java.util.UUID
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.model.SmartHubCanvasConfig
 import com.anu.launcher.model.SmartHubWidget
-import com.anu.launcher.model.SmartHubWidgetSlotConfig
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -865,7 +864,6 @@ private fun SmartHubWidgetEditorDialog(
     var dynamicCanvasHeight by remember(widget.id) { mutableStateOf(widget.dynamicCanvasHeight) }
     var gridColumns by remember(widget.id) { mutableStateOf(widget.gridColumns) }
     var gridRows by remember(widget.id) { mutableStateOf(widget.gridRows) }
-    var cellHeightDp by remember(widget.id) { mutableStateOf(widget.cellHeightDp) }
     var showHeader by remember(widget.id) { mutableStateOf(widget.showHeader) }
     var autoCollapse by remember(widget.id) { mutableStateOf(widget.autoCollapse && widget.showHeader) }
     var zeroPadding by remember(widget.id) { mutableStateOf(widget.removePadding == true) }
@@ -1124,8 +1122,7 @@ private fun SmartHubWidgetEditorDialog(
                                 isCanvasGrid = true,
                                 dynamicCanvasHeight = dynamicCanvasHeight,
                                 gridColumns = gridColumns,
-                                gridRows = gridRows,
-                                cellHeightDp = cellHeightDp
+                                gridRows = gridRows
                             )
                         )
                     }
