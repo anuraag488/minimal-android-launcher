@@ -1077,6 +1077,7 @@ internal fun LauncherRoot(
         ui.activeWidgetAzPadOverlay != null ||
         ui.isHomeMenuOpen ||
         ui.isHomeAddItemPickerOpen ||
+        ui.pickingCanvasIconsContainerId != null ||
         ui.isSettingsOpen ||
         ui.isWeatherConfigOpen ||
         ui.isNotificationRulesOpen ||
@@ -1322,11 +1323,36 @@ internal fun LauncherRoot(
                 }
             },
             onDeleteSmartHubWidgetSlot = { containerId, slotId ->
-                if (ui.editingSmartHubWidgetId == "$containerId:$slotId") {
+                if (ui.editingSmartHubWidgetId == "$containerId:$slotId" ||
+                    ui.editingSmartHubWidgetId == "$containerId:slot:$slotId"
+                ) {
                     ui.editingSmartHubWidgetId = null
                 }
                 stateHolder.deleteSmartHubWidgetSlot(containerId, slotId)
                 callbacks.onShowToast("Removed widget from container")
+            },
+            onAddIconsToSmartHubCanvas = { containerId ->
+                ui.pickingCanvasIconsContainerId = containerId
+            },
+            onMoveOrResizeSmartHubCanvasWidget = { containerId, slotId, newRect ->
+                stateHolder.moveOrResizeSmartHubCanvasWidget(containerId, slotId, newRect)
+            },
+            onMoveSmartHubCanvasIcon = { containerId, iconId, targetCol, targetRow ->
+                stateHolder.moveSmartHubCanvasIcon(containerId, iconId, targetCol, targetRow)
+            },
+            onDeleteSmartHubCanvasIcon = { containerId, iconId ->
+                if (ui.editingSmartHubWidgetId == "$containerId:icon:$iconId") {
+                    ui.editingSmartHubWidgetId = "canvas:$containerId"
+                }
+                stateHolder.deleteSmartHubCanvasIcon(containerId, iconId)
+                callbacks.onShowToast("Removed icon from canvas")
+            },
+            onUpdateSmartHubCanvasGridSize = { containerId, gridCols, gridRows, cellH ->
+                val ok = stateHolder.updateSmartHubCanvasGridSize(containerId, gridCols, gridRows, cellH)
+                if (!ok) {
+                    callbacks.onShowToast("Move or remove items at the edge before shrinking grid")
+                }
+                ok
             }
         )
     }

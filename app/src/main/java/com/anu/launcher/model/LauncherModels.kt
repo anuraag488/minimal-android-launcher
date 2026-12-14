@@ -1459,6 +1459,36 @@ object SmartHubWidgetSlotConfig {
     }
 }
 
+object SmartHubCanvasConfig {
+    const val SUBGRID_SCALE = HomeGridConfig.SUBGRID_SCALE // 2 sub-units per full grid cell (0.5-cell precision)
+
+    const val DEFAULT_COLUMNS = 4
+    const val MIN_COLUMNS = 3
+    const val MAX_COLUMNS = 6
+
+    const val DEFAULT_ROWS = 4
+    const val MIN_ROWS = 2
+    const val MAX_ROWS = 12
+
+    const val DEFAULT_CELL_HEIGHT_DP = 76
+    const val MIN_CELL_HEIGHT_DP = 56
+    const val MAX_CELL_HEIGHT_DP = 104
+    const val CELL_HEIGHT_STEP_DP = 4
+
+    const val MIN_WIDGET_SUB_SPAN = SUBGRID_SCALE
+}
+
+data class SmartHubCanvasIconItem(
+    val id: String,
+    val token: String,
+    val col: Int = 0,
+    val row: Int = 0,
+    val colSpan: Int = SmartHubCanvasConfig.SUBGRID_SCALE,
+    val rowSpan: Int = SmartHubCanvasConfig.SUBGRID_SCALE
+) {
+    fun gridRect(): GridRect = GridRect(col = col, row = row, colSpan = colSpan, rowSpan = rowSpan)
+}
+
 data class SmartHubWidgetSlot(
     val id: String,
     val label: String,
@@ -1466,8 +1496,14 @@ data class SmartHubWidgetSlot(
     val providerComponent: String? = null,
     val widthSpan: Int = SmartHubWidgetSlotConfig.ROW_UNITS,
     val heightDp: Int = SmartHubWidgetSlotConfig.DEFAULT_HEIGHT_DP,
-    val removePadding: Boolean? = null
-)
+    val removePadding: Boolean? = null,
+    val col: Int = 0,
+    val row: Int = 0,
+    val colSpan: Int = SmartHubCanvasConfig.SUBGRID_SCALE * 2,
+    val rowSpan: Int = SmartHubCanvasConfig.SUBGRID_SCALE * 2
+) {
+    fun gridRect(): GridRect = GridRect(col = col, row = row, colSpan = colSpan, rowSpan = rowSpan)
+}
 
 data class SmartHubWidget(
     val id: String,
@@ -1477,8 +1513,21 @@ data class SmartHubWidget(
     val enabled: Boolean = true,
     val showHeader: Boolean = true,
     val autoCollapse: Boolean = false,
-    val pinnedAtTop: Boolean = false
-)
+    val pinnedAtTop: Boolean = false,
+    val isCanvasGrid: Boolean = false,
+    val gridColumns: Int = SmartHubCanvasConfig.DEFAULT_COLUMNS,
+    val gridRows: Int = SmartHubCanvasConfig.DEFAULT_ROWS,
+    val cellHeightDp: Int = SmartHubCanvasConfig.DEFAULT_CELL_HEIGHT_DP,
+    val canvasIcons: List<SmartHubCanvasIconItem> = emptyList()
+) {
+    val subColumns: Int
+        get() = gridColumns.coerceIn(SmartHubCanvasConfig.MIN_COLUMNS, SmartHubCanvasConfig.MAX_COLUMNS) *
+            SmartHubCanvasConfig.SUBGRID_SCALE
+
+    val subRows: Int
+        get() = gridRows.coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS) *
+            SmartHubCanvasConfig.SUBGRID_SCALE
+}
 
 object NotificationRuleDefaults {
     const val DEFAULT_HIGHLIGHT_COLOR_ARGB: Int = 0xFFF59E0B.toInt()

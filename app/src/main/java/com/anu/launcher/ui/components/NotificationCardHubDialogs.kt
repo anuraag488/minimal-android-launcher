@@ -51,6 +51,7 @@ import com.anu.launcher.model.NotificationCardItemContainer
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import java.util.UUID
 import com.anu.launcher.model.SmartHubSectionKeys
+import com.anu.launcher.model.SmartHubCanvasConfig
 import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.model.SmartHubWidgetSlotConfig
 
@@ -74,7 +75,9 @@ fun NotificationCardContainersSheetDialog(
     onMoveSection: (String, Int) -> Unit = { _, _ -> },
     onResetSectionOrder: () -> Unit = {},
     onAddThirdPartyWidget: () -> Unit = {},
+    onCreateSmartHubCanvas: () -> Unit = {},
     onAddWidgetToHubContainer: (String) -> Unit = {},
+    onAddIconsToHubCanvas: (String) -> Unit = {},
     onUpdateHubWidget: (SmartHubWidget) -> Unit = {},
     onToggleHubWidget: (String, Boolean) -> Unit = { _, _ -> },
     onDeleteHubWidget: (String) -> Unit = {},
@@ -237,6 +240,10 @@ fun NotificationCardContainersSheetDialog(
                 QuickContainerPresetChip("+ 3rd-Party Widget", highlighted = true) {
                     onDismiss()
                     onAddThirdPartyWidget()
+                }
+                QuickContainerPresetChip("+ Free-Grid Canvas", highlighted = true) {
+                    onDismiss()
+                    onCreateSmartHubCanvas()
                 }
                 QuickContainerPresetChip("+ Custom", highlighted = true, onClick = onCreateCustom)
             }
@@ -713,7 +720,14 @@ fun NotificationCardContainersSheetDialog(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             val wMeta = buildList {
-                                                if (hw.slots.size == 1) {
+                                                if (hw.isCanvasGrid) {
+                                                    add("Free-Grid Canvas (${hw.gridColumns}×${hw.gridRows})")
+                                                    val parts = buildList {
+                                                        if (hw.slots.isNotEmpty()) add("${hw.slots.size}w")
+                                                        if (hw.canvasIcons.isNotEmpty()) add("${hw.canvasIcons.size} icons")
+                                                    }
+                                                    if (parts.isNotEmpty()) add(parts.joinToString(" + "))
+                                                } else if (hw.slots.size == 1) {
                                                     val s = hw.slots.first()
                                                     add("Widget container")
                                                     add("${SmartHubWidgetSlotConfig.formatWidthLabel(s.widthSpan)} • ${s.heightDp}dp")
@@ -833,6 +847,11 @@ fun NotificationCardContainersSheetDialog(
                     onDismiss()
                     onAddWidgetToHubContainer(targetWidget.id)
                 },
+                onAddIconsToCanvas = {
+                    editingHubWidgetId = null
+                    onDismiss()
+                    onAddIconsToHubCanvas(targetWidget.id)
+                },
                 onOpenSlotSettings = { appWidgetId ->
                     onOpenHubWidgetSettings(appWidgetId)
                 },
@@ -853,6 +872,7 @@ private fun SmartHubWidgetEditorDialog(
     widget: SmartHubWidget,
     onDismiss: () -> Unit,
     onAddWidgetToContainer: () -> Unit,
+    onAddIconsToCanvas: () -> Unit = {},
     onOpenSlotSettings: (Int) -> Unit,
     onDeleteSlot: (String) -> Unit,
     onSave: (SmartHubWidget) -> Unit
@@ -860,6 +880,10 @@ private fun SmartHubWidgetEditorDialog(
     val palette = LocalLauncherPalette.current
     var title by remember(widget.id) { mutableStateOf(widget.title) }
     var slots by remember(widget.id, widget.slots) { mutableStateOf(widget.slots) }
+    var isCanvasGrid by remember(widget.id) { mutableStateOf(widget.isCanvasGrid) }
+    var gridColumns by remember(widget.id) { mutableStateOf(widget.gridColumns) }
+    var gridRows by remember(widget.id) { mutableStateOf(widget.gridRows) }
+    var cellHeightDp by remember(widget.id) { mutableStateOf(widget.cellHeightDp) }
     var showHeader by remember(widget.id) { mutableStateOf(widget.showHeader) }
     var autoCollapse by remember(widget.id) { mutableStateOf(widget.autoCollapse && widget.showHeader) }
     var zeroPadding by remember(widget.id) { mutableStateOf(widget.removePadding == true) }
@@ -915,19 +939,70 @@ private fun SmartHubWidgetEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                SettingToggleRow(
+                    title = "Free-Grid Canvas mode",
+                    subtitle = "Freely drag & resize widgets with corner handles and place apps, folders, shortcuts & contacts alongside them",
+                    checked = isCanvasGrid,
+                    onCheckedChange = { isCanvasGrid = it }
+                )
+
+                if (isCanvasGrid) {
+                    SettingSliderRow(
+                        title = "Canvas columns",
+                        subtitle = "Number of full icon columns across the canvas (0.5-cell snap supported)",
+                        value = gridColumns,
+                        min = SmartHubCanvasConfig.MIN_COLUMNS,
+                        max = SmartHubCanvasConfig.MAX_COLUMNS,
+                        step = 1,
+                        valueSuffix = "",
+                        onValueChange = { gridColumns = it }
+                    )
+                    SettingSliderRow(
+                        title = "Canvas rows",
+                        subtitle = "Vertical rows in this canvas container",
+                        value = gridRows,
+                        min = SmartHubCanvasConfig.MIN_ROWS,
+                        max = SmartHubCanvasConfig.MAX_ROWS,
+                        step = 1,
+                        valueSuffix = "",
+                        onValueChange = { gridRows = it }
+                    )
+                    SettingSliderRow(
+                        title = "Row height",
+                        subtitle = "Height of each full grid row inside the canvas",
+                        value = cellHeightDp,
+                        min = SmartHubCanvasConfig.MIN_CELL_HEIGHT_DP,
+                        max = SmartHubCanvasConfig.MAX_CELL_HEIGHT_DP,
+                        step = SmartHubCanvasConfig.CELL_HEIGHT_STEP_DP,
+                        valueSuffix = "dp",
+                        onValueChange = { cellHeightDp = it }
+                    )
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Widgets in container (${slots.size})",
+                        text = if (isCanvasGrid) {
+                            "Items (${slots.size} widgets, ${widget.canvasIcons.size} icons)"
+                        } else {
+                            "Widgets in container (${slots.size})"
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.primary
                     )
-                    TextButton(onClick = onAddWidgetToContainer) {
-                        Text("+ Add widget", color = palette.primary, fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isCanvasGrid) {
+                            TextButton(onClick = onAddIconsToCanvas) {
+                                Text("+ Icons", color = palette.primary, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        TextButton(onClick = onAddWidgetToContainer) {
+                            Text("+ Widget", color = palette.primary, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
 
@@ -1015,60 +1090,68 @@ private fun SmartHubWidgetEditorDialog(
                             }
                         }
 
-                        Text(
-                            text = "Width in row (widgets pack side-by-side automatically)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            SmartHubWidgetSlotConfig.WIDTH_OPTIONS.forEach { (span, lbl) ->
-                                val isSel = SmartHubWidgetSlotConfig.sanitizeWidthSpan(slot.widthSpan) == span
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isSel) palette.primaryContainer else palette.cardSurfaceElevated)
-                                        .border(
-                                            width = if (isSel) 1.5.dp else 0.75.dp,
-                                            color = if (isSel) palette.primary else palette.borderSubtle,
-                                            shape = RoundedCornerShape(8.dp)
-                                        )
-                                        .clickable {
-                                            slots = slots.map { s ->
-                                                if (s.id == slot.id) s.copy(widthSpan = span) else s
+                        if (!isCanvasGrid) {
+                            Text(
+                                text = "Width in row (widgets pack side-by-side automatically)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                SmartHubWidgetSlotConfig.WIDTH_OPTIONS.forEach { (span, lbl) ->
+                                    val isSel = SmartHubWidgetSlotConfig.sanitizeWidthSpan(slot.widthSpan) == span
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (isSel) palette.primaryContainer else palette.cardSurfaceElevated)
+                                            .border(
+                                                width = if (isSel) 1.5.dp else 0.75.dp,
+                                                color = if (isSel) palette.primary else palette.borderSubtle,
+                                                shape = RoundedCornerShape(8.dp)
+                                            )
+                                            .clickable {
+                                                slots = slots.map { s ->
+                                                    if (s.id == slot.id) s.copy(widthSpan = span) else s
+                                                }
                                             }
-                                        }
-                                        .padding(vertical = 5.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = lbl,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (isSel) palette.onPrimaryContainer else palette.textSecondary,
-                                        maxLines = 1
-                                    )
+                                            .padding(vertical = 5.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = lbl,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isSel) palette.onPrimaryContainer else palette.textSecondary,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
-                        }
 
-                        SettingSliderRow(
-                            title = "Height",
-                            subtitle = "",
-                            value = slot.heightDp,
-                            min = SmartHubWidgetSlotConfig.MIN_HEIGHT_DP,
-                            max = SmartHubWidgetSlotConfig.MAX_HEIGHT_DP,
-                            step = 10,
-                            valueSuffix = "dp",
-                            onValueChange = { nextH ->
-                                slots = slots.map { s ->
-                                    if (s.id == slot.id) s.copy(heightDp = nextH) else s
+                            SettingSliderRow(
+                                title = "Height",
+                                subtitle = "",
+                                value = slot.heightDp,
+                                min = SmartHubWidgetSlotConfig.MIN_HEIGHT_DP,
+                                max = SmartHubWidgetSlotConfig.MAX_HEIGHT_DP,
+                                step = 10,
+                                valueSuffix = "dp",
+                                onValueChange = { nextH ->
+                                    slots = slots.map { s ->
+                                        if (s.id == slot.id) s.copy(heightDp = nextH) else s
+                                    }
                                 }
-                            }
-                        )
+                            )
+                        } else {
+                            Text(
+                                text = "Tap edit (pencil) on the canvas header or long-press the widget to drag & resize freely",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted
+                            )
+                        }
                     }
                 }
 
@@ -1134,7 +1217,11 @@ private fun SmartHubWidgetEditorDialog(
                                 autoCollapse = autoCollapse && showHeader,
                                 removePadding = if (zeroPadding) true else null,
                                 pinnedAtTop = pinnedAtTop,
-                                enabled = enabled
+                                enabled = enabled,
+                                isCanvasGrid = isCanvasGrid,
+                                gridColumns = gridColumns,
+                                gridRows = gridRows,
+                                cellHeightDp = cellHeightDp
                             )
                         )
                     }

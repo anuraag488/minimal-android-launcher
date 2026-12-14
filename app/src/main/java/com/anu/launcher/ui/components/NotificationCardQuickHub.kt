@@ -102,6 +102,7 @@ import com.anu.launcher.model.CompactChipMetrics
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.FolderSortMode
 import androidx.compose.runtime.LaunchedEffect
+import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.SmartHubWidget
 import androidx.compose.runtime.DisposableEffect
 import com.anu.launcher.model.SmartHubWidgetSlot
@@ -156,7 +157,12 @@ class NotificationCardQuickHubBridge(
     val onToggleSmartHubWidgetSlotPadding: (containerId: String, slotId: String) -> Unit = { _, _ -> },
     val onOpenSmartHubWidgetSettings: (Int) -> Unit = {},
     val onRebindSmartHubWidgetSlot: (containerId: String, slot: SmartHubWidgetSlot) -> Unit = { _, _ -> },
-    val onDeleteSmartHubWidgetSlot: (containerId: String, slotId: String) -> Unit = { _, _ -> }
+    val onDeleteSmartHubWidgetSlot: (containerId: String, slotId: String) -> Unit = { _, _ -> },
+    val onAddIconsToSmartHubCanvas: (containerId: String) -> Unit = {},
+    val onMoveOrResizeSmartHubCanvasWidget: (containerId: String, slotId: String, newRect: GridRect) -> Boolean = { _, _, _ -> false },
+    val onMoveSmartHubCanvasIcon: (containerId: String, iconId: String, targetCol: Int, targetRow: Int) -> Boolean = { _, _, _, _ -> false },
+    val onDeleteSmartHubCanvasIcon: (containerId: String, iconId: String) -> Unit = { _, _ -> },
+    val onUpdateSmartHubCanvasGridSize: (containerId: String, gridColumns: Int?, gridRows: Int?, cellHeightDp: Int?) -> Boolean = { _, _, _, _ -> false }
 )
 
 val LocalNotificationCardQuickHubBridge = compositionLocalOf { NotificationCardQuickHubBridge() }
@@ -1142,8 +1148,44 @@ private fun QuickHubCompactChipItem(
     }
 }
 
+internal fun resolveQuickHubTileForToken(
+    token: String,
+    bridge: NotificationCardQuickHubBridge
+): QuickHubTileItem? {
+    val state = bridge.launcherState
+    return when {
+        token.startsWith("app:") -> {
+            val appKey = token.removePrefix("app:")
+            bridge.appsByKey[appKey]?.let {
+                QuickHubTileItem.AppTile(it, isPinned = state.isAppPinnedInDrawer(it.key))
+            }
+        }
+        token.startsWith("shortcut:") -> {
+            val sid = token.removePrefix("shortcut:")
+            state.pinnedShortcuts[sid]?.let {
+                QuickHubTileItem.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id))
+            }
+        }
+        token.startsWith("contact:") -> {
+            val lk = token.removePrefix("contact:")
+            state.cachedContacts[lk]?.let { QuickHubTileItem.ContactTile(it) }
+        }
+        token.startsWith("folder:") -> {
+            val fid = token.removePrefix("folder:")
+            state.resolveFolder(
+                folderId = fid,
+                availableAppKeys = bridge.appsByKey.keys,
+                notifiedAppKeys = bridge.notifiedAppKeys
+            )?.let { folder ->
+                QuickHubTileItem.FolderTile(folder, isLinked = state.isFolderLinked(folder.id))
+            }
+        }
+        else -> null
+    }
+}
+
 @Composable
-private fun QuickHubTileIcon(
+internal fun QuickHubTileIcon(
     tile: QuickHubTileItem,
     size: Dp,
     bridge: NotificationCardQuickHubBridge,
@@ -1231,7 +1273,7 @@ private fun quickHubChipBadgeInfo(
     else -> null
 }
 
-private fun triggerQuickHubTileClick(
+internal fun triggerQuickHubTileClick(
     tile: QuickHubTileItem,
     bounds: Rect?,
     bridge: NotificationCardQuickHubBridge
@@ -1244,7 +1286,7 @@ private fun triggerQuickHubTileClick(
     }
 }
 
-private fun triggerQuickHubTileLongPress(
+internal fun triggerQuickHubTileLongPress(
     tile: QuickHubTileItem,
     bounds: Rect?,
     bridge: NotificationCardQuickHubBridge

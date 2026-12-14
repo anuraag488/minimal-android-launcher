@@ -268,7 +268,7 @@ internal fun prepareRestoredState(
                 }
             }
         }
-        if (keptSlots.isEmpty()) null else hw.copy(slots = keptSlots)
+        if (!hw.isCanvasGrid && keptSlots.isEmpty()) null else hw.copy(slots = keptSlots)
     }
 
     val restoredWidgetIds = buildSet {
@@ -501,6 +501,34 @@ internal fun reconcileInstalledAppsState(
         }
     }
 
+    var hubWidgetsChanged = false
+    val updatedHubWidgets = current.smartHubWidgets.map { hw ->
+        if (hw.canvasIcons.isEmpty()) {
+            hw
+        } else {
+            var iconsModified = false
+            val nextIcons = hw.canvasIcons.map { icon ->
+                if (icon.token.startsWith("app:")) {
+                    val mapped = "app:${remapAppKey(icon.token.removePrefix("app:"))}"
+                    if (mapped != icon.token) {
+                        iconsModified = true
+                        icon.copy(token = mapped)
+                    } else {
+                        icon
+                    }
+                } else {
+                    icon
+                }
+            }
+            if (iconsModified) {
+                hubWidgetsChanged = true
+                hw.copy(canvasIcons = nextIcons)
+            } else {
+                hw
+            }
+        }
+    }
+
     var recentChanged = false
     val updatedRecent = current.recentSearchItems.map { item ->
         if (item is RecentSearchItem.App) {
@@ -546,6 +574,7 @@ internal fun reconcileInstalledAppsState(
         !pinnedChanged &&
         !hiddenChanged &&
         !containersChanged &&
+        !hubWidgetsChanged &&
         !recentChanged &&
         !usageChanged
     ) {
@@ -560,6 +589,7 @@ internal fun reconcileInstalledAppsState(
         pinnedDrawerItemOrder = if (pinnedChanged) updatedPinnedOrder else current.pinnedDrawerItemOrder,
         hiddenDrawerItemKeys = if (hiddenChanged) updatedHiddenKeys else current.hiddenDrawerItemKeys,
         notificationCardContainers = if (containersChanged) updatedContainers else current.notificationCardContainers,
+        smartHubWidgets = if (hubWidgetsChanged) updatedHubWidgets else current.smartHubWidgets,
         recentSearchItems = if (recentChanged) updatedRecent else current.recentSearchItems,
         appUsageStats = if (usageChanged) updatedUsage else current.appUsageStats
     )

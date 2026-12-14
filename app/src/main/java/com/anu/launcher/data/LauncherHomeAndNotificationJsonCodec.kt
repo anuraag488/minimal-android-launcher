@@ -25,6 +25,8 @@ import com.anu.launcher.model.SmartFolders
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import com.anu.launcher.model.SmartHubCanvasConfig
+import com.anu.launcher.model.SmartHubCanvasIconItem
 import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.model.SmartHubWidgetSlot
 import com.anu.launcher.model.SmartHubWidgetSlotConfig
@@ -663,42 +665,93 @@ internal fun parseSmartHubWidgetsJson(arr: JSONArray?): List<SmartHubWidget> {
         for (i in 0 until wArr.length()) {
             val obj = wArr.optJSONObject(i) ?: continue
             val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
-            val slotsArr = obj.optJSONArray("slots") ?: continue
+            val isCanvasGrid = obj.optBoolean("isCanvasGrid", false)
+            val gridColumns = obj.optInt("gridColumns", SmartHubCanvasConfig.DEFAULT_COLUMNS)
+                .coerceIn(SmartHubCanvasConfig.MIN_COLUMNS, SmartHubCanvasConfig.MAX_COLUMNS)
+            val gridRows = obj.optInt("gridRows", SmartHubCanvasConfig.DEFAULT_ROWS)
+                .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+            val cellHeightDp = obj.optInt("cellHeightDp", SmartHubCanvasConfig.DEFAULT_CELL_HEIGHT_DP)
+                .coerceIn(SmartHubCanvasConfig.MIN_CELL_HEIGHT_DP, SmartHubCanvasConfig.MAX_CELL_HEIGHT_DP)
+            val maxSubCols = gridColumns * SmartHubCanvasConfig.SUBGRID_SCALE
+            val maxSubRows = gridRows * SmartHubCanvasConfig.SUBGRID_SCALE
+
+            val slotsArr = obj.optJSONArray("slots")
             val parsedSlots = buildList {
-                for (j in 0 until slotsArr.length()) {
-                    val sObj = slotsArr.optJSONObject(j) ?: continue
-                    val appWidgetId = sObj.optInt("appWidgetId", AppWidgetManager.INVALID_APPWIDGET_ID)
-                    val providerComponent = sObj.optString("providerComponent").takeIf { it.isNotBlank() }
-                    if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID && providerComponent == null) continue
-                    val slotId = sObj.optString("id").ifBlank { UUID.randomUUID().toString() }
-                    val label = sObj.optString("label").ifBlank {
-                        providerComponent?.substringAfterLast('/')?.substringAfterLast('.') ?: "Widget"
-                    }
-                    val widthSpan = SmartHubWidgetSlotConfig.sanitizeWidthSpan(
-                        sObj.optInt("widthSpan", SmartHubWidgetSlotConfig.ROW_UNITS)
-                    )
-                    val heightDp = sObj.optInt("heightDp", SmartHubWidgetSlotConfig.DEFAULT_HEIGHT_DP)
-                        .coerceIn(SmartHubWidgetSlotConfig.MIN_HEIGHT_DP, SmartHubWidgetSlotConfig.MAX_HEIGHT_DP)
-                    val slotRemovePadding = if (sObj.has("removePadding") && !sObj.isNull("removePadding")) {
-                        sObj.optBoolean("removePadding")
-                    } else {
-                        null
-                    }
-                    add(
-                        SmartHubWidgetSlot(
-                            id = slotId,
-                            label = label,
-                            appWidgetId = appWidgetId,
-                            providerComponent = providerComponent,
-                            widthSpan = widthSpan,
-                            heightDp = heightDp,
-                            removePadding = slotRemovePadding
+                if (slotsArr != null) {
+                    for (j in 0 until slotsArr.length()) {
+                        val sObj = slotsArr.optJSONObject(j) ?: continue
+                        val appWidgetId = sObj.optInt("appWidgetId", AppWidgetManager.INVALID_APPWIDGET_ID)
+                        val providerComponent = sObj.optString("providerComponent").takeIf { it.isNotBlank() }
+                        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID && providerComponent == null) continue
+                        val slotId = sObj.optString("id").ifBlank { UUID.randomUUID().toString() }
+                        val label = sObj.optString("label").ifBlank {
+                            providerComponent?.substringAfterLast('/')?.substringAfterLast('.') ?: "Widget"
+                        }
+                        val widthSpan = SmartHubWidgetSlotConfig.sanitizeWidthSpan(
+                            sObj.optInt("widthSpan", SmartHubWidgetSlotConfig.ROW_UNITS)
                         )
-                    )
+                        val heightDp = sObj.optInt("heightDp", SmartHubWidgetSlotConfig.DEFAULT_HEIGHT_DP)
+                            .coerceIn(SmartHubWidgetSlotConfig.MIN_HEIGHT_DP, SmartHubWidgetSlotConfig.MAX_HEIGHT_DP)
+                        val slotRemovePadding = if (sObj.has("removePadding") && !sObj.isNull("removePadding")) {
+                            sObj.optBoolean("removePadding")
+                        } else {
+                            null
+                        }
+                        val cSpan = sObj.optInt("colSpan", SmartHubCanvasConfig.SUBGRID_SCALE * 2)
+                            .coerceIn(SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN, maxSubCols)
+                        val rSpan = sObj.optInt("rowSpan", SmartHubCanvasConfig.SUBGRID_SCALE * 2)
+                            .coerceIn(SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN, maxSubRows)
+                        val c = sObj.optInt("col", 0).coerceIn(0, (maxSubCols - cSpan).coerceAtLeast(0))
+                        val r = sObj.optInt("row", 0).coerceIn(0, (maxSubRows - rSpan).coerceAtLeast(0))
+                        add(
+                            SmartHubWidgetSlot(
+                                id = slotId,
+                                label = label,
+                                appWidgetId = appWidgetId,
+                                providerComponent = providerComponent,
+                                widthSpan = widthSpan,
+                                heightDp = heightDp,
+                                removePadding = slotRemovePadding,
+                                col = c,
+                                row = r,
+                                colSpan = cSpan,
+                                rowSpan = rSpan
+                            )
+                        )
+                    }
                 }
             }
-            if (parsedSlots.isEmpty()) continue
-            val title = obj.optString("title").ifBlank { parsedSlots.first().label }
+            val parsedIcons = buildList {
+                val iconsArr = obj.optJSONArray("canvasIcons")
+                if (iconsArr != null) {
+                    for (k in 0 until iconsArr.length()) {
+                        val iObj = iconsArr.optJSONObject(k) ?: continue
+                        val token = iObj.optString("token").trim()
+                        if (token.isBlank()) continue
+                        val iconId = iObj.optString("id").ifBlank { UUID.randomUUID().toString() }
+                        val cSpan = iObj.optInt("colSpan", SmartHubCanvasConfig.SUBGRID_SCALE)
+                            .coerceIn(SmartHubCanvasConfig.SUBGRID_SCALE, maxSubCols)
+                        val rSpan = iObj.optInt("rowSpan", SmartHubCanvasConfig.SUBGRID_SCALE)
+                            .coerceIn(SmartHubCanvasConfig.SUBGRID_SCALE, maxSubRows)
+                        val c = iObj.optInt("col", 0).coerceIn(0, (maxSubCols - cSpan).coerceAtLeast(0))
+                        val r = iObj.optInt("row", 0).coerceIn(0, (maxSubRows - rSpan).coerceAtLeast(0))
+                        add(
+                            SmartHubCanvasIconItem(
+                                id = iconId,
+                                token = token,
+                                col = c,
+                                row = r,
+                                colSpan = cSpan,
+                                rowSpan = rSpan
+                            )
+                        )
+                    }
+                }
+            }
+            if (!isCanvasGrid && parsedSlots.isEmpty()) continue
+            val title = obj.optString("title").ifBlank {
+                if (isCanvasGrid) "Canvas" else parsedSlots.firstOrNull()?.label ?: "Widget"
+            }
             val removePadding = if (obj.has("removePadding") && !obj.isNull("removePadding")) {
                 obj.optBoolean("removePadding")
             } else {
@@ -713,7 +766,12 @@ internal fun parseSmartHubWidgetsJson(arr: JSONArray?): List<SmartHubWidget> {
                     enabled = obj.optBoolean("enabled", true),
                     showHeader = obj.optBoolean("showHeader", true),
                     autoCollapse = obj.optBoolean("autoCollapse", false),
-                    pinnedAtTop = obj.optBoolean("pinnedAtTop", false)
+                    pinnedAtTop = obj.optBoolean("pinnedAtTop", false),
+                    isCanvasGrid = isCanvasGrid,
+                    gridColumns = gridColumns,
+                    gridRows = gridRows,
+                    cellHeightDp = cellHeightDp,
+                    canvasIcons = parsedIcons
                 )
             )
         }
@@ -726,7 +784,7 @@ internal fun smartHubWidgetsToJson(
 ): JSONArray {
     val arr = JSONArray()
     widgets.forEach { w ->
-        if (w.slots.isEmpty()) return@forEach
+        if (!w.isCanvasGrid && w.slots.isEmpty()) return@forEach
         val slotsArr = JSONArray()
         w.slots.forEach { slot ->
             val provider = slot.providerComponent ?: resolveProvider?.invoke(slot.appWidgetId)
@@ -741,6 +799,12 @@ internal fun smartHubWidgetsToJson(
                 put("heightDp", slot.heightDp.coerceIn(SmartHubWidgetSlotConfig.MIN_HEIGHT_DP, SmartHubWidgetSlotConfig.MAX_HEIGHT_DP))
                 if (slot.removePadding != null) {
                     put("removePadding", slot.removePadding)
+                }
+                if (w.isCanvasGrid) {
+                    put("col", slot.col)
+                    put("row", slot.row)
+                    put("colSpan", slot.colSpan)
+                    put("rowSpan", slot.rowSpan)
                 }
             }
             slotsArr.put(sObj)
@@ -759,6 +823,28 @@ internal fun smartHubWidgetsToJson(
             }
             if (w.pinnedAtTop) {
                 put("pinnedAtTop", true)
+            }
+            if (w.isCanvasGrid) {
+                put("isCanvasGrid", true)
+                put("gridColumns", w.gridColumns.coerceIn(SmartHubCanvasConfig.MIN_COLUMNS, SmartHubCanvasConfig.MAX_COLUMNS))
+                put("gridRows", w.gridRows.coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS))
+                put("cellHeightDp", w.cellHeightDp.coerceIn(SmartHubCanvasConfig.MIN_CELL_HEIGHT_DP, SmartHubCanvasConfig.MAX_CELL_HEIGHT_DP))
+                if (w.canvasIcons.isNotEmpty()) {
+                    val iconsArr = JSONArray()
+                    w.canvasIcons.forEach { icon ->
+                        iconsArr.put(
+                            JSONObject().apply {
+                                put("id", icon.id)
+                                put("token", icon.token)
+                                put("col", icon.col)
+                                put("row", icon.row)
+                                put("colSpan", icon.colSpan)
+                                put("rowSpan", icon.rowSpan)
+                            }
+                        )
+                    }
+                    put("canvasIcons", iconsArr)
+                }
             }
         }
         arr.put(obj)

@@ -362,7 +362,11 @@ fun NotificationCardHubConfigDialog(
                                             color = palette.textPrimary
                                         )
                                         Text(
-                                            text = if (hw.slots.size == 1) "Widget container • ${hw.slots.first().heightDp}dp" else "Widget container • ${hw.slots.size} widgets",
+                                            text = when {
+                                                hw.isCanvasGrid -> "Free-Grid Canvas • ${hw.gridColumns}×${hw.gridRows} (${hw.slots.size}w, ${hw.canvasIcons.size} icons)"
+                                                hw.slots.size == 1 -> "Widget container • ${hw.slots.first().heightDp}dp"
+                                                else -> "Widget container • ${hw.slots.size} widgets"
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = palette.textMuted
                                         )

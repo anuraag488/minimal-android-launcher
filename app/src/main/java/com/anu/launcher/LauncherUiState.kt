@@ -137,6 +137,7 @@ internal class LauncherUiState {
     var activeWidgetAzPadOverlay by mutableStateOf<ActiveAzPadOverlayState?>(null)
     var resizingWidgetId by mutableStateOf<String?>(null)
     var editingSmartHubWidgetId by mutableStateOf<String?>(null)
+    var pickingCanvasIconsContainerId by mutableStateOf<String?>(null)
     var widgetMenuTargetId by mutableStateOf<String?>(null)
 
     var activeDrag by mutableStateOf<ActiveDrag?>(null)

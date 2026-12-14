@@ -911,8 +911,16 @@ private fun LauncherNotificationDialogsHost(
             onAddThirdPartyWidget = {
                 ui.widgetPickerDestination = WidgetDestination.SmartHubTarget
             },
+            onCreateSmartHubCanvas = {
+                val created = stateHolder.createSmartHubCanvas()
+                ui.editingSmartHubWidgetId = "canvas:${created.id}"
+                callbacks.onShowToast("Added '${created.title}' Free-Grid Canvas")
+            },
             onAddWidgetToHubContainer = { containerId ->
                 ui.widgetPickerDestination = WidgetDestination.SmartHubContainerTarget(containerId)
+            },
+            onAddIconsToHubCanvas = { containerId ->
+                ui.pickingCanvasIconsContainerId = containerId
             },
             onUpdateHubWidget = { updated ->
                 stateHolder.updateSmartHubWidget(updated)
@@ -1026,6 +1034,69 @@ private fun LauncherNotificationDialogsHost(
                     )
                     ui.configuringNotificationCardId = null
                     callbacks.onShowToast("Updated Smart Hub configuration")
+                }
+            )
+        }
+    }
+
+    ui.pickingCanvasIconsContainerId?.let { canvasId ->
+        val canvasWidget = launcherState.smartHubWidgets.firstOrNull { it.id == canvasId && it.isCanvasGrid }
+        if (canvasWidget == null) {
+            ui.pickingCanvasIconsContainerId = null
+        } else {
+            val placedApps = remember(canvasWidget.canvasIcons) {
+                canvasWidget.canvasIcons.filter { it.token.startsWith("app:") }
+                    .mapTo(HashSet()) { it.token.removePrefix("app:") }
+            }
+            val placedShortcuts = remember(canvasWidget.canvasIcons) {
+                canvasWidget.canvasIcons.filter { it.token.startsWith("shortcut:") }
+                    .mapTo(HashSet()) { it.token.removePrefix("shortcut:") }
+            }
+            val placedContacts = remember(canvasWidget.canvasIcons) {
+                canvasWidget.canvasIcons.filter { it.token.startsWith("contact:") }
+                    .mapTo(HashSet()) { it.token.removePrefix("contact:") }
+            }
+            val placedFolders = remember(canvasWidget.canvasIcons) {
+                canvasWidget.canvasIcons.filter { it.token.startsWith("folder:") }
+                    .mapTo(HashSet()) { it.token.removePrefix("folder:") }
+            }
+            DrawerItemPickerDialog(
+                title = "Add icons to '${canvasWidget.title}'",
+                launcherState = launcherState,
+                allApps = ui.allApps,
+                appsByKey = appsByKey,
+                appIconByPackage = appIconByPackage,
+                shortcutIcons = ui.shortcutIcons,
+                cachedContactPhotos = ui.cachedContactPhotos,
+                notifiedAppKeys = LocalNotifiedAppKeys.current,
+                initialName = null,
+                editingFolderId = null,
+                allowSmartFolders = true,
+                alreadyPlacedAppKeys = placedApps,
+                alreadyPlacedShortcutIds = placedShortcuts,
+                alreadyPlacedContactKeys = placedContacts,
+                alreadyPlacedFolderIds = placedFolders,
+                alreadyPlacedBadgeText = "In canvas",
+                requireNonEmptySelection = true,
+                confirmLabel = "Add",
+                autoSelectTokenEvent = ui.pickerAutoSelectToken,
+                onCreateShortcutClick = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
+                onCreateContactClick = { ui.contactPickerDestination = PinDestination.DrawerTarget },
+                onDismiss = { ui.pickingCanvasIconsContainerId = null },
+                onConfirm = { _, selection ->
+                    ui.pickingCanvasIconsContainerId = null
+                    val added = stateHolder.addIconsToSmartHubCanvas(
+                        containerId = canvasId,
+                        appKeys = selection.appKeys,
+                        shortcutIds = selection.shortcutIds,
+                        contactLookupKeys = selection.contactLookupKeys,
+                        folderIds = selection.folderIds
+                    )
+                    if (added > 0) {
+                        callbacks.onShowToast("Added $added icon${if (added == 1) "" else "s"} to '${canvasWidget.title}'")
+                    } else {
+                        callbacks.onShowToast("No free space left in '${canvasWidget.title}'")
+                    }
                 }
             )
         }

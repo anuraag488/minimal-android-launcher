@@ -1350,38 +1350,83 @@ fun BuiltInNotificationCard(
                                         }
                                     }
                             ) {
-                                SmartHubAppWidgetCard(
-                                    hubWidget = hubWidget,
-                                    appWidgetHost = appWidgetHost,
-                                    appWidgetManager = appWidgetManager,
-                                    cardCornerRadius = innerRadius,
-                                    cardId = item.id,
-                                    editingSlotToken = quickHub.editingSmartHubWidgetId,
-                                    onSetEditingSlotToken = { tok -> quickHub.onSetEditingSmartHubWidgetId(tok) },
-                                    defaultPaddingDp = quickHub.launcherState.settings.widgetPaddingDp,
-                                    onLongPressCard = onLongPressCard,
-                                    onAddWidgetToContainer = {
-                                        quickHub.onAddWidgetToSmartHubContainer(hubWidget.id)
-                                    },
-                                    onResizeSlotDeltaDp = { slotId, delta ->
-                                        quickHub.onResizeSmartHubWidgetSlot(hubWidget.id, slotId, delta)
-                                    },
-                                    onCycleSlotWidth = { slotId, nextSpan ->
-                                        quickHub.onCycleSmartHubWidgetSlotWidth(hubWidget.id, slotId, nextSpan)
-                                    },
-                                    onWidgetSettingsClick = { appWidgetId ->
-                                        quickHub.onOpenSmartHubWidgetSettings(appWidgetId)
-                                    },
-                                    onToggleSlotRemovePadding = { slotId ->
-                                        quickHub.onToggleSmartHubWidgetSlotPadding(hubWidget.id, slotId)
-                                    },
-                                    onRebindSlotClick = { slot ->
-                                        quickHub.onRebindSmartHubWidgetSlot(hubWidget.id, slot)
-                                    },
-                                    onRemoveSlot = { slotId ->
-                                        quickHub.onDeleteSmartHubWidgetSlot(hubWidget.id, slotId)
-                                    }
-                                )
+                                if (hubWidget.isCanvasGrid) {
+                                    SmartHubCanvasCard(
+                                        hubWidget = hubWidget,
+                                        bridge = quickHub,
+                                        appWidgetHost = appWidgetHost,
+                                        appWidgetManager = appWidgetManager,
+                                        cardCornerRadius = innerRadius,
+                                        cardId = item.id,
+                                        editingSlotToken = quickHub.editingSmartHubWidgetId,
+                                        onSetEditingSlotToken = { tok -> quickHub.onSetEditingSmartHubWidgetId(tok) },
+                                        defaultPaddingDp = quickHub.launcherState.settings.widgetPaddingDp,
+                                        onLongPressCard = onLongPressCard,
+                                        onAddWidgetToContainer = {
+                                            quickHub.onAddWidgetToSmartHubContainer(hubWidget.id)
+                                        },
+                                        onAddIconsToCanvas = {
+                                            quickHub.onAddIconsToSmartHubCanvas(hubWidget.id)
+                                        },
+                                        onMoveOrResizeCanvasWidget = { slotId, newRect ->
+                                            quickHub.onMoveOrResizeSmartHubCanvasWidget(hubWidget.id, slotId, newRect)
+                                        },
+                                        onMoveCanvasIcon = { iconId, targetCol, targetRow ->
+                                            quickHub.onMoveSmartHubCanvasIcon(hubWidget.id, iconId, targetCol, targetRow)
+                                        },
+                                        onDeleteCanvasIcon = { iconId ->
+                                            quickHub.onDeleteSmartHubCanvasIcon(hubWidget.id, iconId)
+                                        },
+                                        onUpdateCanvasGridSize = { cols, rows, cellH ->
+                                            quickHub.onUpdateSmartHubCanvasGridSize(hubWidget.id, cols, rows, cellH)
+                                        },
+                                        onWidgetSettingsClick = { appWidgetId ->
+                                            quickHub.onOpenSmartHubWidgetSettings(appWidgetId)
+                                        },
+                                        onToggleSlotRemovePadding = { slotId ->
+                                            quickHub.onToggleSmartHubWidgetSlotPadding(hubWidget.id, slotId)
+                                        },
+                                        onRebindSlotClick = { slot ->
+                                            quickHub.onRebindSmartHubWidgetSlot(hubWidget.id, slot)
+                                        },
+                                        onRemoveSlot = { slotId ->
+                                            quickHub.onDeleteSmartHubWidgetSlot(hubWidget.id, slotId)
+                                        }
+                                    )
+                                } else {
+                                    SmartHubAppWidgetCard(
+                                        hubWidget = hubWidget,
+                                        appWidgetHost = appWidgetHost,
+                                        appWidgetManager = appWidgetManager,
+                                        cardCornerRadius = innerRadius,
+                                        cardId = item.id,
+                                        editingSlotToken = quickHub.editingSmartHubWidgetId,
+                                        onSetEditingSlotToken = { tok -> quickHub.onSetEditingSmartHubWidgetId(tok) },
+                                        defaultPaddingDp = quickHub.launcherState.settings.widgetPaddingDp,
+                                        onLongPressCard = onLongPressCard,
+                                        onAddWidgetToContainer = {
+                                            quickHub.onAddWidgetToSmartHubContainer(hubWidget.id)
+                                        },
+                                        onResizeSlotDeltaDp = { slotId, delta ->
+                                            quickHub.onResizeSmartHubWidgetSlot(hubWidget.id, slotId, delta)
+                                        },
+                                        onCycleSlotWidth = { slotId, nextSpan ->
+                                            quickHub.onCycleSmartHubWidgetSlotWidth(hubWidget.id, slotId, nextSpan)
+                                        },
+                                        onWidgetSettingsClick = { appWidgetId ->
+                                            quickHub.onOpenSmartHubWidgetSettings(appWidgetId)
+                                        },
+                                        onToggleSlotRemovePadding = { slotId ->
+                                            quickHub.onToggleSmartHubWidgetSlotPadding(hubWidget.id, slotId)
+                                        },
+                                        onRebindSlotClick = { slot ->
+                                            quickHub.onRebindSmartHubWidgetSlot(hubWidget.id, slot)
+                                        },
+                                        onRemoveSlot = { slotId ->
+                                            quickHub.onDeleteSmartHubWidgetSlot(hubWidget.id, slotId)
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1985,49 +2030,96 @@ fun BuiltInNotificationCard(
                                 if (hubWidget != null) {
                                     val widgetKey = "hub_widget_${hubWidget.id}"
                                     item(key = widgetKey) {
-                                        SmartHubAppWidgetCard(
-                                            hubWidget = hubWidget,
-                                            appWidgetHost = appWidgetHost,
-                                            appWidgetManager = appWidgetManager,
-                                            cardCornerRadius = innerRadius,
-                                            cardId = item.id,
-                                            editingSlotToken = quickHub.editingSmartHubWidgetId,
-                                            onSetEditingSlotToken = { tok -> quickHub.onSetEditingSmartHubWidgetId(tok) },
-                                            defaultPaddingDp = quickHub.launcherState.settings.widgetPaddingDp,
-                                            onLongPressCard = onLongPressCard,
-                                            onAddWidgetToContainer = {
-                                                quickHub.onAddWidgetToSmartHubContainer(hubWidget.id)
-                                            },
-                                            onResizeSlotDeltaDp = { slotId, delta ->
-                                                quickHub.onResizeSmartHubWidgetSlot(hubWidget.id, slotId, delta)
-                                            },
-                                            onCycleSlotWidth = { slotId, nextSpan ->
-                                                quickHub.onCycleSmartHubWidgetSlotWidth(hubWidget.id, slotId, nextSpan)
-                                            },
-                                            onWidgetSettingsClick = { appWidgetId ->
-                                                quickHub.onOpenSmartHubWidgetSettings(appWidgetId)
-                                            },
-                                            onToggleSlotRemovePadding = { slotId ->
-                                                quickHub.onToggleSmartHubWidgetSlotPadding(hubWidget.id, slotId)
-                                            },
-                                            onRebindSlotClick = { slot ->
-                                                quickHub.onRebindSmartHubWidgetSlot(hubWidget.id, slot)
-                                            },
-                                            onRemoveSlot = { slotId ->
-                                                quickHub.onDeleteSmartHubWidgetSlot(hubWidget.id, slotId)
-                                            },
-                                            stickyScrollPastTopPx = if (behavior.stickyContainerHeaders) {
-                                                {
-                                                    lazyItemScrolledPastPx(
-                                                        listState = notifListState,
-                                                        itemKey = widgetKey,
-                                                        extraTopInsetPx = pageStickyIntoNotifListPx
-                                                    )
-                                                }
-                                            } else {
-                                                null
+                                        val widgetStickyScroll: (() -> Float)? = if (behavior.stickyContainerHeaders) {
+                                            {
+                                                lazyItemScrolledPastPx(
+                                                    listState = notifListState,
+                                                    itemKey = widgetKey,
+                                                    extraTopInsetPx = pageStickyIntoNotifListPx
+                                                )
                                             }
-                                        )
+                                        } else {
+                                            null
+                                        }
+                                        if (hubWidget.isCanvasGrid) {
+                                            SmartHubCanvasCard(
+                                                hubWidget = hubWidget,
+                                                bridge = quickHub,
+                                                appWidgetHost = appWidgetHost,
+                                                appWidgetManager = appWidgetManager,
+                                                cardCornerRadius = innerRadius,
+                                                cardId = item.id,
+                                                editingSlotToken = quickHub.editingSmartHubWidgetId,
+                                                onSetEditingSlotToken = { tok -> quickHub.onSetEditingSmartHubWidgetId(tok) },
+                                                defaultPaddingDp = quickHub.launcherState.settings.widgetPaddingDp,
+                                                onLongPressCard = onLongPressCard,
+                                                onAddWidgetToContainer = {
+                                                    quickHub.onAddWidgetToSmartHubContainer(hubWidget.id)
+                                                },
+                                                onAddIconsToCanvas = {
+                                                    quickHub.onAddIconsToSmartHubCanvas(hubWidget.id)
+                                                },
+                                                onMoveOrResizeCanvasWidget = { slotId, newRect ->
+                                                    quickHub.onMoveOrResizeSmartHubCanvasWidget(hubWidget.id, slotId, newRect)
+                                                },
+                                                onMoveCanvasIcon = { iconId, targetCol, targetRow ->
+                                                    quickHub.onMoveSmartHubCanvasIcon(hubWidget.id, iconId, targetCol, targetRow)
+                                                },
+                                                onDeleteCanvasIcon = { iconId ->
+                                                    quickHub.onDeleteSmartHubCanvasIcon(hubWidget.id, iconId)
+                                                },
+                                                onUpdateCanvasGridSize = { cols, rows, cellH ->
+                                                    quickHub.onUpdateSmartHubCanvasGridSize(hubWidget.id, cols, rows, cellH)
+                                                },
+                                                onWidgetSettingsClick = { appWidgetId ->
+                                                    quickHub.onOpenSmartHubWidgetSettings(appWidgetId)
+                                                },
+                                                onToggleSlotRemovePadding = { slotId ->
+                                                    quickHub.onToggleSmartHubWidgetSlotPadding(hubWidget.id, slotId)
+                                                },
+                                                onRebindSlotClick = { slot ->
+                                                    quickHub.onRebindSmartHubWidgetSlot(hubWidget.id, slot)
+                                                },
+                                                onRemoveSlot = { slotId ->
+                                                    quickHub.onDeleteSmartHubWidgetSlot(hubWidget.id, slotId)
+                                                },
+                                                stickyScrollPastTopPx = widgetStickyScroll
+                                            )
+                                        } else {
+                                            SmartHubAppWidgetCard(
+                                                hubWidget = hubWidget,
+                                                appWidgetHost = appWidgetHost,
+                                                appWidgetManager = appWidgetManager,
+                                                cardCornerRadius = innerRadius,
+                                                cardId = item.id,
+                                                editingSlotToken = quickHub.editingSmartHubWidgetId,
+                                                onSetEditingSlotToken = { tok -> quickHub.onSetEditingSmartHubWidgetId(tok) },
+                                                defaultPaddingDp = quickHub.launcherState.settings.widgetPaddingDp,
+                                                onLongPressCard = onLongPressCard,
+                                                onAddWidgetToContainer = {
+                                                    quickHub.onAddWidgetToSmartHubContainer(hubWidget.id)
+                                                },
+                                                onResizeSlotDeltaDp = { slotId, delta ->
+                                                    quickHub.onResizeSmartHubWidgetSlot(hubWidget.id, slotId, delta)
+                                                },
+                                                onCycleSlotWidth = { slotId, nextSpan ->
+                                                    quickHub.onCycleSmartHubWidgetSlotWidth(hubWidget.id, slotId, nextSpan)
+                                                },
+                                                onWidgetSettingsClick = { appWidgetId ->
+                                                    quickHub.onOpenSmartHubWidgetSettings(appWidgetId)
+                                                },
+                                                onToggleSlotRemovePadding = { slotId ->
+                                                    quickHub.onToggleSmartHubWidgetSlotPadding(hubWidget.id, slotId)
+                                                },
+                                                onRebindSlotClick = { slot ->
+                                                    quickHub.onRebindSmartHubWidgetSlot(hubWidget.id, slot)
+                                                },
+                                                onRemoveSlot = { slotId ->
+                                                    quickHub.onDeleteSmartHubWidgetSlot(hubWidget.id, slotId)
+                                                },
+                                                stickyScrollPastTopPx = widgetStickyScroll
+                                            )
+                                        }
                                     }
                                 }
                             }
