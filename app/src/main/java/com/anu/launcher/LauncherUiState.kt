@@ -153,6 +153,7 @@ internal class LauncherUiState {
     var editingSmartHubWidgetId by mutableStateOf<String?>(null)
     var pickingCanvasIconsContainerId by mutableStateOf<String?>(null)
     var widgetMenuTargetId by mutableStateOf<String?>(null)
+    var widgetMenuSmartHubContainerToken by mutableStateOf<String?>(null)
     var canvasWidgetMenuTarget by mutableStateOf<CanvasWidgetMenuTarget?>(null)
 
     var activeDrag by mutableStateOf<ActiveDrag?>(null)
@@ -284,6 +285,7 @@ internal class LauncherUiState {
         shortcutMenuTarget = null
         contactMenuTarget = null
         widgetMenuTargetId = null
+        widgetMenuSmartHubContainerToken = null
         canvasWidgetMenuTarget = null
     }
 

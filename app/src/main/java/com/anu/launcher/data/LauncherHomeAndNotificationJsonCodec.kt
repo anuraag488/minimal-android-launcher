@@ -804,8 +804,46 @@ internal fun parseSmartHubWidgetsJson(arr: JSONArray?): List<SmartHubWidget> {
                 }
             }
             if (!isCanvasGrid && parsedSlots.isEmpty()) continue
+            val migratedSlots = if (isCanvasGrid) {
+                parsedSlots
+            } else {
+                var curCol = 0
+                var curRow = 0
+                var curRowMaxSpan = 0
+                val maxAllowedSubRows = SmartHubCanvasConfig.MAX_ROWS * SmartHubCanvasConfig.SUBGRID_SCALE
+                parsedSlots.map { slot ->
+                    val wSpan = ((SmartHubWidgetSlotConfig.sanitizeWidthSpan(slot.widthSpan).toFloat() / SmartHubWidgetSlotConfig.ROW_UNITS) * maxSubCols)
+                        .toInt()
+                        .coerceIn(SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN, maxSubCols)
+                    val rSpan = ((slot.heightDp.toFloat() / cellHeightDp.coerceAtLeast(40)) * SmartHubCanvasConfig.SUBGRID_SCALE)
+                        .toInt()
+                        .coerceIn(SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN, maxAllowedSubRows)
+                    if (curCol + wSpan > maxSubCols) {
+                        curCol = 0
+                        curRow += curRowMaxSpan.coerceAtLeast(SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN)
+                        curRowMaxSpan = 0
+                    }
+                    val safeRow = curRow.coerceIn(0, (maxAllowedSubRows - rSpan).coerceAtLeast(0))
+                    val placedSlot = slot.copy(
+                        col = curCol,
+                        row = safeRow,
+                        colSpan = wSpan,
+                        rowSpan = rSpan
+                    )
+                    curCol += wSpan
+                    if (rSpan > curRowMaxSpan) curRowMaxSpan = rSpan
+                    placedSlot
+                }
+            }
+            val migratedGridRows = if (isCanvasGrid) {
+                gridRows
+            } else {
+                val maxSubR = migratedSlots.maxOfOrNull { it.row + it.rowSpan } ?: (SmartHubCanvasConfig.DEFAULT_ROWS * SmartHubCanvasConfig.SUBGRID_SCALE)
+                ((maxSubR + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
+                    .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+            }
             val title = obj.optString("title").ifBlank {
-                if (isCanvasGrid) "Canvas" else parsedSlots.firstOrNull()?.label ?: "Widget"
+                if (isCanvasGrid) "Canvas" else migratedSlots.firstOrNull()?.label ?: "Canvas"
             }
             val removePadding = if (obj.has("removePadding") && !obj.isNull("removePadding")) {
                 obj.optBoolean("removePadding")
@@ -816,16 +854,16 @@ internal fun parseSmartHubWidgetsJson(arr: JSONArray?): List<SmartHubWidget> {
                 SmartHubWidget(
                     id = id,
                     title = title,
-                    slots = parsedSlots,
+                    slots = migratedSlots,
                     removePadding = removePadding,
                     enabled = obj.optBoolean("enabled", true),
                     showHeader = obj.optBoolean("showHeader", true),
                     autoCollapse = obj.optBoolean("autoCollapse", false),
                     pinnedAtTop = obj.optBoolean("pinnedAtTop", false),
-                    isCanvasGrid = isCanvasGrid,
-                    dynamicCanvasHeight = dynamicCanvasHeight,
+                    isCanvasGrid = true,
+                    dynamicCanvasHeight = if (isCanvasGrid) dynamicCanvasHeight else true,
                     gridColumns = gridColumns,
-                    gridRows = gridRows,
+                    gridRows = migratedGridRows,
                     cellHeightDp = cellHeightDp,
                     canvasIcons = parsedIcons
                 )

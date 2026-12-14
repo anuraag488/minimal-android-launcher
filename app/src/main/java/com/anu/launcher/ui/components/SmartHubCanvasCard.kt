@@ -370,20 +370,15 @@ internal fun SmartHubCanvasCard(
                                 )
                             }
                         }
-                        IconButton(
-                            onClick = {
+                        ConfirmableDangerIconButton(
+                            contentDescription = "Remove widget",
+                            iconSize = 15.dp,
+                            buttonSize = 26.dp,
+                            onConfirm = {
                                 onSetEditingSlotToken("canvas:${hubWidget.id}")
                                 onRemoveSlot(selectedWidget.id)
-                            },
-                            modifier = Modifier.size(26.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_delete),
-                                contentDescription = "Remove widget",
-                                tint = palette.danger,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
+                            }
+                        )
                     }
                 }
             } else if (selectedIcon != null) {
@@ -405,20 +400,15 @@ internal fun SmartHubCanvasCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    IconButton(
-                        onClick = {
+                    ConfirmableDangerIconButton(
+                        contentDescription = "Remove icon",
+                        iconSize = 15.dp,
+                        buttonSize = 26.dp,
+                        onConfirm = {
                             onSetEditingSlotToken("canvas:${hubWidget.id}")
                             onDeleteCanvasIcon(selectedIcon.id)
-                        },
-                        modifier = Modifier.size(26.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_delete),
-                            contentDescription = "Remove icon",
-                            tint = palette.danger,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
+                        }
+                    )
                 }
             } else {
                 Text(
@@ -502,6 +492,13 @@ internal fun SmartHubCanvasCard(
                             if (isCanvasEditing) {
                                 detectTapGestures(
                                     onTap = { onSetEditingSlotToken("canvas:${hubWidget.id}") }
+                                )
+                            } else {
+                                detectTapGestures(
+                                    onLongPress = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onLongPressCard()
+                                    }
                                 )
                             }
                         }

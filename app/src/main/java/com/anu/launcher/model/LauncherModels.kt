@@ -1529,7 +1529,7 @@ data class SmartHubWidget(
     val showHeader: Boolean = true,
     val autoCollapse: Boolean = false,
     val pinnedAtTop: Boolean = false,
-    val isCanvasGrid: Boolean = false,
+    val isCanvasGrid: Boolean = true,
     val dynamicCanvasHeight: Boolean = true,
     val gridColumns: Int = SmartHubCanvasConfig.DEFAULT_COLUMNS,
     val gridRows: Int = SmartHubCanvasConfig.DEFAULT_ROWS,

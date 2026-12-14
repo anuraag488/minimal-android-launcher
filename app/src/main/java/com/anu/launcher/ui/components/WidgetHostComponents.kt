@@ -514,14 +514,12 @@ fun FolderWidgetCard(
                             modifier = Modifier.size(16.dp)
                         )
                     }
-                    IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_delete),
-                            contentDescription = "Remove widget",
-                            tint = palette.danger,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    ConfirmableDangerIconButton(
+                        contentDescription = "Remove widget",
+                        iconSize = 16.dp,
+                        buttonSize = 28.dp,
+                        onConfirm = onRemove
+                    )
                     IconButton(onClick = onFinishEdit, modifier = Modifier.size(28.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_check),
@@ -553,14 +551,12 @@ fun FolderWidgetCard(
                         color = if (canRestore) palette.primary else palette.textSecondary
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_delete),
-                            contentDescription = "Remove",
-                            tint = palette.danger,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    ConfirmableDangerIconButton(
+                        contentDescription = "Remove widget",
+                        iconSize = 16.dp,
+                        buttonSize = 28.dp,
+                        onConfirm = onRemove
+                    )
                 }
             }
         } else {

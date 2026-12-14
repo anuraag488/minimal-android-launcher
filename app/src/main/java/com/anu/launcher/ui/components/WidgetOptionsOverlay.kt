@@ -44,6 +44,10 @@ fun WidgetOptionsOverlay(
     onTogglePadding: (() -> Unit)? = null,
     onMoveToFolder: (() -> Unit)? = null,
     onRestoreWidget: (() -> Unit)? = null,
+    editContainerLabel: String? = null,
+    onEditContainer: (() -> Unit)? = null,
+    removeContainerLabel: String? = null,
+    onRemoveContainer: (() -> Unit)? = null,
     onRemove: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -112,6 +116,17 @@ fun WidgetOptionsOverlay(
                 ) {
                     onDismiss()
                     onResizeAndMove()
+                }
+
+                if (onEditContainer != null && !editContainerLabel.isNullOrBlank()) {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_edit,
+                        label = editContainerLabel,
+                        tint = palette.primary
+                    ) {
+                        onDismiss()
+                        onEditContainer()
+                    }
                 }
 
                 if (onCustomizeHubWidget != null) {
@@ -202,10 +217,25 @@ fun WidgetOptionsOverlay(
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
 
+                if (onRemoveContainer != null && !removeContainerLabel.isNullOrBlank()) {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_close,
+                        label = removeContainerLabel,
+                        tint = palette.warning,
+                        requireDoubleConfirm = true,
+                        confirmLabel = "Tap again to remove"
+                    ) {
+                        onDismiss()
+                        onRemoveContainer()
+                    }
+                }
+
                 ActionMenuRow(
                     iconRes = R.drawable.ic_delete,
                     label = "Remove widget",
-                    tint = palette.danger
+                    tint = palette.danger,
+                    requireDoubleConfirm = true,
+                    confirmLabel = "Tap again to remove"
                 ) {
                     onDismiss()
                     onRemove()

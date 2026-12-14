@@ -857,18 +857,33 @@ class LauncherStateHolder(
         providerComponent: String?
     ): SmartHubWidget {
         val cleanTitle = title.trim().ifEmpty { "Widget" }
+        val clampedH = heightDp.coerceIn(SmartHubWidgetSlotConfig.MIN_HEIGHT_DP, SmartHubWidgetSlotConfig.MAX_HEIGHT_DP)
+        val subCols = SmartHubCanvasConfig.DEFAULT_COLUMNS * SmartHubCanvasConfig.SUBGRID_SCALE
+        val rowSpan = ((clampedH.toFloat() / SmartHubCanvasConfig.DEFAULT_CELL_HEIGHT_DP) * SmartHubCanvasConfig.SUBGRID_SCALE)
+            .roundToInt()
+            .coerceIn(SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN, SmartHubCanvasConfig.MAX_ROWS * SmartHubCanvasConfig.SUBGRID_SCALE)
+        val initGridRows = ((rowSpan + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
+            .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
         val slot = SmartHubWidgetSlot(
             id = UUID.randomUUID().toString(),
             label = cleanTitle,
             appWidgetId = appWidgetId,
             providerComponent = providerComponent,
             widthSpan = SmartHubWidgetSlotConfig.ROW_UNITS,
-            heightDp = heightDp.coerceIn(SmartHubWidgetSlotConfig.MIN_HEIGHT_DP, SmartHubWidgetSlotConfig.MAX_HEIGHT_DP)
+            heightDp = clampedH,
+            col = 0,
+            row = 0,
+            colSpan = subCols,
+            rowSpan = rowSpan
         )
         val hw = SmartHubWidget(
             id = UUID.randomUUID().toString(),
             title = cleanTitle,
-            slots = listOf(slot)
+            slots = listOf(slot),
+            isCanvasGrid = true,
+            dynamicCanvasHeight = true,
+            gridColumns = SmartHubCanvasConfig.DEFAULT_COLUMNS,
+            gridRows = initGridRows
         )
         update { current ->
             val nextWidgets = current.smartHubWidgets + hw

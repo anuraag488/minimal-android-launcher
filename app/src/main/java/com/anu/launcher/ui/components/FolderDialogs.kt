@@ -895,7 +895,9 @@ fun FolderOptionsOverlay(
                     ActionMenuRow(
                         iconRes = R.drawable.ic_close,
                         label = "Remove",
-                        tint = palette.warning
+                        tint = palette.warning,
+                        requireDoubleConfirm = true,
+                        confirmLabel = "Tap again to remove"
                     ) {
                         onDismiss()
                         onRemoveFromParentFolder()
@@ -923,7 +925,9 @@ fun FolderOptionsOverlay(
                         ActionMenuRow(
                             iconRes = R.drawable.ic_close,
                             label = unlinkLabel,
-                            tint = palette.warning
+                            tint = palette.warning,
+                            requireDoubleConfirm = true,
+                            confirmLabel = "Tap again to remove"
                         ) { onDismiss(); onUnlinkCurrent() }
                     }
                     if (onToggleHideInDrawer != null) {
@@ -963,7 +967,9 @@ fun FolderOptionsOverlay(
                     ActionMenuRow(
                         iconRes = R.drawable.ic_delete,
                         label = "Delete",
-                        tint = palette.danger
+                        tint = palette.danger,
+                        requireDoubleConfirm = true,
+                        confirmLabel = "Tap again to delete"
                     ) {
                         onDismiss()
                         onDeleteEverywhere()

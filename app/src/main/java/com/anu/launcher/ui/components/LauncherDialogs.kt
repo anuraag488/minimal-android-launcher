@@ -3,7 +3,9 @@ package com.anu.launcher.ui.components
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +40,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.onSizeChanged
@@ -369,7 +373,9 @@ fun AppLongPressMenuOverlay(
                                 QuickIconActionSpec(
                                     iconRes = if (isOnHomeContext) R.drawable.ic_close else R.drawable.ic_home,
                                     label = if (isOnHomeContext) "Remove" else "To Home",
-                                    tint = palette.textPrimary,
+                                    tint = if (isOnHomeContext) palette.warning else palette.textPrimary,
+                                    requireDoubleConfirm = isOnHomeContext,
+                                    confirmLabel = "Tap again",
                                     onClick = {
                                         onPinOrRemoveHome()
                                         onDismiss()
@@ -382,6 +388,8 @@ fun AppLongPressMenuOverlay(
                                         iconRes = R.drawable.ic_remove,
                                         label = "Remove",
                                         tint = palette.warning,
+                                        requireDoubleConfirm = true,
+                                        confirmLabel = "Tap again",
                                         onClick = {
                                             onRemoveFromCurrentFolder()
                                             onDismiss()
@@ -426,6 +434,8 @@ fun AppLongPressMenuOverlay(
                                 iconRes = R.drawable.ic_delete,
                                 label = "Uninstall",
                                 tint = palette.danger,
+                                requireDoubleConfirm = true,
+                                confirmLabel = "Tap again",
                                 onClick = {
                                     onUninstall()
                                     onDismiss()
@@ -456,6 +466,8 @@ fun AppLongPressMenuOverlay(
                                         iconRes = action.iconRes,
                                         label = action.label,
                                         tint = action.tint,
+                                        requireDoubleConfirm = action.requireDoubleConfirm,
+                                        confirmLabel = action.confirmLabel,
                                         onClick = action.onClick,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -723,38 +735,170 @@ private data class QuickIconActionSpec(
     val iconRes: Int,
     val label: String,
     val tint: Color,
+    val requireDoubleConfirm: Boolean = false,
+    val confirmLabel: String = "Tap again",
     val onClick: () -> Unit
 )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun QuickIconAction(
     iconRes: Int,
     label: String,
     tint: Color = LocalLauncherPalette.current.textPrimary,
+    requireDoubleConfirm: Boolean = false,
+    confirmLabel: String = "Tap again",
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalLauncherPalette.current
+    val haptic = LocalHapticFeedback.current
+    var armed by remember(label, requireDoubleConfirm) { mutableStateOf(false) }
+    LaunchedEffect(armed) {
+        if (armed) {
+            delay(3200L)
+            armed = false
+        }
+    }
+    val effectiveTint = if (armed) palette.danger else tint
+    val shape = RoundedCornerShape(12.dp)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clip(shape)
+            .then(
+                if (armed) {
+                    Modifier
+                        .background(palette.dangerContainer.copy(alpha = 0.85f))
+                        .border(1.dp, palette.danger.copy(alpha = 0.7f), shape)
+                } else {
+                    Modifier
+                }
+            )
+            .then(
+                if (requireDoubleConfirm) {
+                    Modifier.combinedClickable(
+                        onClick = {
+                            if (armed) {
+                                armed = false
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onClick()
+                            } else {
+                                armed = true
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        },
+                        onLongClick = {
+                            armed = false
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onClick()
+                        }
+                    )
+                } else {
+                    Modifier.clickable(onClick = onClick)
+                }
+            )
             .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
             painter = painterResource(iconRes),
-            contentDescription = label,
-            tint = tint,
+            contentDescription = if (armed) confirmLabel else label,
+            tint = effectiveTint,
             modifier = Modifier.size(20.dp)
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = label,
+            text = if (armed) confirmLabel else label,
             style = MaterialTheme.typography.labelSmall,
-            color = tint,
+            fontWeight = if (armed) FontWeight.SemiBold else FontWeight.Normal,
+            color = effectiveTint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ConfirmableDangerIconButton(
+    contentDescription: String,
+    onConfirm: () -> Unit,
+    iconSize: Dp = 16.dp,
+    buttonSize: Dp = 28.dp,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val haptic = LocalHapticFeedback.current
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(armed) {
+        if (armed) {
+            delay(3200L)
+            armed = false
+        }
+    }
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = modifier
+            .then(
+                if (armed) {
+                    Modifier
+                        .height(buttonSize)
+                        .clip(shape)
+                        .background(palette.dangerContainer)
+                        .border(1.dp, palette.danger, shape)
+                        .padding(horizontal = 7.dp)
+                } else {
+                    Modifier
+                        .size(buttonSize)
+                        .clip(shape)
+                }
+            )
+            .combinedClickable(
+                onClick = {
+                    if (armed) {
+                        armed = false
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onConfirm()
+                    } else {
+                        armed = true
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                },
+                onLongClick = {
+                    armed = false
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onConfirm()
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (armed) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_delete),
+                    contentDescription = "Tap again to confirm $contentDescription",
+                    tint = palette.danger,
+                    modifier = Modifier.size((iconSize.value - 2f).coerceAtLeast(12f).dp)
+                )
+                Text(
+                    text = "Confirm",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.danger,
+                    maxLines = 1
+                )
+            }
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.ic_delete),
+                contentDescription = contentDescription,
+                tint = palette.danger,
+                modifier = Modifier.size(iconSize)
+            )
+        }
     }
 }
 
@@ -942,33 +1086,91 @@ fun HomeBackgroundMenuDialog(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ActionMenuRow(
     iconRes: Int,
     label: String,
     tint: Color = LocalLauncherPalette.current.textPrimary,
+    requireDoubleConfirm: Boolean = false,
+    confirmLabel: String? = null,
     onClick: () -> Unit
 ) {
+    val palette = LocalLauncherPalette.current
+    val haptic = LocalHapticFeedback.current
+    var armed by remember(label, requireDoubleConfirm) { mutableStateOf(false) }
+    LaunchedEffect(armed) {
+        if (armed) {
+            delay(3200L)
+            armed = false
+        }
+    }
+    val shape = RoundedCornerShape(12.dp)
+    val effectiveTint = if (armed) palette.danger else tint
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clip(shape)
+            .then(
+                if (armed) {
+                    Modifier
+                        .background(palette.dangerContainer.copy(alpha = 0.85f))
+                        .border(1.dp, palette.danger.copy(alpha = 0.7f), shape)
+                } else {
+                    Modifier
+                }
+            )
+            .then(
+                if (requireDoubleConfirm) {
+                    Modifier.combinedClickable(
+                        onClick = {
+                            if (armed) {
+                                armed = false
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onClick()
+                            } else {
+                                armed = true
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        },
+                        onLongClick = {
+                            armed = false
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onClick()
+                        }
+                    )
+                } else {
+                    Modifier.clickable(onClick = onClick)
+                }
+            )
             .padding(horizontal = 10.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
-            tint = tint,
+            tint = effectiveTint,
             modifier = Modifier.size(20.dp)
         )
         Spacer(modifier = Modifier.width(14.dp))
         Text(
-            text = label,
-            color = tint,
-            style = MaterialTheme.typography.bodyLarge
+            text = if (armed) (confirmLabel ?: "Tap again to confirm") else label,
+            color = effectiveTint,
+            fontWeight = if (armed) FontWeight.SemiBold else FontWeight.Normal,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
+        if (requireDoubleConfirm && !armed) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "Hold / 2×",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textHint,
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -1210,7 +1412,9 @@ fun PinnedShortcutOptionsOverlay(
                             ActionMenuRow(
                                 iconRes = if (onDeleteEverywhere != null) R.drawable.ic_close else R.drawable.ic_delete,
                                 label = "Remove",
-                                tint = if (onDeleteEverywhere != null) palette.warning else palette.danger
+                                tint = if (onDeleteEverywhere != null) palette.warning else palette.danger,
+                                requireDoubleConfirm = true,
+                                confirmLabel = "Tap again to remove"
                             ) {
                                 onDismiss()
                                 onRemove()
@@ -1220,7 +1424,9 @@ fun PinnedShortcutOptionsOverlay(
                             ActionMenuRow(
                                 iconRes = R.drawable.ic_delete,
                                 label = "Delete",
-                                tint = palette.danger
+                                tint = palette.danger,
+                                requireDoubleConfirm = true,
+                                confirmLabel = "Tap again to delete"
                             ) {
                                 onDismiss()
                                 onDeleteEverywhere()
@@ -1448,7 +1654,9 @@ fun ContactOptionsOverlay(
                             ActionMenuRow(
                                 iconRes = if (onDeleteEverywhere != null) R.drawable.ic_close else R.drawable.ic_delete,
                                 label = "Remove",
-                                tint = if (onDeleteEverywhere != null) palette.warning else palette.danger
+                                tint = if (onDeleteEverywhere != null) palette.warning else palette.danger,
+                                requireDoubleConfirm = true,
+                                confirmLabel = "Tap again to remove"
                             ) {
                                 onDismiss()
                                 onRemove()
@@ -1458,7 +1666,9 @@ fun ContactOptionsOverlay(
                             ActionMenuRow(
                                 iconRes = R.drawable.ic_delete,
                                 label = "Delete",
-                                tint = palette.danger
+                                tint = palette.danger,
+                                requireDoubleConfirm = true,
+                                confirmLabel = "Tap again to delete"
                             ) {
                                 onDismiss()
                                 onDeleteEverywhere()

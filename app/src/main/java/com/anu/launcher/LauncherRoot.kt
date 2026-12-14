@@ -151,6 +151,7 @@ internal fun LauncherRoot(
             ui.resizingWidgetId = null
             ui.editingSmartHubWidgetId = null
             ui.widgetMenuTargetId = null
+            ui.widgetMenuSmartHubContainerToken = null
             ui.activeDrag = null
         }
     }
@@ -382,7 +383,10 @@ internal fun LauncherRoot(
                 ui.dismissImmediateOverlays()
             }
             ui.activeWidgetAzPadOverlay != null -> ui.activeWidgetAzPadOverlay = null
-            ui.widgetMenuTargetId != null -> ui.widgetMenuTargetId = null
+            ui.widgetMenuTargetId != null -> {
+                ui.widgetMenuTargetId = null
+                ui.widgetMenuSmartHubContainerToken = null
+            }
             ui.canvasWidgetMenuTarget != null -> ui.canvasWidgetMenuTarget = null
             ui.contactMenuTarget != null -> ui.contactMenuTarget = null
             ui.shortcutMenuTarget != null -> ui.shortcutMenuTarget = null
@@ -1423,6 +1427,10 @@ internal fun LauncherRoot(
                     slotId = slotId,
                     anchorRect = anchor
                 )
+            },
+            onLongPressSmartHubContainer = { cardId, sectionToken ->
+                ui.widgetMenuSmartHubContainerToken = sectionToken
+                ui.widgetMenuTargetId = cardId
             }
         )
     }
@@ -1596,6 +1604,7 @@ internal fun LauncherRoot(
                 } else {
                     ui.dismissImmediateOverlays()
                     ui.resizingWidgetId = null
+                    ui.widgetMenuSmartHubContainerToken = null
                     ui.widgetMenuTargetId = widgetId
                 }
             },

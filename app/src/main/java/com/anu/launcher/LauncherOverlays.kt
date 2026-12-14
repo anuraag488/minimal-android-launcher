@@ -53,6 +53,7 @@ import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.SmartFolders
+import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.components.AppLongPressMenuOverlay
@@ -1401,48 +1402,220 @@ private fun LauncherInWindowOverlaysPart3(
                         launcherState.pages.sumOf { p -> p.items.count { it is HomeItem.NotificationCard } }
                     }
                     val togglePerWidgetOverride = item.showWeatherCalendarOverride != null || hubCount > 1
+                    val pressedToken = ui.widgetMenuSmartHubContainerToken
+                    val pressedQuickContainer = pressedToken?.let { SmartHubSectionKeys.containerIdFrom(it) }
+                        ?.let { cid -> launcherState.notificationCardContainers.firstOrNull { it.id == cid } }
+                    val pressedCanvasWidget = pressedToken?.let { SmartHubSectionKeys.widgetIdFrom(it) }
+                        ?.let { wid -> launcherState.smartHubWidgets.firstOrNull { it.id == wid } }
+
+                    val editContainerLabel: String? = when {
+                        pressedQuickContainer != null -> "Edit '${pressedQuickContainer.title}'"
+                        pressedCanvasWidget != null -> "Edit '${pressedCanvasWidget.title}' canvas"
+                        pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR -> "Weather & Calendar settings"
+                        pressedToken == SmartHubSectionKeys.NOTIFICATIONS -> "Notifications settings"
+                        else -> null
+                    }
+                    val onEditContainerAction: (() -> Unit)? = when {
+                        pressedQuickContainer != null -> {
+                            {
+                                ui.isCreatingNotificationContainer = false
+                                ui.editingNotificationContainer = pressedQuickContainer
+                            }
+                        }
+                        pressedCanvasWidget != null -> {
+                            { ui.editingSmartHubWidgetId = "canvas:${pressedCanvasWidget.id}" }
+                        }
+                        pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR -> {
+                            { ui.isEditingWeatherCalendarContainer = true }
+                        }
+                        pressedToken == SmartHubSectionKeys.NOTIFICATIONS -> {
+                            { ui.isEditingNotificationsContainer = true }
+                        }
+                        else -> null
+                    }
+                    val removeContainerLabel: String? = when {
+                        pressedQuickContainer != null -> "Remove '${pressedQuickContainer.title}'"
+                        pressedCanvasWidget != null -> "Remove '${pressedCanvasWidget.title}'"
+                        pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR -> "Remove Weather & Calendar"
+                        pressedToken == SmartHubSectionKeys.NOTIFICATIONS -> "Remove Notifications"
+                        else -> null
+                    }
+                    val onRemoveContainerAction: (() -> Unit)? = when {
+                        pressedQuickContainer != null -> {
+                            {
+                                val cid = pressedQuickContainer.id
+                                if (item.enabledContainerIdsOverride != null || hubCount > 1) {
+                                    val baseIds = item.enabledContainerIdsOverride
+                                        ?: launcherState.notificationCardContainers.filter { it.enabled }.map { it.id }
+                                    stateHolder.updateNotificationCardOverrides(
+                                        itemId = item.id,
+                                        showNotificationsOverride = item.showNotificationsOverride,
+                                        showWeatherCalendarOverride = item.showWeatherCalendarOverride,
+                                        pinWeatherCalendarOverride = item.pinWeatherCalendarOverride,
+                                        searchPositionOverride = item.searchPositionOverride,
+                                        enabledContainerIdsOverride = baseIds.filterNot { it == cid },
+                                        enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride,
+                                        pinNotificationsOverride = item.pinNotificationsOverride,
+                                        showCardHeaderOverride = item.showCardHeaderOverride,
+                                        hideCardBackgroundOverride = item.hideCardBackgroundOverride,
+                                        sectionOrderOverride = item.sectionOrderOverride,
+                                        notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
+                                        notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
+                                    )
+                                    callbacks.onShowToast("Removed '${pressedQuickContainer.title}' from this Smart Hub")
+                                } else {
+                                    stateHolder.deleteNotificationCardContainer(cid)
+                                    callbacks.onShowToast("Removed '${pressedQuickContainer.title}' container")
+                                }
+                            }
+                        }
+                        pressedCanvasWidget != null -> {
+                            {
+                                val wid = pressedCanvasWidget.id
+                                if (ui.editingSmartHubWidgetId?.contains(wid) == true) {
+                                    ui.editingSmartHubWidgetId = null
+                                }
+                                if (item.enabledHubWidgetIdsOverride != null || hubCount > 1) {
+                                    val baseIds = item.enabledHubWidgetIdsOverride
+                                        ?: launcherState.smartHubWidgets.filter { it.enabled }.map { it.id }
+                                    stateHolder.updateNotificationCardOverrides(
+                                        itemId = item.id,
+                                        showNotificationsOverride = item.showNotificationsOverride,
+                                        showWeatherCalendarOverride = item.showWeatherCalendarOverride,
+                                        pinWeatherCalendarOverride = item.pinWeatherCalendarOverride,
+                                        searchPositionOverride = item.searchPositionOverride,
+                                        enabledContainerIdsOverride = item.enabledContainerIdsOverride,
+                                        enabledHubWidgetIdsOverride = baseIds.filterNot { it == wid },
+                                        pinNotificationsOverride = item.pinNotificationsOverride,
+                                        showCardHeaderOverride = item.showCardHeaderOverride,
+                                        hideCardBackgroundOverride = item.hideCardBackgroundOverride,
+                                        sectionOrderOverride = item.sectionOrderOverride,
+                                        notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
+                                        notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
+                                    )
+                                    callbacks.onShowToast("Removed '${pressedCanvasWidget.title}' from this Smart Hub")
+                                } else {
+                                    stateHolder.deleteSmartHubWidget(wid)
+                                    callbacks.onShowToast("Removed '${pressedCanvasWidget.title}' canvas")
+                                }
+                            }
+                        }
+                        pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR -> {
+                            {
+                                if (togglePerWidgetOverride) {
+                                    stateHolder.updateNotificationCardOverrides(
+                                        itemId = item.id,
+                                        showNotificationsOverride = item.showNotificationsOverride,
+                                        showWeatherCalendarOverride = false,
+                                        pinWeatherCalendarOverride = item.pinWeatherCalendarOverride,
+                                        searchPositionOverride = item.searchPositionOverride,
+                                        enabledContainerIdsOverride = item.enabledContainerIdsOverride,
+                                        enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride,
+                                        pinNotificationsOverride = item.pinNotificationsOverride,
+                                        showCardHeaderOverride = item.showCardHeaderOverride,
+                                        hideCardBackgroundOverride = item.hideCardBackgroundOverride,
+                                        sectionOrderOverride = item.sectionOrderOverride,
+                                        notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
+                                        notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
+                                    )
+                                    callbacks.onShowToast("Removed Weather & Calendar from this Smart Hub")
+                                } else {
+                                    stateHolder.setShowWeatherCalendarCard(false)
+                                    callbacks.onShowToast("Weather & Calendar removed")
+                                }
+                            }
+                        }
+                        pressedToken == SmartHubSectionKeys.NOTIFICATIONS -> {
+                            {
+                                if (item.showNotificationsOverride != null || hubCount > 1) {
+                                    stateHolder.updateNotificationCardOverrides(
+                                        itemId = item.id,
+                                        showNotificationsOverride = false,
+                                        showWeatherCalendarOverride = item.showWeatherCalendarOverride,
+                                        pinWeatherCalendarOverride = item.pinWeatherCalendarOverride,
+                                        searchPositionOverride = item.searchPositionOverride,
+                                        enabledContainerIdsOverride = item.enabledContainerIdsOverride,
+                                        enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride,
+                                        pinNotificationsOverride = item.pinNotificationsOverride,
+                                        showCardHeaderOverride = item.showCardHeaderOverride,
+                                        hideCardBackgroundOverride = item.hideCardBackgroundOverride,
+                                        sectionOrderOverride = item.sectionOrderOverride,
+                                        notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
+                                        notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
+                                    )
+                                    callbacks.onShowToast("Removed Notifications from this Smart Hub")
+                                } else {
+                                    stateHolder.setShowNotificationsInNotificationCard(false)
+                                    callbacks.onShowToast("Notifications removed")
+                                }
+                            }
+                        }
+                        else -> null
+                    }
+
                     WidgetOptionsOverlay(
-                        title = "Smart Hub",
-                        spanSubtitle = if (item.hasCustomOverrides) "$spanSub • Custom" else spanSub,
+                        title = pressedQuickContainer?.title
+                            ?: pressedCanvasWidget?.title
+                            ?: when (pressedToken) {
+                                SmartHubSectionKeys.WEATHER_CALENDAR -> "Weather & Calendar"
+                                SmartHubSectionKeys.NOTIFICATIONS -> "Notifications"
+                                else -> "Smart Hub"
+                            },
+                        spanSubtitle = if (pressedToken != null) {
+                            "Smart Hub container • $spanSub"
+                        } else if (item.hasCustomOverrides) {
+                            "$spanSub • Custom"
+                        } else {
+                            spanSub
+                        },
                         anchorRect = anchor,
-                        onDismiss = { ui.widgetMenuTargetId = null },
+                        onDismiss = {
+                            ui.widgetMenuTargetId = null
+                            ui.widgetMenuSmartHubContainerToken = null
+                        },
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
+                        editContainerLabel = editContainerLabel,
+                        onEditContainer = onEditContainerAction,
                         onCustomizeHubWidget = { ui.configuringNotificationCardId = item.id },
                         onWidgetSettings = { ui.openSettings(LauncherSettingsSection.NOTIFICATIONS) },
                         widgetSettingsLabel = "Smart Hub & notification settings",
                         onManageQuickContainers = { ui.isNotificationContainersOpen = true },
                         onNotificationHistory = { ui.isNotificationHistoryOpen = true },
                         isWeatherCalendarVisible = wcVisible,
-                        onToggleWeatherCalendarCard = {
-                            val nextVisible = !wcVisible
-                            if (togglePerWidgetOverride) {
-                                stateHolder.updateNotificationCardOverrides(
-                                    itemId = item.id,
-                                    showNotificationsOverride = item.showNotificationsOverride,
-                                    showWeatherCalendarOverride = nextVisible,
-                                    pinWeatherCalendarOverride = item.pinWeatherCalendarOverride,
-                                    searchPositionOverride = item.searchPositionOverride,
-                                    enabledContainerIdsOverride = item.enabledContainerIdsOverride,
-                                    enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride,
-                                    pinNotificationsOverride = item.pinNotificationsOverride,
-                                    showCardHeaderOverride = item.showCardHeaderOverride,
-                                    hideCardBackgroundOverride = item.hideCardBackgroundOverride,
-                                    sectionOrderOverride = item.sectionOrderOverride,
-                                    notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
-                                    notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
-                                )
-                                callbacks.onShowToast(
-                                    if (nextVisible) "Weather & Calendar shown on this Smart Hub"
-                                    else "Weather & Calendar hidden on this Smart Hub"
-                                )
-                            } else {
-                                stateHolder.setShowWeatherCalendarCard(nextVisible)
-                                callbacks.onShowToast(
-                                    if (nextVisible) "Weather & Calendar card shown"
-                                    else "Weather & Calendar card hidden"
-                                )
+                        onToggleWeatherCalendarCard = if (pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR) null else {
+                            {
+                                val nextVisible = !wcVisible
+                                if (togglePerWidgetOverride) {
+                                    stateHolder.updateNotificationCardOverrides(
+                                        itemId = item.id,
+                                        showNotificationsOverride = item.showNotificationsOverride,
+                                        showWeatherCalendarOverride = nextVisible,
+                                        pinWeatherCalendarOverride = item.pinWeatherCalendarOverride,
+                                        searchPositionOverride = item.searchPositionOverride,
+                                        enabledContainerIdsOverride = item.enabledContainerIdsOverride,
+                                        enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride,
+                                        pinNotificationsOverride = item.pinNotificationsOverride,
+                                        showCardHeaderOverride = item.showCardHeaderOverride,
+                                        hideCardBackgroundOverride = item.hideCardBackgroundOverride,
+                                        sectionOrderOverride = item.sectionOrderOverride,
+                                        notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
+                                        notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
+                                    )
+                                    callbacks.onShowToast(
+                                        if (nextVisible) "Weather & Calendar shown on this Smart Hub"
+                                        else "Weather & Calendar hidden on this Smart Hub"
+                                    )
+                                } else {
+                                    stateHolder.setShowWeatherCalendarCard(nextVisible)
+                                    callbacks.onShowToast(
+                                        if (nextVisible) "Weather & Calendar card shown"
+                                        else "Weather & Calendar card hidden"
+                                    )
+                                }
                             }
                         },
+                        removeContainerLabel = removeContainerLabel,
+                        onRemoveContainer = onRemoveContainerAction,
                         onRemove = {
                             if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
                             NotificationUiRuntimeStore.clearCard(context, item.id)

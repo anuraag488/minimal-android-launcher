@@ -237,10 +237,6 @@ fun NotificationCardContainersSheetDialog(
                         )
                     )
                 }
-                QuickContainerPresetChip("+ 3rd-Party Widget", highlighted = true) {
-                    onDismiss()
-                    onAddThirdPartyWidget()
-                }
                 QuickContainerPresetChip("+ Free-Grid Canvas", highlighted = true) {
                     onDismiss()
                     onCreateSmartHubCanvas()
@@ -670,17 +666,12 @@ fun NotificationCardContainersSheetDialog(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
-                                        IconButton(
-                                            onClick = { onDeleteContainer(container.id) },
-                                            modifier = Modifier.size(28.dp)
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_delete),
-                                                contentDescription = "Delete container",
-                                                tint = palette.danger,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
+                                        ConfirmableDangerIconButton(
+                                            contentDescription = "Delete container",
+                                            iconSize = 16.dp,
+                                            buttonSize = 28.dp,
+                                            onConfirm = { onDeleteContainer(container.id) }
+                                        )
                                     }
                                 }
                             }
@@ -800,17 +791,12 @@ fun NotificationCardContainersSheetDialog(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
-                                        IconButton(
-                                            onClick = { onDeleteHubWidget(hw.id) },
-                                            modifier = Modifier.size(28.dp)
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_delete),
-                                                contentDescription = "Delete widget",
-                                                tint = palette.danger,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
+                                        ConfirmableDangerIconButton(
+                                            contentDescription = "Delete canvas",
+                                            iconSize = 16.dp,
+                                            buttonSize = 28.dp,
+                                            onConfirm = { onDeleteHubWidget(hw.id) }
+                                        )
                                     }
                                 }
                             }
@@ -885,7 +871,6 @@ private fun SmartHubWidgetEditorDialog(
     val palette = LocalLauncherPalette.current
     var title by remember(widget.id) { mutableStateOf(widget.title) }
     var slots by remember(widget.id, widget.slots) { mutableStateOf(widget.slots) }
-    var isCanvasGrid by remember(widget.id) { mutableStateOf(widget.isCanvasGrid) }
     var dynamicCanvasHeight by remember(widget.id) { mutableStateOf(widget.dynamicCanvasHeight) }
     var gridColumns by remember(widget.id) { mutableStateOf(widget.gridColumns) }
     var gridRows by remember(widget.id) { mutableStateOf(widget.gridRows) }
@@ -911,7 +896,7 @@ private fun SmartHubWidgetEditorDialog(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Edit Widget Container",
+                    text = "Edit Free-Grid Canvas",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.textPrimary
@@ -946,41 +931,32 @@ private fun SmartHubWidgetEditorDialog(
                 )
 
                 SettingToggleRow(
-                    title = "Free-Grid Canvas mode",
-                    subtitle = "Freely drag & resize widgets with corner handles and place apps, folders, shortcuts & contacts alongside them",
-                    checked = isCanvasGrid,
-                    onCheckedChange = { isCanvasGrid = it }
+                    title = "Dynamic canvas height (auto-fit)",
+                    subtitle = "Automatically shrink/grow canvas height to fit placed widgets & icons (adds extra space while editing)",
+                    checked = dynamicCanvasHeight,
+                    onCheckedChange = { dynamicCanvasHeight = it }
                 )
-
-                if (isCanvasGrid) {
-                    SettingToggleRow(
-                        title = "Dynamic canvas height (auto-fit)",
-                        subtitle = "Automatically shrink/grow canvas height to fit placed widgets & icons (adds extra space while editing)",
-                        checked = dynamicCanvasHeight,
-                        onCheckedChange = { dynamicCanvasHeight = it }
-                    )
+                SettingSliderRow(
+                    title = "Canvas columns",
+                    subtitle = "Number of full icon columns across the canvas (0.5-cell snap supported)",
+                    value = gridColumns,
+                    min = SmartHubCanvasConfig.MIN_COLUMNS,
+                    max = SmartHubCanvasConfig.MAX_COLUMNS,
+                    step = 1,
+                    valueSuffix = "",
+                    onValueChange = { gridColumns = it }
+                )
+                if (!dynamicCanvasHeight) {
                     SettingSliderRow(
-                        title = "Canvas columns",
-                        subtitle = "Number of full icon columns across the canvas (0.5-cell snap supported)",
-                        value = gridColumns,
-                        min = SmartHubCanvasConfig.MIN_COLUMNS,
-                        max = SmartHubCanvasConfig.MAX_COLUMNS,
+                        title = "Canvas rows",
+                        subtitle = "Fixed vertical rows in this canvas container",
+                        value = gridRows,
+                        min = SmartHubCanvasConfig.MIN_ROWS,
+                        max = SmartHubCanvasConfig.MAX_ROWS,
                         step = 1,
                         valueSuffix = "",
-                        onValueChange = { gridColumns = it }
+                        onValueChange = { gridRows = it }
                     )
-                    if (!dynamicCanvasHeight) {
-                        SettingSliderRow(
-                            title = "Canvas rows",
-                            subtitle = "Fixed vertical rows in this canvas container",
-                            value = gridRows,
-                            min = SmartHubCanvasConfig.MIN_ROWS,
-                            max = SmartHubCanvasConfig.MAX_ROWS,
-                            step = 1,
-                            valueSuffix = "",
-                            onValueChange = { gridRows = it }
-                        )
-                    }
                 }
 
                 Row(
@@ -989,20 +965,14 @@ private fun SmartHubWidgetEditorDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isCanvasGrid) {
-                            "Items (${slots.size} widgets, ${widget.canvasIcons.size} icons)"
-                        } else {
-                            "Widgets in container (${slots.size})"
-                        },
+                        text = "Items (${slots.size} widgets, ${widget.canvasIcons.size} icons)",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.primary
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (isCanvasGrid) {
-                            TextButton(onClick = onAddIconsToCanvas) {
-                                Text("+ Icons", color = palette.primary, fontWeight = FontWeight.SemiBold)
-                            }
+                        TextButton(onClick = onAddIconsToCanvas) {
+                            Text("+ Icons", color = palette.primary, fontWeight = FontWeight.SemiBold)
                         }
                         TextButton(onClick = onAddWidgetToContainer) {
                             Text("+ Widget", color = palette.primary, fontWeight = FontWeight.SemiBold)
@@ -1078,84 +1048,22 @@ private fun SmartHubWidgetEditorDialog(
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
-                            IconButton(
-                                onClick = {
+                            ConfirmableDangerIconButton(
+                                contentDescription = "Remove widget",
+                                iconSize = 15.dp,
+                                buttonSize = 26.dp,
+                                onConfirm = {
                                     slots = slots.filterNot { it.id == slot.id }
                                     onDeleteSlot(slot.id)
-                                },
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_delete),
-                                    contentDescription = "Remove widget",
-                                    tint = palette.danger,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-
-                        if (!isCanvasGrid) {
-                            Text(
-                                text = "Width in row (widgets pack side-by-side automatically)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.textMuted
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                SmartHubWidgetSlotConfig.WIDTH_OPTIONS.forEach { (span, lbl) ->
-                                    val isSel = SmartHubWidgetSlotConfig.sanitizeWidthSpan(slot.widthSpan) == span
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (isSel) palette.primaryContainer else palette.cardSurfaceElevated)
-                                            .border(
-                                                width = if (isSel) 1.5.dp else 0.75.dp,
-                                                color = if (isSel) palette.primary else palette.borderSubtle,
-                                                shape = RoundedCornerShape(8.dp)
-                                            )
-                                            .clickable {
-                                                slots = slots.map { s ->
-                                                    if (s.id == slot.id) s.copy(widthSpan = span) else s
-                                                }
-                                            }
-                                            .padding(vertical = 5.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = lbl,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = if (isSel) palette.onPrimaryContainer else palette.textSecondary,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-
-                            SettingSliderRow(
-                                title = "Height",
-                                subtitle = "",
-                                value = slot.heightDp,
-                                min = SmartHubWidgetSlotConfig.MIN_HEIGHT_DP,
-                                max = SmartHubWidgetSlotConfig.MAX_HEIGHT_DP,
-                                step = 10,
-                                valueSuffix = "dp",
-                                onValueChange = { nextH ->
-                                    slots = slots.map { s ->
-                                        if (s.id == slot.id) s.copy(heightDp = nextH) else s
-                                    }
                                 }
                             )
-                        } else {
-                            Text(
-                                text = "Tap edit (pencil) on the canvas header or long-press the widget to drag & resize freely",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.textMuted
-                            )
                         }
+
+                        Text(
+                            text = "Tap edit (pencil) on the canvas header or long-press the widget to drag & resize freely",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted
+                        )
                     }
                 }
 
@@ -1222,7 +1130,7 @@ private fun SmartHubWidgetEditorDialog(
                                 removePadding = if (zeroPadding) true else null,
                                 pinnedAtTop = pinnedAtTop,
                                 enabled = enabled,
-                                isCanvasGrid = isCanvasGrid,
+                                isCanvasGrid = true,
                                 dynamicCanvasHeight = dynamicCanvasHeight,
                                 gridColumns = gridColumns,
                                 gridRows = gridRows,

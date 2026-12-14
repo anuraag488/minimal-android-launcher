@@ -659,6 +659,9 @@ fun BuiltInNotificationCard(
     val activeHubWidgetsById = remember(activeHubWidgets) {
         activeHubWidgets.associateBy { it.id }
     }
+    val onLongPressSection: (String) -> Unit = { sectionToken ->
+        quickHub.onLongPressSmartHubContainer(item.id, sectionToken)
+    }
     val hasFloatingSearch = effectiveSearchPosition != NotificationCardSearchPosition.OFF && !isResizing
     val floatingBottomPad = if (hasFloatingSearch) 54.dp else 4.dp
     val hideOuterBackground = effectiveHideOuterBackground
@@ -1340,7 +1343,7 @@ fun BuiltInNotificationCard(
                                 onOpenCalendarEvent = onOpenCalendarEvent,
                                 onOpenCalendarApp = onOpenCalendarApp,
                                 cardCornerRadius = innerRadius,
-                                onLongPress = onLongPressCard
+                                onLongPress = { onLongPressSection(SmartHubSectionKeys.WEATHER_CALENDAR) }
                             )
                         }
                     }
@@ -1361,7 +1364,7 @@ fun BuiltInNotificationCard(
                                     bridge = quickHub,
                                     cardCornerRadius = innerRadius,
                                     cardId = item.id,
-                                    onLongPressCard = onLongPressCard,
+                                    onLongPressCard = { onLongPressSection(SmartHubSectionKeys.forContainer(container.id)) },
                                     preResolvedItems = resolvedQuickContainerItems[container.id]
                                 )
                             }
@@ -1379,7 +1382,6 @@ fun BuiltInNotificationCard(
                                         }
                                     }
                             ) {
-                                if (hubWidget.isCanvasGrid) {
                                     SmartHubCanvasCard(
                                         hubWidget = hubWidget,
                                         bridge = quickHub,
@@ -1390,7 +1392,7 @@ fun BuiltInNotificationCard(
                                         editingSlotToken = quickHub.editingSmartHubWidgetId,
                                         onSetEditingSlotToken = { tok -> quickHub.onSetEditingSmartHubWidgetId(tok) },
                                         defaultPaddingDp = quickHub.launcherState.settings.widgetPaddingDp,
-                                        onLongPressCard = onLongPressCard,
+                                        onLongPressCard = { onLongPressSection(SmartHubSectionKeys.forWidget(hubWidget.id)) },
                                         onAddWidgetToContainer = {
                                             quickHub.onAddWidgetToSmartHubContainer(hubWidget.id)
                                         },
@@ -1431,40 +1433,6 @@ fun BuiltInNotificationCard(
                                             quickHub.onDeleteSmartHubWidgetSlot(hubWidget.id, slotId)
                                         }
                                     )
-                                } else {
-                                    SmartHubAppWidgetCard(
-                                        hubWidget = hubWidget,
-                                        appWidgetHost = appWidgetHost,
-                                        appWidgetManager = appWidgetManager,
-                                        cardCornerRadius = innerRadius,
-                                        cardId = item.id,
-                                        editingSlotToken = quickHub.editingSmartHubWidgetId,
-                                        onSetEditingSlotToken = { tok -> quickHub.onSetEditingSmartHubWidgetId(tok) },
-                                        defaultPaddingDp = quickHub.launcherState.settings.widgetPaddingDp,
-                                        onLongPressCard = onLongPressCard,
-                                        onAddWidgetToContainer = {
-                                            quickHub.onAddWidgetToSmartHubContainer(hubWidget.id)
-                                        },
-                                        onResizeSlotDeltaDp = { slotId, delta ->
-                                            quickHub.onResizeSmartHubWidgetSlot(hubWidget.id, slotId, delta)
-                                        },
-                                        onCycleSlotWidth = { slotId, nextSpan ->
-                                            quickHub.onCycleSmartHubWidgetSlotWidth(hubWidget.id, slotId, nextSpan)
-                                        },
-                                        onWidgetSettingsClick = { appWidgetId ->
-                                            quickHub.onOpenSmartHubWidgetSettings(appWidgetId)
-                                        },
-                                        onToggleSlotRemovePadding = { slotId ->
-                                            quickHub.onToggleSmartHubWidgetSlotPadding(hubWidget.id, slotId)
-                                        },
-                                        onRebindSlotClick = { slot ->
-                                            quickHub.onRebindSmartHubWidgetSlot(hubWidget.id, slot)
-                                        },
-                                        onRemoveSlot = { slotId ->
-                                            quickHub.onDeleteSmartHubWidgetSlot(hubWidget.id, slotId)
-                                        }
-                                    )
-                                }
                             }
                         }
                     }
@@ -1583,7 +1551,7 @@ fun BuiltInNotificationCard(
                                             onOpenRules = behavior.onOpenNotificationRules,
                                             onOpenSettings = behavior.onOpenSettings,
                                             onClearAll = onClearAllClearable,
-                                            onLongPress = onLongPressCard,
+                                            onLongPress = { onLongPressSection(SmartHubSectionKeys.NOTIFICATIONS) },
                                             embeddedInContainer = true
                                         )
                                     }
@@ -1744,7 +1712,7 @@ fun BuiltInNotificationCard(
                                                     onOpenRules = behavior.onOpenNotificationRules,
                                                     onOpenSettings = behavior.onOpenSettings,
                                                     onClearAll = onClearAllClearable,
-                                                    onLongPress = onLongPressCard,
+                                                    onLongPress = { onLongPressSection(SmartHubSectionKeys.NOTIFICATIONS) },
                                                     embeddedInContainer = true
                                                 )
                                             }
@@ -1917,7 +1885,7 @@ fun BuiltInNotificationCard(
                                         onOpenCalendarEvent = onOpenCalendarEvent,
                                         onOpenCalendarApp = onOpenCalendarApp,
                                         cardCornerRadius = innerRadius,
-                                        onLongPress = onLongPressCard
+                                        onLongPress = { onLongPressSection(SmartHubSectionKeys.WEATHER_CALENDAR) }
                                     )
                                 }
                             }
@@ -1957,7 +1925,7 @@ fun BuiltInNotificationCard(
                                                     onOpenRules = behavior.onOpenNotificationRules,
                                                     onOpenSettings = behavior.onOpenSettings,
                                                     onClearAll = onClearAllClearable,
-                                                    onLongPress = onLongPressCard,
+                                                    onLongPress = { onLongPressSection(SmartHubSectionKeys.NOTIFICATIONS) },
                                                     embeddedInContainer = true
                                                 )
                                         }
@@ -2044,7 +2012,7 @@ fun BuiltInNotificationCard(
                                             bridge = quickHub,
                                             cardCornerRadius = innerRadius,
                                             cardId = item.id,
-                                            onLongPressCard = onLongPressCard,
+                                            onLongPressCard = { onLongPressSection(SmartHubSectionKeys.forContainer(container.id)) },
                                             preResolvedItems = resolvedQuickContainerItems[container.id],
                                             stickyScrollPastTopPx = if (behavior.stickyContainerHeaders) {
                                                 {
@@ -2079,7 +2047,6 @@ fun BuiltInNotificationCard(
                                         } else {
                                             null
                                         }
-                                        if (hubWidget.isCanvasGrid) {
                                             SmartHubCanvasCard(
                                                 hubWidget = hubWidget,
                                                 bridge = quickHub,
@@ -2090,7 +2057,7 @@ fun BuiltInNotificationCard(
                                                 editingSlotToken = quickHub.editingSmartHubWidgetId,
                                                 onSetEditingSlotToken = { tok -> quickHub.onSetEditingSmartHubWidgetId(tok) },
                                                 defaultPaddingDp = quickHub.launcherState.settings.widgetPaddingDp,
-                                                onLongPressCard = onLongPressCard,
+                                                onLongPressCard = { onLongPressSection(SmartHubSectionKeys.forWidget(hubWidget.id)) },
                                                 onAddWidgetToContainer = {
                                                     quickHub.onAddWidgetToSmartHubContainer(hubWidget.id)
                                                 },
@@ -2132,41 +2099,6 @@ fun BuiltInNotificationCard(
                                                 },
                                                 stickyScrollPastTopPx = widgetStickyScroll
                                             )
-                                        } else {
-                                            SmartHubAppWidgetCard(
-                                                hubWidget = hubWidget,
-                                                appWidgetHost = appWidgetHost,
-                                                appWidgetManager = appWidgetManager,
-                                                cardCornerRadius = innerRadius,
-                                                cardId = item.id,
-                                                editingSlotToken = quickHub.editingSmartHubWidgetId,
-                                                onSetEditingSlotToken = { tok -> quickHub.onSetEditingSmartHubWidgetId(tok) },
-                                                defaultPaddingDp = quickHub.launcherState.settings.widgetPaddingDp,
-                                                onLongPressCard = onLongPressCard,
-                                                onAddWidgetToContainer = {
-                                                    quickHub.onAddWidgetToSmartHubContainer(hubWidget.id)
-                                                },
-                                                onResizeSlotDeltaDp = { slotId, delta ->
-                                                    quickHub.onResizeSmartHubWidgetSlot(hubWidget.id, slotId, delta)
-                                                },
-                                                onCycleSlotWidth = { slotId, nextSpan ->
-                                                    quickHub.onCycleSmartHubWidgetSlotWidth(hubWidget.id, slotId, nextSpan)
-                                                },
-                                                onWidgetSettingsClick = { appWidgetId ->
-                                                    quickHub.onOpenSmartHubWidgetSettings(appWidgetId)
-                                                },
-                                                onToggleSlotRemovePadding = { slotId ->
-                                                    quickHub.onToggleSmartHubWidgetSlotPadding(hubWidget.id, slotId)
-                                                },
-                                                onRebindSlotClick = { slot ->
-                                                    quickHub.onRebindSmartHubWidgetSlot(hubWidget.id, slot)
-                                                },
-                                                onRemoveSlot = { slotId ->
-                                                    quickHub.onDeleteSmartHubWidgetSlot(hubWidget.id, slotId)
-                                                },
-                                                stickyScrollPastTopPx = widgetStickyScroll
-                                            )
-                                        }
                                     }
                                 }
                             }

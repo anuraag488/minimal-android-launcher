@@ -766,11 +766,11 @@ fun NotificationCardHubConfigDialog(
                 if (allHubWidgets.isNotEmpty()) {
                     HorizontalDivider(color = palette.divider)
                     SettingToggleRow(
-                        title = "Custom Widgets & Canvases",
+                        title = "Custom Free-Grid Canvases",
                         subtitle = if (useCustomWidgets) {
-                            "Choose which widgets & Free-Grid Canvases appear in this Smart Hub"
+                            "Choose which Free-Grid Canvases appear in this Smart Hub"
                         } else {
-                            "Showing all globally enabled widgets & canvases (${allHubWidgets.count { it.enabled }})"
+                            "Showing all globally enabled canvases (${allHubWidgets.count { it.enabled }})"
                         },
                         checked = useCustomWidgets,
                         onCheckedChange = { useCustomWidgets = it }
