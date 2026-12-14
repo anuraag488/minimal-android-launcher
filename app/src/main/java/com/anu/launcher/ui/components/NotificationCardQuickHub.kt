@@ -170,7 +170,7 @@ class NotificationCardQuickHubBridge(
 
 val LocalNotificationCardQuickHubBridge = compositionLocalOf { NotificationCardQuickHubBridge() }
 
-internal sealed interface QuickHubTileItem {
+sealed interface QuickHubTileItem {
     val uniqueKey: String
     val label: String
 
