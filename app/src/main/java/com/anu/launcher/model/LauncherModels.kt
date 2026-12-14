@@ -2030,19 +2030,31 @@ sealed interface HomeItem {
         override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
         override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
         val showNotificationsOverride: Boolean? = null,
+        val pinNotificationsOverride: Boolean? = null,
+        val showCardHeaderOverride: Boolean? = null,
         val showWeatherCalendarOverride: Boolean? = null,
         val pinWeatherCalendarOverride: Boolean? = null,
+        val hideCardBackgroundOverride: Boolean? = null,
         val searchPositionOverride: NotificationCardSearchPosition? = null,
         val enabledContainerIdsOverride: List<String>? = null,
-        val enabledHubWidgetIdsOverride: List<String>? = null
+        val enabledHubWidgetIdsOverride: List<String>? = null,
+        val sectionOrderOverride: List<String>? = null,
+        val notificationIncludePackagesOverride: List<String>? = null,
+        val notificationExcludePackagesOverride: List<String>? = null
     ) : HomeItem {
         val hasCustomOverrides: Boolean
             get() = showNotificationsOverride != null ||
+                pinNotificationsOverride != null ||
+                showCardHeaderOverride != null ||
                 showWeatherCalendarOverride != null ||
                 pinWeatherCalendarOverride != null ||
+                hideCardBackgroundOverride != null ||
                 searchPositionOverride != null ||
                 enabledContainerIdsOverride != null ||
-                enabledHubWidgetIdsOverride != null
+                enabledHubWidgetIdsOverride != null ||
+                sectionOrderOverride != null ||
+                notificationIncludePackagesOverride != null ||
+                notificationExcludePackagesOverride != null
     }
 
     data class AppDrawerWidget(

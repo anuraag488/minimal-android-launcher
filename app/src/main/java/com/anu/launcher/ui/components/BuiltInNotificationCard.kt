@@ -575,9 +575,36 @@ fun BuiltInNotificationCard(
     val behavior = LocalNotificationCardBehavior.current
     val quickHub = LocalNotificationCardQuickHubBridge.current
     val effectiveShowNotifications = item.showNotificationsOverride ?: behavior.showNotifications
+    val effectivePinNotifications = item.pinNotificationsOverride ?: behavior.pinNotificationsAtTop
+    val effectiveShowCardHeader = item.showCardHeaderOverride ?: behavior.showCardHeader
     val effectiveShowWeatherCalendar = item.showWeatherCalendarOverride ?: behavior.showWeatherCalendarCard
     val effectivePinWeatherCalendar = item.pinWeatherCalendarOverride ?: behavior.pinWeatherCalendarAtTop
+    val effectiveHideOuterBackground = item.hideCardBackgroundOverride ?: behavior.hideCardBackground
     val effectiveSearchPosition = item.searchPositionOverride ?: quickHub.searchPosition
+    val effectiveIncludePackages = item.notificationIncludePackagesOverride ?: behavior.includePackages
+    val effectiveExcludePackages = item.notificationExcludePackagesOverride ?: behavior.excludePackages
+    val effectiveBehavior = remember(
+        behavior,
+        effectiveShowNotifications,
+        effectivePinNotifications,
+        effectiveShowCardHeader,
+        effectiveShowWeatherCalendar,
+        effectivePinWeatherCalendar,
+        effectiveHideOuterBackground,
+        effectiveIncludePackages,
+        effectiveExcludePackages
+    ) {
+        behavior.copy(
+            showNotifications = effectiveShowNotifications,
+            pinNotificationsAtTop = effectivePinNotifications,
+            showCardHeader = effectiveShowCardHeader,
+            showWeatherCalendarCard = effectiveShowWeatherCalendar,
+            pinWeatherCalendarAtTop = effectivePinWeatherCalendar,
+            hideCardBackground = effectiveHideOuterBackground,
+            includePackages = effectiveIncludePackages,
+            excludePackages = effectiveExcludePackages
+        )
+    }
     val activeHubWidgets = remember(quickHub.smartHubWidgets, item.enabledHubWidgetIdsOverride) {
         val overrideIds = item.enabledHubWidgetIdsOverride
         if (overrideIds != null) {
@@ -596,13 +623,14 @@ fun BuiltInNotificationCard(
             quickHub.containers.filter { it.enabled }
         }
     }
+    val rawSectionOrder = item.sectionOrderOverride ?: quickHub.launcherState.settings.smartHubSectionOrder
     val orderedHubSectionTokens = remember(
-        quickHub.launcherState.settings.smartHubSectionOrder,
+        rawSectionOrder,
         rawActiveQuickContainers,
         activeHubWidgets
     ) {
         SmartHubSectionKeys.sanitizeOrder(
-            rawOrder = quickHub.launcherState.settings.smartHubSectionOrder,
+            rawOrder = rawSectionOrder,
             containerIds = rawActiveQuickContainers.map { it.id },
             widgetIds = activeHubWidgets.map { it.id }
         )
@@ -633,7 +661,7 @@ fun BuiltInNotificationCard(
     }
     val hasFloatingSearch = effectiveSearchPosition != NotificationCardSearchPosition.OFF && !isResizing
     val floatingBottomPad = if (hasFloatingSearch) 54.dp else 4.dp
-    val hideOuterBackground = behavior.hideCardBackground
+    val hideOuterBackground = effectiveHideOuterBackground
     val showFrostedFrame = !hideOuterBackground && palette.isTransparentTheme && behavior.showWidgetBorders
     val showWidgetBorder = !hideOuterBackground &&
         behavior.showWidgetBorders &&
@@ -654,8 +682,8 @@ fun BuiltInNotificationCard(
     val latestEndDrag by rememberUpdatedState(onEndDrag)
     val latestCancelDrag by rememberUpdatedState(onCancelDrag)
 
-    val includePkgSet = remember(behavior.includePackages) { behavior.includePackages.toSet() }
-    val excludePkgSet = remember(behavior.excludePackages) { behavior.excludePackages.toSet() }
+    val includePkgSet = remember(effectiveIncludePackages) { effectiveIncludePackages.toSet() }
+    val excludePkgSet = remember(effectiveExcludePackages) { effectiveExcludePackages.toSet() }
     val containerNotifications = remember(notifications, includePkgSet, excludePkgSet) {
         if (includePkgSet.isEmpty() && excludePkgSet.isEmpty()) {
             notifications
@@ -758,7 +786,8 @@ fun BuiltInNotificationCard(
             LocalDensity provides scaledDensity,
             LocalNotificationTextDensityApplied provides true,
             LocalParentHasWallpaperBlur provides outerCardBlurred,
-            LocalLauncherPalette provides hubPalette
+            LocalLauncherPalette provides hubPalette,
+            LocalNotificationCardBehavior provides effectiveBehavior
         ) {
         val stickyFrameVpPx = with(baseDensity) { resolvedViewportHeightDp.toPx() }
         val stickyFrameOuterPadPx = with(baseDensity) {
@@ -910,7 +939,7 @@ fun BuiltInNotificationCard(
             val cardContext = LocalContext.current
             val showNotificationsSection = effectiveShowNotifications
             val pinWeatherCalendar = effectivePinWeatherCalendar
-            val showHeaderRow = behavior.showCardHeader
+            val showHeaderRow = effectiveShowCardHeader
             val autoCollapseNotifications = behavior.autoCollapseWhenEmpty && showHeaderRow
             val isLauncherStarted = LocalIsLauncherStarted.current
             var autoCollapseNotifExpanded by remember(item.id, autoCollapseNotifications) {
@@ -979,7 +1008,7 @@ fun BuiltInNotificationCard(
                     }
                 }
             }
-            val pinNotificationsAtTop = behavior.pinNotificationsAtTop
+            val pinNotificationsAtTop = effectivePinNotifications
             val showPinnedNotificationsBlock = showNotificationsSection &&
                 pinNotificationsAtTop &&
                 (showHeaderRow || effectiveExpanded)

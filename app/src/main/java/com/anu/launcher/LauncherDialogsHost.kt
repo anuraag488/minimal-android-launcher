@@ -1097,13 +1097,21 @@ private fun LauncherNotificationDialogsHost(
                 card = card,
                 allContainers = launcherState.notificationCardContainers,
                 allHubWidgets = launcherState.smartHubWidgets,
+                allApps = ui.allApps,
+                iconShape = launcherState.settings.iconShape,
                 globalShowNotifications = launcherState.settings.showNotificationsInNotificationCard,
+                globalPinNotifications = launcherState.settings.pinNotificationsInSmartHub,
+                globalShowCardHeader = launcherState.settings.showNotificationCardHeader,
                 globalShowWeatherCalendar = launcherState.settings.showWeatherCalendarCard,
                 globalPinWeatherCalendar = launcherState.settings.pinWeatherCalendarInNotificationCard,
+                globalHideCardBackground = launcherState.settings.hideNotificationCardBackground,
                 globalSearchPosition = launcherState.settings.notificationCardSearchPosition,
+                globalSectionOrder = launcherState.settings.smartHubSectionOrder,
+                globalIncludePackages = launcherState.settings.notificationIncludePackages,
+                globalExcludePackages = launcherState.settings.notificationExcludePackages,
                 onDismiss = { ui.configuringNotificationCardId = null },
                 onManageGlobalContainers = { ui.isNotificationContainersOpen = true },
-                onSave = { showNotifOv, showWcOv, pinWcOv, searchPosOv, containerIdsOv, hubWidgetIdsOv ->
+                onSave = { showNotifOv, pinNotifOv, showHeaderOv, showWcOv, pinWcOv, hideBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, sectionOrderOv, includePkgsOv, excludePkgsOv ->
                     stateHolder.updateNotificationCardOverrides(
                         itemId = card.id,
                         showNotificationsOverride = showNotifOv,
@@ -1111,7 +1119,13 @@ private fun LauncherNotificationDialogsHost(
                         pinWeatherCalendarOverride = pinWcOv,
                         searchPositionOverride = searchPosOv,
                         enabledContainerIdsOverride = containerIdsOv,
-                        enabledHubWidgetIdsOverride = hubWidgetIdsOv
+                        enabledHubWidgetIdsOverride = hubWidgetIdsOv,
+                        pinNotificationsOverride = pinNotifOv,
+                        showCardHeaderOverride = showHeaderOv,
+                        hideCardBackgroundOverride = hideBgOv,
+                        sectionOrderOverride = sectionOrderOv,
+                        notificationIncludePackagesOverride = includePkgsOv,
+                        notificationExcludePackagesOverride = excludePkgsOv
                     )
                     ui.configuringNotificationCardId = null
                     callbacks.onShowToast("Updated Smart Hub configuration")

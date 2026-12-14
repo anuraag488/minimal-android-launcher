@@ -449,8 +449,6 @@ internal fun SmartHubCanvasCard(
         } else {
             occupiedSubRows.coerceAtLeast(SmartHubCanvasConfig.SUBGRID_SCALE)
         }
-        val cellHeightDp = hubWidget.cellHeightDp.coerceIn(SmartHubCanvasConfig.MIN_CELL_HEIGHT_DP, SmartHubCanvasConfig.MAX_CELL_HEIGHT_DP)
-        val totalCanvasHeightDp = (subRows * (cellHeightDp / SmartHubCanvasConfig.SUBGRID_SCALE.toFloat())).dp
         val snapStep = if (settings.subGridPositioning) 1 else SmartHubCanvasConfig.SUBGRID_SCALE
         val onWallpaper = palette.isTransparentTheme || palette.cardSurface.alpha < 0.05f
         val iconShape = settings.iconShape
@@ -488,73 +486,77 @@ internal fun SmartHubCanvasCard(
                 }
             }
         } else {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(totalCanvasHeightDp)
-                    .pointerInput(hubWidget.id, isCanvasEditing) {
-                        if (isCanvasEditing) {
-                            detectTapGestures(
-                                onTap = { onSetEditingSlotToken("canvas:${hubWidget.id}") }
-                            )
-                        }
-                    }
-                    .drawBehind {
-                        if (isCanvasEditing) {
-                            val subW = size.width / subCols.toFloat()
-                            val subH = size.height / subRows.toFloat()
-                            val majorColor = palette.borderSubtle.copy(alpha = 0.45f)
-                            val minorColor = palette.borderSubtle.copy(alpha = 0.18f)
-                            for (c in 1 until subCols) {
-                                val x = c * subW
-                                val isMajor = c % SmartHubCanvasConfig.SUBGRID_SCALE == 0
-                                drawLine(
-                                    color = if (isMajor) majorColor else minorColor,
-                                    start = Offset(x, 0f),
-                                    end = Offset(x, size.height),
-                                    strokeWidth = if (isMajor) 1.dp.toPx() else 0.5.dp.toPx()
-                                )
-                            }
-                            for (r in 1 until subRows) {
-                                val y = r * subH
-                                val isMajor = r % SmartHubCanvasConfig.SUBGRID_SCALE == 0
-                                drawLine(
-                                    color = if (isMajor) majorColor else minorColor,
-                                    start = Offset(0f, y),
-                                    end = Offset(size.width, y),
-                                    strokeWidth = if (isMajor) 1.dp.toPx() else 0.5.dp.toPx()
-                                )
-                            }
-                            activeDrag?.let { drag ->
-                                val rect = drag.previewRect
-                                val fill = (if (drag.isValid) palette.primary else palette.danger).copy(alpha = 0.22f)
-                                val stroke = (if (drag.isValid) palette.primary else palette.danger).copy(alpha = 0.85f)
-                                val topLeft = Offset(rect.col * subW + 2f, rect.row * subH + 2f)
-                                val boxSize = Size(
-                                    (rect.colSpan * subW - 4f).coerceAtLeast(4f),
-                                    (rect.rowSpan * subH - 4f).coerceAtLeast(4f)
-                                )
-                                drawRoundRect(
-                                    color = fill,
-                                    topLeft = topLeft,
-                                    size = boxSize,
-                                    cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
-                                )
-                                drawRoundRect(
-                                    color = stroke,
-                                    topLeft = topLeft,
-                                    size = boxSize,
-                                    cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx()),
-                                    style = Stroke(width = 1.5.dp.toPx())
-                                )
-                            }
-                        }
-                    }
-            ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val subCellWidthDp = maxWidth / subCols
-                val subCellHeightDp = totalCanvasHeightDp / subRows
+                val autoCellHeightDp = ((maxWidth / gridCols) * 1.05f).coerceIn(56.dp, 108.dp)
+                val subCellHeightDp = autoCellHeightDp / SmartHubCanvasConfig.SUBGRID_SCALE
+                val totalCanvasHeightDp = subCellHeightDp * subRows
                 val subCellWidthPx = with(density) { subCellWidthDp.toPx() }.coerceAtLeast(12f)
                 val subCellHeightPx = with(density) { subCellHeightDp.toPx() }.coerceAtLeast(12f)
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(totalCanvasHeightDp)
+                        .pointerInput(hubWidget.id, isCanvasEditing) {
+                            if (isCanvasEditing) {
+                                detectTapGestures(
+                                    onTap = { onSetEditingSlotToken("canvas:${hubWidget.id}") }
+                                )
+                            }
+                        }
+                        .drawBehind {
+                            if (isCanvasEditing) {
+                                val subW = size.width / subCols.toFloat()
+                                val subH = size.height / subRows.toFloat()
+                                val majorColor = palette.borderSubtle.copy(alpha = 0.45f)
+                                val minorColor = palette.borderSubtle.copy(alpha = 0.18f)
+                                for (c in 1 until subCols) {
+                                    val x = c * subW
+                                    val isMajor = c % SmartHubCanvasConfig.SUBGRID_SCALE == 0
+                                    drawLine(
+                                        color = if (isMajor) majorColor else minorColor,
+                                        start = Offset(x, 0f),
+                                        end = Offset(x, size.height),
+                                        strokeWidth = if (isMajor) 1.dp.toPx() else 0.5.dp.toPx()
+                                    )
+                                }
+                                for (r in 1 until subRows) {
+                                    val y = r * subH
+                                    val isMajor = r % SmartHubCanvasConfig.SUBGRID_SCALE == 0
+                                    drawLine(
+                                        color = if (isMajor) majorColor else minorColor,
+                                        start = Offset(0f, y),
+                                        end = Offset(size.width, y),
+                                        strokeWidth = if (isMajor) 1.dp.toPx() else 0.5.dp.toPx()
+                                    )
+                                }
+                                activeDrag?.let { drag ->
+                                    val rect = drag.previewRect
+                                    val fill = (if (drag.isValid) palette.primary else palette.danger).copy(alpha = 0.22f)
+                                    val stroke = (if (drag.isValid) palette.primary else palette.danger).copy(alpha = 0.85f)
+                                    val topLeft = Offset(rect.col * subW + 2f, rect.row * subH + 2f)
+                                    val boxSize = Size(
+                                        (rect.colSpan * subW - 4f).coerceAtLeast(4f),
+                                        (rect.rowSpan * subH - 4f).coerceAtLeast(4f)
+                                    )
+                                    drawRoundRect(
+                                        color = fill,
+                                        topLeft = topLeft,
+                                        size = boxSize,
+                                        cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                                    )
+                                    drawRoundRect(
+                                        color = stroke,
+                                        topLeft = topLeft,
+                                        size = boxSize,
+                                        cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx()),
+                                        style = Stroke(width = 1.5.dp.toPx())
+                                    )
+                                }
+                            }
+                        }
+                ) {
 
                 // Render hosted widgets
                 hubWidget.slots.forEach { slot ->
@@ -904,6 +906,7 @@ internal fun SmartHubCanvasCard(
                             }
                         }
                     }
+                }
                 }
             }
         }

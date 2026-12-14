@@ -981,16 +981,6 @@ private fun SmartHubWidgetEditorDialog(
                             onValueChange = { gridRows = it }
                         )
                     }
-                    SettingSliderRow(
-                        title = "Row height",
-                        subtitle = "Height of each full grid row inside the canvas",
-                        value = cellHeightDp,
-                        min = SmartHubCanvasConfig.MIN_CELL_HEIGHT_DP,
-                        max = SmartHubCanvasConfig.MAX_CELL_HEIGHT_DP,
-                        step = SmartHubCanvasConfig.CELL_HEIGHT_STEP_DP,
-                        valueSuffix = "dp",
-                        onValueChange = { cellHeightDp = it }
-                    )
                 }
 
                 Row(

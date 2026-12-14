@@ -196,6 +196,15 @@ internal fun parseHomeItemsJson(
                         }
                     }.distinct()
                 } else null
+                val pinNotifOv = if (obj.has("pinNotificationsOverride") && !obj.isNull("pinNotificationsOverride")) {
+                    obj.optBoolean("pinNotificationsOverride")
+                } else null
+                val showHeaderOv = if (obj.has("showCardHeaderOverride") && !obj.isNull("showCardHeaderOverride")) {
+                    obj.optBoolean("showCardHeaderOverride")
+                } else null
+                val hideBgOv = if (obj.has("hideCardBackgroundOverride") && !obj.isNull("hideCardBackgroundOverride")) {
+                    obj.optBoolean("hideCardBackgroundOverride")
+                } else null
                 val hubWidgetIdsOv = if (obj.has("enabledHubWidgetIdsOverride") && !obj.isNull("enabledHubWidgetIdsOverride")) {
                     val arrWIds = obj.optJSONArray("enabledHubWidgetIdsOverride")
                     buildList {
@@ -203,6 +212,39 @@ internal fun parseHomeItemsJson(
                             for (k in 0 until arrWIds.length()) {
                                 val wid = arrWIds.optString(k)
                                 if (wid.isNotBlank()) add(wid)
+                            }
+                        }
+                    }.distinct()
+                } else null
+                val sectionOrderOv = if (obj.has("sectionOrderOverride") && !obj.isNull("sectionOrderOverride")) {
+                    val arrOrd = obj.optJSONArray("sectionOrderOverride")
+                    buildList {
+                        if (arrOrd != null) {
+                            for (k in 0 until arrOrd.length()) {
+                                val tok = arrOrd.optString(k)
+                                if (tok.isNotBlank()) add(tok)
+                            }
+                        }
+                    }.distinct()
+                } else null
+                val includePkgsOv = if (obj.has("notificationIncludePackagesOverride") && !obj.isNull("notificationIncludePackagesOverride")) {
+                    val arrInc = obj.optJSONArray("notificationIncludePackagesOverride")
+                    buildList {
+                        if (arrInc != null) {
+                            for (k in 0 until arrInc.length()) {
+                                val pkg = arrInc.optString(k)
+                                if (pkg.isNotBlank()) add(pkg)
+                            }
+                        }
+                    }.distinct()
+                } else null
+                val excludePkgsOv = if (obj.has("notificationExcludePackagesOverride") && !obj.isNull("notificationExcludePackagesOverride")) {
+                    val arrExc = obj.optJSONArray("notificationExcludePackagesOverride")
+                    buildList {
+                        if (arrExc != null) {
+                            for (k in 0 until arrExc.length()) {
+                                val pkg = arrExc.optString(k)
+                                if (pkg.isNotBlank()) add(pkg)
                             }
                         }
                     }.distinct()
@@ -215,11 +257,17 @@ internal fun parseHomeItemsJson(
                         colSpan = rect.colSpan,
                         rowSpan = rect.rowSpan,
                         showNotificationsOverride = showNotifOv,
+                        pinNotificationsOverride = pinNotifOv,
+                        showCardHeaderOverride = showHeaderOv,
                         showWeatherCalendarOverride = showWcOv,
                         pinWeatherCalendarOverride = pinWcOv,
+                        hideCardBackgroundOverride = hideBgOv,
                         searchPositionOverride = searchPosOv,
                         enabledContainerIdsOverride = containerIdsOv,
-                        enabledHubWidgetIdsOverride = hubWidgetIdsOv
+                        enabledHubWidgetIdsOverride = hubWidgetIdsOv,
+                        sectionOrderOverride = sectionOrderOv,
+                        notificationIncludePackagesOverride = includePkgsOv,
+                        notificationExcludePackagesOverride = excludePkgsOv
                     )
                 )
             }
@@ -315,11 +363,17 @@ internal fun homePagesToJson(
                     obj.put("colSpan", item.colSpan)
                     obj.put("rowSpan", item.rowSpan)
                     if (item.showNotificationsOverride != null) obj.put("showNotificationsOverride", item.showNotificationsOverride)
+                    if (item.pinNotificationsOverride != null) obj.put("pinNotificationsOverride", item.pinNotificationsOverride)
+                    if (item.showCardHeaderOverride != null) obj.put("showCardHeaderOverride", item.showCardHeaderOverride)
                     if (item.showWeatherCalendarOverride != null) obj.put("showWeatherCalendarOverride", item.showWeatherCalendarOverride)
                     if (item.pinWeatherCalendarOverride != null) obj.put("pinWeatherCalendarOverride", item.pinWeatherCalendarOverride)
+                    if (item.hideCardBackgroundOverride != null) obj.put("hideCardBackgroundOverride", item.hideCardBackgroundOverride)
                     if (item.searchPositionOverride != null) obj.put("searchPositionOverride", item.searchPositionOverride.storageKey)
                     if (item.enabledContainerIdsOverride != null) obj.put("enabledContainerIdsOverride", JSONArray(item.enabledContainerIdsOverride))
                     if (item.enabledHubWidgetIdsOverride != null) obj.put("enabledHubWidgetIdsOverride", JSONArray(item.enabledHubWidgetIdsOverride))
+                    if (item.sectionOrderOverride != null) obj.put("sectionOrderOverride", JSONArray(item.sectionOrderOverride))
+                    if (item.notificationIncludePackagesOverride != null) obj.put("notificationIncludePackagesOverride", JSONArray(item.notificationIncludePackagesOverride))
+                    if (item.notificationExcludePackagesOverride != null) obj.put("notificationExcludePackagesOverride", JSONArray(item.notificationExcludePackagesOverride))
                 }
                 is HomeItem.AppDrawerWidget -> {
                     obj.put("type", "app_drawer_widget")

@@ -734,7 +734,13 @@ class LauncherStateHolder(
         pinWeatherCalendarOverride: Boolean?,
         searchPositionOverride: NotificationCardSearchPosition?,
         enabledContainerIdsOverride: List<String>?,
-        enabledHubWidgetIdsOverride: List<String>? = null
+        enabledHubWidgetIdsOverride: List<String>? = null,
+        pinNotificationsOverride: Boolean? = null,
+        showCardHeaderOverride: Boolean? = null,
+        hideCardBackgroundOverride: Boolean? = null,
+        sectionOrderOverride: List<String>? = null,
+        notificationIncludePackagesOverride: List<String>? = null,
+        notificationExcludePackagesOverride: List<String>? = null
     ) {
         update { current ->
             val nextPages = current.pages.map { page ->
@@ -743,11 +749,17 @@ class LauncherStateHolder(
                         if (item is HomeItem.NotificationCard && item.id == itemId) {
                             item.copy(
                                 showNotificationsOverride = showNotificationsOverride,
+                                pinNotificationsOverride = pinNotificationsOverride,
+                                showCardHeaderOverride = showCardHeaderOverride,
                                 showWeatherCalendarOverride = showWeatherCalendarOverride,
                                 pinWeatherCalendarOverride = pinWeatherCalendarOverride,
+                                hideCardBackgroundOverride = hideCardBackgroundOverride,
                                 searchPositionOverride = searchPositionOverride,
                                 enabledContainerIdsOverride = enabledContainerIdsOverride?.distinct(),
-                                enabledHubWidgetIdsOverride = enabledHubWidgetIdsOverride?.distinct()
+                                enabledHubWidgetIdsOverride = enabledHubWidgetIdsOverride?.distinct(),
+                                sectionOrderOverride = sectionOrderOverride?.distinct(),
+                                notificationIncludePackagesOverride = notificationIncludePackagesOverride?.distinct(),
+                                notificationExcludePackagesOverride = notificationExcludePackagesOverride?.distinct()
                             )
                         } else {
                             item

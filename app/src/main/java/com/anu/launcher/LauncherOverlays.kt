@@ -1423,7 +1423,13 @@ private fun LauncherInWindowOverlaysPart3(
                                     pinWeatherCalendarOverride = item.pinWeatherCalendarOverride,
                                     searchPositionOverride = item.searchPositionOverride,
                                     enabledContainerIdsOverride = item.enabledContainerIdsOverride,
-                                    enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride
+                                    enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride,
+                                    pinNotificationsOverride = item.pinNotificationsOverride,
+                                    showCardHeaderOverride = item.showCardHeaderOverride,
+                                    hideCardBackgroundOverride = item.hideCardBackgroundOverride,
+                                    sectionOrderOverride = item.sectionOrderOverride,
+                                    notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
+                                    notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
                                 )
                                 callbacks.onShowToast(
                                     if (nextVisible) "Weather & Calendar shown on this Smart Hub"
