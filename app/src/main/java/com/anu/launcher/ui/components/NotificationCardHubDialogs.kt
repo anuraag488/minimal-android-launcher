@@ -721,7 +721,12 @@ fun NotificationCardContainersSheetDialog(
                                             )
                                             val wMeta = buildList {
                                                 if (hw.isCanvasGrid) {
-                                                    add("Free-Grid Canvas (${hw.gridColumns}×${hw.gridRows})")
+                                                    val sizeText = if (hw.dynamicCanvasHeight) {
+                                                        "${hw.gridColumns} cols, Auto"
+                                                    } else {
+                                                        "${hw.gridColumns}×${hw.gridRows}"
+                                                    }
+                                                    add("Free-Grid Canvas ($sizeText)")
                                                     val parts = buildList {
                                                         if (hw.slots.isNotEmpty()) add("${hw.slots.size}w")
                                                         if (hw.canvasIcons.isNotEmpty()) add("${hw.canvasIcons.size} icons")
@@ -881,6 +886,7 @@ private fun SmartHubWidgetEditorDialog(
     var title by remember(widget.id) { mutableStateOf(widget.title) }
     var slots by remember(widget.id, widget.slots) { mutableStateOf(widget.slots) }
     var isCanvasGrid by remember(widget.id) { mutableStateOf(widget.isCanvasGrid) }
+    var dynamicCanvasHeight by remember(widget.id) { mutableStateOf(widget.dynamicCanvasHeight) }
     var gridColumns by remember(widget.id) { mutableStateOf(widget.gridColumns) }
     var gridRows by remember(widget.id) { mutableStateOf(widget.gridRows) }
     var cellHeightDp by remember(widget.id) { mutableStateOf(widget.cellHeightDp) }
@@ -947,6 +953,12 @@ private fun SmartHubWidgetEditorDialog(
                 )
 
                 if (isCanvasGrid) {
+                    SettingToggleRow(
+                        title = "Dynamic canvas height (auto-fit)",
+                        subtitle = "Automatically shrink/grow canvas height to fit placed widgets & icons (adds extra space while editing)",
+                        checked = dynamicCanvasHeight,
+                        onCheckedChange = { dynamicCanvasHeight = it }
+                    )
                     SettingSliderRow(
                         title = "Canvas columns",
                         subtitle = "Number of full icon columns across the canvas (0.5-cell snap supported)",
@@ -957,16 +969,18 @@ private fun SmartHubWidgetEditorDialog(
                         valueSuffix = "",
                         onValueChange = { gridColumns = it }
                     )
-                    SettingSliderRow(
-                        title = "Canvas rows",
-                        subtitle = "Vertical rows in this canvas container",
-                        value = gridRows,
-                        min = SmartHubCanvasConfig.MIN_ROWS,
-                        max = SmartHubCanvasConfig.MAX_ROWS,
-                        step = 1,
-                        valueSuffix = "",
-                        onValueChange = { gridRows = it }
-                    )
+                    if (!dynamicCanvasHeight) {
+                        SettingSliderRow(
+                            title = "Canvas rows",
+                            subtitle = "Fixed vertical rows in this canvas container",
+                            value = gridRows,
+                            min = SmartHubCanvasConfig.MIN_ROWS,
+                            max = SmartHubCanvasConfig.MAX_ROWS,
+                            step = 1,
+                            valueSuffix = "",
+                            onValueChange = { gridRows = it }
+                        )
+                    }
                     SettingSliderRow(
                         title = "Row height",
                         subtitle = "Height of each full grid row inside the canvas",
@@ -1219,6 +1233,7 @@ private fun SmartHubWidgetEditorDialog(
                                 pinnedAtTop = pinnedAtTop,
                                 enabled = enabled,
                                 isCanvasGrid = isCanvasGrid,
+                                dynamicCanvasHeight = dynamicCanvasHeight,
                                 gridColumns = gridColumns,
                                 gridRows = gridRows,
                                 cellHeightDp = cellHeightDp

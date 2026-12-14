@@ -383,6 +383,7 @@ internal fun LauncherRoot(
             }
             ui.activeWidgetAzPadOverlay != null -> ui.activeWidgetAzPadOverlay = null
             ui.widgetMenuTargetId != null -> ui.widgetMenuTargetId = null
+            ui.canvasWidgetMenuTarget != null -> ui.canvasWidgetMenuTarget = null
             ui.contactMenuTarget != null -> ui.contactMenuTarget = null
             ui.shortcutMenuTarget != null -> ui.shortcutMenuTarget = null
             ui.appMenuTarget != null -> ui.appMenuTarget = null
@@ -1083,6 +1084,7 @@ internal fun LauncherRoot(
         ui.shortcutMenuTarget != null ||
         ui.contactMenuTarget != null ||
         ui.widgetMenuTargetId != null ||
+        ui.canvasWidgetMenuTarget != null ||
         ui.activeWidgetAzPadOverlay != null ||
         ui.isHomeMenuOpen ||
         ui.isBackupExportConfirmOpen ||
@@ -1363,6 +1365,64 @@ internal fun LauncherRoot(
                     callbacks.onShowToast("Move or remove items at the edge before shrinking grid")
                 }
                 ok
+            },
+            onSetSmartHubCanvasDynamicHeight = { containerId, dynamicHeight ->
+                stateHolder.setSmartHubCanvasDynamicHeight(containerId, dynamicHeight)
+            },
+            onLongPressCanvasIcon = { containerId, iconId, tile, anchor ->
+                when (tile) {
+                    is com.anu.launcher.ui.components.QuickHubTileItem.AppTile -> {
+                        ui.appMenuTarget = AppMenuTarget(
+                            app = tile.app,
+                            homeItemId = null,
+                            isInDrawer = true,
+                            anchorRect = anchor,
+                            canvasContainerId = containerId,
+                            canvasIconId = iconId
+                        )
+                    }
+                    is com.anu.launcher.ui.components.QuickHubTileItem.ShortcutTile -> {
+                        val inDrawer = stateHolder.state.isShortcutInDrawer(tile.shortcut.id)
+                        ui.shortcutMenuTarget = PinnedShortcutMenuTarget(
+                            shortcutId = tile.shortcut.id,
+                            homeItemId = null,
+                            folderId = null,
+                            isInDrawer = inDrawer,
+                            isMostUsedOnly = !inDrawer,
+                            anchorRect = anchor,
+                            canvasContainerId = containerId,
+                            canvasIconId = iconId
+                        )
+                    }
+                    is com.anu.launcher.ui.components.QuickHubTileItem.ContactTile -> {
+                        val live = stateHolder.state
+                        val inDrawer = live.isContactInDrawer(tile.contact.lookupKey)
+                        ui.contactMenuTarget = ContactMenuTarget(
+                            contact = tile.contact,
+                            isInDrawer = inDrawer,
+                            isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(tile.contact.lookupKey) in live.appUsageStats),
+                            anchorRect = anchor,
+                            canvasContainerId = containerId,
+                            canvasIconId = iconId
+                        )
+                    }
+                    is com.anu.launcher.ui.components.QuickHubTileItem.FolderTile -> {
+                        ui.folderOptionsTarget = FolderContextTarget(
+                            folderId = tile.folder.id,
+                            location = FolderLocation.DRAWER,
+                            anchorRect = anchor,
+                            canvasContainerId = containerId,
+                            canvasIconId = iconId
+                        )
+                    }
+                }
+            },
+            onLongPressCanvasWidget = { containerId, slotId, anchor ->
+                ui.canvasWidgetMenuTarget = CanvasWidgetMenuTarget(
+                    containerId = containerId,
+                    slotId = slotId,
+                    anchorRect = anchor
+                )
             }
         )
     }

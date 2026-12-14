@@ -47,7 +47,9 @@ internal data class FolderContextTarget(
     val anchorRect: Rect? = null,
     val recentSearchItemId: String? = null,
     val parentFolderId: String? = null,
-    val touchPosition: Offset? = null
+    val touchPosition: Offset? = null,
+    val canvasContainerId: String? = null,
+    val canvasIconId: String? = null
 )
 
 internal data class AppMenuTarget(
@@ -56,7 +58,9 @@ internal data class AppMenuTarget(
     val folderId: String? = null,
     val isInDrawer: Boolean = false,
     val anchorRect: Rect? = null,
-    val recentSearchItemId: String? = null
+    val recentSearchItemId: String? = null,
+    val canvasContainerId: String? = null,
+    val canvasIconId: String? = null
 )
 
 internal data class PinnedShortcutMenuTarget(
@@ -66,7 +70,9 @@ internal data class PinnedShortcutMenuTarget(
     val isInDrawer: Boolean = false,
     val isMostUsedOnly: Boolean = false,
     val anchorRect: Rect? = null,
-    val recentSearchItemId: String? = null
+    val recentSearchItemId: String? = null,
+    val canvasContainerId: String? = null,
+    val canvasIconId: String? = null
 )
 
 internal data class ContactMenuTarget(
@@ -76,7 +82,15 @@ internal data class ContactMenuTarget(
     val isInDrawer: Boolean = false,
     val isMostUsedOnly: Boolean = false,
     val anchorRect: Rect? = null,
-    val recentSearchItemId: String? = null
+    val recentSearchItemId: String? = null,
+    val canvasContainerId: String? = null,
+    val canvasIconId: String? = null
+)
+
+internal data class CanvasWidgetMenuTarget(
+    val containerId: String,
+    val slotId: String,
+    val anchorRect: Rect? = null
 )
 
 internal class LauncherActivityCallbacks(
@@ -139,6 +153,7 @@ internal class LauncherUiState {
     var editingSmartHubWidgetId by mutableStateOf<String?>(null)
     var pickingCanvasIconsContainerId by mutableStateOf<String?>(null)
     var widgetMenuTargetId by mutableStateOf<String?>(null)
+    var canvasWidgetMenuTarget by mutableStateOf<CanvasWidgetMenuTarget?>(null)
 
     var activeDrag by mutableStateOf<ActiveDrag?>(null)
     var rootSize by mutableStateOf(IntSize.Zero)
@@ -269,6 +284,7 @@ internal class LauncherUiState {
         shortcutMenuTarget = null
         contactMenuTarget = null
         widgetMenuTargetId = null
+        canvasWidgetMenuTarget = null
     }
 
     private fun closestDrawerRect(candidates: List<Rect?>, touchPos: Offset?): Rect? {

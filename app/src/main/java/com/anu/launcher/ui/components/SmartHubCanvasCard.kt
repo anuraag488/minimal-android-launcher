@@ -99,6 +99,9 @@ internal fun SmartHubCanvasCard(
     onMoveCanvasIcon: (iconId: String, targetCol: Int, targetRow: Int) -> Boolean = { _, _, _ -> false },
     onDeleteCanvasIcon: (iconId: String) -> Unit = {},
     onUpdateCanvasGridSize: (gridColumns: Int?, gridRows: Int?, cellHeightDp: Int?) -> Boolean = { _, _, _ -> false },
+    onSetDynamicHeight: (Boolean) -> Unit = {},
+    onLongPressIcon: (iconId: String, tile: QuickHubTileItem, anchorRect: Rect?) -> Unit = { _, _, _ -> },
+    onLongPressWidget: (slotId: String, anchorRect: Rect?) -> Unit = { _, _ -> },
     onWidgetSettingsClick: (appWidgetId: Int) -> Unit = {},
     onToggleSlotRemovePadding: (slotId: String) -> Unit = {},
     onRebindSlotClick: (SmartHubWidgetSlot) -> Unit = {},
@@ -280,12 +283,17 @@ internal fun SmartHubCanvasCard(
                 SubGridNudgePill(label = "+ Widget", highlighted = true, onClick = onAddWidgetToContainer)
                 SubGridNudgePill(label = "+ Icons", highlighted = true, onClick = onAddIconsToCanvas)
                 SubGridNudgePill(
+                    label = "Auto H",
+                    highlighted = hubWidget.dynamicCanvasHeight,
+                    onClick = { onSetDynamicHeight(!hubWidget.dynamicCanvasHeight) }
+                )
+                SubGridNudgePill(
                     label = "C-",
                     highlighted = false,
                     onClick = { onUpdateCanvasGridSize(gridCols - 1, null, null) }
                 )
                 Text(
-                    text = "${gridCols}×${gridRows}",
+                    text = if (hubWidget.dynamicCanvasHeight) "${gridCols}c" else "${gridCols}×${gridRows}",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.textSecondary,
@@ -296,16 +304,18 @@ internal fun SmartHubCanvasCard(
                     highlighted = false,
                     onClick = { onUpdateCanvasGridSize(gridCols + 1, null, null) }
                 )
-                SubGridNudgePill(
-                    label = "R-",
-                    highlighted = false,
-                    onClick = { onUpdateCanvasGridSize(null, gridRows - 1, null) }
-                )
-                SubGridNudgePill(
-                    label = "R+",
-                    highlighted = false,
-                    onClick = { onUpdateCanvasGridSize(null, gridRows + 1, null) }
-                )
+                if (!hubWidget.dynamicCanvasHeight) {
+                    SubGridNudgePill(
+                        label = "R-",
+                        highlighted = false,
+                        onClick = { onUpdateCanvasGridSize(null, gridRows - 1, null) }
+                    )
+                    SubGridNudgePill(
+                        label = "R+",
+                        highlighted = false,
+                        onClick = { onUpdateCanvasGridSize(null, gridRows + 1, null) }
+                    )
+                }
                 SubGridNudgePill(
                     label = "Done",
                     highlighted = true,
@@ -426,9 +436,21 @@ internal fun SmartHubCanvasCard(
         val gridCols = hubWidget.gridColumns.coerceIn(SmartHubCanvasConfig.MIN_COLUMNS, SmartHubCanvasConfig.MAX_COLUMNS)
         val gridRows = hubWidget.gridRows.coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
         val subCols = gridCols * SmartHubCanvasConfig.SUBGRID_SCALE
-        val subRows = gridRows * SmartHubCanvasConfig.SUBGRID_SCALE
+        val occupiedSubRows = remember(hubWidget.slots, hubWidget.canvasIcons) {
+            hubWidget.occupiedSubRows
+        }
+        val subRows = if (!hubWidget.dynamicCanvasHeight) {
+            gridRows * SmartHubCanvasConfig.SUBGRID_SCALE
+        } else if (isCanvasEditing) {
+            (occupiedSubRows + SmartHubCanvasConfig.SUBGRID_SCALE * 2).coerceIn(
+                SmartHubCanvasConfig.MIN_ROWS * SmartHubCanvasConfig.SUBGRID_SCALE,
+                SmartHubCanvasConfig.MAX_ROWS * SmartHubCanvasConfig.SUBGRID_SCALE
+            )
+        } else {
+            occupiedSubRows.coerceAtLeast(SmartHubCanvasConfig.SUBGRID_SCALE)
+        }
         val cellHeightDp = hubWidget.cellHeightDp.coerceIn(SmartHubCanvasConfig.MIN_CELL_HEIGHT_DP, SmartHubCanvasConfig.MAX_CELL_HEIGHT_DP)
-        val totalCanvasHeightDp = (gridRows * cellHeightDp).dp
+        val totalCanvasHeightDp = (subRows * (cellHeightDp / SmartHubCanvasConfig.SUBGRID_SCALE.toFloat())).dp
         val snapStep = if (settings.subGridPositioning) 1 else SmartHubCanvasConfig.SUBGRID_SCALE
         val onWallpaper = palette.isTransparentTheme || palette.cardSurface.alpha < 0.05f
         val iconShape = settings.iconShape
@@ -446,7 +468,11 @@ internal fun SmartHubCanvasCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Free-Grid Canvas (${gridCols}×${gridRows})",
+                    text = if (hubWidget.dynamicCanvasHeight) {
+                        "Free-Grid Canvas (${gridCols} cols • Auto height)"
+                    } else {
+                        "Free-Grid Canvas (${gridCols}×${gridRows})"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.textPrimary
@@ -549,12 +575,14 @@ internal fun SmartHubCanvasCard(
                         val yPx = (slot.row * subCellHeightPx).roundToInt()
                         val wDp = subCellWidthDp * slot.colSpan
                         val hDp = subCellHeightDp * slot.rowSpan
+                        var slotBounds by remember(slot.id) { mutableStateOf<Rect?>(null) }
 
                         Box(
                             modifier = Modifier
                                 .offset { IntOffset(xPx, yPx) }
                                 .width(wDp)
                                 .height(hDp)
+                                .onGloballyPositioned { slotBounds = it.boundsInRoot() }
                                 .zIndex(when {
                                     isThisDragging -> 6f
                                     isThisSelected -> 4f
@@ -599,8 +627,11 @@ internal fun SmartHubCanvasCard(
                                             },
                                             onLongClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                expanded = true
-                                                onSetEditingSlotToken("${hubWidget.id}:slot:${slot.id}")
+                                                if (isCanvasEditing) {
+                                                    onSetEditingSlotToken("${hubWidget.id}:slot:${slot.id}")
+                                                } else {
+                                                    onLongPressWidget(slot.id, slotBounds)
+                                                }
                                             }
                                         )
                                         .padding(6.dp),
@@ -631,8 +662,7 @@ internal fun SmartHubCanvasCard(
                                         isDark = palette.isDark,
                                         suppressLongPress = { isCanvasEditing },
                                         onLongPress = {
-                                            expanded = true
-                                            onSetEditingSlotToken("${hubWidget.id}:slot:${slot.id}")
+                                            onLongPressWidget(slot.id, slotBounds)
                                         }
                                     )
                                 }
@@ -849,8 +879,7 @@ internal fun SmartHubCanvasCard(
                                                 },
                                                 onLongClick = {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    expanded = true
-                                                    onSetEditingSlotToken("${hubWidget.id}:icon:${iconItem.id}")
+                                                    onLongPressIcon(iconItem.id, resolvedTile, tileBounds)
                                                 }
                                             )
                                         }

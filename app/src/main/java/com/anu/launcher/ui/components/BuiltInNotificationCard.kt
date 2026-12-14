@@ -1380,6 +1380,15 @@ fun BuiltInNotificationCard(
                                         onUpdateCanvasGridSize = { cols, rows, cellH ->
                                             quickHub.onUpdateSmartHubCanvasGridSize(hubWidget.id, cols, rows, cellH)
                                         },
+                                        onSetDynamicHeight = { dynamic ->
+                                            quickHub.onSetSmartHubCanvasDynamicHeight(hubWidget.id, dynamic)
+                                        },
+                                        onLongPressIcon = { iconId, tile, anchor ->
+                                            quickHub.onLongPressCanvasIcon(hubWidget.id, iconId, tile, anchor)
+                                        },
+                                        onLongPressWidget = { slotId, anchor ->
+                                            quickHub.onLongPressCanvasWidget(hubWidget.id, slotId, anchor)
+                                        },
                                         onWidgetSettingsClick = { appWidgetId ->
                                             quickHub.onOpenSmartHubWidgetSettings(appWidgetId)
                                         },
@@ -2070,6 +2079,15 @@ fun BuiltInNotificationCard(
                                                 },
                                                 onUpdateCanvasGridSize = { cols, rows, cellH ->
                                                     quickHub.onUpdateSmartHubCanvasGridSize(hubWidget.id, cols, rows, cellH)
+                                                },
+                                                onSetDynamicHeight = { dynamic ->
+                                                    quickHub.onSetSmartHubCanvasDynamicHeight(hubWidget.id, dynamic)
+                                                },
+                                                onLongPressIcon = { iconId, tile, anchor ->
+                                                    quickHub.onLongPressCanvasIcon(hubWidget.id, iconId, tile, anchor)
+                                                },
+                                                onLongPressWidget = { slotId, anchor ->
+                                                    quickHub.onLongPressCanvasWidget(hubWidget.id, slotId, anchor)
                                                 },
                                                 onWidgetSettingsClick = { appWidgetId ->
                                                     quickHub.onOpenSmartHubWidgetSettings(appWidgetId)

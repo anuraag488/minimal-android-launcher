@@ -666,6 +666,7 @@ internal fun parseSmartHubWidgetsJson(arr: JSONArray?): List<SmartHubWidget> {
             val obj = wArr.optJSONObject(i) ?: continue
             val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
             val isCanvasGrid = obj.optBoolean("isCanvasGrid", false)
+            val dynamicCanvasHeight = obj.optBoolean("dynamicCanvasHeight", true)
             val gridColumns = obj.optInt("gridColumns", SmartHubCanvasConfig.DEFAULT_COLUMNS)
                 .coerceIn(SmartHubCanvasConfig.MIN_COLUMNS, SmartHubCanvasConfig.MAX_COLUMNS)
             val gridRows = obj.optInt("gridRows", SmartHubCanvasConfig.DEFAULT_ROWS)
@@ -768,6 +769,7 @@ internal fun parseSmartHubWidgetsJson(arr: JSONArray?): List<SmartHubWidget> {
                     autoCollapse = obj.optBoolean("autoCollapse", false),
                     pinnedAtTop = obj.optBoolean("pinnedAtTop", false),
                     isCanvasGrid = isCanvasGrid,
+                    dynamicCanvasHeight = dynamicCanvasHeight,
                     gridColumns = gridColumns,
                     gridRows = gridRows,
                     cellHeightDp = cellHeightDp,
@@ -826,6 +828,7 @@ internal fun smartHubWidgetsToJson(
             }
             if (w.isCanvasGrid) {
                 put("isCanvasGrid", true)
+                put("dynamicCanvasHeight", w.dynamicCanvasHeight)
                 put("gridColumns", w.gridColumns.coerceIn(SmartHubCanvasConfig.MIN_COLUMNS, SmartHubCanvasConfig.MAX_COLUMNS))
                 put("gridRows", w.gridRows.coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS))
                 put("cellHeightDp", w.cellHeightDp.coerceIn(SmartHubCanvasConfig.MIN_CELL_HEIGHT_DP, SmartHubCanvasConfig.MAX_CELL_HEIGHT_DP))

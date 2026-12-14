@@ -316,6 +316,9 @@ internal fun LauncherInWindowOverlays(
     // In-window App Long-Press overlay
     ui.appMenuTarget?.let { target ->
         val currentFolder = target.folderId?.let { launcherState.folders[it] }
+        val currentCanvasTitle = target.canvasContainerId?.let { cid ->
+            launcherState.smartHubWidgets.firstOrNull { it.id == cid }?.title ?: "Canvas"
+        }
         AppLongPressMenuOverlay(
             app = target.app,
             shortcuts = ui.appMenuShortcuts,
@@ -323,7 +326,7 @@ internal fun LauncherInWindowOverlays(
             appWidgets = ui.appMenuWidgets,
             hasShortcutPermission = ui.hasShortcutPermission,
             isOnHomeContext = target.homeItemId != null,
-            inUserFolderName = currentFolder?.name,
+            inUserFolderName = currentFolder?.name ?: currentCanvasTitle,
             isPointerStillDown = isLongPressHeld,
             anchorRect = target.anchorRect,
             folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
@@ -371,13 +374,20 @@ internal fun LauncherInWindowOverlays(
                     )
                 }
             },
-            onRemoveFromCurrentFolder = if (currentFolder != null) {
-                {
-                    stateHolder.removeAppFromFolder(currentFolder.id, target.app.key)
-                    callbacks.onShowToast("Removed from ${currentFolder.name}")
+            onRemoveFromCurrentFolder = when {
+                currentFolder != null -> {
+                    {
+                        stateHolder.removeAppFromFolder(currentFolder.id, target.app.key)
+                        callbacks.onShowToast("Removed from ${currentFolder.name}")
+                    }
                 }
-            } else {
-                null
+                target.canvasContainerId != null && target.canvasIconId != null -> {
+                    {
+                        stateHolder.deleteSmartHubCanvasIcon(target.canvasContainerId, target.canvasIconId)
+                        callbacks.onShowToast("Removed from ${currentCanvasTitle ?: "canvas"}")
+                    }
+                }
+                else -> null
             },
             onAddToFolder = { folderId ->
                 stateHolder.addAppToFolder(folderId, target.app.key)
@@ -457,11 +467,14 @@ internal fun LauncherInWindowOverlays(
             val isMostUsedSmart = SmartFolders.isMostUsedFolder(folder.id)
             val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
             val parentFolder = target.parentFolderId?.let { launcherState.folders[it] }
+            val currentCanvasTitle = target.canvasContainerId?.let { cid ->
+                launcherState.smartHubWidgets.firstOrNull { it.id == cid }?.title ?: "Canvas"
+            }
             FolderOptionsOverlay(
                 folder = folder,
                 location = target.location,
                 isLinked = launcherState.isFolderLinked(folder.id),
-                parentFolderName = parentFolder?.name,
+                parentFolderName = parentFolder?.name ?: currentCanvasTitle,
                 isPointerStillDown = isLongPressHeld,
                 anchorRect = target.anchorRect,
                 onDismiss = { ui.folderOptionsTarget = null },
@@ -483,13 +496,20 @@ internal fun LauncherInWindowOverlays(
                 } else {
                     null
                 },
-                onRemoveFromParentFolder = if (parentFolder != null) {
-                    {
-                        stateHolder.removeChildFolderFromParent(parentFolder.id, folder.id)
-                        callbacks.onShowToast("Removed '${folder.name}' from ${parentFolder.name}")
+                onRemoveFromParentFolder = when {
+                    parentFolder != null -> {
+                        {
+                            stateHolder.removeChildFolderFromParent(parentFolder.id, folder.id)
+                            callbacks.onShowToast("Removed '${folder.name}' from ${parentFolder.name}")
+                        }
                     }
-                } else {
-                    null
+                    target.canvasContainerId != null && target.canvasIconId != null -> {
+                        {
+                            stateHolder.deleteSmartHubCanvasIcon(target.canvasContainerId, target.canvasIconId)
+                            callbacks.onShowToast("Removed '${folder.name}' from ${currentCanvasTitle ?: "canvas"}")
+                        }
+                    }
+                    else -> null
                 },
                 onAddWidget = { ui.widgetPickerDestination = WidgetDestination.FolderTarget(folder.id) },
                 onRename = { ui.renameFolderId = folder.id },
@@ -599,7 +619,9 @@ internal fun LauncherInWindowOverlays(
         val isInMostUsed = usageKey in launcherState.appUsageStats
         val photo = ui.cachedContactPhotos[contact.lookupKey]
             ?: ui.contactSearchResults.firstOrNull { it.lookupKey == contact.lookupKey }?.photo
-        val canRemove = target.homeItemId != null ||
+        val isFromCanvas = target.canvasContainerId != null && target.canvasIconId != null
+        val canRemove = isFromCanvas ||
+            target.homeItemId != null ||
             target.folderId != null ||
             target.isInDrawer ||
             (target.isMostUsedOnly && isInMostUsed) ||
@@ -610,7 +632,7 @@ internal fun LauncherInWindowOverlays(
             photo = photo,
             iconShape = launcherState.settings.iconShape,
             isOnHomeContext = target.homeItemId != null,
-            isInDrawerContext = target.isInDrawer,
+            isInDrawerContext = target.isInDrawer && !isFromCanvas,
             isInFolderContext = target.folderId != null,
             isAlreadyInDrawer = launcherState.isContactInDrawer(contact.lookupKey),
             isInMostUsed = isInMostUsed,
@@ -702,6 +724,10 @@ internal fun LauncherInWindowOverlays(
             onRemove = if (canRemove) {
                 {
                     when {
+                        target.canvasContainerId != null && target.canvasIconId != null -> {
+                            stateHolder.deleteSmartHubCanvasIcon(target.canvasContainerId, target.canvasIconId)
+                            callbacks.onShowToast("Removed '${contact.displayName}' from canvas")
+                        }
                         target.homeItemId != null -> {
                             stateHolder.removeHomeItem(target.homeItemId)
                             callbacks.onShowToast("Removed '${contact.displayName}' from Home")
@@ -1083,7 +1109,7 @@ private fun LauncherInWindowOverlaysPart2(
                 },
                 iconShape = launcherState.settings.iconShape,
                 isOnHomeContext = target.homeItemId != null,
-                isInDrawerContext = target.isInDrawer,
+                isInDrawerContext = target.isInDrawer && target.canvasContainerId == null,
                 isAlreadyInDrawer = launcherState.isShortcutInDrawer(sc.id),
                 isMostUsedOnly = target.isMostUsedOnly,
                 isPointerStillDown = isLongPressHeld,
@@ -1154,6 +1180,10 @@ private fun LauncherInWindowOverlaysPart2(
                 onRemove = {
                     val pkg = sc.packageName
                     when {
+                        target.canvasContainerId != null && target.canvasIconId != null -> {
+                            stateHolder.deleteSmartHubCanvasIcon(target.canvasContainerId, target.canvasIconId)
+                            callbacks.onShowToast("Removed '${sc.label}' from canvas")
+                        }
                         target.homeItemId != null -> {
                             stateHolder.removeHomeItem(target.homeItemId)
                             callbacks.onShowToast("Removed '${sc.label}' from Home")
@@ -1437,6 +1467,123 @@ private fun LauncherInWindowOverlaysPart3(
                     ui.widgetMenuTargetId = null
                 }
             }
+        }
+    }
+
+    ui.canvasWidgetMenuTarget?.let { target ->
+        val canvas = launcherState.smartHubWidgets.firstOrNull { it.id == target.containerId && it.isCanvasGrid }
+        val slot = canvas?.slots?.firstOrNull { it.id == target.slotId }
+        if (canvas == null || slot == null) {
+            ui.canvasWidgetMenuTarget = null
+        } else {
+            val anchor = remember(target.containerId, target.slotId, target.anchorRect) {
+                val widgetBounds = target.anchorRect
+                val touch = ui.lastTouchRootPos
+                when {
+                    touch != null && widgetBounds != null -> {
+                        val cx = touch.x.coerceIn(widgetBounds.left, widgetBounds.right)
+                        val cy = touch.y.coerceIn(widgetBounds.top, widgetBounds.bottom)
+                        Rect(cx - 24f, cy - 24f, cx + 24f, cy + 24f)
+                    }
+                    touch != null -> Rect(touch.x - 24f, touch.y - 24f, touch.x + 24f, touch.y + 24f)
+                    widgetBounds != null -> {
+                        val c = widgetBounds.center
+                        Rect(c.x - 24f, c.y - 24f, c.x + 24f, c.y + 24f)
+                    }
+                    else -> null
+                }
+            }
+            val info = remember(slot.appWidgetId) {
+                if (slot.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) null
+                else appWidgetManager.getAppWidgetInfo(slot.appWidgetId)
+            }
+            val label = remember(info, slot.providerComponent, slot.label) {
+                runCatching { info?.loadLabel(context.packageManager)?.trim() }.getOrNull()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: slot.label.ifBlank {
+                        slot.providerComponent?.substringAfterLast('/')?.substringAfterLast('.') ?: "App Widget"
+                    }
+            }
+            val hasConfigure = info?.configure != null
+            val canRestore = info == null && !slot.providerComponent.isNullOrBlank()
+            val effectivePad = when (slot.removePadding ?: canvas.removePadding) {
+                true -> 0
+                false -> launcherState.settings.widgetPaddingDp.takeIf { it > 0 } ?: 4
+                null -> launcherState.settings.widgetPaddingDp
+            }
+            val widgetPkg = info?.provider?.packageName
+                ?: slot.providerComponent?.substringBefore('/')?.takeIf { it.isNotBlank() }
+            val parentWidgetApp = remember(widgetPkg, appsByKey) {
+                widgetPkg?.let { pkg -> appsByKey.values.firstOrNull { it.packageName == pkg } }
+            }
+            val fallbackWidgetLaunchIntent = remember(widgetPkg, parentWidgetApp) {
+                if (parentWidgetApp == null && !widgetPkg.isNullOrBlank()) {
+                    runCatching { context.packageManager.getLaunchIntentForPackage(widgetPkg) }.getOrNull()
+                } else {
+                    null
+                }
+            }
+            val openWidgetAppLabel = remember(parentWidgetApp, fallbackWidgetLaunchIntent, widgetPkg) {
+                when {
+                    parentWidgetApp != null -> "Open ${parentWidgetApp.label}"
+                    fallbackWidgetLaunchIntent != null && !widgetPkg.isNullOrBlank() -> runCatching {
+                        val pm = context.packageManager
+                        val appLabel = pm.getApplicationLabel(pm.getApplicationInfo(widgetPkg, 0)).toString()
+                        "Open $appLabel"
+                    }.getOrDefault("Open app")
+                    else -> null
+                }
+            }
+            val spanSub = "${HomeGridConfig.formatSubSpan(slot.colSpan)}×${HomeGridConfig.formatSubSpan(slot.rowSpan)} cells • ${canvas.title}"
+            WidgetOptionsOverlay(
+                title = label,
+                spanSubtitle = spanSub,
+                anchorRect = anchor,
+                isZeroPadding = effectivePad == 0,
+                onDismiss = { ui.canvasWidgetMenuTarget = null },
+                openAppLabel = openWidgetAppLabel,
+                onOpenApp = when {
+                    parentWidgetApp != null -> {
+                        {
+                            stateHolder.recordAppLaunch(parentWidgetApp.key)
+                            callbacks.onLaunchApp(parentWidgetApp)
+                        }
+                    }
+                    fallbackWidgetLaunchIntent != null -> {
+                        {
+                            runCatching { context.startActivity(fallbackWidgetLaunchIntent) }
+                        }
+                    }
+                    else -> null
+                },
+                onResizeAndMove = {
+                    ui.editingSmartHubWidgetId = "${canvas.id}:slot:${slot.id}"
+                },
+                onWidgetSettings = if (hasConfigure) {
+                    { callbacks.onOpenWidgetSettings(slot.appWidgetId) }
+                } else {
+                    null
+                },
+                onTogglePadding = {
+                    stateHolder.toggleSmartHubWidgetSlotPadding(canvas.id, slot.id)
+                },
+                onRestoreWidget = if (canRestore) {
+                    {
+                        slot.providerComponent?.let { comp ->
+                            callbacks.onRequestRebindWidget(comp, WidgetDestination.RebindSmartHubWidget(canvas.id, slot.id))
+                        }
+                    }
+                } else {
+                    null
+                },
+                onRemove = {
+                    if (ui.editingSmartHubWidgetId == "${canvas.id}:slot:${slot.id}") {
+                        ui.editingSmartHubWidgetId = null
+                    }
+                    stateHolder.deleteSmartHubWidgetSlot(canvas.id, slot.id)
+                    callbacks.onShowToast("Removed widget from ${canvas.title}")
+                }
+            )
         }
     }
 }

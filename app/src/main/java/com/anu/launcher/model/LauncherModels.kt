@@ -1515,6 +1515,7 @@ data class SmartHubWidget(
     val autoCollapse: Boolean = false,
     val pinnedAtTop: Boolean = false,
     val isCanvasGrid: Boolean = false,
+    val dynamicCanvasHeight: Boolean = true,
     val gridColumns: Int = SmartHubCanvasConfig.DEFAULT_COLUMNS,
     val gridRows: Int = SmartHubCanvasConfig.DEFAULT_ROWS,
     val cellHeightDp: Int = SmartHubCanvasConfig.DEFAULT_CELL_HEIGHT_DP,
@@ -1527,6 +1528,9 @@ data class SmartHubWidget(
     val subRows: Int
         get() = gridRows.coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS) *
             SmartHubCanvasConfig.SUBGRID_SCALE
+
+    val occupiedSubRows: Int
+        get() = (slots.map { it.row + it.rowSpan } + canvasIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
 }
 
 object NotificationRuleDefaults {
