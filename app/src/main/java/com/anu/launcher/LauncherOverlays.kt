@@ -48,6 +48,7 @@ import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherBuiltinShortcuts
+import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedKeys
@@ -281,6 +282,7 @@ internal fun LauncherInWindowOverlays(
     resumeTick: Int,
     callbacks: LauncherActivityCallbacks,
     onLaunchOrPreviewApp: (AppInfo) -> Unit,
+    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onEndDrag: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -311,6 +313,7 @@ internal fun LauncherInWindowOverlays(
         resumeTick = resumeTick,
         callbacks = callbacks,
         onLaunchOrPreviewApp = onLaunchOrPreviewApp,
+        onLaunchPinnedShortcut = onLaunchPinnedShortcut,
         onEndDrag = onEndDrag
     )
 
@@ -609,6 +612,7 @@ internal fun LauncherInWindowOverlays(
         resumeTick = resumeTick,
         callbacks = callbacks,
         onLaunchOrPreviewApp = onLaunchOrPreviewApp,
+        onLaunchPinnedShortcut = onLaunchPinnedShortcut,
         onEndDrag = onEndDrag,
         createFolderForPicker = createFolderForPicker
     )
@@ -826,6 +830,7 @@ private fun LauncherInWindowOverlaysPart1(
     resumeTick: Int,
     callbacks: LauncherActivityCallbacks,
     onLaunchOrPreviewApp: (AppInfo) -> Unit,
+    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onEndDrag: (Boolean) -> Unit
 ) {
     val launcherState = stateHolder.state
@@ -913,19 +918,7 @@ private fun LauncherInWindowOverlaysPart1(
                 onLaunchPinnedShortcut = { sc ->
                     ui.isDrawerOpen = false
                     ui.drawerAutoFocusSearch = false
-                    stateHolder.recordShortcutLaunch(sc.id)
-                    when {
-                        LauncherBuiltinShortcuts.isLockScreen(sc) -> callbacks.onLockScreen()
-                        LauncherBuiltinShortcuts.isAllNotifications(sc) -> {
-                            ui.openFolderTarget = null
-                            ui.isAllNotificationsDialogOpen = true
-                        }
-                        LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
-                            ui.openFolderTarget = null
-                            ui.isNotificationHistoryOpen = true
-                        }
-                        else -> callbacks.onLaunchPinnedShortcut(sc)
-                    }
+                    onLaunchPinnedShortcut(sc)
                 },
                 onOpenContact = { contact ->
                     ui.isDrawerOpen = false
@@ -1082,6 +1075,7 @@ private fun LauncherInWindowOverlaysPart2(
     resumeTick: Int,
     callbacks: LauncherActivityCallbacks,
     onLaunchOrPreviewApp: (AppInfo) -> Unit,
+    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onEndDrag: (Boolean) -> Unit,
     createFolderForPicker: (String, FolderLocation) -> LauncherFolder
 ) {
@@ -1093,8 +1087,13 @@ private fun LauncherInWindowOverlaysPart2(
         if (sc == null) {
             ui.shortcutMenuTarget = null
         } else {
-            val parentApp = appsByKey.values.firstOrNull { it.packageName == sc.packageName }
-            val parentIcon = appIconByPackage[sc.packageName]
+            val resolvedPkg = if (LauncherBuiltinShortcuts.isPopupWidget(sc)) {
+                sc.popupWidgetProvider?.substringBefore('/')?.takeIf { it.isNotBlank() } ?: sc.packageName
+            } else {
+                sc.packageName
+            }
+            val parentApp = appsByKey.values.firstOrNull { it.packageName == resolvedPkg }
+            val parentIcon = appIconByPackage[resolvedPkg]
             PinnedShortcutOptionsOverlay(
                 shortcut = sc,
                 icon = ui.shortcutIcons[sc.id],
@@ -1123,13 +1122,7 @@ private fun LauncherInWindowOverlaysPart2(
                 onOpen = {
                     ui.openFolderTarget = null
                     ui.isDrawerOpen = false
-                    stateHolder.recordShortcutLaunch(sc.id)
-                    when {
-                        LauncherBuiltinShortcuts.isLockScreen(sc) -> callbacks.onLockScreen()
-                        LauncherBuiltinShortcuts.isAllNotifications(sc) -> ui.isAllNotificationsDialogOpen = true
-                        LauncherBuiltinShortcuts.isNotificationHistory(sc) -> ui.isNotificationHistoryOpen = true
-                        else -> callbacks.onLaunchPinnedShortcut(sc)
-                    }
+                    onLaunchPinnedShortcut(sc)
                 },
                 onMoveToHome = when {
                     target.folderId != null -> {
@@ -1246,12 +1239,12 @@ private fun LauncherInWindowOverlaysPart2(
                         callbacks.onShowToast("Removed from recently used")
                     }
                 },
-                onOpenAccessibilitySettings = if (LauncherBuiltinShortcuts.isLockScreen(sc) && !hasLockAccessibility) {
+                onOpenAccessibilitySettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsAccessibility == true && !hasLockAccessibility) {
                     callbacks.onOpenAccessibilitySettings
                 } else {
                     null
                 },
-                onOpenNotificationAccessSettings = if (LauncherBuiltinShortcuts.isAllNotifications(sc) && !hasNotificationAccess) {
+                onOpenNotificationAccessSettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsNotificationAccess == true && !hasNotificationAccess) {
                     callbacks.onOpenNotificationAccessSettings
                 } else {
                     null

@@ -132,6 +132,9 @@ internal class LauncherActivityCallbacks(
     val onTriggerNotificationAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
     val onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
     val onLockScreen: () -> Unit,
+    val onPullNotifications: () -> Unit = {},
+    val onPullStatusBar: () -> Unit = {},
+    val onOpenRecents: () -> Unit = {},
     val onShowToast: (String) -> Unit
 )
 
@@ -177,6 +180,9 @@ internal class LauncherUiState {
     var lastTouchRootPos: Offset? = null
 
     var isHomeMenuOpen by mutableStateOf(false)
+    var isPagesOverviewOpen by mutableStateOf(false)
+    var activePopupWidgetShortcutId by mutableStateOf<String?>(null)
+    var launcherActionPickerDestination by mutableStateOf<PinDestination?>(null)
     var isBackupExportConfirmOpen by mutableStateOf(false)
     var isHomeAddItemPickerOpen by mutableStateOf(false)
     var pickerAutoSelectToken by mutableStateOf<Pair<Int, String>?>(null)

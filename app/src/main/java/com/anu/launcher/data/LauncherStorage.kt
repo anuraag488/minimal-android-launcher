@@ -12,6 +12,7 @@ import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.FolderWidget
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
+import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchConfig
 import com.anu.launcher.model.RecentSearchItem
@@ -127,14 +128,26 @@ class LauncherStorage(context: Context) {
             val shortcutId = obj.optString("shortcutId").takeIf { it.isNotBlank() }
             val intentUri = obj.optString("intentUri").takeIf { it.isNotBlank() }
             val iconBase64 = obj.optString("iconBase64").takeIf { it.isNotBlank() }
-            if (shortcutId != null || intentUri != null) {
+            val popupWidgetId = obj.optInt("popupWidgetId", AppWidgetManager.INVALID_APPWIDGET_ID)
+            val popupWidgetProvider = obj.optString("popupWidgetProvider").takeIf { it.isNotBlank() }
+            val popupWidgetHeightDp = obj.optInt(
+                "popupWidgetHeightDp",
+                LauncherBuiltinShortcuts.DEFAULT_POPUP_WIDGET_HEIGHT_DP
+            ).coerceIn(
+                LauncherBuiltinShortcuts.MIN_POPUP_WIDGET_HEIGHT_DP,
+                LauncherBuiltinShortcuts.MAX_POPUP_WIDGET_HEIGHT_DP
+            )
+            if (shortcutId != null || intentUri != null || popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID || popupWidgetProvider != null) {
                 shortcutsMap[id] = PinnedShortcut(
                     id = id,
                     label = label,
                     packageName = packageName,
                     shortcutId = shortcutId,
                     intentUri = intentUri,
-                    iconBase64 = iconBase64
+                    iconBase64 = iconBase64,
+                    popupWidgetId = popupWidgetId,
+                    popupWidgetProvider = popupWidgetProvider,
+                    popupWidgetHeightDp = popupWidgetHeightDp
                 )
             }
         }
@@ -565,6 +578,21 @@ class LauncherStorage(context: Context) {
             if (!sc.shortcutId.isNullOrBlank()) sObj.put("shortcutId", sc.shortcutId)
             if (!sc.intentUri.isNullOrBlank()) sObj.put("intentUri", sc.intentUri)
             if (!sc.iconBase64.isNullOrBlank()) sObj.put("iconBase64", sc.iconBase64)
+            if (LauncherBuiltinShortcuts.isPopupWidget(sc)) {
+                sObj.put("popupWidgetId", sc.popupWidgetId)
+                val resolvedPopupProvider = sc.popupWidgetProvider
+                    ?: if (sc.popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) resolveProvider?.invoke(sc.popupWidgetId) else null
+                if (!resolvedPopupProvider.isNullOrBlank()) {
+                    sObj.put("popupWidgetProvider", resolvedPopupProvider)
+                }
+                sObj.put(
+                    "popupWidgetHeightDp",
+                    sc.popupWidgetHeightDp.coerceIn(
+                        LauncherBuiltinShortcuts.MIN_POPUP_WIDGET_HEIGHT_DP,
+                        LauncherBuiltinShortcuts.MAX_POPUP_WIDGET_HEIGHT_DP
+                    )
+                )
+            }
             shortcutsArr.put(sObj)
         }
         root.put("pinnedShortcuts", shortcutsArr)

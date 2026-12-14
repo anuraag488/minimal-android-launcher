@@ -1263,6 +1263,10 @@ fun PinnedShortcutOptionsOverlay(
                         Text(
                             text = if (isPointerStillDown) {
                                 "Lift to select • Drag to move"
+                            } else if (LauncherBuiltinShortcuts.isPopupWidget(shortcut)) {
+                                "Popup widget"
+                            } else if (LauncherBuiltinShortcuts.resolveAction(shortcut) != null) {
+                                "Launcher action"
                             } else if (LauncherBuiltinShortcuts.isBuiltin(shortcut)) {
                                 "Launcher shortcut"
                             } else {
@@ -1308,30 +1312,30 @@ fun PinnedShortcutOptionsOverlay(
                         }
                     }
                 } else {
-                    val isLockBuiltin = LauncherBuiltinShortcuts.isLockScreen(shortcut)
-                    val isNotifBuiltin = LauncherBuiltinShortcuts.isAllNotifications(shortcut)
+                    val resolvedAction = LauncherBuiltinShortcuts.resolveAction(shortcut)
+                    val isPopupWidget = LauncherBuiltinShortcuts.isPopupWidget(shortcut)
                     ActionMenuRow(
                         iconRes = when {
-                            isLockBuiltin -> R.drawable.ic_lock
-                            isNotifBuiltin -> R.drawable.ic_notifications
+                            isPopupWidget -> R.drawable.ic_widgets
+                            resolvedAction != null -> launcherActionIconRes(resolvedAction)
                             else -> R.drawable.ic_shortcut
                         },
                         label = when {
-                            isLockBuiltin -> "Lock screen"
-                            isNotifBuiltin -> "Preview all notifications"
+                            isPopupWidget -> "Open popup widget"
+                            resolvedAction != null -> resolvedAction.label
                             else -> "Open shortcut"
                         }
                     ) {
                         onDismiss()
                         onOpen()
                     }
-                    if (isLockBuiltin && onOpenAccessibilitySettings != null) {
-                        ActionMenuRow(R.drawable.ic_settings, "Enable Accessibility lock") {
+                    if (resolvedAction?.needsAccessibility == true && onOpenAccessibilitySettings != null) {
+                        ActionMenuRow(R.drawable.ic_settings, "Enable Accessibility service") {
                             onDismiss()
                             onOpenAccessibilitySettings()
                         }
                     }
-                    if (isNotifBuiltin && onOpenNotificationAccessSettings != null) {
+                    if (resolvedAction?.needsNotificationAccess == true && onOpenNotificationAccessSettings != null) {
                         ActionMenuRow(R.drawable.ic_settings, "Enable Notification Access") {
                             onDismiss()
                             onOpenNotificationAccessSettings()

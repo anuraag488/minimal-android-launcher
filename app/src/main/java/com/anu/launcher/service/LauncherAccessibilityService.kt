@@ -43,15 +43,27 @@ class LauncherAccessibilityService : AccessibilityService() {
             return activeInstance != null
         }
 
-        fun lockScreen(): LockScreenResult {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+        private fun performAction(globalAction: Int, minSdk: Int = Build.VERSION_CODES.JELLY_BEAN): LockScreenResult {
+            if (Build.VERSION.SDK_INT < minSdk) {
                 return LockScreenResult.UNSUPPORTED_ANDROID_VERSION
             }
             val service = activeInstance ?: return LockScreenResult.NEEDS_PERMISSION
             val ok = runCatching {
-                service.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+                service.performGlobalAction(globalAction)
             }.getOrDefault(false)
             return if (ok) LockScreenResult.LOCKED else LockScreenResult.NEEDS_PERMISSION
         }
+
+        fun lockScreen(): LockScreenResult =
+            performAction(GLOBAL_ACTION_LOCK_SCREEN, Build.VERSION_CODES.P)
+
+        fun pullNotifications(): LockScreenResult =
+            performAction(GLOBAL_ACTION_NOTIFICATIONS)
+
+        fun pullStatusBar(): LockScreenResult =
+            performAction(GLOBAL_ACTION_QUICK_SETTINGS, Build.VERSION_CODES.JELLY_BEAN_MR1)
+
+        fun openRecents(): LockScreenResult =
+            performAction(GLOBAL_ACTION_RECENTS)
     }
 }

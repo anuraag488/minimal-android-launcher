@@ -41,6 +41,7 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.HomeItem
+import com.anu.launcher.model.LauncherActionType
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinDestination
@@ -77,7 +78,11 @@ import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.PickFolderForWidgetDialog
 import com.anu.launcher.ui.components.RenameFolderDialog
 import com.anu.launcher.ui.components.ReorderPinnedDrawerItemsDialog
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import com.anu.launcher.ui.components.SettingToggleRow
 import com.anu.launcher.ui.components.ShortcutPickerDialog
 import com.anu.launcher.ui.components.WeatherConfigDialog
@@ -1590,6 +1595,8 @@ private fun LauncherItemPickerDialogsHost(
             is WidgetDestination.RebindHomeWidget -> "Restore Widget"
             is WidgetDestination.RebindFolderWidget -> "Restore Folder Widget"
             is WidgetDestination.RebindSmartHubWidget -> "Restore Smart Hub Widget"
+            is WidgetDestination.PopupWidgetShortcutTarget -> "Choose Popup Widget"
+            is WidgetDestination.RebindPopupWidgetShortcut -> "Restore Popup Widget"
         }
         val builtInWidgets = if (dest is WidgetDestination.HomePageTarget) {
             listOf(
@@ -1643,33 +1650,25 @@ private fun LauncherItemPickerDialogsHost(
         }
         val builtInShortcuts = listOf(
             LauncherBuiltinShortcutOption(
-                id = "launcher_all_notifications",
-                label = "All Notifications",
-                subtitle = "Show all active notifications in preview dialog",
-                iconRes = R.drawable.ic_notifications,
-                searchKeywords = "notification notifications all preview inbox alerts unread",
+                id = "launcher_popup_widget",
+                label = "Popup Widget",
+                subtitle = "Launch any 3rd-party widget inside a floating popup",
+                iconRes = R.drawable.ic_widgets,
+                searchKeywords = "popup widget floating 3rd party third party appwidget",
                 onSelect = {
                     ui.shortcutPickerDestination = null
-                    val notifSc = LauncherBuiltinShortcuts.allNotificationsShortcut()
-                    when (dest) {
-                        is PinDestination.HomePageTarget -> {
-                            stateHolder.addPinnedShortcutToHome(notifSc, dest.pageIndex)
-                            callbacks.onShowToast("Notifications shortcut added to Page ${dest.pageIndex + 1}")
-                        }
-                        is PinDestination.FolderTarget -> {
-                            stateHolder.addPinnedShortcutToFolder(notifSc, dest.folderId)
-                            val fName = launcherState.folders[dest.folderId]?.name ?: "folder"
-                            callbacks.onShowToast("Notifications shortcut added to $fName")
-                        }
-                        PinDestination.DrawerTarget -> {
-                            val (scId, added) = stateHolder.addPinnedShortcutToDrawerReturningId(notifSc)
-                            ui.emitPickerAutoSelect("shortcut:$scId")
-                            callbacks.onShowToast(
-                                if (added) "Notifications shortcut added to App Drawer"
-                                else "Notifications shortcut is already in App Drawer"
-                            )
-                        }
-                    }
+                    ui.widgetPickerDestination = WidgetDestination.PopupWidgetShortcutTarget(dest)
+                }
+            ),
+            LauncherBuiltinShortcutOption(
+                id = "launcher_action_picker",
+                label = "Launcher Action",
+                subtitle = "Lock Screen, Pull Notification, Pull Status Bar, Recents, Search, Notifications",
+                iconRes = R.drawable.ic_star,
+                searchKeywords = "launcher action lock screen pull notification status bar quick settings recents search notifications",
+                onSelect = {
+                    ui.shortcutPickerDestination = null
+                    ui.launcherActionPickerDestination = dest
                 }
             ),
             LauncherBuiltinShortcutOption(
@@ -1697,36 +1696,6 @@ private fun LauncherItemPickerDialogsHost(
                             callbacks.onShowToast(
                                 if (added) "Notification History shortcut added to App Drawer"
                                 else "Notification History shortcut is already in App Drawer"
-                            )
-                        }
-                    }
-                }
-            ),
-            LauncherBuiltinShortcutOption(
-                id = "launcher_lock_screen",
-                label = "Lock Screen",
-                subtitle = "Lock device screen with one tap",
-                iconRes = R.drawable.ic_lock,
-                searchKeywords = "lock screen sleep power",
-                onSelect = {
-                    ui.shortcutPickerDestination = null
-                    val lockSc = LauncherBuiltinShortcuts.lockScreenShortcut()
-                    when (dest) {
-                        is PinDestination.HomePageTarget -> {
-                            stateHolder.addPinnedShortcutToHome(lockSc, dest.pageIndex)
-                            callbacks.onShowToast("Lock Screen shortcut added to Page ${dest.pageIndex + 1}")
-                        }
-                        is PinDestination.FolderTarget -> {
-                            stateHolder.addPinnedShortcutToFolder(lockSc, dest.folderId)
-                            val fName = launcherState.folders[dest.folderId]?.name ?: "folder"
-                            callbacks.onShowToast("Lock Screen shortcut added to $fName")
-                        }
-                        PinDestination.DrawerTarget -> {
-                            val (scId, added) = stateHolder.addPinnedShortcutToDrawerReturningId(lockSc)
-                            ui.emitPickerAutoSelect("shortcut:$scId")
-                            callbacks.onShowToast(
-                                if (added) "Lock Screen shortcut added to App Drawer"
-                                else "Lock Screen shortcut is already in App Drawer"
                             )
                         }
                     }
@@ -1771,6 +1740,98 @@ private fun LauncherItemPickerDialogsHost(
                 callbacks.onRequestCreateShortcutActivity(item, dest)
             }
         )
+    }
+
+    ui.launcherActionPickerDestination?.let { dest ->
+        val palette = LocalLauncherPalette.current
+        com.anu.launcher.ui.components.LauncherBottomSheetDialog(
+            onDismiss = { ui.launcherActionPickerDestination = null },
+            maxHeightFraction = 0.72f
+        ) {
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                androidx.compose.material3.Text(
+                    text = "Launcher Action",
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    color = palette.textPrimary
+                )
+                androidx.compose.material3.Text(
+                    text = "Choose a launcher action shortcut to pin",
+                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted
+                )
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(10.dp))
+                androidx.compose.material3.HorizontalDivider(color = palette.divider)
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(8.dp))
+                LauncherActionType.entries.forEach { action ->
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                ui.launcherActionPickerDestination = null
+                                val actionSc = LauncherBuiltinShortcuts.actionShortcut(action)
+                                when (dest) {
+                                    is PinDestination.HomePageTarget -> {
+                                        stateHolder.addPinnedShortcutToHome(actionSc, dest.pageIndex)
+                                        callbacks.onShowToast("${action.label} shortcut added to Page ${dest.pageIndex + 1}")
+                                    }
+                                    is PinDestination.FolderTarget -> {
+                                        stateHolder.addPinnedShortcutToFolder(actionSc, dest.folderId)
+                                        val fName = launcherState.folders[dest.folderId]?.name ?: "folder"
+                                        callbacks.onShowToast("${action.label} shortcut added to $fName")
+                                    }
+                                    PinDestination.DrawerTarget -> {
+                                        val (scId, added) = stateHolder.addPinnedShortcutToDrawerReturningId(actionSc)
+                                        ui.emitPickerAutoSelect("shortcut:$scId")
+                                        callbacks.onShowToast(
+                                            if (added) "${action.label} shortcut added to App Drawer"
+                                            else "${action.label} shortcut is already in App Drawer"
+                                        )
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 8.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(palette.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(com.anu.launcher.ui.components.launcherActionIconRes(action)),
+                                contentDescription = action.label,
+                                tint = palette.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(12.dp))
+                        androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
+                            androidx.compose.material3.Text(
+                                text = action.label,
+                                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                                color = palette.textPrimary
+                            )
+                            androidx.compose.material3.Text(
+                                text = action.subtitle,
+                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 
     ui.contactPickerDestination?.let { dest ->

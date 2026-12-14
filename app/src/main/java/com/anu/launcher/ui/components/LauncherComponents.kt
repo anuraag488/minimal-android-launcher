@@ -52,6 +52,7 @@ import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.HoverTarget
+import com.anu.launcher.model.LauncherActionType
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
@@ -523,13 +524,14 @@ fun FolderPreviewIcon(
                 add(MiniFolderPreviewItem.BitmapOrInitial(app.icon, app.label))
             }
             folder.shortcutIds.mapNotNull { pinnedShortcuts[it] }.forEach { sc ->
+                val action = LauncherBuiltinShortcuts.resolveAction(sc)
                 when {
-                    LauncherBuiltinShortcuts.isLockScreen(sc) ->
-                        add(MiniFolderPreviewItem.BuiltinIconBadge(R.drawable.ic_lock, sc.label))
-                    LauncherBuiltinShortcuts.isAllNotifications(sc) ->
-                        add(MiniFolderPreviewItem.BuiltinIconBadge(R.drawable.ic_notifications, sc.label))
+                    action != null ->
+                        add(MiniFolderPreviewItem.BuiltinIconBadge(launcherActionIconRes(action), sc.label))
                     LauncherBuiltinShortcuts.isNotificationHistory(sc) ->
                         add(MiniFolderPreviewItem.BuiltinIconBadge(R.drawable.ic_history, sc.label))
+                    LauncherBuiltinShortcuts.isPopupWidget(sc) && shortcutIcons[sc.id] == null ->
+                        add(MiniFolderPreviewItem.BuiltinIconBadge(R.drawable.ic_widgets, sc.label))
                     else ->
                         add(MiniFolderPreviewItem.BitmapOrInitial(shortcutIcons[sc.id], sc.label))
                 }
@@ -813,8 +815,9 @@ fun PinnedShortcutIcon(
     isPinnedBadge: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    if (LauncherBuiltinShortcuts.isLockScreen(shortcut)) {
-        LockScreenShortcutIcon(
+    val builtinAction = LauncherBuiltinShortcuts.resolveAction(shortcut)
+    if (builtinAction == LauncherActionType.NOTIFICATIONS) {
+        AllNotificationsShortcutIcon(
             size = size,
             iconShape = iconShape,
             isPinnedBadge = isPinnedBadge,
@@ -822,8 +825,9 @@ fun PinnedShortcutIcon(
         )
         return
     }
-    if (LauncherBuiltinShortcuts.isAllNotifications(shortcut)) {
-        AllNotificationsShortcutIcon(
+    if (builtinAction != null) {
+        LauncherActionShortcutIcon(
+            action = builtinAction,
             size = size,
             iconShape = iconShape,
             isPinnedBadge = isPinnedBadge,
@@ -833,6 +837,17 @@ fun PinnedShortcutIcon(
     }
     if (LauncherBuiltinShortcuts.isNotificationHistory(shortcut)) {
         NotificationHistoryShortcutIcon(
+            size = size,
+            iconShape = iconShape,
+            isPinnedBadge = isPinnedBadge,
+            modifier = modifier
+        )
+        return
+    }
+    if (LauncherBuiltinShortcuts.isPopupWidget(shortcut)) {
+        PopupWidgetShortcutIcon(
+            label = shortcut.label,
+            icon = icon,
             size = size,
             iconShape = iconShape,
             isPinnedBadge = isPinnedBadge,
@@ -965,6 +980,116 @@ fun ContactAvatarIcon(
                 )
             }
         }
+    }
+}
+
+internal fun launcherActionIconRes(action: LauncherActionType): Int = when (action) {
+    LauncherActionType.LOCK_SCREEN -> R.drawable.ic_lock
+    LauncherActionType.PULL_NOTIFICATIONS -> R.drawable.ic_arrow_down
+    LauncherActionType.PULL_STATUS_BAR -> R.drawable.ic_settings
+    LauncherActionType.RECENTS -> R.drawable.ic_apps
+    LauncherActionType.SEARCH -> R.drawable.ic_search
+    LauncherActionType.NOTIFICATIONS -> R.drawable.ic_notifications
+}
+
+@Composable
+fun LauncherActionShortcutIcon(
+    action: LauncherActionType,
+    size: Dp = 50.dp,
+    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    isPinnedBadge: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val plateBg = if (palette.isDark) {
+        lerp(Color(0xFF151C28), palette.primaryContainer, 0.25f)
+    } else {
+        lerp(Color(0xFFF8FAFC), palette.primaryContainer, 0.35f)
+    }
+    Box(modifier = modifier.size(size)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(containerShape)
+                .background(plateBg)
+                .border(1.dp, palette.primary.copy(alpha = 0.65f), containerShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(launcherActionIconRes(action)),
+                contentDescription = action.label,
+                tint = palette.primary,
+                modifier = Modifier.size(size * 0.52f)
+            )
+        }
+        IconTileCornerBadges(isPinned = isPinnedBadge)
+    }
+}
+
+@Composable
+fun PopupWidgetShortcutIcon(
+    label: String,
+    icon: ImageBitmap?,
+    size: Dp = 50.dp,
+    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    isPinnedBadge: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val plateBg = if (palette.isDark) {
+        lerp(Color(0xFF151C28), palette.secondaryContainer, 0.28f)
+    } else {
+        lerp(Color(0xFFF8FAFC), palette.secondaryContainer, 0.38f)
+    }
+    val badgeSize = (size * 0.36f).coerceIn(13.dp, 20.dp)
+    Box(modifier = modifier.size(size)) {
+        if (icon != null) {
+            Image(
+                bitmap = icon,
+                contentDescription = label,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(containerShape)
+            )
+            if (!LocalIconBadgeAppearance.current.suppressIconOverlayBadges) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(badgeSize)
+                        .clip(CircleShape)
+                        .background(if (palette.isDark) Color(0xEE0F172A) else Color(0xF5FFFFFF))
+                        .border(1.dp, palette.primary.copy(alpha = 0.7f), CircleShape)
+                        .padding(2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_widgets),
+                        contentDescription = null,
+                        tint = palette.primary,
+                        modifier = Modifier.fillMaxSize(0.85f)
+                    )
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(containerShape)
+                    .background(plateBg)
+                    .border(1.dp, palette.primary.copy(alpha = 0.65f), containerShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_widgets),
+                    contentDescription = label,
+                    tint = palette.primary,
+                    modifier = Modifier.size(size * 0.52f)
+                )
+            }
+        }
+        IconTileCornerBadges(isPinned = isPinnedBadge)
     }
 }
 

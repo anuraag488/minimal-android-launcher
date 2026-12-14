@@ -170,7 +170,8 @@ fun HomeScreen(
     onDismissNotification: (String) -> Unit,
     onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit = {},
     onClearAllClearableNotifications: () -> Unit,
-    onClickFolderInWidget: (LauncherFolder, Rect?) -> Unit = { _, _ -> }
+    onClickFolderInWidget: (LauncherFolder, Rect?) -> Unit = { _, _ -> },
+    onOpenPagesOverview: () -> Unit = {}
 ) {
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
@@ -185,7 +186,9 @@ fun HomeScreen(
     val latestOnFinishResize by rememberUpdatedState(onFinishResizeWidget)
     val latestOnSwipeUp by rememberUpdatedState(onSwipeUpHome)
     val latestOnSwipeDown by rememberUpdatedState(onSwipeDownHome)
+    val latestOnOpenPagesOverview by rememberUpdatedState(onOpenPagesOverview)
     val latestDragPosY by rememberUpdatedState(dragPositionY)
+    val pinchHaptic = LocalHapticFeedback.current
     var lastPagerScrollEndMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(pagerState.isScrollInProgress) {
         if (!pagerState.isScrollInProgress) {
@@ -225,6 +228,39 @@ fun HomeScreen(
                     Modifier
                 }
             )
+            .pointerInput(resizingWidgetId, isDragActive, isEditingSmartHubCanvas, density) {
+                val minPinchDeltaPx = with(density) { 46.dp.toPx() }
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var initialSpan = -1f
+                    var triggered = false
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) break
+                        if (!triggered &&
+                            pressed.size >= 2 &&
+                            !isDragActive &&
+                            resizingWidgetId == null &&
+                            !isEditingSmartHubCanvas
+                        ) {
+                            val span = (pressed[0].position - pressed[1].position).getDistance()
+                            if (initialSpan < 0f) {
+                                if (span > minPinchDeltaPx) {
+                                    initialSpan = span
+                                }
+                            } else if (span < initialSpan * 0.72f && (initialSpan - span) >= minPinchDeltaPx) {
+                                triggered = true
+                                pressed.forEach { it.consume() }
+                                pinchHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                latestOnOpenPagesOverview()
+                            }
+                        } else if (pressed.size < 2) {
+                            initialSpan = -1f
+                        }
+                    }
+                }
+            }
             .pointerInput(resizingWidgetId, isDragActive, isDoubleTapEnabled) {
                 detectTapGestures(
                     onDoubleTap = if (isDoubleTapEnabled && resizingWidgetId == null && !isDragActive) {
@@ -1176,7 +1212,8 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(26.dp),
+                        .height(26.dp)
+                        .clickable { latestOnOpenPagesOverview() },
                     contentAlignment = Alignment.Center
                 ) {
                     Row(

@@ -66,7 +66,9 @@ import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
+import com.anu.launcher.model.LauncherActionType
 import com.anu.launcher.model.LauncherBuiltinShortcuts
+import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.RecentSearchItem
@@ -100,6 +102,8 @@ import com.anu.launcher.ui.components.NotificationCardBehaviorConfig
 import com.anu.launcher.ui.components.NotificationSnoozeStore
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.WeatherDisplayOptions
+import com.anu.launcher.ui.components.HomePagesOverviewOverlay
+import com.anu.launcher.ui.components.PopupWidgetDialog
 import com.anu.launcher.ui.components.RuleEditorSheetSeed
 import com.anu.launcher.ui.screens.AppDrawerOverlay
 import com.anu.launcher.ui.screens.DrawerAzPadOverlay
@@ -382,6 +386,8 @@ internal fun LauncherRoot(
                 ui.activeDrag = null
                 ui.dismissImmediateOverlays()
             }
+            ui.activePopupWidgetShortcutId != null -> ui.activePopupWidgetShortcutId = null
+            ui.isPagesOverviewOpen -> ui.isPagesOverviewOpen = false
             ui.activeWidgetAzPadOverlay != null -> ui.activeWidgetAzPadOverlay = null
             ui.widgetMenuTargetId != null -> {
                 ui.widgetMenuTargetId = null
@@ -851,6 +857,44 @@ internal fun LauncherRoot(
     val latestDraggedContactKeyState = rememberUpdatedState(draggedDrawerContactLookupKey)
     val latestHoverTargetState = rememberUpdatedState(hoverTarget)
 
+    val executePinnedShortcut: (PinnedShortcut) -> Unit = { sc ->
+        stateHolder.recordShortcutLaunch(sc.id)
+        val action = LauncherBuiltinShortcuts.resolveAction(sc)
+        when {
+            LauncherBuiltinShortcuts.isPopupWidget(sc) -> {
+                ui.openFolderTarget = null
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                ui.activePopupWidgetShortcutId = sc.id
+            }
+            action == LauncherActionType.LOCK_SCREEN -> callbacks.onLockScreen()
+            action == LauncherActionType.PULL_NOTIFICATIONS -> callbacks.onPullNotifications()
+            action == LauncherActionType.PULL_STATUS_BAR -> callbacks.onPullStatusBar()
+            action == LauncherActionType.RECENTS -> callbacks.onOpenRecents()
+            action == LauncherActionType.SEARCH -> {
+                ui.openFolderTarget = null
+                ui.resizingWidgetId = null
+                ui.editingSmartHubWidgetId = null
+                ui.drawerSearchQuery = ""
+                ui.drawerAutoFocusSearch = true
+                ui.isDrawerOpen = true
+            }
+            action == LauncherActionType.NOTIFICATIONS -> {
+                ui.openFolderTarget = null
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                ui.isAllNotificationsDialogOpen = true
+            }
+            LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
+                ui.openFolderTarget = null
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                ui.isNotificationHistoryOpen = true
+            }
+            else -> callbacks.onLaunchPinnedShortcut(sc)
+        }
+    }
+
     val requestBackupLayout: () -> Unit = {
         val s = stateHolder.state.settings
         if (s.weatherApiKey.isNotBlank() || s.openWeatherApiKey.isNotBlank()) {
@@ -910,21 +954,7 @@ internal fun LauncherRoot(
             onLaunchApp = { app, _ ->
                 latestLaunchOrPreviewApp(app)
             },
-            onLaunchPinnedShortcut = { sc, _ ->
-                stateHolder.recordShortcutLaunch(sc.id)
-                when {
-                    LauncherBuiltinShortcuts.isLockScreen(sc) -> callbacks.onLockScreen()
-                    LauncherBuiltinShortcuts.isAllNotifications(sc) -> {
-                        ui.openFolderTarget = null
-                        ui.isAllNotificationsDialogOpen = true
-                    }
-                    LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
-                        ui.openFolderTarget = null
-                        ui.isNotificationHistoryOpen = true
-                    }
-                    else -> callbacks.onLaunchPinnedShortcut(sc)
-                }
-            },
+            onLaunchPinnedShortcut = { sc, _ -> executePinnedShortcut(sc) },
             onLaunchAvailableShortcut = { item, _ ->
                 val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
                 stateHolder.recordAppShortcutLaunch(cached)
@@ -1091,6 +1121,9 @@ internal fun LauncherRoot(
         ui.canvasWidgetMenuTarget != null ||
         ui.activeWidgetAzPadOverlay != null ||
         ui.isHomeMenuOpen ||
+        ui.isPagesOverviewOpen ||
+        ui.activePopupWidgetShortcutId != null ||
+        ui.launcherActionPickerDestination != null ||
         ui.isBackupExportConfirmOpen ||
         ui.isHomeAddItemPickerOpen ||
         ui.pickingCanvasIconsContainerId != null ||
@@ -1213,21 +1246,7 @@ internal fun LauncherRoot(
                     anchorRect = anchor
                 )
             },
-            onLaunchShortcut = { sc ->
-                stateHolder.recordShortcutLaunch(sc.id)
-                when {
-                    LauncherBuiltinShortcuts.isLockScreen(sc) -> callbacks.onLockScreen()
-                    LauncherBuiltinShortcuts.isAllNotifications(sc) -> {
-                        ui.openFolderTarget = null
-                        ui.isAllNotificationsDialogOpen = true
-                    }
-                    LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
-                        ui.openFolderTarget = null
-                        ui.isNotificationHistoryOpen = true
-                    }
-                    else -> callbacks.onLaunchPinnedShortcut(sc)
-                }
-            },
+            onLaunchShortcut = { sc -> executePinnedShortcut(sc) },
             onLongPressShortcut = { sc, anchor ->
                 val inDrawer = stateHolder.state.isShortcutInDrawer(sc.id)
                 ui.shortcutMenuTarget = PinnedShortcutMenuTarget(
@@ -1536,21 +1555,7 @@ internal fun LauncherRoot(
             onLaunchApp = { app ->
                 launchOrPreviewApp(app)
             },
-            onLaunchPinnedShortcut = { sc ->
-                stateHolder.recordShortcutLaunch(sc.id)
-                when {
-                    LauncherBuiltinShortcuts.isLockScreen(sc) -> callbacks.onLockScreen()
-                    LauncherBuiltinShortcuts.isAllNotifications(sc) -> {
-                        ui.openFolderTarget = null
-                        ui.isAllNotificationsDialogOpen = true
-                    }
-                    LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
-                        ui.openFolderTarget = null
-                        ui.isNotificationHistoryOpen = true
-                    }
-                    else -> callbacks.onLaunchPinnedShortcut(sc)
-                }
-            },
+            onLaunchPinnedShortcut = { sc -> executePinnedShortcut(sc) },
             onOpenContact = { contact ->
                 stateHolder.recordContactInteraction(contact)
                 callbacks.onOpenContact(contact)
@@ -1643,6 +1648,12 @@ internal fun LauncherRoot(
                     anchorRect = anchor,
                     touchPosition = ui.lastTouchRootPos
                 )
+            },
+            onOpenPagesOverview = {
+                ui.dismissImmediateOverlays()
+                ui.resizingWidgetId = null
+                ui.editingSmartHubWidgetId = null
+                ui.isPagesOverviewOpen = true
             }
         )
         }
@@ -1718,19 +1729,7 @@ internal fun LauncherRoot(
                     ui.isDrawerOpen = false
                     ui.drawerAutoFocusSearch = false
                     ui.drawerSearchQuery = ""
-                    stateHolder.recordShortcutLaunch(sc.id)
-                    when {
-                        LauncherBuiltinShortcuts.isLockScreen(sc) -> callbacks.onLockScreen()
-                        LauncherBuiltinShortcuts.isAllNotifications(sc) -> {
-                            ui.openFolderTarget = null
-                            ui.isAllNotificationsDialogOpen = true
-                        }
-                        LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
-                            ui.openFolderTarget = null
-                            ui.isNotificationHistoryOpen = true
-                        }
-                        else -> callbacks.onLaunchPinnedShortcut(sc)
-                    }
+                    executePinnedShortcut(sc)
                 },
                 onLaunchAvailableShortcut = { item ->
                     val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
@@ -1968,6 +1967,49 @@ internal fun LauncherRoot(
             resumeTick = resumeTick
         )
 
+        if (ui.isPagesOverviewOpen) {
+            HomePagesOverviewOverlay(
+                state = launcherState,
+                currentPageIndex = currentPageIndex,
+                appsByKey = appsByKey,
+                appIconByPackage = appIconByPackage,
+                shortcutIcons = ui.shortcutIcons,
+                cachedContactPhotos = ui.cachedContactPhotos,
+                onSelectPage = { idx ->
+                    ui.isPagesOverviewOpen = false
+                    scope.launch { pagerState.animateScrollToPage(idx) }
+                },
+                onSetPrimaryPage = { idx ->
+                    stateHolder.setPrimaryHomePage(idx)
+                    callbacks.onShowToast("Page ${idx + 1} set as main Home page")
+                },
+                onMovePage = { fromIdx, toIdx ->
+                    if (stateHolder.moveHomePage(fromIdx, toIdx)) {
+                        scope.launch { pagerState.scrollToPage(toIdx) }
+                    }
+                },
+                onAddPageLeft = {
+                    stateHolder.addHomePageAtLeft()
+                    scope.launch { pagerState.scrollToPage(0) }
+                    callbacks.onShowToast("Added page on left")
+                },
+                onAddPageRight = {
+                    val newIdx = stateHolder.addHomePage()
+                    scope.launch { pagerState.scrollToPage(newIdx) }
+                    callbacks.onShowToast("Added Page ${newIdx + 1}")
+                },
+                onRemovePage = { targetIdx ->
+                    val targetPage = launcherState.pages.getOrNull(targetIdx)
+                    if (targetPage != null && targetPage.items.isNotEmpty()) {
+                        ui.pendingRemovePageIndex = targetIdx
+                    } else if (stateHolder.removeHomePage(targetIdx)) {
+                        scope.launch { pagerState.scrollToPage((targetIdx - 1).coerceAtLeast(0)) }
+                    }
+                },
+                onDismiss = { ui.isPagesOverviewOpen = false }
+            )
+        }
+
         LauncherInWindowOverlays(
             ui = ui,
             stateHolder = stateHolder,
@@ -1984,8 +2026,52 @@ internal fun LauncherRoot(
             resumeTick = resumeTick,
             callbacks = callbacks,
             onLaunchOrPreviewApp = launchOrPreviewApp,
+            onLaunchPinnedShortcut = executePinnedShortcut,
             onEndDrag = onEndDragAction
         )
+    }
+
+    ui.activePopupWidgetShortcutId?.let { scId ->
+        val popupSc = launcherState.pinnedShortcuts[scId]
+        if (popupSc == null || !LauncherBuiltinShortcuts.isPopupWidget(popupSc)) {
+            ui.activePopupWidgetShortcutId = null
+        } else {
+            val widgetPkg = remember(popupSc.popupWidgetId, popupSc.popupWidgetProvider) {
+                val liveInfo = if (popupSc.popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    appWidgetManager.getAppWidgetInfo(popupSc.popupWidgetId)
+                } else null
+                liveInfo?.provider?.packageName
+                    ?: popupSc.popupWidgetProvider?.substringBefore('/')?.takeIf { it.isNotBlank() }
+            }
+            val parentApp = remember(widgetPkg, appsByKey) {
+                widgetPkg?.let { pkg -> appsByKey.values.firstOrNull { it.packageName == pkg } }
+            }
+            PopupWidgetDialog(
+                shortcut = popupSc,
+                appWidgetHost = appWidgetHost,
+                appWidgetManager = appWidgetManager,
+                openAppLabel = parentApp?.let { "Open ${it.label}" },
+                onOpenApp = parentApp?.let { app ->
+                    {
+                        stateHolder.recordAppLaunch(app.key)
+                        callbacks.onLaunchApp(app)
+                    }
+                },
+                onWidgetSettings = { callbacks.onOpenWidgetSettings(popupSc.popupWidgetId) },
+                onRestoreWidget = popupSc.popupWidgetProvider?.let { comp ->
+                    {
+                        callbacks.onRequestRebindWidget(
+                            comp,
+                            WidgetDestination.RebindPopupWidgetShortcut(popupSc.id)
+                        )
+                    }
+                },
+                onAdjustHeightDp = { nextH ->
+                    stateHolder.updatePopupWidgetShortcutHeight(popupSc.id, nextH)
+                },
+                onDismiss = { ui.activePopupWidgetShortcutId = null }
+            )
+        }
     }
 
     LauncherDialogsHost(

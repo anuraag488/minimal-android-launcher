@@ -36,13 +36,15 @@ internal fun pruneEmptyPagesFromState(current: LauncherState): LauncherState {
     )
 }
 
-internal fun shortcutCanonicalKey(sc: PinnedShortcut): String = when {
-    LauncherBuiltinShortcuts.isLockScreen(sc) -> "builtin:lock_screen"
-    LauncherBuiltinShortcuts.isAllNotifications(sc) -> "builtin:all_notifications"
-    LauncherBuiltinShortcuts.isNotificationHistory(sc) -> "builtin:notification_history"
-    !sc.shortcutId.isNullOrBlank() -> "sc:${sc.packageName}/${sc.shortcutId}"
-    !sc.intentUri.isNullOrBlank() -> "uri:${sc.intentUri}"
-    else -> "id:${sc.id}"
+internal fun shortcutCanonicalKey(sc: PinnedShortcut): String {
+    LauncherBuiltinShortcuts.resolveAction(sc)?.let { return "builtin:${it.id}" }
+    return when {
+        LauncherBuiltinShortcuts.isNotificationHistory(sc) -> "builtin:notification_history"
+        LauncherBuiltinShortcuts.isPopupWidget(sc) -> "id:${sc.id}"
+        !sc.shortcutId.isNullOrBlank() -> "sc:${sc.packageName}/${sc.shortcutId}"
+        !sc.intentUri.isNullOrBlank() -> "uri:${sc.intentUri}"
+        else -> "id:${sc.id}"
+    }
 }
 
 internal fun findExistingMatchingShortcut(
@@ -290,6 +292,30 @@ internal fun prepareRestoredState(
         }
     }
 
+    val cleanedPinnedShortcuts = linkedMapOf<String, PinnedShortcut>()
+    restoredRaw.pinnedShortcuts.forEach { (scId, sc) ->
+        if (LauncherBuiltinShortcuts.isPopupWidget(sc)) {
+            when {
+                sc.popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && isWidgetBound(sc.popupWidgetId) -> {
+                    cleanedPinnedShortcuts[scId] = sc
+                }
+                sc.popupWidgetProvider != null && isProviderInstalled(sc.popupWidgetProvider) -> {
+                    widgetsNeedRebind++
+                    cleanedPinnedShortcuts[scId] = sc.copy(popupWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
+                }
+                else -> {
+                    skippedUnavailable++
+                }
+            }
+        } else {
+            cleanedPinnedShortcuts[scId] = sc
+        }
+    }
+
+    val allRestoredWidgetIds = restoredWidgetIds + cleanedPinnedShortcuts.values
+        .map { it.popupWidgetId }
+        .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+
     val existingWidgetIds = buildSet {
         currentState.pages.forEach { page ->
             page.items.filterIsInstance<HomeItem.Widget>()
@@ -307,15 +333,19 @@ internal fun prepareRestoredState(
                 .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
                 .forEach { add(it) }
         }
+        currentState.pinnedShortcuts.values
+            .map { it.popupWidgetId }
+            .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+            .forEach { add(it) }
     }
-    val widgetIdsToDelete = existingWidgetIds.filterNot { it in restoredWidgetIds }
+    val widgetIdsToDelete = existingWidgetIds.filterNot { it in allRestoredWidgetIds }
 
     val cleanedState = pruneOrphanPinnedShortcuts(
-        
             restoredRaw.copy(
                 folders = cleanedFolders,
                 pages = cleanedPages,
                 smartHubWidgets = cleanedSmartHubWidgets,
+                pinnedShortcuts = cleanedPinnedShortcuts,
                 settings = restoredRaw.settings.copy(
                     weatherApiKey = restoredRaw.settings.weatherApiKey.ifBlank { currentState.settings.weatherApiKey },
                     openWeatherApiKey = restoredRaw.settings.openWeatherApiKey.ifBlank { currentState.settings.openWeatherApiKey }

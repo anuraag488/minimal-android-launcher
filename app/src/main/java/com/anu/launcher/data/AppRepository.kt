@@ -385,7 +385,9 @@ object AppRepository {
         }
 
         shortcuts.mapValues { (_, pinned) ->
-            if (LauncherBuiltinShortcuts.isBuiltin(pinned)) return@mapValues null
+            if (LauncherBuiltinShortcuts.isBuiltin(pinned) && !LauncherBuiltinShortcuts.isPopupWidget(pinned)) {
+                return@mapValues null
+            }
             val liveDrawable = if (!pinned.shortcutId.isNullOrBlank() && launcherApps != null) {
                 val info = liveShortcutsByPkgAndId[pinned.packageName to (pinned.shortcutId ?: "")]
                 if (info != null) {

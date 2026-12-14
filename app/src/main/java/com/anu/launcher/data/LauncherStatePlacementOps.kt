@@ -272,6 +272,11 @@ internal fun LauncherStateHolder.linkPinnedShortcutToDrawerImpl(shortcutId: Stri
 
 internal fun LauncherStateHolder.deleteShortcutEverywhereImpl(shortcutId: String) {
     if (shortcutId.isBlank()) return
+    state.pinnedShortcuts[shortcutId]?.let { existingSc ->
+        if (existingSc.popupWidgetId != android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) {
+            safeDeleteWidgetId(existingSc.popupWidgetId)
+        }
+    }
     update(pruneEmptyPages = true) { current ->
         val pinToken = DrawerPinnedItemKeys.forShortcut(shortcutId)
         val hiddenToken = DrawerHiddenItemKeys.forShortcut(shortcutId)

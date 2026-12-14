@@ -1,5 +1,6 @@
 package com.anu.launcher.model
 
+import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.pm.ShortcutInfo
 import androidx.compose.ui.geometry.Offset
@@ -1929,6 +1930,57 @@ data class CreateShortcutActivityItem(
  * Supports both Android 8+ [LauncherApps] shortcuts ([shortcutId] != null)
  * and legacy intent-based shortcuts ([intentUri] != null).
  */
+enum class LauncherActionType(
+    val id: String,
+    val uri: String,
+    val label: String,
+    val subtitle: String,
+    val needsAccessibility: Boolean = false,
+    val needsNotificationAccess: Boolean = false
+) {
+    LOCK_SCREEN(
+        id = "builtin_lock_screen",
+        uri = "launcher://builtin/lock_screen",
+        label = "Lock Screen",
+        subtitle = "Lock device screen with one tap",
+        needsAccessibility = true
+    ),
+    PULL_NOTIFICATIONS(
+        id = "builtin_pull_notifications",
+        uri = "launcher://builtin/pull_notifications",
+        label = "Pull Notification",
+        subtitle = "Expand the system notification shade",
+        needsAccessibility = true
+    ),
+    PULL_STATUS_BAR(
+        id = "builtin_pull_status_bar",
+        uri = "launcher://builtin/pull_status_bar",
+        label = "Pull Status Bar",
+        subtitle = "Expand system Quick Settings & status bar",
+        needsAccessibility = true
+    ),
+    RECENTS(
+        id = "builtin_recents",
+        uri = "launcher://builtin/recents",
+        label = "Recents",
+        subtitle = "Open the recent apps switcher",
+        needsAccessibility = true
+    ),
+    SEARCH(
+        id = "builtin_search",
+        uri = "launcher://builtin/search",
+        label = "Search",
+        subtitle = "Open App Drawer directly in search mode"
+    ),
+    NOTIFICATIONS(
+        id = "builtin_all_notifications",
+        uri = "launcher://builtin/all_notifications",
+        label = "Notifications",
+        subtitle = "Preview all active notifications in dialog",
+        needsNotificationAccess = true
+    )
+}
+
 object LauncherBuiltinShortcuts {
     const val PACKAGE_NAME = "__launcher_builtin__"
     const val LOCK_SCREEN_ID = "builtin_lock_screen"
@@ -1937,23 +1989,54 @@ object LauncherBuiltinShortcuts {
     const val ALL_NOTIFICATIONS_URI = "launcher://builtin/all_notifications"
     const val NOTIFICATION_HISTORY_ID = "builtin_notification_history"
     const val NOTIFICATION_HISTORY_URI = "launcher://builtin/notification_history"
+    const val POPUP_WIDGET_URI_PREFIX = "launcher://builtin/popup_widget/"
+    const val MIN_POPUP_WIDGET_HEIGHT_DP = 140
+    const val MAX_POPUP_WIDGET_HEIGHT_DP = 560
+    const val DEFAULT_POPUP_WIDGET_HEIGHT_DP = 260
 
-    fun lockScreenShortcut(): PinnedShortcut = PinnedShortcut(
-        id = LOCK_SCREEN_ID,
-        label = "Lock Screen",
+    fun actionShortcut(action: LauncherActionType): PinnedShortcut = PinnedShortcut(
+        id = action.id,
+        label = action.label,
         packageName = PACKAGE_NAME,
-        intentUri = LOCK_SCREEN_URI
+        intentUri = action.uri
     )
 
-    fun allNotificationsShortcut(): PinnedShortcut = PinnedShortcut(
-        id = ALL_NOTIFICATIONS_ID,
-        label = "Notifications",
-        packageName = PACKAGE_NAME,
-        intentUri = ALL_NOTIFICATIONS_URI
-    )
+    fun resolveAction(shortcut: PinnedShortcut): LauncherActionType? =
+        LauncherActionType.entries.firstOrNull { action ->
+            shortcut.intentUri == action.uri || shortcut.id == action.id
+        }
+
+    fun popupWidgetShortcut(
+        label: String,
+        appWidgetId: Int,
+        providerComponent: String?,
+        heightDp: Int = DEFAULT_POPUP_WIDGET_HEIGHT_DP,
+        iconBase64: String? = null
+    ): PinnedShortcut {
+        val scId = "popup_widget_${java.util.UUID.randomUUID()}"
+        return PinnedShortcut(
+            id = scId,
+            label = label.trim().ifEmpty { "Popup Widget" },
+            packageName = PACKAGE_NAME,
+            intentUri = "$POPUP_WIDGET_URI_PREFIX$scId",
+            iconBase64 = iconBase64,
+            popupWidgetId = appWidgetId,
+            popupWidgetProvider = providerComponent,
+            popupWidgetHeightDp = heightDp.coerceIn(MIN_POPUP_WIDGET_HEIGHT_DP, MAX_POPUP_WIDGET_HEIGHT_DP)
+        )
+    }
+
+    fun isPopupWidget(shortcut: PinnedShortcut): Boolean =
+        shortcut.popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID ||
+            !shortcut.popupWidgetProvider.isNullOrBlank() ||
+            shortcut.intentUri?.startsWith(POPUP_WIDGET_URI_PREFIX) == true
+
+    fun lockScreenShortcut(): PinnedShortcut = actionShortcut(LauncherActionType.LOCK_SCREEN)
+
+    fun allNotificationsShortcut(): PinnedShortcut = actionShortcut(LauncherActionType.NOTIFICATIONS)
 
     fun isLockScreen(shortcut: PinnedShortcut): Boolean =
-        shortcut.intentUri == LOCK_SCREEN_URI || shortcut.id == LOCK_SCREEN_ID
+        resolveAction(shortcut) == LauncherActionType.LOCK_SCREEN
 
     fun notificationHistoryShortcut(): PinnedShortcut = PinnedShortcut(
         id = NOTIFICATION_HISTORY_ID,
@@ -1963,16 +2046,16 @@ object LauncherBuiltinShortcuts {
     )
 
     fun isAllNotifications(shortcut: PinnedShortcut): Boolean =
-        shortcut.intentUri == ALL_NOTIFICATIONS_URI || shortcut.id == ALL_NOTIFICATIONS_ID
+        resolveAction(shortcut) == LauncherActionType.NOTIFICATIONS
 
     fun isNotificationHistory(shortcut: PinnedShortcut): Boolean =
         shortcut.intentUri == NOTIFICATION_HISTORY_URI || shortcut.id == NOTIFICATION_HISTORY_ID
 
     fun isBuiltin(shortcut: PinnedShortcut): Boolean =
         shortcut.packageName == PACKAGE_NAME ||
-            isLockScreen(shortcut) ||
-            isAllNotifications(shortcut) ||
-            isNotificationHistory(shortcut)
+            resolveAction(shortcut) != null ||
+            isNotificationHistory(shortcut) ||
+            isPopupWidget(shortcut)
 }
 
 data class PinnedShortcut(
@@ -1981,7 +2064,10 @@ data class PinnedShortcut(
     val packageName: String,
     val shortcutId: String? = null,
     val intentUri: String? = null,
-    val iconBase64: String? = null
+    val iconBase64: String? = null,
+    val popupWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID,
+    val popupWidgetProvider: String? = null,
+    val popupWidgetHeightDp: Int = LauncherBuiltinShortcuts.DEFAULT_POPUP_WIDGET_HEIGHT_DP
 )
 
 /**
@@ -2696,6 +2782,8 @@ sealed interface WidgetDestination {
     data class RebindHomeWidget(val itemId: String) : WidgetDestination
     data class RebindFolderWidget(val folderId: String, val folderWidgetId: String) : WidgetDestination
     data class RebindSmartHubWidget(val hubWidgetId: String, val slotId: String) : WidgetDestination
+    data class PopupWidgetShortcutTarget(val pinDestination: PinDestination) : WidgetDestination
+    data class RebindPopupWidgetShortcut(val shortcutId: String) : WidgetDestination
 }
 
 sealed interface DragPayload {

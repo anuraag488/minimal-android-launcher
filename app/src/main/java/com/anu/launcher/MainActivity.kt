@@ -18,6 +18,7 @@ import android.os.Environment
 import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.provider.Settings
+import android.util.DisplayMetrics
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -442,6 +443,9 @@ class MainActivity : ComponentActivity() {
                         onTriggerNotificationAction = ::triggerNotificationAction,
                         onSendDirectReply = ::sendDirectReply,
                         onLockScreen = ::performLockScreen,
+                        onPullNotifications = ::performPullNotifications,
+                        onPullStatusBar = ::performPullStatusBar,
+                        onOpenRecents = ::performOpenRecents,
                         onShowToast = ::showToast
                     )
                 }
@@ -899,6 +903,54 @@ class MainActivity : ComponentActivity() {
                 )
                 showToast("Smart Hub widget restored")
             }
+            is WidgetDestination.PopupWidgetShortcutTarget -> {
+                val info = appWidgetManager.getAppWidgetInfo(widgetId)
+                val widgetLabel = runCatching { info?.loadLabel(packageManager)?.trim() }.getOrNull()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: providerComponent?.substringAfterLast('/')?.substringAfterLast('.')
+                    ?: "Popup Widget"
+                val pkg = info?.provider?.packageName
+                    ?: providerComponent?.substringBefore('/')
+                val iconDrawable = runCatching {
+                    info?.loadIcon(this, DisplayMetrics.DENSITY_HIGH)
+                }.getOrNull() ?: pkg?.let { p ->
+                    runCatching { packageManager.getApplicationIcon(p) }.getOrNull()
+                }
+                val iconBase64 = iconDrawable?.let { AppRepository.drawableToBase64Png(it, 144) }
+                val popupSc = LauncherBuiltinShortcuts.popupWidgetShortcut(
+                    label = widgetLabel,
+                    appWidgetId = widgetId,
+                    providerComponent = providerComponent,
+                    heightDp = heightDp.coerceIn(
+                        LauncherBuiltinShortcuts.MIN_POPUP_WIDGET_HEIGHT_DP,
+                        LauncherBuiltinShortcuts.MAX_POPUP_WIDGET_HEIGHT_DP
+                    ),
+                    iconBase64 = iconBase64
+                )
+                when (val pinDest = destination.pinDestination) {
+                    is PinDestination.HomePageTarget -> {
+                        stateHolder.addPinnedShortcutToHome(popupSc, pinDest.pageIndex)
+                        showToast("Popup widget '${popupSc.label}' added to Page ${pinDest.pageIndex + 1}")
+                    }
+                    is PinDestination.FolderTarget -> {
+                        stateHolder.addPinnedShortcutToFolder(popupSc, pinDest.folderId)
+                        val fName = stateHolder.state.folders[pinDest.folderId]?.name ?: "folder"
+                        showToast("Popup widget '${popupSc.label}' added to $fName")
+                    }
+                    PinDestination.DrawerTarget -> {
+                        stateHolder.addPinnedShortcutToDrawer(popupSc)
+                        showToast("Popup widget '${popupSc.label}' added to App Drawer")
+                    }
+                }
+            }
+            is WidgetDestination.RebindPopupWidgetShortcut -> {
+                stateHolder.updateBoundPopupWidgetShortcutId(
+                    shortcutId = destination.shortcutId,
+                    newAppWidgetId = widgetId,
+                    providerComponent = providerComponent
+                )
+                showToast("Popup widget restored")
+            }
         }
     }
 
@@ -1268,17 +1320,45 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun performLockScreen() {
-        when (LauncherAccessibilityService.lockScreen()) {
+    private fun handleAccessibilityActionResult(result: LockScreenResult, unsupportedMsg: String) {
+        when (result) {
             LockScreenResult.LOCKED -> Unit
             LockScreenResult.NEEDS_PERMISSION -> {
-                showToast("Enable 'Minimal Launcher Lock Screen' in Accessibility settings")
+                showToast("Enable 'Minimal Launcher' in Accessibility settings")
                 openAccessibilitySettings()
             }
             LockScreenResult.UNSUPPORTED_ANDROID_VERSION -> {
-                showToast("Lock screen via Accessibility requires Android 9+")
+                showToast(unsupportedMsg)
             }
         }
+    }
+
+    private fun performLockScreen() {
+        handleAccessibilityActionResult(
+            LauncherAccessibilityService.lockScreen(),
+            "Lock screen via Accessibility requires Android 9+"
+        )
+    }
+
+    private fun performPullNotifications() {
+        handleAccessibilityActionResult(
+            LauncherAccessibilityService.pullNotifications(),
+            "Notification shade action unsupported on this Android version"
+        )
+    }
+
+    private fun performPullStatusBar() {
+        handleAccessibilityActionResult(
+            LauncherAccessibilityService.pullStatusBar(),
+            "Quick Settings action unsupported on this Android version"
+        )
+    }
+
+    private fun performOpenRecents() {
+        handleAccessibilityActionResult(
+            LauncherAccessibilityService.openRecents(),
+            "Recents action unsupported on this Android version"
+        )
     }
 
     private fun showToast(message: String) {

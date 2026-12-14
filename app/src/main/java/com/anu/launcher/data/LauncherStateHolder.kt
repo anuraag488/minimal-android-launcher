@@ -43,6 +43,7 @@ import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchConfig
 import com.anu.launcher.model.RecentSearchStyleOption
@@ -2412,6 +2413,63 @@ class LauncherStateHolder(
         update { current ->
             val safeIdx = pageIndex.coerceIn(0, (current.pages.size - 1).coerceAtLeast(0))
             current.copy(primaryPageIndex = safeIdx)
+        }
+    }
+
+    fun moveHomePage(fromIndex: Int, toIndex: Int): Boolean {
+        if (fromIndex == toIndex) return false
+        if (fromIndex !in state.pages.indices || toIndex !in state.pages.indices) return false
+        update { current ->
+            if (fromIndex !in current.pages.indices || toIndex !in current.pages.indices) {
+                current
+            } else {
+                val primaryId = current.pages.getOrNull(current.safePrimaryPageIndex)?.id
+                val mut = current.pages.toMutableList()
+                val moved = mut.removeAt(fromIndex)
+                mut.add(toIndex, moved)
+                val nextPrimary = primaryId
+                    ?.let { pid -> mut.indexOfFirst { it.id == pid }.takeIf { it >= 0 } }
+                    ?: current.safePrimaryPageIndex.coerceIn(0, mut.lastIndex)
+                current.copy(
+                    pages = mut,
+                    primaryPageIndex = nextPrimary
+                )
+            }
+        }
+        return true
+    }
+
+    fun updatePopupWidgetShortcutHeight(shortcutId: String, heightDp: Int) {
+        val clamped = heightDp.coerceIn(
+            LauncherBuiltinShortcuts.MIN_POPUP_WIDGET_HEIGHT_DP,
+            LauncherBuiltinShortcuts.MAX_POPUP_WIDGET_HEIGHT_DP
+        )
+        update { current ->
+            val existing = current.pinnedShortcuts[shortcutId] ?: return@update current
+            if (existing.popupWidgetHeightDp == clamped) return@update current
+            val nextMap = LinkedHashMap(current.pinnedShortcuts)
+            nextMap[shortcutId] = existing.copy(popupWidgetHeightDp = clamped)
+            current.copy(pinnedShortcuts = nextMap)
+        }
+    }
+
+    fun updateBoundPopupWidgetShortcutId(
+        shortcutId: String,
+        newAppWidgetId: Int,
+        providerComponent: String?
+    ) {
+        val oldId = state.pinnedShortcuts[shortcutId]?.popupWidgetId ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        if (oldId != AppWidgetManager.INVALID_APPWIDGET_ID && oldId != newAppWidgetId) {
+            safeDeleteWidgetId(oldId)
+        }
+        update { current ->
+            val existing = current.pinnedShortcuts[shortcutId] ?: return@update current
+            val nextMap = LinkedHashMap(current.pinnedShortcuts)
+            nextMap[shortcutId] = existing.copy(
+                popupWidgetId = newAppWidgetId,
+                popupWidgetProvider = providerComponent ?: existing.popupWidgetProvider
+            )
+            current.copy(pinnedShortcuts = nextMap)
         }
     }
 
