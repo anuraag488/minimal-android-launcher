@@ -1107,6 +1107,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                                     }
                                 }
                                 if (!shouldSkipHistory && !(hideOngoingForHistory && (isOngoing || !sbn.isClearable))) {
+                                    val (chId, chName) = resolveChannelInfo(sbn)
                                     ruleHandledForHistory.add(
                                         ActiveNotificationItem(
                                             key = sbn.key,
@@ -1121,23 +1122,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                                             appIcon = null,
                                             contentIntent = null,
                                             actions = emptyList(),
-                                            channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                                runCatching { sbn.notification?.channelId?.takeIf { it.isNotBlank() } }.getOrNull()
-                                            } else {
-                                                null
-                                            },
-                                            channelName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                                runCatching {
-                                                    val ranking = NotificationListenerService.Ranking()
-                                                    if (this@LauncherNotificationListenerService.currentRanking?.getRanking(sbn.key, ranking) == true) {
-                                                        ranking.channel?.name?.toString()?.trim()?.takeIf { it.isNotBlank() }
-                                                    } else {
-                                                        null
-                                                    }
-                                                }.getOrNull()
-                                            } else {
-                                                null
-                                            }
+                                            channelId = chId,
+                                            channelName = chName
                                         )
                                     )
                                 }
@@ -1153,6 +1139,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                                 runCatching { cancelNotification(sbn.key) }
                             }
                             if (!shouldSkipHistory && !(hideOngoingForHistory && (isOngoing || !sbn.isClearable))) {
+                                val (chId, chName) = resolveChannelInfo(sbn)
                                 ruleHandledForHistory.add(
                                     ActiveNotificationItem(
                                         key = sbn.key,
@@ -1167,23 +1154,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                                         appIcon = null,
                                         contentIntent = null,
                                         actions = emptyList(),
-                                        channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                            runCatching { sbn.notification?.channelId?.takeIf { it.isNotBlank() } }.getOrNull()
-                                        } else {
-                                            null
-                                        },
-                                        channelName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                            runCatching {
-                                                val ranking = NotificationListenerService.Ranking()
-                                                if (this@LauncherNotificationListenerService.currentRanking?.getRanking(sbn.key, ranking) == true) {
-                                                    ranking.channel?.name?.toString()?.trim()?.takeIf { it.isNotBlank() }
-                                                } else {
-                                                    null
-                                                }
-                                            }.getOrNull()
-                                        } else {
-                                            null
-                                        }
+                                        channelId = chId,
+                                        channelName = chName
                                     )
                                 )
                             }
@@ -1218,6 +1190,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         }
                     }
 
+                    val (channelId, channelName) = resolveChannelInfo(sbn)
                     ActiveNotificationItem(
                         key = sbn.key,
                         packageName = sbn.packageName,
@@ -1249,23 +1222,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         isRuleForceIncluded = ruleForceIncluded,
                         customContentView = customContentView,
                         customBigContentView = customBigContentView,
-                        channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            runCatching { sbn.notification?.channelId?.takeIf { it.isNotBlank() } }.getOrNull()
-                        } else {
-                            null
-                        },
-                        channelName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            runCatching {
-                                val ranking = NotificationListenerService.Ranking()
-                                if (this@LauncherNotificationListenerService.currentRanking?.getRanking(sbn.key, ranking) == true) {
-                                    ranking.channel?.name?.toString()?.trim()?.takeIf { it.isNotBlank() }
-                                } else {
-                                    null
-                                }
-                            }.getOrNull()
-                        } else {
-                            null
-                        }
+                        channelId = channelId,
+                        channelName = channelName
                     )
                 }.onFailure { err ->
                     LauncherLogger.e(TAG, "Failed to parse notification from ${sbn.packageName}", err)
@@ -1314,6 +1272,22 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             NotificationSnoozeStore.ensureLoaded(appCtx)
             NotificationSnoozeStore.pruneExpiredOrReappeared(activeKeySet, nowSyncMs, appCtx)
         }
+    }
+
+    private fun resolveChannelInfo(sbn: StatusBarNotification): Pair<String?, String?> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null to null
+        val channelId = runCatching {
+            sbn.notification?.channelId?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+        val channelName = runCatching {
+            val ranking = NotificationListenerService.Ranking()
+            if (currentRanking?.getRanking(sbn.key, ranking) == true) {
+                ranking.channel?.name?.toString()?.trim()?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+        }.getOrNull()
+        return channelId to channelName
     }
 
     private fun summarizeRuleMatches(matchedRules: List<NotificationRule>): Pair<String, String>? {

@@ -474,16 +474,22 @@ internal fun reconcileInstalledAppsState(
     val installedByKey = installedApps.associateBy { it.key }
     val installedByPkg = installedApps.groupBy { it.packageName }
 
+    fun remapAppKey(storedKey: String): String {
+        if (storedKey in installedByKey) return storedKey
+        val pkg = storedKey.substringBefore('/')
+        val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
+        return if (replacement != null && replacement.key != storedKey) replacement.key else storedKey
+    }
+
     var pagesChanged = false
     val updatedPages = current.pages.map { page ->
         var pageModified = false
         val nextItems = page.items.map { item ->
-            if (item is HomeItem.AppShortcut && item.appKey !in installedByKey) {
-                val pkg = item.appKey.substringBefore('/')
-                val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
-                if (replacement != null && replacement.key != item.appKey) {
+            if (item is HomeItem.AppShortcut) {
+                val mapped = remapAppKey(item.appKey)
+                if (mapped != item.appKey) {
                     pageModified = true
-                    item.copy(appKey = replacement.key)
+                    item.copy(appKey = mapped)
                 } else {
                     item
                 }
@@ -507,22 +513,15 @@ internal fun reconcileInstalledAppsState(
         var keysChanged = false
         val remappedOrder = folder.customItemOrder.toMutableList()
         val nextAppKeys = folder.appKeys.map { storedKey ->
-            if (storedKey in installedByKey) {
-                storedKey
-            } else {
-                val pkg = storedKey.substringBefore('/')
-                val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
-                if (replacement != null && replacement.key != storedKey) {
-                    keysChanged = true
-                    val oldToken = FolderItemOrderKeys.forApp(storedKey)
-                    val newToken = FolderItemOrderKeys.forApp(replacement.key)
-                    val ordIdx = remappedOrder.indexOf(oldToken)
-                    if (ordIdx >= 0) remappedOrder[ordIdx] = newToken
-                    replacement.key
-                } else {
-                    storedKey
-                }
+            val mapped = remapAppKey(storedKey)
+            if (mapped != storedKey) {
+                keysChanged = true
+                val oldToken = FolderItemOrderKeys.forApp(storedKey)
+                val newToken = FolderItemOrderKeys.forApp(mapped)
+                val ordIdx = remappedOrder.indexOf(oldToken)
+                if (ordIdx >= 0) remappedOrder[ordIdx] = newToken
             }
+            mapped
         }.distinct()
 
         allFolderAppKeys.addAll(nextAppKeys)
@@ -549,57 +548,31 @@ internal fun reconcileInstalledAppsState(
 
     var pinnedChanged = false
     val updatedPinnedApps = current.pinnedDrawerAppKeys.map { storedKey ->
-        if (storedKey in installedByKey) {
-            storedKey
-        } else {
-            val pkg = storedKey.substringBefore('/')
-            val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
-            if (replacement != null && replacement.key != storedKey) {
-                pinnedChanged = true
-                replacement.key
-            } else {
-                storedKey
-            }
-        }
+        val mapped = remapAppKey(storedKey)
+        if (mapped != storedKey) pinnedChanged = true
+        mapped
     }.distinct()
     val updatedPinnedOrder = current.pinnedDrawerItemOrder.map { token ->
-        val storedAppKey = DrawerPinnedItemKeys.appKeyFrom(token)
-        if (storedAppKey == null || storedAppKey in installedByKey) {
-            token
+        val storedAppKey = DrawerPinnedItemKeys.appKeyFrom(token) ?: return@map token
+        val mapped = remapAppKey(storedAppKey)
+        if (mapped != storedAppKey) {
+            pinnedChanged = true
+            DrawerPinnedItemKeys.forApp(mapped)
         } else {
-            val pkg = storedAppKey.substringBefore('/')
-            val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
-            if (replacement != null && replacement.key != storedAppKey) {
-                pinnedChanged = true
-                DrawerPinnedItemKeys.forApp(replacement.key)
-            } else {
-                token
-            }
+            token
         }
     }.distinct()
 
     var hiddenChanged = false
     val updatedHiddenKeys = current.hiddenDrawerItemKeys.mapTo(LinkedHashSet()) { token ->
-        val storedAppKey = DrawerHiddenItemKeys.appKeyFrom(token)
-        if (storedAppKey == null || storedAppKey in installedByKey) {
-            token
+        val storedAppKey = DrawerHiddenItemKeys.appKeyFrom(token) ?: return@mapTo token
+        val mapped = remapAppKey(storedAppKey)
+        if (mapped != storedAppKey) {
+            hiddenChanged = true
+            DrawerHiddenItemKeys.forApp(mapped)
         } else {
-            val pkg = storedAppKey.substringBefore('/')
-            val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
-            if (replacement != null && replacement.key != storedAppKey) {
-                hiddenChanged = true
-                DrawerHiddenItemKeys.forApp(replacement.key)
-            } else {
-                token
-            }
+            token
         }
-    }
-
-    fun remapAppKey(storedKey: String): String {
-        if (storedKey in installedByKey) return storedKey
-        val pkg = storedKey.substringBefore('/')
-        val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
-        return if (replacement != null && replacement.key != storedKey) replacement.key else storedKey
     }
 
     var containersChanged = false

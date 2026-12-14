@@ -43,7 +43,6 @@ import com.anu.launcher.data.LauncherStorage
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.CreateShortcutActivityItem
-import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.LauncherActionType
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinDestination
@@ -58,9 +57,9 @@ import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.PendingIntentCompat
 import com.anu.launcher.ui.theme.MinimalLauncherTheme
 import com.anu.launcher.widget.LauncherAppWidgetHost
+import com.anu.launcher.widget.WidgetRepository
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-import kotlin.math.ceil
 
 class MainActivity : ComponentActivity() {
 
@@ -600,27 +599,24 @@ class MainActivity : ComponentActivity() {
                     showToast("Unable to add widget")
                     return
                 }
-                val density = resources.displayMetrics.density
-                val minWidthDp = (providerInfo.minWidth / density).coerceAtLeast(60f)
-                val minHeightDp = (providerInfo.minHeight / density).coerceAtLeast(60f)
-                val heightDp = (minHeightDp.toInt() + 24).coerceIn(110, 320)
-                val colSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && providerInfo.targetCellWidth > 0) {
-                    providerInfo.targetCellWidth.coerceIn(1, HomeGridConfig.MAX_COLUMNS)
-                } else {
-                    ceil(minWidthDp / 85.0).toInt().coerceIn(2, HomeGridConfig.DEFAULT_COLUMNS)
-                }
-                val rowSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && providerInfo.targetCellHeight > 0) {
-                    providerInfo.targetCellHeight.coerceIn(1, HomeGridConfig.MAX_ROWS)
-                } else {
-                    ceil(minHeightDp / 95.0).toInt().coerceIn(1, 4)
-                }
+                val metrics = WidgetRepository.computeDefaultMetrics(
+                    info = providerInfo,
+                    density = resources.displayMetrics.density
+                )
                 val providerComp = providerInfo.provider.flattenToString()
                 val widgetDest = when (destination) {
                     is PinDestination.HomePageTarget -> WidgetDestination.HomePageTarget(destination.pageIndex)
                     is PinDestination.FolderTarget -> WidgetDestination.FolderTarget(destination.folderId)
                     PinDestination.DrawerTarget -> WidgetDestination.HomePageTarget(stateHolder.state.safePrimaryPageIndex)
                 }
-                commitWidget(widgetId, heightDp, colSpan, rowSpan, widgetDest, providerComp)
+                commitWidget(
+                    widgetId = widgetId,
+                    heightDp = metrics.defaultHeightDp,
+                    colSpan = metrics.defaultColSpan,
+                    rowSpan = metrics.defaultRowSpan,
+                    destination = widgetDest,
+                    providerComponent = providerComp
+                )
             }
         }
     }
@@ -723,13 +719,17 @@ class MainActivity : ComponentActivity() {
             showToast("Widget app is not installed on this device")
             return
         }
+        val metrics = WidgetRepository.computeDefaultMetrics(
+            info = info,
+            density = resources.displayMetrics.density
+        )
         val item = WidgetProviderItem(
             providerInfo = info,
             label = info.loadLabel(packageManager),
             appName = info.provider.packageName,
-            defaultHeightDp = 180,
-            defaultColSpan = 4,
-            defaultRowSpan = 2,
+            defaultHeightDp = metrics.defaultHeightDp,
+            defaultColSpan = metrics.defaultColSpan,
+            defaultRowSpan = metrics.defaultRowSpan,
             preview = null
         )
         startWidgetBindFlow(item, destination)

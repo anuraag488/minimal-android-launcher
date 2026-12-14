@@ -110,7 +110,101 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     }
 }
 
+data class WidgetDefaultMetrics(
+    val defaultHeightDp: Int,
+    val defaultColSpan: Int,
+    val defaultRowSpan: Int
+)
+
 object WidgetRepository {
+
+    fun computeDefaultMetrics(
+        info: AppWidgetProviderInfo,
+        density: Float
+    ): WidgetDefaultMetrics {
+        val safeDensity = density.coerceAtLeast(1f)
+        val minWidthDp = (info.minWidth / safeDensity).coerceAtLeast(60f)
+        val minHeightDp = (info.minHeight / safeDensity).coerceAtLeast(60f)
+        val defaultHeightDp = (minHeightDp.toInt() + 24).coerceIn(110, 320)
+
+        val colSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellWidth > 0) {
+            info.targetCellWidth.coerceIn(1, HomeGridConfig.MAX_COLUMNS)
+        } else {
+            ceil(minWidthDp / 85.0).toInt().coerceIn(2, HomeGridConfig.DEFAULT_COLUMNS)
+        }
+
+        val rowSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellHeight > 0) {
+            info.targetCellHeight.coerceIn(1, HomeGridConfig.MAX_ROWS)
+        } else {
+            ceil(minHeightDp / 95.0).toInt().coerceIn(1, 4)
+        }
+
+        return WidgetDefaultMetrics(
+            defaultHeightDp = defaultHeightDp,
+            defaultColSpan = colSpan,
+            defaultRowSpan = rowSpan
+        )
+    }
+
+    private fun buildWidgetProviderItem(
+        context: Context,
+        info: AppWidgetProviderInfo,
+        appName: String,
+        density: Float,
+        previewMaxPx: Int
+    ): WidgetProviderItem {
+        val pm = context.packageManager
+        val label = runCatching { info.loadLabel(pm).trim() }
+            .getOrDefault("")
+            .ifEmpty { info.provider.shortClassName.substringAfterLast('.').ifEmpty { appName } }
+        val metrics = computeDefaultMetrics(info, density)
+        val preview = runCatching {
+            val d = info.loadPreviewImage(context, DisplayMetrics.DENSITY_MEDIUM)
+                ?: info.loadIcon(context, DisplayMetrics.DENSITY_MEDIUM)
+            d?.toImageBitmap(previewMaxPx)
+        }.getOrNull()
+        return WidgetProviderItem(
+            providerInfo = info,
+            label = label,
+            appName = appName,
+            defaultHeightDp = metrics.defaultHeightDp,
+            defaultColSpan = metrics.defaultColSpan,
+            defaultRowSpan = metrics.defaultRowSpan,
+            preview = preview
+        )
+    }
+
+    fun loadWidgetsForPackage(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        packageName: String
+    ): List<WidgetProviderItem> {
+        if (packageName.isBlank()) return emptyList()
+        val pm = context.packageManager
+        val density = context.resources.displayMetrics.density
+        val providers = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching { appWidgetManager.getInstalledProvidersForPackage(packageName, null) }
+                .getOrElse { appWidgetManager.installedProviders.filter { it.provider.packageName == packageName } }
+        } else {
+            appWidgetManager.installedProviders.filter { it.provider.packageName == packageName }
+        }
+        if (providers.isEmpty()) return emptyList()
+        val appName = runCatching {
+            pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+        }.getOrDefault(packageName)
+
+        return providers
+            .map { info ->
+                buildWidgetProviderItem(
+                    context = context,
+                    info = info,
+                    appName = appName,
+                    density = density,
+                    previewMaxPx = 128
+                )
+            }
+            .sortedBy { it.label.lowercase() }
+    }
 
     suspend fun loadAvailableWidgets(
         context: Context,
@@ -119,47 +213,24 @@ object WidgetRepository {
         val pm = context.packageManager
         val density = context.resources.displayMetrics.density
         val previewMaxPx = (112 * density).toInt().coerceAtLeast(96)
+        val appNameCache = HashMap<String, String>()
 
         appWidgetManager.installedProviders
             .asSequence()
             .mapNotNull { info ->
                 runCatching {
-                    val label = info.loadLabel(pm).trim()
-                        .ifEmpty { info.provider.shortClassName.substringAfterLast('.') }
-                    val appName = runCatching {
-                        val appInfo = pm.getApplicationInfo(info.provider.packageName, 0)
-                        pm.getApplicationLabel(appInfo).toString()
-                    }.getOrDefault(info.provider.packageName)
-
-                    val drawable = runCatching {
-                        info.loadPreviewImage(context, DisplayMetrics.DENSITY_MEDIUM)
-                            ?: info.loadIcon(context, DisplayMetrics.DENSITY_MEDIUM)
-                    }.getOrNull()
-
-                    val minWidthDp = (info.minWidth / density).coerceAtLeast(60f)
-                    val minHeightDp = (info.minHeight / density).coerceAtLeast(60f)
-                    val defaultHeightDp = (minHeightDp.toInt() + 24).coerceIn(110, 320)
-
-                    val colSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellWidth > 0) {
-                        info.targetCellWidth.coerceIn(1, HomeGridConfig.MAX_COLUMNS)
-                    } else {
-                        ceil(minWidthDp / 85.0).toInt().coerceIn(2, HomeGridConfig.DEFAULT_COLUMNS)
+                    val pkg = info.provider.packageName
+                    val appName = appNameCache.getOrPut(pkg) {
+                        runCatching {
+                            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                        }.getOrDefault(pkg)
                     }
-
-                    val rowSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellHeight > 0) {
-                        info.targetCellHeight.coerceIn(1, HomeGridConfig.MAX_ROWS)
-                    } else {
-                        ceil(minHeightDp / 95.0).toInt().coerceIn(1, 4)
-                    }
-
-                    WidgetProviderItem(
-                        providerInfo = info,
-                        label = label,
+                    buildWidgetProviderItem(
+                        context = context,
+                        info = info,
                         appName = appName,
-                        defaultHeightDp = defaultHeightDp,
-                        defaultColSpan = colSpan,
-                        defaultRowSpan = rowSpan,
-                        preview = drawable?.toImageBitmap(previewMaxPx)
+                        density = density,
+                        previewMaxPx = previewMaxPx
                     )
                 }.getOrNull()
             }

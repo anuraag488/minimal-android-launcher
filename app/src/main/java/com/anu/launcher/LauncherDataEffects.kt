@@ -5,9 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.os.PowerManager
-import android.util.DisplayMetrics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -20,21 +18,17 @@ import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.WeatherRepository
 import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.data.LauncherStateHolder
-import com.anu.launcher.data.toImageBitmap
 import com.anu.launcher.data.toShapedIconBitmap
 import com.anu.launcher.model.CreateShortcutActivityItem
-import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.WidgetProviderItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.widget.WidgetRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlin.math.ceil
 import com.anu.launcher.data.LauncherLogger
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -438,7 +432,7 @@ internal fun LauncherDataEffects(
                     reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
                     normalizeIconSizes = launcherState.settings.normalizeIconSizes
                 )
-                val w = loadWidgetsForPackage(context, appWidgetManager, target.app.packageName)
+                val w = WidgetRepository.loadWidgetsForPackage(context, appWidgetManager, target.app.packageName)
                 Triple(sc, createSc, w)
             }
             if (ui.appMenuTarget?.app?.key == target.app.key) {
@@ -511,57 +505,6 @@ internal fun LauncherDataEffects(
             }
         }
     }
-}
-
-private fun loadWidgetsForPackage(
-    context: Context,
-    appWidgetManager: AppWidgetManager,
-    packageName: String
-): List<WidgetProviderItem> {
-    if (packageName.isBlank()) return emptyList()
-    val pm = context.packageManager
-    val density = context.resources.displayMetrics.density
-    val providers = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        runCatching { appWidgetManager.getInstalledProvidersForPackage(packageName, null) }
-            .getOrElse { appWidgetManager.installedProviders.filter { it.provider.packageName == packageName } }
-    } else {
-        appWidgetManager.installedProviders.filter { it.provider.packageName == packageName }
-    }
-    if (providers.isEmpty()) return emptyList()
-    val appName = runCatching {
-        pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
-    }.getOrDefault(packageName)
-
-    return providers.map { info ->
-        val label = runCatching { info.loadLabel(pm).trim() }.getOrDefault("").ifEmpty { appName }
-        val minWidthDp = (info.minWidth / density).coerceAtLeast(60f)
-        val minHeightDp = (info.minHeight / density).coerceAtLeast(60f)
-        val defaultHeightDp = (minHeightDp.toInt() + 24).coerceIn(110, 320)
-        val colSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellWidth > 0) {
-            info.targetCellWidth.coerceIn(1, HomeGridConfig.MAX_COLUMNS)
-        } else {
-            ceil(minWidthDp / 85.0).toInt().coerceIn(2, HomeGridConfig.DEFAULT_COLUMNS)
-        }
-        val rowSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellHeight > 0) {
-            info.targetCellHeight.coerceIn(1, HomeGridConfig.MAX_ROWS)
-        } else {
-            ceil(minHeightDp / 95.0).toInt().coerceIn(1, 4)
-        }
-        val preview = runCatching {
-            val d = info.loadPreviewImage(context, DisplayMetrics.DENSITY_MEDIUM)
-                ?: info.loadIcon(context, DisplayMetrics.DENSITY_MEDIUM)
-            d?.toImageBitmap(128)
-        }.getOrNull()
-        WidgetProviderItem(
-            providerInfo = info,
-            label = label,
-            appName = appName,
-            defaultHeightDp = defaultHeightDp,
-            defaultColSpan = colSpan,
-            defaultRowSpan = rowSpan,
-            preview = preview
-        )
-    }.sortedBy { it.label.lowercase() }
 }
 
 private fun loadCreateShortcutsForPackage(

@@ -309,7 +309,6 @@ internal fun LauncherInWindowOverlays(
         getTopZoneHeightPx = getTopZoneHeightPx,
         notifiedAppKeys = notifiedAppKeys,
         hasNotificationAccess = hasNotificationAccess,
-        hasLockAccessibility = hasLockAccessibility,
         resumeTick = resumeTick,
         callbacks = callbacks,
         onLaunchOrPreviewApp = onLaunchOrPreviewApp,
@@ -599,21 +598,13 @@ internal fun LauncherInWindowOverlays(
     LauncherInWindowOverlaysPart2(
         ui = ui,
         stateHolder = stateHolder,
-        appWidgetHost = appWidgetHost,
-        appWidgetManager = appWidgetManager,
         appsByKey = appsByKey,
         appIconByPackage = appIconByPackage,
-        resolveDragThresholdPx = resolveDragThresholdPx,
         currentPageIndex = currentPageIndex,
-        getTopZoneHeightPx = getTopZoneHeightPx,
-        notifiedAppKeys = notifiedAppKeys,
         hasNotificationAccess = hasNotificationAccess,
         hasLockAccessibility = hasLockAccessibility,
-        resumeTick = resumeTick,
         callbacks = callbacks,
-        onLaunchOrPreviewApp = onLaunchOrPreviewApp,
         onLaunchPinnedShortcut = onLaunchPinnedShortcut,
-        onEndDrag = onEndDrag,
         createFolderForPicker = createFolderForPicker
     )
 
@@ -795,20 +786,10 @@ internal fun LauncherInWindowOverlays(
     LauncherInWindowOverlaysPart3(
         ui = ui,
         stateHolder = stateHolder,
-        appWidgetHost = appWidgetHost,
         appWidgetManager = appWidgetManager,
         appsByKey = appsByKey,
-        appIconByPackage = appIconByPackage,
-        resolveDragThresholdPx = resolveDragThresholdPx,
         currentPageIndex = currentPageIndex,
-        getTopZoneHeightPx = getTopZoneHeightPx,
-        notifiedAppKeys = notifiedAppKeys,
-        hasNotificationAccess = hasNotificationAccess,
-        hasLockAccessibility = hasLockAccessibility,
-        resumeTick = resumeTick,
-        callbacks = callbacks,
-        onLaunchOrPreviewApp = onLaunchOrPreviewApp,
-        onEndDrag = onEndDrag
+        callbacks = callbacks
     )
 }
 
@@ -825,7 +806,6 @@ private fun LauncherInWindowOverlaysPart1(
     getTopZoneHeightPx: () -> Float,
     notifiedAppKeys: List<String>,
     hasNotificationAccess: Boolean,
-    hasLockAccessibility: Boolean,
     resumeTick: Int,
     callbacks: LauncherActivityCallbacks,
     onLaunchOrPreviewApp: (AppInfo) -> Unit,
@@ -1061,21 +1041,13 @@ private fun LauncherInWindowOverlaysPart1(
 private fun LauncherInWindowOverlaysPart2(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
-    appWidgetHost: LauncherAppWidgetHost,
-    appWidgetManager: AppWidgetManager,
     appsByKey: Map<String, AppInfo>,
     appIconByPackage: Map<String, ImageBitmap?>,
-    resolveDragThresholdPx: (DragPayload) -> Float,
     currentPageIndex: Int,
-    getTopZoneHeightPx: () -> Float,
-    notifiedAppKeys: List<String>,
     hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
-    resumeTick: Int,
     callbacks: LauncherActivityCallbacks,
-    onLaunchOrPreviewApp: (AppInfo) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
-    onEndDrag: (Boolean) -> Unit,
     createFolderForPicker: (String, FolderLocation) -> LauncherFolder
 ) {
     val context = LocalContext.current
@@ -1258,20 +1230,10 @@ private fun LauncherInWindowOverlaysPart2(
 private fun LauncherInWindowOverlaysPart3(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
-    appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     appsByKey: Map<String, AppInfo>,
-    appIconByPackage: Map<String, ImageBitmap?>,
-    resolveDragThresholdPx: (DragPayload) -> Float,
     currentPageIndex: Int,
-    getTopZoneHeightPx: () -> Float,
-    notifiedAppKeys: List<String>,
-    hasNotificationAccess: Boolean,
-    hasLockAccessibility: Boolean,
-    resumeTick: Int,
-    callbacks: LauncherActivityCallbacks,
-    onLaunchOrPreviewApp: (AppInfo) -> Unit,
-    onEndDrag: (Boolean) -> Unit
+    callbacks: LauncherActivityCallbacks
 ) {
     val context = LocalContext.current
     val launcherState = stateHolder.state
