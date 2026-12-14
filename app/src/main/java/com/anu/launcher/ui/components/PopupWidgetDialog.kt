@@ -249,12 +249,8 @@ fun PopupWidgetDialog(
                             widthDp = maxWidth.value.coerceAtLeast(140f),
                             heightDp = safeHeightDp.toFloat().coerceAtLeast(100f),
                             isDark = palette.isDark,
-                            onLongPress = {
-                                if (providerInfo.configure != null && onWidgetSettings != null) {
-                                    onDismiss()
-                                    onWidgetSettings()
-                                }
-                            }
+                            suppressLongPress = { true },
+                            onLongPress = {}
                         )
                     }
                 }

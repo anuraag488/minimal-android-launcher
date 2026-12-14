@@ -1093,39 +1093,6 @@ fun PopupWidgetShortcutIcon(
     }
 }
 
-@Composable
-fun LockScreenShortcutIcon(
-    size: Dp = 50.dp,
-    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
-    isPinnedBadge: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    val palette = LocalLauncherPalette.current
-    val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
-    val plateBg = if (palette.isDark) {
-        lerp(Color(0xFF151C28), palette.primaryContainer, 0.25f)
-    } else {
-        lerp(Color(0xFFF8FAFC), palette.primaryContainer, 0.35f)
-    }
-    Box(modifier = modifier.size(size)) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(containerShape)
-                .background(plateBg)
-                .border(1.dp, palette.primary.copy(alpha = 0.65f), containerShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_lock),
-                contentDescription = "Lock screen",
-                tint = palette.primary,
-                modifier = Modifier.size(size * 0.52f)
-            )
-        }
-        IconTileCornerBadges(isPinned = isPinnedBadge)
-    }
-}
 
 @Composable
 fun AllNotificationsShortcutIcon(

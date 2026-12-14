@@ -44,6 +44,7 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.CreateShortcutActivityItem
 import com.anu.launcher.model.HomeGridConfig
+import com.anu.launcher.model.LauncherActionType
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.WidgetDestination
@@ -400,9 +401,8 @@ class MainActivity : ComponentActivity() {
                         },
                         onLaunchPinnedShortcut = { pinned ->
                             when {
-                                LauncherBuiltinShortcuts.isLockScreen(pinned) -> performLockScreen()
-                                LauncherBuiltinShortcuts.isAllNotifications(pinned) -> Unit
-                                LauncherBuiltinShortcuts.isNotificationHistory(pinned) -> Unit
+                                LauncherBuiltinShortcuts.resolveAction(pinned) == LauncherActionType.LOCK_SCREEN -> performLockScreen()
+                                LauncherBuiltinShortcuts.isBuiltin(pinned) -> Unit
                                 !AppRepository.launchPinnedShortcut(this@MainActivity, pinned) -> {
                                     showToast("Unable to open shortcut")
                                 }
@@ -850,20 +850,7 @@ class MainActivity : ComponentActivity() {
                 )
                 showToast("Widget restored")
             }
-            is WidgetDestination.SmartHubTarget -> {
-                val info = appWidgetManager.getAppWidgetInfo(widgetId)
-                val widgetLabel = runCatching { info?.loadLabel(packageManager)?.trim() }.getOrNull()
-                    ?.takeIf { it.isNotEmpty() }
-                    ?: providerComponent?.substringAfterLast('/')?.substringAfterLast('.')
-                    ?: "Widget"
-                stateHolder.addWidgetToSmartHub(
-                    title = widgetLabel,
-                    appWidgetId = widgetId,
-                    heightDp = heightDp,
-                    providerComponent = providerComponent
-                )
-                showToast("Added '$widgetLabel' widget container to Smart Hub")
-            }
+
             is WidgetDestination.SmartHubContainerTarget -> {
                 val info = appWidgetManager.getAppWidgetInfo(widgetId)
                 val widgetLabel = runCatching { info?.loadLabel(packageManager)?.trim() }.getOrNull()

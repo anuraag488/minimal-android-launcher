@@ -595,15 +595,6 @@ fun FolderWidgetCard(
     }
 }
 
-@Composable
-fun SmartHubAppWidgetCard(
-    hubWidget: SmartHubWidget,
-    appWidgetHost: LauncherAppWidgetHost,
-    appWidgetManager: AppWidgetManager,
-    cardCornerRadius: Dp,
-    cardId: String = "",
-    editingSlotToken: String? = null,
-    onSetEditingSlotToken: (String?) -> Unit = {},
     defaultPaddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
     onLongPressCard: () -> Unit,
     onAddWidgetToContainer: () -> Unit = {},

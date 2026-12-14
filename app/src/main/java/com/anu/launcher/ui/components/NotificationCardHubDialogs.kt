@@ -74,7 +74,6 @@ fun NotificationCardContainersSheetDialog(
     onEditNotifications: () -> Unit = {},
     onMoveSection: (String, Int) -> Unit = { _, _ -> },
     onResetSectionOrder: () -> Unit = {},
-    onAddThirdPartyWidget: () -> Unit = {},
     onCreateSmartHubCanvas: () -> Unit = {},
     onAddWidgetToHubContainer: (String) -> Unit = {},
     onAddIconsToHubCanvas: (String) -> Unit = {},
@@ -711,25 +710,17 @@ fun NotificationCardContainersSheetDialog(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             val wMeta = buildList {
-                                                if (hw.isCanvasGrid) {
-                                                    val sizeText = if (hw.dynamicCanvasHeight) {
-                                                        "${hw.gridColumns} cols, Auto"
-                                                    } else {
-                                                        "${hw.gridColumns}×${hw.gridRows}"
-                                                    }
-                                                    add("Free-Grid Canvas ($sizeText)")
-                                                    val parts = buildList {
-                                                        if (hw.slots.isNotEmpty()) add("${hw.slots.size}w")
-                                                        if (hw.canvasIcons.isNotEmpty()) add("${hw.canvasIcons.size} icons")
-                                                    }
-                                                    if (parts.isNotEmpty()) add(parts.joinToString(" + "))
-                                                } else if (hw.slots.size == 1) {
-                                                    val s = hw.slots.first()
-                                                    add("Widget container")
-                                                    add("${SmartHubWidgetSlotConfig.formatWidthLabel(s.widthSpan)} • ${s.heightDp}dp")
+                                                val sizeText = if (hw.dynamicCanvasHeight) {
+                                                    "${hw.gridColumns} cols, Auto"
                                                 } else {
-                                                    add("Widget container (${hw.slots.size} widgets)")
+                                                    "${hw.gridColumns}×${hw.gridRows}"
                                                 }
+                                                add("Free-Grid Canvas ($sizeText)")
+                                                val parts = buildList {
+                                                    if (hw.slots.isNotEmpty()) add("${hw.slots.size}w")
+                                                    if (hw.canvasIcons.isNotEmpty()) add("${hw.canvasIcons.size} icons")
+                                                }
+                                                if (parts.isNotEmpty()) add(parts.joinToString(" + "))
                                                 if (hw.pinnedAtTop) add("Pinned")
                                                 if (!hw.showHeader) add("No header")
                                                 if (hw.autoCollapse && hw.showHeader) add("Auto-collapse")

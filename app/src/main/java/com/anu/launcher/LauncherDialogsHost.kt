@@ -994,9 +994,7 @@ private fun LauncherNotificationDialogsHost(
                 stateHolder.resetSmartHubSectionOrder()
                 callbacks.onShowToast("Smart Hub section order reset")
             },
-            onAddThirdPartyWidget = {
-                ui.widgetPickerDestination = WidgetDestination.SmartHubTarget
-            },
+
             onCreateSmartHubCanvas = {
                 val created = stateHolder.createSmartHubCanvas()
                 ui.editingSmartHubWidgetId = "canvas:${created.id}"
@@ -1590,7 +1588,7 @@ private fun LauncherItemPickerDialogsHost(
         val pickerTitle = when (dest) {
             is WidgetDestination.HomePageTarget -> "Add Widget to Page ${dest.pageIndex + 1}"
             is WidgetDestination.FolderTarget -> "Add Widget to ${launcherState.folders[dest.folderId]?.name ?: "Folder"}"
-            WidgetDestination.SmartHubTarget -> "Add Widget to Smart Hub"
+
             is WidgetDestination.SmartHubContainerTarget -> "Add Widget to ${launcherState.smartHubWidgets.firstOrNull { it.id == dest.containerId }?.title ?: "Widget Container"}"
             is WidgetDestination.RebindHomeWidget -> "Restore Widget"
             is WidgetDestination.RebindFolderWidget -> "Restore Folder Widget"

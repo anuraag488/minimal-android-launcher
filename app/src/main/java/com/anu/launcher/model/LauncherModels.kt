@@ -1983,10 +1983,6 @@ enum class LauncherActionType(
 
 object LauncherBuiltinShortcuts {
     const val PACKAGE_NAME = "__launcher_builtin__"
-    const val LOCK_SCREEN_ID = "builtin_lock_screen"
-    const val LOCK_SCREEN_URI = "launcher://builtin/lock_screen"
-    const val ALL_NOTIFICATIONS_ID = "builtin_all_notifications"
-    const val ALL_NOTIFICATIONS_URI = "launcher://builtin/all_notifications"
     const val NOTIFICATION_HISTORY_ID = "builtin_notification_history"
     const val NOTIFICATION_HISTORY_URI = "launcher://builtin/notification_history"
     const val POPUP_WIDGET_URI_PREFIX = "launcher://builtin/popup_widget/"
@@ -2031,12 +2027,6 @@ object LauncherBuiltinShortcuts {
             !shortcut.popupWidgetProvider.isNullOrBlank() ||
             shortcut.intentUri?.startsWith(POPUP_WIDGET_URI_PREFIX) == true
 
-    fun lockScreenShortcut(): PinnedShortcut = actionShortcut(LauncherActionType.LOCK_SCREEN)
-
-    fun allNotificationsShortcut(): PinnedShortcut = actionShortcut(LauncherActionType.NOTIFICATIONS)
-
-    fun isLockScreen(shortcut: PinnedShortcut): Boolean =
-        resolveAction(shortcut) == LauncherActionType.LOCK_SCREEN
 
     fun notificationHistoryShortcut(): PinnedShortcut = PinnedShortcut(
         id = NOTIFICATION_HISTORY_ID,
@@ -2777,7 +2767,7 @@ enum class FolderLocation {
 sealed interface WidgetDestination {
     data class HomePageTarget(val pageIndex: Int) : WidgetDestination
     data class FolderTarget(val folderId: String) : WidgetDestination
-    data object SmartHubTarget : WidgetDestination
+
     data class SmartHubContainerTarget(val containerId: String) : WidgetDestination
     data class RebindHomeWidget(val itemId: String) : WidgetDestination
     data class RebindFolderWidget(val folderId: String, val folderWidgetId: String) : WidgetDestination

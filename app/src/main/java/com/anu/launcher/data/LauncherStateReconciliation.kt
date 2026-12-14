@@ -270,7 +270,7 @@ internal fun prepareRestoredState(
                 }
             }
         }
-        if (!hw.isCanvasGrid && keptSlots.isEmpty()) null else hw.copy(slots = keptSlots)
+        hw.copy(slots = keptSlots)
     }
 
     val restoredWidgetIds = buildSet {
