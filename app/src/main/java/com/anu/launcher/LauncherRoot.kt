@@ -1513,6 +1513,7 @@ internal fun LauncherRoot(
             hasCalendarPermission = hasCalendarPermission,
             upcomingCalendarEvents = ui.upcomingCalendarEvents,
             resizingWidgetId = ui.resizingWidgetId,
+            isEditingSmartHubCanvas = !ui.editingSmartHubWidgetId.isNullOrBlank(),
             draggedHomeItemId = draggedHomeItemId,
             hoverTarget = hoverTarget,
             isDropTargetActive = ui.activeDrag?.isOverHomeCanvas == true && hoverTarget != HoverTarget.BottomCancelZone,

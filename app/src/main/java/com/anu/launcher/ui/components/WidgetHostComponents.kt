@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.components
 
+import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.content.res.Configuration
 import android.view.View
@@ -116,6 +117,31 @@ internal fun AppWidgetHostContent(
     val wInt = widthDp.roundToInt()
     val hInt = heightDp.roundToInt()
 
+    val applyWidgetSize: (AppWidgetHostView, Float, Float, Int, Int) -> Unit = { hostView, wF, hF, wi, hi ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            hostView.updateAppWidgetSize(
+                Bundle(),
+                arrayListOf(SizeF(wF, hF))
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            hostView.updateAppWidgetSize(null, wi, hi, wi, hi)
+        }
+        appliedState.lastWidthInt = wi
+        appliedState.lastHeightInt = hi
+    }
+
+    LaunchedEffect(appWidgetId, systemNightMode, widgetThemeEpoch, wInt, hInt) {
+        val hostView = appliedState.lastView as? AppWidgetHostView ?: return@LaunchedEffect
+        if (appliedState.lastWidthInt == wInt && appliedState.lastHeightInt == hInt) return@LaunchedEffect
+        if (appliedState.lastWidthInt >= 0 && appliedState.lastHeightInt >= 0) {
+            kotlinx.coroutines.delay(180L)
+        }
+        if (appliedState.lastView === hostView && (appliedState.lastWidthInt != wInt || appliedState.lastHeightInt != hInt)) {
+            applyWidgetSize(hostView, widthDp, heightDp, wInt, hInt)
+        }
+    }
+
     val guardedLongPress: () -> Unit = {
         if (!touchGuard.movedBeyondSlop && !touchGuard.startedWhileSuppressed && !latestSuppressLongPress()) {
             latestOnLongPress()
@@ -182,18 +208,8 @@ internal fun AppWidgetHostContent(
                     hostView.setOnLightBackground(!isDark)
                     appliedState.lastIsDark = isDark
                 }
-                if (appliedState.lastWidthInt != wInt || appliedState.lastHeightInt != hInt) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        hostView.updateAppWidgetSize(
-                            Bundle(),
-                            arrayListOf(SizeF(widthDp, heightDp))
-                        )
-                    } else {
-                        @Suppress("DEPRECATION")
-                        hostView.updateAppWidgetSize(null, wInt, hInt, wInt, hInt)
-                    }
-                    appliedState.lastWidthInt = wInt
-                    appliedState.lastHeightInt = hInt
+                if (appliedState.lastWidthInt < 0 || appliedState.lastHeightInt < 0) {
+                    applyWidgetSize(hostView, widthDp, heightDp, wInt, hInt)
                 }
             },
             onRelease = { hostView ->

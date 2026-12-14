@@ -95,6 +95,8 @@ object DebugLogExporter {
 
         val homeWidgets = state.pages.flatMap { it.items }.filterIsInstance<HomeItem.Widget>()
         val folderWidgets = state.folders.values.flatMap { it.widgets }
+        val smartHubCanvases = state.smartHubWidgets
+        val smartHubCanvasWidgetCount = smartHubCanvases.sumOf { it.slots.size }
         val settings = state.settings
 
         return buildString(if (errorsOnly) 24 * 1024 else 64 * 1024) {
@@ -134,8 +136,8 @@ object DebugLogExporter {
             appendLine("Pinned shortcuts: ${state.pinnedShortcuts.size} (inDrawer=${state.drawerShortcutIds.size})")
             appendLine("Cached contacts: ${state.cachedContacts.size} (inDrawer=${state.drawerContactLookupKeys.size})")
             appendLine("Notification rules: ${state.notificationRules.size} (enabled=${state.notificationRules.count { it.enabled }})")
-            appendLine("Widgets: home=${homeWidgets.size}, folder=${folderWidgets.size}")
-            if (homeWidgets.isNotEmpty() || folderWidgets.isNotEmpty()) {
+            appendLine("Widgets: home=${homeWidgets.size}, folder=${folderWidgets.size}, smartHubCanvas=$smartHubCanvasWidgetCount (canvases=${smartHubCanvases.size})")
+            if (homeWidgets.isNotEmpty() || folderWidgets.isNotEmpty() || smartHubCanvases.isNotEmpty()) {
                 homeWidgets.forEach { w ->
                     val bound = appWidgetManager?.getAppWidgetInfo(w.appWidgetId) != null
                     appendLine("  Home widget id=${w.appWidgetId} bound=$bound span=${w.colSpan}x${w.rowSpan} provider=${w.providerComponent ?: "unknown"}")
@@ -143,6 +145,14 @@ object DebugLogExporter {
                 folderWidgets.forEach { fw ->
                     val bound = appWidgetManager?.getAppWidgetInfo(fw.appWidgetId) != null
                     appendLine("  Folder widget id=${fw.appWidgetId} bound=$bound heightDp=${fw.heightDp} provider=${fw.providerComponent ?: "unknown"}")
+                }
+                smartHubCanvases.forEach { hw ->
+                    val heightMode = if (hw.dynamicCanvasHeight) "auto" else "${hw.gridRows}r"
+                    appendLine("  Smart Hub canvas '${hw.title}' enabled=${hw.enabled} cols=${hw.gridColumns} height=$heightMode icons=${hw.canvasIcons.size} widgets=${hw.slots.size}")
+                    hw.slots.forEach { slot ->
+                        val bound = appWidgetManager?.getAppWidgetInfo(slot.appWidgetId) != null
+                        appendLine("    Canvas widget id=${slot.appWidgetId} bound=$bound rect=(${slot.col},${slot.row} ${slot.colSpan}x${slot.rowSpan}) provider=${slot.providerComponent ?: "unknown"}")
+                    }
                 }
             }
             appendLine()

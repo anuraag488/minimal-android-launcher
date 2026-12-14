@@ -767,7 +767,9 @@ fun BuiltInNotificationCard(
     val hubSwipeFlingThresholdPx = with(baseDensity) { 520.dp.toPx() }
     val latestSwipeUpHome by rememberUpdatedState(behavior.onSwipeUpHome)
     val latestSwipeDownHome by rememberUpdatedState(behavior.onSwipeDownHome)
+    val isEditingSmartHubCanvas = !quickHub.editingSmartHubWidgetId.isNullOrBlank()
     val hubGesturesEnabled = !isResizing &&
+        !isEditingSmartHubCanvas &&
         !isOnScrollableHomePage &&
         (behavior.onSwipeUpHome != null || behavior.onSwipeDownHome != null)
 
@@ -1732,7 +1734,7 @@ fun BuiltInNotificationCard(
                                             }
                                             LazyColumn(
                                                 state = pinnedNotifListState,
-                                                userScrollEnabled = !isResizing,
+                                                userScrollEnabled = !isResizing && !isEditingSmartHubCanvas,
                                                 modifier = pinnedNotifModifier
                                                     .pointerInput(pinnedNotifListState, hubGesturesEnabled, hasLazyListItems) {
                                                         awaitEachGesture {
@@ -1836,7 +1838,7 @@ fun BuiltInNotificationCard(
 
                 LazyColumn(
                     state = notifListState,
-                    userScrollEnabled = !isResizing,
+                    userScrollEnabled = !isResizing && !isEditingSmartHubCanvas,
                     modifier = listModifier
                         .drawWithContent {
                             val clipTop = computeBodyStickyOffsetPx().toFloat()

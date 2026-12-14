@@ -128,6 +128,7 @@ fun HomeScreen(
     hasCalendarPermission: Boolean,
     upcomingCalendarEvents: List<UpcomingCalendarEvent>,
     resizingWidgetId: String?,
+    isEditingSmartHubCanvas: Boolean = false,
     draggedHomeItemId: String?,
     hoverTarget: HoverTarget?,
     isDropTargetActive: Boolean,
@@ -297,7 +298,7 @@ fun HomeScreen(
                     state.pages.size <= 3 -> (state.pages.size - 1).coerceAtLeast(1)
                     else -> 1
                 },
-                userScrollEnabled = state.pages.size > 1 && !isDragActive && resizingWidgetId == null,
+                userScrollEnabled = state.pages.size > 1 && !isDragActive && resizingWidgetId == null && !isEditingSmartHubCanvas,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -580,7 +581,7 @@ fun HomeScreen(
                                             .nestedScroll(pageBoundaryNestedScroll)
                                             .verticalScroll(
                                                 state = pageScrollState,
-                                                enabled = !isDragActive && resizingWidgetId == null
+                                                enabled = !isDragActive && resizingWidgetId == null && !isEditingSmartHubCanvas
                                             )
                                     } else {
                                         Modifier

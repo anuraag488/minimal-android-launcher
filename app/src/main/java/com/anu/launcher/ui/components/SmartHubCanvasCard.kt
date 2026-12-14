@@ -176,7 +176,7 @@ internal fun SmartHubCanvasCard(
     val hasCardFrame = hubWidget.showHeader || isCanvasEditing || !isContainerZeroPad
     val totalItemCount = hubWidget.slots.size + hubWidget.canvasIcons.size
 
-    val useStickyHeader = hubWidget.showHeader && expanded && !isCanvasEditing && stickyScrollPastTopPx != null
+    val canUseStickyWrapper = hubWidget.showHeader && stickyScrollPastTopPx != null
     val cardSurfaceMod = Modifier
         .wallpaperBlurBackdrop(shape = cardShape, enabled = hasCardFrame && !isCanvasEditing)
         .then(
@@ -909,18 +909,33 @@ internal fun SmartHubCanvasCard(
         }
     }
 
-    if (useStickyHeader) {
+    if (canUseStickyWrapper) {
+        val bodyVisible = expanded || isCanvasEditing
         StickyHeaderCard(
-            stickyEnabled = true,
+            stickyEnabled = expanded && !isCanvasEditing,
             scrollPastTopPx = stickyScrollPastTopPx!!,
             cornerRadius = cardCornerRadius,
             surfaceModifier = cardSurfaceMod,
-            horizontalPadding = if (isContainerZeroPad) 0.dp else 8.dp,
+            horizontalPadding = if (isCanvasEditing) 8.dp else if (isContainerZeroPad) 0.dp else 8.dp,
             verticalPadding = 6.dp,
-            headerGap = if (isContainerZeroPad) 0.dp else 6.dp,
+            headerGap = when {
+                !bodyVisible -> 0.dp
+                isCanvasEditing -> 4.dp
+                isContainerZeroPad -> 0.dp
+                else -> 6.dp
+            },
             topBorderColor = palette.borderSubtle,
             header = renderHeader,
-            body = { renderCanvasBody() },
+            body = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (isCanvasEditing) {
+                        renderEditToolbar()
+                    }
+                    if (expanded) {
+                        renderCanvasBody()
+                    }
+                }
+            },
             modifier = modifier
         )
     } else {
