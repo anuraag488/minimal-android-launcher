@@ -399,7 +399,14 @@ fun NotificationRuleEditorSheetDialog(
     var textMatchMode by remember(seed) { mutableStateOf(initialTextMode) }
     var textPattern by remember(seed) { mutableStateOf(initialText) }
     var flagFilter by remember(seed) { mutableStateOf(existing?.flagFilter ?: NotificationFlagFilter.ANY) }
-    var categoryFilter by remember(seed) { mutableStateOf(existing?.categoryFilter ?: NotificationCategoryFilter.ANY) }
+    var categoryFilter by remember(seed) {
+        val initialCategory = when {
+            existing != null -> existing.categoryFilter
+            !fromNotif?.category.isNullOrBlank() -> NotificationCategoryFilter.fromNotificationCategory(fromNotif?.category)
+            else -> NotificationCategoryFilter.ANY
+        }
+        mutableStateOf(initialCategory)
+    }
     var timeWindowEnabled by remember(seed) { mutableStateOf(existing?.timeWindowEnabled ?: false) }
     var startMinute by remember(seed) { mutableIntStateOf(existing?.startMinuteOfDay ?: (9 * 60)) }
     var endMinute by remember(seed) { mutableIntStateOf(existing?.endMinuteOfDay ?: (18 * 60)) }

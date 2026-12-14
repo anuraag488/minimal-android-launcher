@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppUsageStats
@@ -72,6 +73,7 @@ import com.anu.launcher.model.FolderItemOrderKeys
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.FolderWidget
+import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LayoutSpacingConfig
@@ -345,11 +347,19 @@ fun FolderOpenOverlay(
     // Keep modifier node structure constant across drag states so active pointerInput is never cancelled
     val overlayPalette = LocalLauncherPalette.current
     val density = LocalDensity.current
-    var measuredTileRowHeightPx by remember(folder.id, effectiveColumns, folderIconSize) { mutableIntStateOf(0) }
-    val labelLineHeightDp = with(density) {
-        val lh = MaterialTheme.typography.labelSmall.lineHeight
-        if (lh.isSp) lh.toDp() else 16.dp
-    }
+    val labelSizeSp = LocalIconLabelSizeSp.current.coerceIn(
+        IconAppearanceConfig.MIN_LABEL_SIZE_SP,
+        IconAppearanceConfig.MAX_LABEL_SIZE_SP
+    )
+    val showLabelBg = LocalShowIconLabelBackground.current
+    var measuredTileRowHeightPx by remember(
+        folder.id,
+        effectiveColumns,
+        folderIconSize,
+        labelSizeSp,
+        showLabelBg
+    ) { mutableIntStateOf(0) }
+    val labelLineHeightDp = with(density) { (labelSizeSp + 3).sp.toDp() } + if (showLabelBg) 2.dp else 0.dp
     val exactRowHeightDp = if (measuredTileRowHeightPx > 0) {
         with(density) { measuredTileRowHeightPx.toDp() }
     } else {
@@ -885,14 +895,35 @@ fun FolderOpenOverlay(
                         }
                     }
                 } else {
-                    Column(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
-                            .heightIn(max = folderContentMaxHeightDp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        val rowSpacingDp = 10.dp
+                        val canSnapWholeRows = !effectiveShowSections && (isSmart || folder.widgets.isEmpty())
+                        val rawMaxContentDp = minOf(maxHeight, folderContentMaxHeightDp)
+                        val resolvedContentMaxHeightDp = if (canSnapWholeRows && exactRowHeightDp > 0.dp) {
+                            val maxFitRows = ((rawMaxContentDp + rowSpacingDp) / (exactRowHeightDp + rowSpacingDp))
+                                .toInt()
+                                .coerceAtLeast(1)
+                            val targetRows = if (effectiveRows in FolderGridConfig.MIN_ROWS..FolderGridConfig.MAX_ROWS) {
+                                minOf(effectiveRows, maxFitRows)
+                            } else {
+                                maxFitRows
+                            }
+                            (exactRowHeightDp * targetRows + rowSpacingDp * (targetRows - 1))
+                                .coerceAtMost(maxHeight)
+                        } else {
+                            rawMaxContentDp
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = resolvedContentMaxHeightDp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
                         if (isSmart) {
                             if (effectiveShowSections) {
                                 val smartApps = remember(orderedSmartEntries) {
@@ -1125,10 +1156,11 @@ fun FolderOpenOverlay(
                                         onFolderDragDelta = onFolderDragDelta,
                                         onEndFolderDrag = onEndFolderDrag,
                                         onCancelFolderDrag = onCancelFolderDrag,
-                                            onMeasureFirstRowHeight = onFirstRowMeasured
+                                        onMeasureFirstRowHeight = onFirstRowMeasured
                                     )
                                 }
                             }
+                        }
                         }
                     }
                 }

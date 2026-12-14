@@ -55,7 +55,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -1450,7 +1449,6 @@ fun BuiltInNotificationCard(
                                             clearableCount = clearableCount,
                                             hasAccess = hasNotificationAccess,
                                             expanded = effectiveExpanded,
-                                            transparentBackground = false,
                                             onToggleExpanded = onToggleNotificationsExpanded,
                                             cardCornerRadius = innerRadius,
                                             badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
@@ -1607,7 +1605,6 @@ fun BuiltInNotificationCard(
                                                     clearableCount = clearableCount,
                                                     hasAccess = hasNotificationAccess,
                                                     expanded = effectiveExpanded,
-                                                    transparentBackground = false,
                                                     onToggleExpanded = onToggleNotificationsExpanded,
                                                     cardCornerRadius = innerRadius,
                                                     badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
@@ -1801,7 +1798,6 @@ fun BuiltInNotificationCard(
                                                     clearableCount = clearableCount,
                                                     hasAccess = hasNotificationAccess,
                                                     expanded = effectiveExpanded,
-                                                    transparentBackground = false,
                                                     onToggleExpanded = onToggleNotificationsExpanded,
                                                     cardCornerRadius = innerRadius,
                                                     badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
@@ -2069,7 +2065,6 @@ private fun NotificationsSectionHeader(
     clearableCount: Int,
     hasAccess: Boolean,
     expanded: Boolean,
-    transparentBackground: Boolean = false,
     onToggleExpanded: () -> Unit,
     cardCornerRadius: Dp = 12.dp,
     badgeCornerRadius: Dp = 10.dp,
@@ -2093,26 +2088,12 @@ private fun NotificationsSectionHeader(
         }
     }
 
-    val useContainerCardSurface = !expanded ||
-        !transparentBackground ||
-        palette.isTransparentTheme ||
-        palette.cardSurface.alpha < 0.05f
-    val headerTextColor = if (!useContainerCardSurface && transparentBackground) palette.homeTextPrimary else palette.textPrimary
-    val headerMutedColor = if (!useContainerCardSurface && transparentBackground) palette.homeTextMuted else palette.textMuted
-    val headerTitleStyle = if (!useContainerCardSurface && transparentBackground) {
-        MaterialTheme.typography.labelMedium.copy(
-            shadow = Shadow(
-                color = palette.homeTextShadow,
-                offset = Offset(0f, 1.2f),
-                blurRadius = 4f
-            )
-        )
-    } else {
-        MaterialTheme.typography.labelMedium
-    }
+    val headerTextColor = palette.textPrimary
+    val headerMutedColor = palette.textMuted
+    val headerTitleStyle = MaterialTheme.typography.labelMedium
     val hasUnseen = hasAccess && unseenCount > 0
     val highlightCollapsedUnseen = hasUnseen && !expanded
-    val drawHeaderCardSurface = !embeddedInContainer && useContainerCardSurface
+    val drawHeaderCardSurface = !embeddedInContainer
     val highlightHeaderBorder = !embeddedInContainer && highlightCollapsedUnseen
     val headerCardShape = RoundedCornerShape(cardCornerRadius)
     Row(
@@ -2391,7 +2372,7 @@ private fun EmptyNotificationsRow(
     cardCornerRadius: Dp = 10.dp,
     embeddedInContainer: Boolean = false
 ) {
-    val emptyCardPalette = LocalLauncherPalette.current
+    val palette = LocalLauncherPalette.current
     val emptyCardShape = RoundedCornerShape(cardCornerRadius)
     Box(
         modifier = Modifier
@@ -2400,21 +2381,20 @@ private fun EmptyNotificationsRow(
             .then(
                 when {
                     embeddedInContainer -> Modifier
-                    emptyCardPalette.isTransparentTheme -> Modifier.frostedGlassSurface(
-                        palette = emptyCardPalette,
+                    palette.isTransparentTheme -> Modifier.frostedGlassSurface(
+                        palette = palette,
                         shape = emptyCardShape,
-                        surfaceColor = emptyCardPalette.cardSurfaceSubtle,
+                        surfaceColor = palette.cardSurfaceSubtle,
                         borderWidth = 0.75.dp,
                         elevatedSheen = false
                     )
                     else -> Modifier
                         .clip(emptyCardShape)
-                        .background(emptyCardPalette.cardSurfaceSubtle)
-                        .border(0.75.dp, emptyCardPalette.borderSubtle, emptyCardShape)
+                        .background(palette.cardSurfaceSubtle)
+                        .border(0.75.dp, palette.borderSubtle, emptyCardShape)
                 }
             )
     ) {
-        val palette = LocalLauncherPalette.current
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2422,27 +2402,14 @@ private fun EmptyNotificationsRow(
                 .padding(vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
-            val onClearBg = palette.isTransparentTheme ||
-                palette.cardSurface.alpha < 0.05f ||
-                LocalNotificationCardBehavior.current.hideCardBackground
             Text(
                 text = if (hiddenOngoingCount > 0) {
                     "No clearable notifications ($hiddenOngoingCount ongoing hidden)"
                 } else {
                     "No active notifications"
                 },
-                style = if (onClearBg) {
-                    MaterialTheme.typography.bodySmall.copy(
-                        shadow = Shadow(
-                            color = palette.homeTextShadow,
-                            offset = Offset(0f, 1.2f),
-                            blurRadius = 4f
-                        )
-                    )
-                } else {
-                    MaterialTheme.typography.bodySmall
-                },
-                color = if (onClearBg) palette.homeTextMuted else palette.textMuted
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary
             )
         }
     }

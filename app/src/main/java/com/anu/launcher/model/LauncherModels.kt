@@ -589,9 +589,6 @@ object CompactChipConfig {
     fun sanitizeCornerRadiusDp(radiusDp: Int): Int =
         radiusDp.coerceIn(MIN_CORNER_RADIUS_DP, MAX_CORNER_RADIUS_DP)
 
-    fun formatColumnsLabel(columns: Int): String =
-        if (columns <= AUTO_COLUMNS) "Auto" else "$columns cols"
-
     fun metrics(
         sizePercent: Int,
         cornerRadiusDp: Int = DEFAULT_CORNER_RADIUS_DP
@@ -1163,7 +1160,8 @@ enum class FloatingSearchGestureAction(
     OPEN_SEARCH("open_search", "Open Search", "Search"),
     OPEN_DRAWER("open_drawer", "Open App Drawer", "Drawer"),
     OPEN_AZ_PAD("open_az_pad", "Open A–Z Pad", "A–Z Pad"),
-    EXPAND_ACTIONS("expand_actions", "Expand Sort / Filter / Menu", "Actions");
+    EXPAND_ACTIONS("expand_actions", "Expand Sort / Filter / Menu", "Actions"),
+    LOCK_SCREEN("lock_screen", "Lock Screen", "Lock");
 
     companion object {
         fun fromStorageKey(

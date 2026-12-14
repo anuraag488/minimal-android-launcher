@@ -158,7 +158,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Dynamic height, auto max height & push content below", "auto size max height"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Auto-collapse containers on Back press", "smart hub back button collapse fold"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Smart Hub padding & hide background", "0dp transparent background"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Floating Search button, gestures & button order", "bottom left center right az pad tap long press swipe up slide scrub sort filter menu order"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Floating Search button, gestures & button order", "bottom left center right az pad tap long press swipe up slide scrub sort filter menu order lock screen"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification count badges & app tap dialog", "unread dots app icon preview alerts"),
 
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Double-tap empty area", "lock screen gesture"),
@@ -234,7 +234,7 @@ fun LauncherSettingsDialog(
     val sectionOffsetsY = remember { HashMap<LauncherSettingsSection, Int>() }
 
     val isSearching = debouncedSettingsSearchQuery.isNotBlank()
-    val searchMatches = remember(debouncedSettingsSearchQuery) { matchSettingsSearch(searchQuery) }
+    val searchMatches = remember(debouncedSettingsSearchQuery) { matchSettingsSearch(debouncedSettingsSearchQuery) }
     val matchingSections = remember(searchMatches) {
         searchMatches.mapTo(LinkedHashSet()) { it.section }
     }
@@ -688,6 +688,7 @@ fun LauncherSettingsDialog(
                     NotificationsWeatherCalendarSettingsSection(
                         stateHolder = stateHolder,
                         uiCallbacks = uiCallbacks,
+                        hasLockAccessibility = hasLockAccessibility,
                         summary = effectiveSummary(LauncherSettingsSection.NOTIFICATIONS, notifSummary),
                         expanded = isSectionExpanded(LauncherSettingsSection.NOTIFICATIONS),
                         onToggle = { toggleSection(LauncherSettingsSection.NOTIFICATIONS) },

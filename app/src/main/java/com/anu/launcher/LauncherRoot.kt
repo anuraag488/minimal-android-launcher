@@ -33,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
@@ -181,7 +180,12 @@ internal fun LauncherRoot(
         )
     }
 
-    LaunchedEffect(NotificationSnoozeStore.entries.size) {
+    LaunchedEffect(isActivityStarted, NotificationSnoozeStore.entries.size) {
+        if (!isActivityStarted || NotificationSnoozeStore.entries.isEmpty()) return@LaunchedEffect
+        NotificationSnoozeStore.pruneExpiredOrReappeared(
+            activeKeys = NotificationHub.notifications.value.mapTo(HashSet()) { it.key },
+            context = context
+        )
         while (NotificationSnoozeStore.entries.isNotEmpty()) {
             delay(15_000L)
             NotificationSnoozeStore.pruneExpiredOrReappeared(
@@ -1268,6 +1272,7 @@ internal fun LauncherRoot(
                 ui.drawerAutoFocusSearch = false
                 ui.isDrawerOpen = true
             },
+            onLockScreen = callbacks.onLockScreen,
             onUpdateAzPadOverlay = { overlay ->
                 ui.activeWidgetAzPadOverlay = overlay
             },
@@ -1415,70 +1420,10 @@ internal fun LauncherRoot(
             },
             onRegisterTileBounds = { pageIdx, itemId, rect -> ui.homeTileBounds["$pageIdx:$itemId"] = rect },
             onUnregisterTileBounds = { pageIdx, itemId -> ui.homeTileBounds.remove("$pageIdx:$itemId") },
-            onDoubleTapEmptySpace = {
-                when (launcherState.settings.doubleTapHomeAction) {
-                    HomeGestureAction.NONE -> Unit
-                    HomeGestureAction.LOCK_SCREEN -> callbacks.onLockScreen()
-                    HomeGestureAction.OPEN_DRAWER -> {
-                        ui.resizingWidgetId = null
-                        ui.drawerAutoFocusSearch = false
-                        ui.isDrawerOpen = true
-                    }
-                    HomeGestureAction.OPEN_SEARCH -> {
-                        ui.resizingWidgetId = null
-                        ui.drawerSearchQuery = ""
-                        ui.drawerAutoFocusSearch = true
-                        ui.isDrawerOpen = true
-                    }
-                    HomeGestureAction.OPEN_SETTINGS -> {
-                        ui.resizingWidgetId = null
-                        ui.isSettingsOpen = true
-                    }
-                }
-            },
+            onDoubleTapEmptySpace = { triggerHomeGestureAction(launcherState.settings.doubleTapHomeAction) },
             onLongPressEmptySpace = { ui.isHomeMenuOpen = true },
-            onSwipeUpHome = {
-                when (launcherState.settings.swipeUpHomeAction) {
-                    HomeGestureAction.NONE -> Unit
-                    HomeGestureAction.LOCK_SCREEN -> callbacks.onLockScreen()
-                    HomeGestureAction.OPEN_DRAWER -> {
-                        ui.resizingWidgetId = null
-                        ui.drawerAutoFocusSearch = false
-                        ui.isDrawerOpen = true
-                    }
-                    HomeGestureAction.OPEN_SEARCH -> {
-                        ui.resizingWidgetId = null
-                        ui.drawerSearchQuery = ""
-                        ui.drawerAutoFocusSearch = true
-                        ui.isDrawerOpen = true
-                    }
-                    HomeGestureAction.OPEN_SETTINGS -> {
-                        ui.resizingWidgetId = null
-                        ui.isSettingsOpen = true
-                    }
-                }
-            },
-            onSwipeDownHome = {
-                when (launcherState.settings.swipeDownHomeAction) {
-                    HomeGestureAction.NONE -> Unit
-                    HomeGestureAction.LOCK_SCREEN -> callbacks.onLockScreen()
-                    HomeGestureAction.OPEN_DRAWER -> {
-                        ui.resizingWidgetId = null
-                        ui.drawerAutoFocusSearch = false
-                        ui.isDrawerOpen = true
-                    }
-                    HomeGestureAction.OPEN_SEARCH -> {
-                        ui.resizingWidgetId = null
-                        ui.drawerSearchQuery = ""
-                        ui.drawerAutoFocusSearch = true
-                        ui.isDrawerOpen = true
-                    }
-                    HomeGestureAction.OPEN_SETTINGS -> {
-                        ui.resizingWidgetId = null
-                        ui.isSettingsOpen = true
-                    }
-                }
-            },
+            onSwipeUpHome = { triggerHomeGestureAction(launcherState.settings.swipeUpHomeAction) },
+            onSwipeDownHome = { triggerHomeGestureAction(launcherState.settings.swipeDownHomeAction) },
             onLaunchApp = { app ->
                 launchOrPreviewApp(app)
             },

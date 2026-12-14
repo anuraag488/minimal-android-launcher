@@ -29,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,30 +42,35 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.service.ActiveNotificationItem
+import com.anu.launcher.service.NotificationRuleEngine
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import android.os.Build
 
-private val OTP_KEYWORD_REGEX = Regex(
-    "(?i)(?:otp|code|passcode|pin|verification|verify|security|login|sign[ -]?in|2fa|auth|one[- ]?time)"
-)
-private val OTP_DIGITS_REGEX = Regex("\\b(\\d{4,8})\\b")
-
-private fun extractVerificationCode(title: String, body: String): String? {
-    val combined = "$title\n$body"
-    if (!OTP_KEYWORD_REGEX.containsMatchIn(combined)) return null
-    return OTP_DIGITS_REGEX.find(combined)?.groupValues?.getOrNull(1)
-}
-
-private fun copyToClipboard(context: Context, label: String, text: String, toastMessage: String) {
+internal fun copyNotificationTextToClipboard(
+    context: Context,
+    label: String,
+    text: String,
+    toastMessage: String,
+    onToast: ((String) -> Unit)? = null
+) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     cm.setPrimaryClip(ClipData.newPlainText(label, text))
-    Toast.makeText(context, toastMessage, Toast.LENGTH_SHORT).show()
+    if (onToast != null) {
+        onToast(toastMessage)
+    } else {
+        Toast.makeText(context, toastMessage, Toast.LENGTH_SHORT).show()
+    }
 }
 
-private fun shareNotificationText(context: Context, title: String, text: String) {
+internal fun shareNotificationText(
+    context: Context,
+    title: String,
+    text: String,
+    onErrorToast: ((String) -> Unit)? = null
+) {
     val combined = when {
         title.isNotBlank() && text.isNotBlank() && !text.equals(title, ignoreCase = true) -> "$title\n$text"
         text.isNotBlank() -> text
@@ -81,8 +85,13 @@ private fun shareNotificationText(context: Context, title: String, text: String)
     val chooser = Intent.createChooser(sendIntent, "Share notification").apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    runCatching { context.startActivity(chooser) }
-        .onFailure { Toast.makeText(context, "Unable to share", Toast.LENGTH_SHORT).show() }
+    runCatching { context.startActivity(chooser) }.onFailure {
+        if (onErrorToast != null) {
+            onErrorToast("Unable to share")
+        } else {
+            Toast.makeText(context, "Unable to share", Toast.LENGTH_SHORT).show()
+        }
+    }
 }
 
 internal fun openNotificationChannelSettings(
@@ -104,7 +113,7 @@ internal fun openNotificationChannelSettings(
     openAppNotificationSettings(context, packageName)
 }
 
-private fun openAppNotificationSettings(context: Context, packageName: String) {
+internal fun openAppNotificationSettings(context: Context, packageName: String) {
     val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
         putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -114,7 +123,7 @@ private fun openAppNotificationSettings(context: Context, packageName: String) {
     }
 }
 
-private fun openPackageAppInfo(context: Context, packageName: String) {
+internal fun openPackageAppInfo(context: Context, packageName: String) {
     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
         data = Uri.fromParts("package", packageName, null)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -156,7 +165,7 @@ internal fun NotificationItemOptionsDialog(
         }.orEmpty()
     }
     val detectedCode = remember(titleText, bodyText) {
-        extractVerificationCode(titleText, bodyText)
+        NotificationRuleEngine.extractOtpCode(titleText, bodyText)
     }
     val is24Hour = DateFormat.is24HourFormat(context)
     val timeLabel = remember(notification.postTime, is24Hour) {
@@ -258,7 +267,7 @@ internal fun NotificationItemOptionsDialog(
                         label = "Copy code: $detectedCode",
                         tint = palette.primary
                     ) {
-                        copyToClipboard(context, "Verification code", detectedCode, "Copied $detectedCode")
+                        copyNotificationTextToClipboard(context, "Verification code", detectedCode, "Copied $detectedCode")
                         onDismiss()
                     }
                 }
@@ -268,7 +277,7 @@ internal fun NotificationItemOptionsDialog(
                         iconRes = R.drawable.ic_copy,
                         label = "Copy title"
                     ) {
-                        copyToClipboard(context, "Notification title", titleText, "Title copied")
+                        copyNotificationTextToClipboard(context, "Notification title", titleText, "Title copied")
                         onDismiss()
                     }
                 }
@@ -278,7 +287,7 @@ internal fun NotificationItemOptionsDialog(
                         iconRes = R.drawable.ic_copy,
                         label = "Copy latest message"
                     ) {
-                        copyToClipboard(context, "Latest message", latestMessageText, "Latest message copied")
+                        copyNotificationTextToClipboard(context, "Latest message", latestMessageText, "Latest message copied")
                         onDismiss()
                     }
                 }
@@ -288,7 +297,7 @@ internal fun NotificationItemOptionsDialog(
                         iconRes = R.drawable.ic_copy,
                         label = if (notification.messages.size > 1) "Copy full conversation" else "Copy text"
                     ) {
-                        copyToClipboard(context, "Notification text", bodyText, "Text copied")
+                        copyNotificationTextToClipboard(context, "Notification text", bodyText, "Text copied")
                         onDismiss()
                     }
                 }
@@ -298,7 +307,7 @@ internal fun NotificationItemOptionsDialog(
                         iconRes = R.drawable.ic_copy,
                         label = "Copy title & text"
                     ) {
-                        copyToClipboard(
+                        copyNotificationTextToClipboard(
                             context,
                             "Notification",
                             "$titleText\n$bodyText",
@@ -399,7 +408,7 @@ internal fun NotificationItemOptionsDialog(
 }
 
 @Composable
-private fun NotificationMenuRow(
+internal fun NotificationMenuRow(
     iconRes: Int,
     label: String,
     tint: Color = LocalLauncherPalette.current.textPrimary,

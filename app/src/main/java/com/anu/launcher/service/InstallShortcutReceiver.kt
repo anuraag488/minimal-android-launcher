@@ -67,10 +67,11 @@ class InstallShortcutReceiver : BroadcastReceiver() {
                 val targetPage = current.pages.getOrNull(targetPageIdx) ?: return@Thread
                 val iconSpan = HomeGridConfig.SUBGRID_SCALE
 
+                val maxSubRows = current.pageMaxSubRows(targetPage)
                 var freeRect: GridRect? = null
                 for (step in listOf(iconSpan, 1)) {
                     var r = 0
-                    while (r <= current.subRows - iconSpan && freeRect == null) {
+                    while (r <= maxSubRows - iconSpan && freeRect == null) {
                         var c = 0
                         while (c <= current.subColumns - iconSpan && freeRect == null) {
                             val candidate = GridRect(c, r, iconSpan, iconSpan)
@@ -104,9 +105,15 @@ class InstallShortcutReceiver : BroadcastReceiver() {
                     current.pages + HomePage(id = UUID.randomUUID().toString(), items = listOf(ref))
                 }
 
+                val nextDrawerShortcuts = if (pinned.id in current.drawerShortcutIds) {
+                    current.drawerShortcutIds
+                } else {
+                    current.drawerShortcutIds + pinned.id
+                }
                 storage.save(
                     current.copy(
                         pinnedShortcuts = current.pinnedShortcuts + (pinned.id to pinned),
+                        drawerShortcutIds = nextDrawerShortcuts,
                         pages = updatedPages
                     )
                 )

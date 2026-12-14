@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -307,6 +309,7 @@ internal fun IconsAppearanceSettingsSection(
 internal fun NotificationsWeatherCalendarSettingsSection(
     stateHolder: LauncherStateHolder,
     uiCallbacks: LauncherSettingsUiCallbacks,
+    hasLockAccessibility: Boolean,
     summary: String,
     expanded: Boolean,
     onToggle: () -> Unit,
@@ -565,7 +568,8 @@ internal fun NotificationsWeatherCalendarSettingsSection(
                         FloatingSearchGestureAction.OFF,
                         FloatingSearchGestureAction.OPEN_DRAWER,
                         FloatingSearchGestureAction.OPEN_SEARCH,
-                        FloatingSearchGestureAction.EXPAND_ACTIONS
+                        FloatingSearchGestureAction.EXPAND_ACTIONS,
+                        FloatingSearchGestureAction.LOCK_SCREEN
                     )
                 }
                 val dragOrHoldOptions = remember { FloatingSearchGestureAction.entries }
@@ -594,6 +598,47 @@ internal fun NotificationsWeatherCalendarSettingsSection(
                     options = dragOrHoldOptions,
                     onSelect = { stateHolder.setFloatingSearchSlideAction(it) }
                 )
+                val floatingUsesLock = settings.floatingSearchTapAction == FloatingSearchGestureAction.LOCK_SCREEN ||
+                    settings.floatingSearchLongPressAction == FloatingSearchGestureAction.LOCK_SCREEN ||
+                    settings.floatingSearchSwipeUpAction == FloatingSearchGestureAction.LOCK_SCREEN ||
+                    settings.floatingSearchSlideAction == FloatingSearchGestureAction.LOCK_SCREEN
+                if (floatingUsesLock) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (hasLockAccessibility) palette.cardSurfaceElevated else palette.warningContainer)
+                            .border(
+                                width = 0.75.dp,
+                                color = if (hasLockAccessibility) palette.borderSubtle else palette.warning.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .clickable {
+                                onDismiss()
+                                uiCallbacks.onOpenAccessibilitySettings()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(if (hasLockAccessibility) R.drawable.ic_check else R.drawable.ic_lock),
+                            contentDescription = null,
+                            tint = if (hasLockAccessibility) palette.secondary else palette.warning,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (hasLockAccessibility) {
+                                "Lock screen Accessibility service is enabled"
+                            } else {
+                                "Tap to enable Lock Screen Accessibility service"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (hasLockAccessibility) palette.textSecondary else palette.warning,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
                 Text(
                     text = "Tip: With Slide set to Actions, keep holding as you slide across Sort, Filter & 3-Dot Menu and lift on a button to open it directly.",
                     style = MaterialTheme.typography.labelSmall,
@@ -682,6 +727,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FloatingSearchGestureRow(
     label: String,
@@ -696,15 +742,15 @@ private fun FloatingSearchGestureRow(
             style = MaterialTheme.typography.labelMedium,
             color = palette.textSecondary
         )
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             options.forEach { opt ->
                 val isSel = opt == selected
                 Box(
                     modifier = Modifier
-                        .weight(1f)
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (isSel) palette.primaryContainer else palette.cardSurfaceElevated)
                         .border(
@@ -713,7 +759,7 @@ private fun FloatingSearchGestureRow(
                             shape = RoundedCornerShape(8.dp)
                         )
                         .clickable { onSelect(opt) }
-                        .padding(vertical = 6.dp, horizontal = 2.dp),
+                        .padding(vertical = 6.dp, horizontal = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(

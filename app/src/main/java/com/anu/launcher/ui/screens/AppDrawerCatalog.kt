@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.screens
 
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.anu.launcher.service.ActiveNotificationItem

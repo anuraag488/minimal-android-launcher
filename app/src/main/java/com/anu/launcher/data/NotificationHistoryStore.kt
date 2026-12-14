@@ -117,11 +117,11 @@ object NotificationHistoryStore {
             lastSyncedActiveKeys = activeKeys
 
             val existingSignatures = current.mapTo(HashSet()) { it.dedupSignature }
-            activeItems.forEach { item ->
-                if (item.isMedia) return@forEach
+            fun upsertNotification(item: ActiveNotificationItem, markDismissed: Boolean) {
+                if (item.isMedia) return
                 val cleanTitle = item.title.trim()
                 val cleanText = item.text.trim()
-                if (cleanTitle.isEmpty() && cleanText.isEmpty()) return@forEach
+                if (cleanTitle.isEmpty() && cleanText.isEmpty()) return
                 val sig = "${item.key}|${item.postTime}|${cleanTitle.hashCode()}|${cleanText.hashCode()}"
                 val ruleMatch = ruleMatchesByKey[item.key]
                 if (sig !in existingSignatures) {
@@ -134,8 +134,8 @@ object NotificationHistoryStore {
                         text = cleanText,
                         postTime = item.postTime,
                         recordedAtMillis = nowMs,
-                        dismissed = false,
-                        dismissedAtMillis = null,
+                        dismissed = markDismissed,
+                        dismissedAtMillis = if (markDismissed) nowMs else null,
                         matchedRuleName = ruleMatch?.first,
                         matchedRuleActions = ruleMatch?.second,
                         channelId = item.channelId,
@@ -148,17 +148,17 @@ object NotificationHistoryStore {
                     val idx = current.indexOfFirst { it.dedupSignature == sig }
                     if (idx >= 0) {
                         val existingEntry = current[idx]
-                        val needsUndismiss = existingEntry.dismissed
+                        val needsStatusUpdate = existingEntry.dismissed != markDismissed
                         val needsRuleUpdate = ruleMatch != null && (
                             existingEntry.matchedRuleName != ruleMatch.first ||
                                 existingEntry.matchedRuleActions != ruleMatch.second
                             )
                         val needsChannelUpdate = (existingEntry.channelId == null && !item.channelId.isNullOrBlank()) ||
                             (existingEntry.channelName == null && !item.channelName.isNullOrBlank())
-                        if (needsUndismiss || needsRuleUpdate || needsChannelUpdate) {
+                        if (needsStatusUpdate || needsRuleUpdate || needsChannelUpdate) {
                             current[idx] = existingEntry.copy(
-                                dismissed = false,
-                                dismissedAtMillis = null,
+                                dismissed = markDismissed,
+                                dismissedAtMillis = if (markDismissed) (existingEntry.dismissedAtMillis ?: nowMs) else null,
                                 matchedRuleName = ruleMatch?.first ?: existingEntry.matchedRuleName,
                                 matchedRuleActions = ruleMatch?.second ?: existingEntry.matchedRuleActions,
                                 channelId = existingEntry.channelId ?: item.channelId,
@@ -169,59 +169,8 @@ object NotificationHistoryStore {
                     }
                 }
             }
-
-            dismissedItems.forEach { item ->
-                if (item.isMedia) return@forEach
-                val cleanTitle = item.title.trim()
-                val cleanText = item.text.trim()
-                if (cleanTitle.isEmpty() && cleanText.isEmpty()) return@forEach
-                val sig = "${item.key}|${item.postTime}|${cleanTitle.hashCode()}|${cleanText.hashCode()}"
-                val ruleMatch = ruleMatchesByKey[item.key]
-                if (sig !in existingSignatures) {
-                    val entry = NotificationHistoryEntry(
-                        id = UUID.randomUUID().toString(),
-                        notificationKey = item.key,
-                        packageName = item.packageName,
-                        appName = item.appName.ifBlank { item.packageName },
-                        title = cleanTitle,
-                        text = cleanText,
-                        postTime = item.postTime,
-                        recordedAtMillis = nowMs,
-                        dismissed = true,
-                        dismissedAtMillis = nowMs,
-                        matchedRuleName = ruleMatch?.first,
-                        matchedRuleActions = ruleMatch?.second,
-                        channelId = item.channelId,
-                        channelName = item.channelName
-                    )
-                    current.add(0, entry)
-                    existingSignatures.add(sig)
-                    changed = true
-                } else {
-                    val idx = current.indexOfFirst { it.dedupSignature == sig }
-                    if (idx >= 0) {
-                        val existingEntry = current[idx]
-                        val needsDismiss = !existingEntry.dismissed
-                        val needsRuleUpdate = ruleMatch != null && (
-                            existingEntry.matchedRuleName != ruleMatch.first ||
-                                existingEntry.matchedRuleActions != ruleMatch.second
-                            )
-                        val needsChannelUpdate = (existingEntry.channelId == null && !item.channelId.isNullOrBlank()) ||
-                            (existingEntry.channelName == null && !item.channelName.isNullOrBlank())
-                        if (needsDismiss || needsRuleUpdate || needsChannelUpdate) {
-                            current[idx] = existingEntry.copy(
-                                dismissed = true,
-                                dismissedAtMillis = existingEntry.dismissedAtMillis ?: nowMs,
-                                matchedRuleName = ruleMatch?.first ?: existingEntry.matchedRuleName,
-                                matchedRuleActions = ruleMatch?.second ?: existingEntry.matchedRuleActions,
-                                channelId = existingEntry.channelId ?: item.channelId,
-                                channelName = existingEntry.channelName ?: item.channelName
-                            )
-                            changed = true
-                        }
-                    }
-                }
-            }
+            activeItems.forEach { upsertNotification(it, markDismissed = false) }
+            dismissedItems.forEach { upsertNotification(it, markDismissed = true) }
 
             if (current.size > clampedLimit) {
                 val trimmed = current.take(clampedLimit)

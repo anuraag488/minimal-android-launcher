@@ -136,6 +136,7 @@ class NotificationCardQuickHubBridge(
     val onOpenDrawer: () -> Unit = {},
     val onOpenDrawerSearch: () -> Unit = {},
     val onOpenDrawerWithAzLetter: (String) -> Unit = {},
+    val onLockScreen: () -> Unit = {},
     val onUpdateAzPadOverlay: (ActiveAzPadOverlayState?) -> Unit = {},
     val onSelectSortModeAndOpenDrawer: (DrawerSortMode) -> Unit = {},
     val onSelectFilterModeAndOpenDrawer: (DrawerFilterMode) -> Unit = {},
@@ -1302,6 +1303,12 @@ internal fun NotificationCardFloatingSearchCluster(
         }
     }
 
+    LaunchedEffect(showExtraButtons) {
+        if (!showExtraButtons) {
+            extraButtonRects.clear()
+        }
+    }
+
     val isLauncherStarted = LocalIsLauncherStarted.current
     LaunchedEffect(isLauncherStarted) {
         if (!isLauncherStarted) {
@@ -1402,6 +1409,10 @@ internal fun NotificationCardFloatingSearchCluster(
                                     FloatingSearchGestureAction.OPEN_AZ_PAD -> {
                                         startAzPadMode()
                                     }
+                                    FloatingSearchGestureAction.LOCK_SCREEN -> {
+                                        showExtraButtons = false
+                                        latestBridge.onLockScreen()
+                                    }
                                 }
                             }
 
@@ -1445,6 +1456,12 @@ internal fun NotificationCardFloatingSearchCluster(
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         showExtraButtons = false
                                         latestBridge.onOpenDrawer()
+                                        mode = FloatingSearchActiveGestureMode.HANDLED
+                                    }
+                                    FloatingSearchGestureAction.LOCK_SCREEN -> {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        showExtraButtons = false
+                                        latestBridge.onLockScreen()
                                         mode = FloatingSearchActiveGestureMode.HANDLED
                                     }
                                 }

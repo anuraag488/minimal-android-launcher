@@ -1,8 +1,5 @@
 package com.anu.launcher.ui.components
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -54,19 +51,16 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.graphics.Color
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.anu.launcher.service.NotificationHub
+import com.anu.launcher.service.NotificationRuleEngine
 
 private enum class NotificationHistoryFilter(val label: String) {
     ALL("All"),
@@ -465,71 +459,6 @@ fun NotificationHistoryDialog(
     }
 }
 
-private val HISTORY_OTP_KEYWORD_REGEX = Regex(
-    "(?i)(?:otp|code|passcode|pin|verification|verify|security|login|sign[ -]?in|2fa|auth|one[- ]?time)"
-)
-private val HISTORY_OTP_DIGITS_REGEX = Regex("\\b(\\d{4,8})\\b")
-
-private fun extractHistoryVerificationCode(title: String, body: String): String? {
-    val combined = "$title\n$body"
-    if (!HISTORY_OTP_KEYWORD_REGEX.containsMatchIn(combined)) return null
-    return HISTORY_OTP_DIGITS_REGEX.find(combined)?.groupValues?.getOrNull(1)
-}
-
-private fun copyHistoryTextToClipboard(
-    context: Context,
-    label: String,
-    text: String,
-    toastMessage: String,
-    onToast: (String) -> Unit
-) {
-    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-    cm.setPrimaryClip(ClipData.newPlainText(label, text))
-    onToast(toastMessage)
-}
-
-private fun shareHistoryEntryText(
-    context: Context,
-    title: String,
-    text: String,
-    onToast: (String) -> Unit
-) {
-    val combined = when {
-        title.isNotBlank() && text.isNotBlank() && !text.equals(title, ignoreCase = true) -> "$title\n$text"
-        text.isNotBlank() -> text
-        else -> title
-    }
-    if (combined.isBlank()) return
-    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, title)
-        putExtra(Intent.EXTRA_TEXT, combined)
-    }
-    val chooser = Intent.createChooser(sendIntent, "Share notification").apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    runCatching { context.startActivity(chooser) }
-        .onFailure { onToast("Unable to share") }
-}
-
-private fun openHistoryAppNotificationSettings(context: Context, packageName: String) {
-    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    runCatching { context.startActivity(intent) }.onFailure {
-        openHistoryPackageAppInfo(context, packageName)
-    }
-}
-
-private fun openHistoryPackageAppInfo(context: Context, packageName: String) {
-    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-        data = Uri.fromParts("package", packageName, null)
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    runCatching { context.startActivity(intent) }
-}
-
 @Composable
 private fun NotificationHistoryEntryOptionsDialog(
     entry: NotificationHistoryEntry,
@@ -546,7 +475,7 @@ private fun NotificationHistoryEntryOptionsDialog(
     val titleText = entry.title.trim()
     val bodyText = entry.text.trim()
     val detectedCode = remember(titleText, bodyText) {
-        extractHistoryVerificationCode(titleText, bodyText)
+        NotificationRuleEngine.extractOtpCode(titleText, bodyText)
     }
     val is24Hour = DateFormat.is24HourFormat(context)
     val timeLabel = remember(entry.postTime, is24Hour) {
@@ -667,12 +596,12 @@ private fun NotificationHistoryEntryOptionsDialog(
             Spacer(modifier = Modifier.height(12.dp))
 
             if (detectedCode != null) {
-                HistoryEntryMenuRow(
+                NotificationMenuRow(
                     iconRes = R.drawable.ic_copy,
                     label = "Copy code: $detectedCode",
                     tint = palette.primary
                 ) {
-                    copyHistoryTextToClipboard(
+                    copyNotificationTextToClipboard(
                         context = context,
                         label = "Verification code",
                         text = detectedCode,
@@ -684,11 +613,11 @@ private fun NotificationHistoryEntryOptionsDialog(
             }
 
             if (titleText.isNotEmpty()) {
-                HistoryEntryMenuRow(
+                NotificationMenuRow(
                     iconRes = R.drawable.ic_copy,
                     label = "Copy title"
                 ) {
-                    copyHistoryTextToClipboard(
+                    copyNotificationTextToClipboard(
                         context = context,
                         label = "Notification title",
                         text = titleText,
@@ -700,11 +629,11 @@ private fun NotificationHistoryEntryOptionsDialog(
             }
 
             if (bodyText.isNotEmpty()) {
-                HistoryEntryMenuRow(
+                NotificationMenuRow(
                     iconRes = R.drawable.ic_copy,
                     label = "Copy text"
                 ) {
-                    copyHistoryTextToClipboard(
+                    copyNotificationTextToClipboard(
                         context = context,
                         label = "Notification text",
                         text = bodyText,
@@ -716,11 +645,11 @@ private fun NotificationHistoryEntryOptionsDialog(
             }
 
             if (titleText.isNotEmpty() && bodyText.isNotEmpty() && !bodyText.equals(titleText, ignoreCase = true)) {
-                HistoryEntryMenuRow(
+                NotificationMenuRow(
                     iconRes = R.drawable.ic_copy,
                     label = "Copy title & text"
                 ) {
-                    copyHistoryTextToClipboard(
+                    copyNotificationTextToClipboard(
                         context = context,
                         label = "Notification",
                         text = "$titleText\n$bodyText",
@@ -732,11 +661,11 @@ private fun NotificationHistoryEntryOptionsDialog(
             }
 
             if (titleText.isNotEmpty() || bodyText.isNotEmpty()) {
-                HistoryEntryMenuRow(
+                NotificationMenuRow(
                     iconRes = R.drawable.ic_share,
                     label = "Share text"
                 ) {
-                    shareHistoryEntryText(context, titleText, bodyText, onCopiedToast)
+                    shareNotificationText(context, titleText, bodyText, onCopiedToast)
                     onDismiss()
                 }
             }
@@ -746,7 +675,7 @@ private fun NotificationHistoryEntryOptionsDialog(
                 modifier = Modifier.padding(vertical = 6.dp)
             )
 
-            HistoryEntryMenuRow(
+            NotificationMenuRow(
                 iconRes = R.drawable.ic_rule,
                 label = "Create rule from this notification",
                 tint = palette.primary
@@ -754,7 +683,7 @@ private fun NotificationHistoryEntryOptionsDialog(
                 onCreateRule()
             }
 
-            HistoryEntryMenuRow(
+            NotificationMenuRow(
                 iconRes = R.drawable.ic_notifications,
                 label = "Open app"
             ) {
@@ -766,7 +695,7 @@ private fun NotificationHistoryEntryOptionsDialog(
                     ?.takeIf { it.isNotBlank() }
                     ?.let { "Notification category: $it" }
                     ?: "Notification category"
-                HistoryEntryMenuRow(
+                NotificationMenuRow(
                     iconRes = R.drawable.ic_filter_list,
                     label = categoryLabel
                 ) {
@@ -779,19 +708,19 @@ private fun NotificationHistoryEntryOptionsDialog(
                 }
             }
 
-            HistoryEntryMenuRow(
+            NotificationMenuRow(
                 iconRes = R.drawable.ic_settings,
                 label = "App notification settings"
             ) {
-                openHistoryAppNotificationSettings(context, entry.packageName)
+                openAppNotificationSettings(context, entry.packageName)
                 onDismiss()
             }
 
-            HistoryEntryMenuRow(
+            NotificationMenuRow(
                 iconRes = R.drawable.ic_info,
                 label = "App info"
             ) {
-                openHistoryPackageAppInfo(context, entry.packageName)
+                openPackageAppInfo(context, entry.packageName)
                 onDismiss()
             }
 
@@ -801,7 +730,7 @@ private fun NotificationHistoryEntryOptionsDialog(
             )
 
             if (!entry.dismissed) {
-                HistoryEntryMenuRow(
+                NotificationMenuRow(
                     iconRes = R.drawable.ic_close,
                     label = "Dismiss active notification",
                     tint = palette.danger
@@ -811,7 +740,7 @@ private fun NotificationHistoryEntryOptionsDialog(
                 }
             }
 
-            HistoryEntryMenuRow(
+            NotificationMenuRow(
                 iconRes = R.drawable.ic_delete,
                 label = "Delete from history",
                 tint = palette.danger
@@ -819,38 +748,6 @@ private fun NotificationHistoryEntryOptionsDialog(
                 onDeleteEntry()
             }
         }
-    }
-}
-
-@Composable
-private fun HistoryEntryMenuRow(
-    iconRes: Int,
-    label: String,
-    tint: Color = LocalLauncherPalette.current.textPrimary,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(19.dp)
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = tint,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
@@ -1133,7 +1030,7 @@ fun AllNotificationsSheetDialog(
                 menuNotification = null
                 onCreateRuleFromNotification(liveSelected)
             },
-            onResizeWidget = { menuNotification = null }
+            onResizeWidget = null
         )
     }
 }

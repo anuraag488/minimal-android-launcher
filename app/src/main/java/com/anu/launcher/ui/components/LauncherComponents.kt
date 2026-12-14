@@ -1104,13 +1104,13 @@ fun GridTileLabel(
     } else {
         baseStyle
     }
-    val textColor = if (onWallpaper) palette.homeTextPrimary else palette.textPrimary
+    val textColor = when {
+        showLabelBg -> palette.textPrimary
+        onWallpaper -> palette.homeTextPrimary
+        else -> palette.textPrimary
+    }
     if (showLabelBg) {
-        val bgColor = if (onWallpaper) {
-            if (palette.homeUsesDarkText) Color.White.copy(alpha = 0.64f) else Color.Black.copy(alpha = 0.48f)
-        } else {
-            palette.cardSurfaceElevated.copy(alpha = 0.78f)
-        }
+        val bgColor = palette.cardSurfaceElevated.copy(alpha = 0.78f)
         Box(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center
