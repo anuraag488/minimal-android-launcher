@@ -77,6 +77,8 @@ import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.PickFolderForWidgetDialog
 import com.anu.launcher.ui.components.RenameFolderDialog
 import com.anu.launcher.ui.components.ReorderPinnedDrawerItemsDialog
+import androidx.compose.foundation.layout.height
+import com.anu.launcher.ui.components.SettingToggleRow
 import com.anu.launcher.ui.components.ShortcutPickerDialog
 import com.anu.launcher.ui.components.WeatherConfigDialog
 import com.anu.launcher.ui.components.WidgetPickerDialog
@@ -590,7 +592,14 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
                 onRequestWallpaperBlurPermission = callbacks.onRequestWallpaperBlurPermission,
                 onRequestContactsPermission = callbacks.onRequestContactsPermission,
-                onBackupLayout = callbacks.onBackupLayout,
+                onBackupLayout = {
+                    val s = stateHolder.state.settings
+                    if (s.weatherApiKey.isNotBlank() || s.openWeatherApiKey.isNotBlank()) {
+                        ui.isBackupExportConfirmOpen = true
+                    } else {
+                        callbacks.onBackupLayout(false)
+                    }
+                },
                 onRestoreLayout = callbacks.onRestoreLayout,
                 onExportDebugLogs = callbacks.onExportDebugLogs,
                 onExportErrorLogs = callbacks.onExportErrorLogs,
@@ -632,6 +641,78 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 }
             },
             onDismiss = { ui.isReorderPinnedDrawerOpen = false }
+        )
+    }
+
+    if (ui.isBackupExportConfirmOpen) {
+        val palette = LocalLauncherPalette.current
+        var includeApiKeys by remember { mutableStateOf(false) }
+        val savedKeyNames = remember(
+            launcherState.settings.weatherApiKey,
+            launcherState.settings.openWeatherApiKey
+        ) {
+            buildList {
+                if (launcherState.settings.weatherApiKey.isNotBlank()) add("Google Weather")
+                if (launcherState.settings.openWeatherApiKey.isNotBlank()) add("OpenWeatherMap")
+            }.joinToString(" & ")
+        }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { ui.isBackupExportConfirmOpen = false },
+            containerColor = palette.cardSurfaceElevated,
+            titleContentColor = palette.textPrimary,
+            textContentColor = palette.textSecondary,
+            title = {
+                androidx.compose.material3.Text(
+                    text = "Backup layout",
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium
+                )
+            },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    androidx.compose.material3.Text(
+                        text = if (savedKeyNames.isNotEmpty()) {
+                            "You have saved $savedKeyNames API key(s). Choose whether to include them in this backup file."
+                        } else {
+                            "Choose whether to include Weather API keys in this backup file."
+                        },
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                    androidx.compose.foundation.layout.Spacer(
+                        modifier = Modifier.height(10.dp)
+                    )
+                    SettingToggleRow(
+                        title = "Include Weather API keys",
+                        subtitle = "Keep off when sharing backups or storing them in cloud drives",
+                        checked = includeApiKeys,
+                        onCheckedChange = { includeApiKeys = it }
+                    )
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        val exportWithKeys = includeApiKeys
+                        ui.isBackupExportConfirmOpen = false
+                        callbacks.onBackupLayout(exportWithKeys)
+                    }
+                ) {
+                    androidx.compose.material3.Text(
+                        text = "Export backup",
+                        color = palette.primary
+                    )
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { ui.isBackupExportConfirmOpen = false }
+                ) {
+                    androidx.compose.material3.Text(
+                        text = "Cancel",
+                        color = palette.textSecondary
+                    )
+                }
+            }
         )
     }
 

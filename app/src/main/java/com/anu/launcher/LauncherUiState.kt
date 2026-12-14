@@ -96,7 +96,7 @@ internal class LauncherActivityCallbacks(
     val onChangeWallpaper: () -> Unit,
     val onOpenDefaultHomeSettings: () -> Unit,
     val onRestartLauncher: () -> Unit,
-    val onBackupLayout: () -> Unit,
+    val onBackupLayout: (includeApiKeys: Boolean) -> Unit,
     val onRestoreLayout: () -> Unit,
     val onExportDebugLogs: () -> Unit,
     val onExportErrorLogs: () -> Unit,
@@ -161,6 +161,7 @@ internal class LauncherUiState {
     var lastTouchRootPos: Offset? = null
 
     var isHomeMenuOpen by mutableStateOf(false)
+    var isBackupExportConfirmOpen by mutableStateOf(false)
     var isHomeAddItemPickerOpen by mutableStateOf(false)
     var pickerAutoSelectToken by mutableStateOf<Pair<Int, String>?>(null)
 

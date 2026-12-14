@@ -186,14 +186,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var pendingBackupIncludeApiKeys: Boolean = false
+
     private val backupDocumentLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
+        val includeApiKeys = pendingBackupIncludeApiKeys
+        pendingBackupIncludeApiKeys = false
         if (uri == null) return@registerForActivityResult
         val jsonResult = runCatching {
-            stateHolder.exportBackupJson { widgetId ->
-                appWidgetManager.getAppWidgetInfo(widgetId)?.provider?.flattenToString()
-            }
+            stateHolder.exportBackupJson(
+                resolveProvider = { widgetId ->
+                    appWidgetManager.getAppWidgetInfo(widgetId)?.provider?.flattenToString()
+                },
+                includeApiKeys = includeApiKeys
+            )
         }
         val json = jsonResult.getOrElse { err ->
             LauncherLogger.e(ERROR_TAG, "Backup serialization failed", err)
@@ -211,8 +218,11 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 writeResult.onSuccess {
-                    LauncherLogger.i(ERROR_TAG, "Backup exported (${json.length} chars)")
-                    showToast("Backup saved (API keys excluded)")
+                    LauncherLogger.i(ERROR_TAG, "Backup exported (${json.length} chars, includeApiKeys=$includeApiKeys)")
+                    showToast(
+                        if (includeApiKeys) "Backup saved (API keys included)"
+                        else "Backup saved (API keys excluded)"
+                    )
                 }.onFailure { err ->
                     LauncherLogger.e(ERROR_TAG, "Backup export failed", err)
                     showToast("Backup failed: ${err.localizedMessage ?: "unknown error"}")
@@ -995,11 +1005,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startBackupExport() {
+    private fun startBackupExport(includeApiKeys: Boolean = false) {
+        pendingBackupIncludeApiKeys = includeApiKeys
         val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmm").format(LocalDateTime.now())
         runCatching {
             backupDocumentLauncher.launch("minimal-launcher-backup-$stamp.json")
         }.onFailure {
+            pendingBackupIncludeApiKeys = false
             showToast("Unable to open file picker")
         }
     }

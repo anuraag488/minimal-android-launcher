@@ -846,6 +846,15 @@ internal fun LauncherRoot(
     val latestDraggedContactKeyState = rememberUpdatedState(draggedDrawerContactLookupKey)
     val latestHoverTargetState = rememberUpdatedState(hoverTarget)
 
+    val requestBackupLayout: () -> Unit = {
+        val s = stateHolder.state.settings
+        if (s.weatherApiKey.isNotBlank() || s.openWeatherApiKey.isNotBlank()) {
+            ui.isBackupExportConfirmOpen = true
+        } else {
+            callbacks.onBackupLayout(false)
+        }
+    }
+
     val appDrawerWidgetBridge = remember(
         ui.isDrawerOpen,
         hasContactsPermission,
@@ -890,7 +899,7 @@ internal fun LauncherRoot(
             onAddDrawerContact = { ui.contactPickerDestination = PinDestination.DrawerTarget },
             onCreateContact = { callbacks.onRequestCreateContact(null) },
             onOpenSettings = { ui.isSettingsOpen = true },
-            onBackupLayout = callbacks.onBackupLayout,
+            onBackupLayout = requestBackupLayout,
             onRestoreLayout = callbacks.onRestoreLayout,
             onRequestContactsPermission = callbacks.onRequestContactsPermission,
             onLaunchApp = { app, _ ->
@@ -1076,6 +1085,7 @@ internal fun LauncherRoot(
         ui.widgetMenuTargetId != null ||
         ui.activeWidgetAzPadOverlay != null ||
         ui.isHomeMenuOpen ||
+        ui.isBackupExportConfirmOpen ||
         ui.isHomeAddItemPickerOpen ||
         ui.pickingCanvasIconsContainerId != null ||
         ui.isSettingsOpen ||
@@ -1300,7 +1310,7 @@ internal fun LauncherRoot(
             onAddDrawerContact = { ui.contactPickerDestination = PinDestination.DrawerTarget },
             onCreateContact = { callbacks.onRequestCreateContact(null) },
             onOpenSettings = { ui.openSettings(LauncherSettingsSection.NOTIFICATIONS) },
-            onBackupLayout = callbacks.onBackupLayout,
+            onBackupLayout = requestBackupLayout,
             onRestoreLayout = callbacks.onRestoreLayout,
             onManageContainers = { ui.isNotificationContainersOpen = true },
             onSetEditingSmartHubWidgetId = { tok -> ui.editingSmartHubWidgetId = tok },
@@ -1628,7 +1638,7 @@ internal fun LauncherRoot(
                 onAddDrawerContact = { ui.contactPickerDestination = PinDestination.DrawerTarget },
                 onCreateContact = { callbacks.onRequestCreateContact(null) },
                 onOpenSettings = { ui.isSettingsOpen = true },
-                onBackupLayout = callbacks.onBackupLayout,
+                onBackupLayout = requestBackupLayout,
                 onRestoreLayout = callbacks.onRestoreLayout,
                 onRequestContactsPermission = callbacks.onRequestContactsPermission,
                 onLaunchApp = { app ->

@@ -230,8 +230,10 @@ class LauncherStateHolder(
     // Backup & Restore (keeps unbound widgets as tap-to-restore placeholders if provider is installed)
     // -----------------------------------------------------------------------
 
-    fun exportBackupJson(resolveProvider: (Int) -> String?): String =
-        storage.exportBackupJson(state, resolveProvider)
+    fun exportBackupJson(
+        resolveProvider: (Int) -> String?,
+        includeApiKeys: Boolean = false
+    ): String = storage.exportBackupJson(state, resolveProvider, includeApiKeys = includeApiKeys)
 
     fun restoreFromBackupJson(
         rawJson: String,

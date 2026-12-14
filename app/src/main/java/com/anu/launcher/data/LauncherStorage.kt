@@ -80,12 +80,15 @@ class LauncherStorage(context: Context) {
 
     fun exportBackupJson(
         state: LauncherState,
-        resolveProvider: (Int) -> String?
+        resolveProvider: (Int) -> String?,
+        includeApiKeys: Boolean = false
     ): String {
         val root = toJsonObject(state, resolveProvider = resolveProvider)
-        root.optJSONObject("settings")?.apply {
-            remove("weatherApiKey")
-            remove("openWeatherApiKey")
+        if (!includeApiKeys) {
+            root.optJSONObject("settings")?.apply {
+                remove("weatherApiKey")
+                remove("openWeatherApiKey")
+            }
         }
         root.put("backupFormat", BACKUP_FORMAT)
         root.put("backupVersion", BACKUP_VERSION)
