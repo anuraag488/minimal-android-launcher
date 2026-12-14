@@ -118,7 +118,14 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.LayoutDirection
 import com.anu.launcher.ui.theme.LauncherPalette
 
 /**
@@ -776,6 +783,7 @@ fun BuiltInNotificationCard(
     val outerCardHasFrame = !isResizing && !hideOuterBackground && (
         showFrostedFrame || (!palette.isTransparentTheme && palette.cardSurface.alpha > 0.02f)
     )
+    val showOuterFrameBox = isResizing || outerCardHasFrame
     val outerCardBlurred = outerCardHasFrame && LocalWallpaperBlurBackdrop.current != null
     var cardInnerHeightPx by remember(item.id) { mutableIntStateOf(0) }
     var pinnedBlockHeightPx by remember(item.id) { mutableIntStateOf(0) }
@@ -795,13 +803,14 @@ fun BuiltInNotificationCard(
             LocalNotificationCardBehavior provides effectiveBehavior
         ) {
         val stickyFrameVpPx = with(baseDensity) { resolvedViewportHeightDp.toPx() }
+        val outerRadiusPx = with(baseDensity) { outerRadius.toPx() }
         val stickyFrameOuterPadPx = with(baseDensity) {
             (if (isResizing) 9.dp else outerPaddingDp.coerceIn(
                 LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
                 LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
             ).dp).toPx()
         }
-        if (outerCardHasFrame) {
+        if (showOuterFrameBox) {
             val vpPxInt = stickyFrameVpPx.roundToInt()
             val minFrameHeightPx = (stickyFrameOuterPadPx * 2f + with(baseDensity) { 2.dp.toPx() }).roundToInt()
             Box(
@@ -915,25 +924,25 @@ fun BuiltInNotificationCard(
         Column(
             modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
                 .padding(if (isResizing) 9.dp else outerPaddingDp.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP).dp)
-                .drawWithContent {
-                    if (!outerCardHasFrame || !isOnScrollableHomePage || isResizing) {
-                        drawContent()
+                .graphicsLayer {
+                    if (!showOuterFrameBox) {
+                        clip = false
+                    } else if (!isOnScrollableHomePage || isResizing || (size.height + stickyFrameOuterPadPx * 2f) <= stickyFrameVpPx) {
+                        clip = true
+                        shape = outerShape
                     } else {
                         val totalCardH = size.height + stickyFrameOuterPadPx * 2f
-                        if (totalCardH <= stickyFrameVpPx) {
-                            drawContent()
-                        } else {
-                            val scrollPast = latestPageScrollOffsetFromCardTopPx()
-                            val visTop = scrollPast.coerceIn(0f, totalCardH)
-                            val visBottom = (scrollPast + stickyFrameVpPx).coerceIn(visTop, totalCardH)
-                            val clipTop = visTop.coerceIn(0f, size.height)
-                            val clipBottom = (visBottom - stickyFrameOuterPadPx * 2f).coerceIn(clipTop, size.height)
-                            if (clipBottom > clipTop) {
-                                clipRect(top = clipTop, bottom = clipBottom) {
-                                    this@drawWithContent.drawContent()
-                                }
-                            }
-                        }
+                        val scrollPast = latestPageScrollOffsetFromCardTopPx()
+                        val visTop = scrollPast.coerceIn(0f, totalCardH)
+                        val visBottom = (scrollPast + stickyFrameVpPx).coerceIn(visTop, totalCardH)
+                        val clipTop = visTop.coerceIn(0f, size.height)
+                        val clipBottom = (visBottom - stickyFrameOuterPadPx * 2f).coerceIn(clipTop, size.height)
+                        clip = true
+                        shape = DynamicClippedRoundedRectShape(
+                            topPx = clipTop,
+                            bottomPx = clipBottom,
+                            cornerRadiusPx = outerRadiusPx
+                        )
                     }
                 }
                 .padding(innerPadDp)
@@ -1207,18 +1216,21 @@ fun BuiltInNotificationCard(
                 with(baseDensity) { (otherPinnedSumPx + if (showHeaderRow) notifHeaderHeightPx else 0).toDp() } +
                 (containerSpacingDp * pinnedSpacingCount)
             val effectiveViewportDp = minOf(cardMaxHeightDp, resolvedViewportHeightDp)
-            val availableInViewportDp = (effectiveViewportDp - fixedAboveListsDp).coerceAtLeast(120.dp)
+            val availableInViewportDp = (effectiveViewportDp - fixedAboveListsDp).coerceAtLeast(0.dp)
             val pinnedNotifMaxHeightDp = if (!hasLazyListItems) {
                 availableInViewportDp
             } else {
-                val defaultBottomReserve = (availableInViewportDp * 0.30f).coerceAtLeast(108.dp)
+                val defaultBottomReserve = minOf(
+                    (availableInViewportDp * 0.30f).coerceAtLeast(minOf(108.dp, availableInViewportDp * 0.45f)),
+                    availableInViewportDp
+                )
                 val bottomNeededDp = if (bottomNaturalHeightPx == Int.MAX_VALUE) {
                     defaultBottomReserve
                 } else {
                     with(baseDensity) { bottomNaturalHeightPx.toDp() } + 4.dp
                 }
                 val effectiveBottomReserve = minOf(bottomNeededDp, defaultBottomReserve)
-                (availableInViewportDp - effectiveBottomReserve).coerceAtLeast(96.dp)
+                (availableInViewportDp - effectiveBottomReserve).coerceAtLeast(0.dp)
             }
 
             // Unified Notifications container card styling (matches Quick Containers & Weather/Calendar)
@@ -1278,6 +1290,7 @@ fun BuiltInNotificationCard(
                 }
             }
 
+            val containerSpacingPx = with(baseDensity) { containerSpacingDp.toPx() }.roundToInt()
             val computeHeaderStickyOffsetPx: () -> Int = {
                 if (!isOnScrollableHomePage || isResizing || pinnedTopBlockTokens.isEmpty()) {
                     0
@@ -1287,9 +1300,13 @@ fun BuiltInNotificationCard(
                         0
                     } else if (useFullExpandPinnedNotif) {
                         val overflowPx = computePinnedBodyOverflowPx()
+                        val pinnedInterGroupSpacingPx =
+                            (if (pinnedBeforeNotifTokens.isNotEmpty()) containerSpacingPx else 0) +
+                                (if (pinnedAfterNotifTokens.isNotEmpty()) containerSpacingPx else 0)
                         val visiblePinnedHeightPx = pinnedBeforeHeightPx +
                             (pinnedNotifCardHeightPx - overflowPx).coerceAtLeast(0) +
-                            pinnedAfterNotifHeightPx
+                            pinnedAfterNotifHeightPx +
+                            pinnedInterGroupSpacingPx
                         val maxTravel = (cardInnerHeightPx - visiblePinnedHeightPx).coerceAtLeast(0)
                         scrolledPast.roundToInt().coerceIn(0, maxTravel)
                     } else {
@@ -1840,14 +1857,17 @@ fun BuiltInNotificationCard(
                     state = notifListState,
                     userScrollEnabled = !isResizing && !isEditingSmartHubCanvas,
                     modifier = listModifier
-                        .drawWithContent {
+                        .graphicsLayer {
                             val clipTop = computeBodyStickyOffsetPx().toFloat()
-                            if (clipTop > 0f) {
-                                clipRect(top = clipTop) {
-                                    this@drawWithContent.drawContent()
-                                }
+                            if (clipTop > 0.5f) {
+                                clip = true
+                                shape = DynamicClippedRoundedRectShape(
+                                    topPx = clipTop,
+                                    bottomPx = size.height,
+                                    cornerRadiusPx = 0f
+                                )
                             } else {
-                                drawContent()
+                                clip = false
                             }
                         }
                         .pointerInput(notifListState, hubGesturesEnabled) {
@@ -2641,6 +2661,38 @@ internal fun resolveNotificationBorderColor(
     val adjustedArgb = AndroidColor.HSVToColor(hsv)
     val alpha = if (isMedia) 0.82f else 0.72f
     return Color(adjustedArgb).copy(alpha = alpha)
+}
+
+private data class DynamicClippedRoundedRectShape(
+    val topPx: Float,
+    val bottomPx: Float,
+    val cornerRadiusPx: Float
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density
+    ): Outline {
+        val clampedTop = topPx.coerceIn(0f, size.height)
+        val clampedBottom = bottomPx.coerceIn(clampedTop, size.height)
+        if (clampedBottom <= clampedTop + 0.5f) {
+            return Outline.Rectangle(Rect.Zero)
+        }
+        val r = cornerRadiusPx.coerceAtLeast(0f)
+        return if (r > 0.5f) {
+            Outline.Rounded(
+                RoundRect(
+                    left = 0f,
+                    top = clampedTop,
+                    right = size.width,
+                    bottom = clampedBottom,
+                    cornerRadius = CornerRadius(r, r)
+                )
+            )
+        } else {
+            Outline.Rectangle(Rect(0f, clampedTop, size.width, clampedBottom))
+        }
+    }
 }
 
 private class NotificationBarOffsetHolder {

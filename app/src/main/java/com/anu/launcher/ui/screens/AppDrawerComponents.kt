@@ -72,7 +72,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -420,9 +422,22 @@ internal fun DrawerSearchAndOverflowRow(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    var textFieldValueState by remember {
+                        mutableStateOf(TextFieldValue(text = searchQuery, selection = TextRange(searchQuery.length)))
+                    }
+                    val currentTextFieldValue = if (textFieldValueState.text != searchQuery) {
+                        TextFieldValue(text = searchQuery, selection = TextRange(searchQuery.length))
+                    } else {
+                        textFieldValueState
+                    }
                     BasicTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchQueryChange,
+                        value = currentTextFieldValue,
+                        onValueChange = { nextValue ->
+                            textFieldValueState = nextValue
+                            if (nextValue.text != searchQuery) {
+                                onSearchQueryChange(nextValue.text)
+                            }
+                        },
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),
                         cursorBrush = SolidColor(palette.primary),

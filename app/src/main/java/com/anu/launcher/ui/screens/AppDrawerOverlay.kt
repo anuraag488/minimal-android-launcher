@@ -40,8 +40,12 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import android.content.Context
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -65,6 +69,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -136,6 +141,8 @@ internal class AppDrawerChromeState {
     var isOverlaySearchBarOpen by mutableStateOf(false)
     var isBuiltInKeyboardVisible by mutableStateOf(false)
     var activeKeyboardModeOverride by mutableStateOf<DrawerKeyboardMode?>(null)
+    var systemKeyboardRequestTick by mutableIntStateOf(0)
+    var isPendingSystemKeyboardFocus by mutableStateOf(false)
     var isAzPadOverlayVisible by mutableStateOf(false)
     var azPadHoveredLabel by mutableStateOf<String?>(null)
     var azPadAnchorRect by mutableStateOf<Rect?>(null)
@@ -223,8 +230,10 @@ fun AppDrawerOverlay(
     val isBottomAzPadMode = state.settings.drawerAzRailPosition == DrawerAzRailPosition.PAD
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val hostView = LocalView.current
     LaunchedEffect(state.settings.drawerKeyboardMode) {
         chrome.activeKeyboardModeOverride = null
+        chrome.isPendingSystemKeyboardFocus = false
         if (state.settings.drawerKeyboardMode == DrawerKeyboardMode.SYSTEM) {
             chrome.isBuiltInKeyboardVisible = false
         }
@@ -233,6 +242,7 @@ fun AppDrawerOverlay(
     val useBuiltInKeyboard = effectiveKeyboardMode != DrawerKeyboardMode.SYSTEM
 
     val clearSearchFocus: () -> Unit = {
+        chrome.isPendingSystemKeyboardFocus = false
         keyboardController?.hide()
         focusManager.clearFocus()
         chrome.isBuiltInKeyboardVisible = false
@@ -244,6 +254,7 @@ fun AppDrawerOverlay(
     }
 
     val activateBuiltInKeyboard: () -> Unit = {
+        chrome.isPendingSystemKeyboardFocus = false
         keyboardController?.hide()
         focusManager.clearFocus()
         if (isBottomAzPadMode) {
@@ -254,13 +265,20 @@ fun AppDrawerOverlay(
         onSearchFocusChange?.invoke(true)
     }
 
+    val requestSystemKeyboard: () -> Unit = {
+        chrome.isPendingSystemKeyboardFocus = true
+        chrome.isSearchFocused = false
+        chrome.isBuiltInKeyboardVisible = false
+        if (isBottomAzPadMode) {
+            chrome.isOverlaySearchBarOpen = true
+        }
+        chrome.systemKeyboardRequestTick++
+    }
+
     val switchKeyboardMode: (DrawerKeyboardMode) -> Unit = { nextMode ->
         if (nextMode == DrawerKeyboardMode.SYSTEM) {
             chrome.activeKeyboardModeOverride = DrawerKeyboardMode.SYSTEM
-            chrome.isBuiltInKeyboardVisible = false
-            if (isBottomAzPadMode) {
-                chrome.isOverlaySearchBarOpen = true
-            }
+            requestSystemKeyboard()
         } else {
             val resolvedNext = if (
                 chrome.activeKeyboardModeOverride == DrawerKeyboardMode.SYSTEM &&
@@ -275,11 +293,45 @@ fun AppDrawerOverlay(
         }
     }
 
-    LaunchedEffect(chrome.activeKeyboardModeOverride) {
-        if (chrome.activeKeyboardModeOverride == DrawerKeyboardMode.SYSTEM) {
-            delay(60)
-            runCatching { chrome.searchFocusRequester.requestFocus() }
-            keyboardController?.show()
+    LaunchedEffect(chrome.systemKeyboardRequestTick) {
+        if (chrome.systemKeyboardRequestTick <= 0 || useBuiltInKeyboard) return@LaunchedEffect
+        try {
+            // Let DrawerBuiltInKeyboard collapse and BasicTextField attach its FocusRequester
+            withFrameNanos { }
+            withFrameNanos { }
+            var focused = false
+            repeat(6) { attempt ->
+                if (!hostView.hasFocus()) {
+                    hostView.requestFocus()
+                }
+                val requested = runCatching {
+                    chrome.searchFocusRequester.requestFocus()
+                    true
+                }.getOrDefault(false)
+                withFrameNanos { }
+                if (requested && chrome.isSearchFocused) {
+                    focused = true
+                    return@repeat
+                }
+                if (attempt < 5) delay(25L)
+            }
+            if (focused || chrome.isSearchFocused) {
+                keyboardController?.show()
+                val imm = hostView.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                hostView.post {
+                    if (!hostView.hasFocus()) {
+                        hostView.requestFocus()
+                    }
+                    imm?.showSoftInput(hostView, InputMethodManager.SHOW_IMPLICIT)
+                }
+                delay(90L)
+                if (chrome.isSearchFocused && !useBuiltInKeyboard) {
+                    keyboardController?.show()
+                    imm?.showSoftInput(hostView, InputMethodManager.SHOW_IMPLICIT)
+                }
+            }
+        } finally {
+            chrome.isPendingSystemKeyboardFocus = false
         }
     }
 
@@ -289,15 +341,9 @@ fun AppDrawerOverlay(
                 chrome.isOverlaySearchBarOpen = true
             }
             if (useBuiltInKeyboard) {
-                keyboardController?.hide()
-                focusManager.clearFocus()
-                chrome.isBuiltInKeyboardVisible = true
-                chrome.isSearchFocused = true
-                onSearchFocusChange?.invoke(true)
+                activateBuiltInKeyboard()
             } else {
-                delay(80)
-                runCatching { chrome.searchFocusRequester.requestFocus() }
-                keyboardController?.show()
+                requestSystemKeyboard()
             }
             onSearchAutoFocusConsumed()
         }
@@ -1606,7 +1652,7 @@ private fun DrawerAzPadControlCluster(
                 val wasFocused = chrome.isSearchFocused
                 chrome.isSearchFocused = focused
                 onSearchFocusChange?.invoke(focused)
-                if (!focused && wasFocused && searchQuery.isEmpty()) {
+                if (!focused && wasFocused && !chrome.isPendingSystemKeyboardFocus && searchQuery.isEmpty()) {
                     chrome.isOverlaySearchBarOpen = false
                 }
             },
@@ -1668,11 +1714,10 @@ private fun DrawerAzPadControlCluster(
                 if (useBuiltInKeyboard) {
                     onActivateBuiltInKeyboard()
                 } else {
-                    scope.launch {
-                        delay(60)
-                        runCatching { chrome.searchFocusRequester.requestFocus() }
-                        keyboardController?.show()
-                    }
+                    chrome.isPendingSystemKeyboardFocus = true
+                    chrome.isSearchFocused = false
+                    chrome.isBuiltInKeyboardVisible = false
+                    chrome.systemKeyboardRequestTick++
                 }
             },
             onClearAzFilter = {
