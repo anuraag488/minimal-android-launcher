@@ -80,6 +80,7 @@ import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerFilterMode
+import com.anu.launcher.model.DrawerKeyboardMode
 import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerSearchBarPosition
@@ -133,6 +134,8 @@ internal class AppDrawerChromeState {
     var overflowMenuExpanded by mutableStateOf(false)
     var isSearchFocused by mutableStateOf(false)
     var isOverlaySearchBarOpen by mutableStateOf(false)
+    var isBuiltInKeyboardVisible by mutableStateOf(false)
+    var activeKeyboardModeOverride by mutableStateOf<DrawerKeyboardMode?>(null)
     var isAzPadOverlayVisible by mutableStateOf(false)
     var azPadHoveredLabel by mutableStateOf<String?>(null)
     var azPadAnchorRect by mutableStateOf<Rect?>(null)
@@ -221,22 +224,82 @@ fun AppDrawerOverlay(
     val isBottomAzPadMode = state.settings.drawerAzRailPosition == DrawerAzRailPosition.PAD
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    LaunchedEffect(state.settings.drawerKeyboardMode) {
+        chrome.activeKeyboardModeOverride = null
+        if (state.settings.drawerKeyboardMode == DrawerKeyboardMode.SYSTEM) {
+            chrome.isBuiltInKeyboardVisible = false
+        }
+    }
+    val effectiveKeyboardMode = chrome.activeKeyboardModeOverride ?: state.settings.drawerKeyboardMode
+    val useBuiltInKeyboard = effectiveKeyboardMode != DrawerKeyboardMode.SYSTEM
+
     val clearSearchFocus: () -> Unit = {
         keyboardController?.hide()
         focusManager.clearFocus()
+        chrome.isBuiltInKeyboardVisible = false
+        chrome.isSearchFocused = false
+        onSearchFocusChange?.invoke(false)
         if (isBottomAzPadMode) {
             chrome.isOverlaySearchBarOpen = false
         }
     }
 
-    LaunchedEffect(autoFocusSearch, isBottomAzPadMode) {
+    val activateBuiltInKeyboard: () -> Unit = {
+        keyboardController?.hide()
+        focusManager.clearFocus()
+        if (isBottomAzPadMode) {
+            chrome.isOverlaySearchBarOpen = true
+        }
+        chrome.isBuiltInKeyboardVisible = true
+        chrome.isSearchFocused = true
+        onSearchFocusChange?.invoke(true)
+    }
+
+    val switchKeyboardMode: (DrawerKeyboardMode) -> Unit = { nextMode ->
+        if (nextMode == DrawerKeyboardMode.SYSTEM) {
+            chrome.activeKeyboardModeOverride = DrawerKeyboardMode.SYSTEM
+            chrome.isBuiltInKeyboardVisible = false
+            if (isBottomAzPadMode) {
+                chrome.isOverlaySearchBarOpen = true
+            }
+        } else {
+            val resolvedNext = if (
+                chrome.activeKeyboardModeOverride == DrawerKeyboardMode.SYSTEM &&
+                state.settings.drawerKeyboardMode != DrawerKeyboardMode.SYSTEM
+            ) {
+                state.settings.drawerKeyboardMode
+            } else {
+                nextMode
+            }
+            chrome.activeKeyboardModeOverride = if (resolvedNext == state.settings.drawerKeyboardMode) null else resolvedNext
+            activateBuiltInKeyboard()
+        }
+    }
+
+    LaunchedEffect(chrome.activeKeyboardModeOverride) {
+        if (chrome.activeKeyboardModeOverride == DrawerKeyboardMode.SYSTEM) {
+            delay(60)
+            runCatching { chrome.searchFocusRequester.requestFocus() }
+            keyboardController?.show()
+        }
+    }
+
+    LaunchedEffect(autoFocusSearch, isBottomAzPadMode, useBuiltInKeyboard) {
         if (autoFocusSearch) {
             if (isBottomAzPadMode) {
                 chrome.isOverlaySearchBarOpen = true
             }
-            delay(80)
-            runCatching { chrome.searchFocusRequester.requestFocus() }
-            keyboardController?.show()
+            if (useBuiltInKeyboard) {
+                keyboardController?.hide()
+                focusManager.clearFocus()
+                chrome.isBuiltInKeyboardVisible = true
+                chrome.isSearchFocused = true
+                onSearchFocusChange?.invoke(true)
+            } else {
+                delay(80)
+                runCatching { chrome.searchFocusRequester.requestFocus() }
+                keyboardController?.show()
+            }
             onSearchAutoFocusConsumed()
         }
     }
@@ -282,7 +345,7 @@ fun AppDrawerOverlay(
     }
     DisposableEffect(chrome, isBottomAzPadMode, onRegisterSearchOverlayCloser, onUnregisterSearchOverlayCloser) {
         onRegisterSearchOverlayCloser?.invoke(
-            { isBottomAzPadMode && chrome.isOverlaySearchBarOpen },
+            { chrome.isBuiltInKeyboardVisible || (isBottomAzPadMode && chrome.isOverlaySearchBarOpen) },
             { clearSearchFocus() }
         )
         onDispose {
@@ -484,7 +547,11 @@ fun AppDrawerOverlay(
         }
     }
     val hintText = when {
-        catalog.isSearching && topResultLabel != null -> "Tap Search on keyboard to open $topResultLabel"
+        catalog.isSearching && topResultLabel != null -> if (useBuiltInKeyboard) {
+            "Tap Go to open $topResultLabel"
+        } else {
+            "Tap Search on keyboard to open $topResultLabel"
+        }
         filterMode == DrawerFilterMode.HIDDEN -> "Showing hidden items • Long-press any item to unhide"
         filterMode == DrawerFilterMode.FOLDERS -> "Showing all created folders • Tap Show all to reset"
         filterMode == DrawerFilterMode.ADDED -> "Showing added shortcuts & contacts • Tap Show all to reset"
@@ -493,6 +560,7 @@ fun AppDrawerOverlay(
     }
 
     val onSearchSubmit: () -> Unit = {
+        chrome.isBuiltInKeyboardVisible = false
         submitTopDrawerSearchResult(
             catalog = catalog,
             filterMode = filterMode,
@@ -652,6 +720,10 @@ fun AppDrawerOverlay(
                     sortMode = state.settings.drawerSortMode,
                     hasReorderablePinnedItems = catalog.hasReorderablePinnedItems,
                     clearSearchFocus = clearSearchFocus,
+                    useBuiltInKeyboard = useBuiltInKeyboard,
+                    effectiveKeyboardMode = effectiveKeyboardMode,
+                    onActivateBuiltInKeyboard = activateBuiltInKeyboard,
+                    onSwitchKeyboardMode = switchKeyboardMode,
                     onSearchQueryChange = onSearchQueryChange,
                     onSelectAzLetter = onSelectAzLetter,
                     onSearchFocusChange = onSearchFocusChange,
@@ -782,6 +854,10 @@ fun AppDrawerOverlay(
                     swipeUpAtBottomEnabled = swipeUpAtBottomEnabled,
                     closeHandleDragThresholdPx = closeHandleDragThresholdPx,
                     clearSearchFocus = clearSearchFocus,
+                    useBuiltInKeyboard = useBuiltInKeyboard,
+                    effectiveKeyboardMode = effectiveKeyboardMode,
+                    onActivateBuiltInKeyboard = activateBuiltInKeyboard,
+                    onSwitchKeyboardMode = switchKeyboardMode,
                     onSearchQueryChange = onSearchQueryChange,
                     onSelectAzLetter = onSelectAzLetter,
                     onSearchFocusChange = onSearchFocusChange,
@@ -798,6 +874,38 @@ fun AppDrawerOverlay(
                     onRestoreLayout = onRestoreLayout,
                     onWidgetOptionsClick = onEmbeddedWidgetOptionsClick
                 )
+
+                if (useBuiltInKeyboard && chrome.isBuiltInKeyboardVisible && !isAnyDragActive) {
+                    DrawerBuiltInKeyboard(
+                        mode = effectiveKeyboardMode,
+                        hasQuery = searchQuery.isNotEmpty(),
+                        topResultLabel = topResultLabel,
+                        compact = isEmbeddedWidget,
+                        onAppend = { ch ->
+                            if (selectedAzLetter != null) {
+                                onSelectAzLetter(null)
+                            }
+                            onSearchQueryChange(searchQuery + ch)
+                        },
+                        onBackspace = {
+                            if (searchQuery.isNotEmpty()) {
+                                onSearchQueryChange(searchQuery.dropLast(1))
+                            }
+                        },
+                        onClear = {
+                            if (searchQuery.isNotEmpty()) {
+                                onSearchQueryChange("")
+                            }
+                        },
+                        onSubmit = onSearchSubmit,
+                        onSwitchMode = switchKeyboardMode,
+                        onHide = clearSearchFocus,
+                        modifier = Modifier.padding(
+                            top = if (isEmbeddedWidget) 3.dp else 4.dp,
+                            bottom = if (isEmbeddedWidget) 2.dp else 8.dp
+                        )
+                    )
+                }
                 }
             }
 
@@ -1139,6 +1247,10 @@ private fun DrawerTopHeaderSection(
     sortMode: DrawerSortMode,
     hasReorderablePinnedItems: Boolean,
     clearSearchFocus: () -> Unit,
+    useBuiltInKeyboard: Boolean = false,
+    effectiveKeyboardMode: DrawerKeyboardMode = DrawerKeyboardMode.SYSTEM,
+    onActivateBuiltInKeyboard: () -> Unit = {},
+    onSwitchKeyboardMode: (DrawerKeyboardMode) -> Unit = {},
     onSearchQueryChange: (String) -> Unit,
     onSelectAzLetter: (String?) -> Unit,
     onSearchFocusChange: ((Boolean) -> Unit)?,
@@ -1257,6 +1369,10 @@ private fun DrawerTopHeaderSection(
                 azPadGridRows = azPadGridRows,
                 azPadGapSlopPx = azPadGapSlopPx,
                 clearSearchFocus = clearSearchFocus,
+                useBuiltInKeyboard = useBuiltInKeyboard,
+                effectiveKeyboardMode = effectiveKeyboardMode,
+                onActivateBuiltInKeyboard = onActivateBuiltInKeyboard,
+                onSwitchKeyboardMode = onSwitchKeyboardMode,
                 onSearchQueryChange = onSearchQueryChange,
                 onSelectAzLetter = onSelectAzLetter,
                 onSearchFocusChange = onSearchFocusChange,
@@ -1296,7 +1412,13 @@ private fun DrawerTopHeaderSection(
                     chrome.isSearchFocused = focused
                     onSearchFocusChange?.invoke(focused)
                 },
-                onClearSearchFocus = if (isEmbeddedWidget) clearSearchFocus else null,
+                onClearSearchFocus = if (isEmbeddedWidget || useBuiltInKeyboard) clearSearchFocus else null,
+                useBuiltInKeyboard = useBuiltInKeyboard,
+                activeKeyboardMode = effectiveKeyboardMode,
+                isBuiltInKeyboardOpen = chrome.isBuiltInKeyboardVisible,
+                canSwitchToBuiltInKeyboard = state.settings.drawerKeyboardMode != DrawerKeyboardMode.SYSTEM,
+                onActivateBuiltInKeyboard = onActivateBuiltInKeyboard,
+                onSwitchBuiltInKeyboardMode = onSwitchKeyboardMode,
                 onSearchSubmit = onSearchSubmit,
                 filterMode = filterMode,
                 foldersCount = foldersCount,
@@ -1429,6 +1551,10 @@ private fun DrawerAzPadControlCluster(
     azPadGridRows: List<List<DrawerAzPadCell>>,
     azPadGapSlopPx: Float,
     clearSearchFocus: () -> Unit,
+    useBuiltInKeyboard: Boolean = false,
+    effectiveKeyboardMode: DrawerKeyboardMode = DrawerKeyboardMode.SYSTEM,
+    onActivateBuiltInKeyboard: () -> Unit = {},
+    onSwitchKeyboardMode: (DrawerKeyboardMode) -> Unit = {},
     onSearchQueryChange: (String) -> Unit,
     onSelectAzLetter: (String?) -> Unit,
     onSearchFocusChange: ((Boolean) -> Unit)?,
@@ -1462,6 +1588,12 @@ private fun DrawerAzPadControlCluster(
             },
             onClearSearchFocus = clearSearchFocus,
             alwaysShowClearWhenEmpty = true,
+            useBuiltInKeyboard = useBuiltInKeyboard,
+            activeKeyboardMode = effectiveKeyboardMode,
+            isBuiltInKeyboardOpen = chrome.isBuiltInKeyboardVisible,
+            canSwitchToBuiltInKeyboard = state.settings.drawerKeyboardMode != DrawerKeyboardMode.SYSTEM,
+            onActivateBuiltInKeyboard = onActivateBuiltInKeyboard,
+            onSwitchBuiltInKeyboardMode = onSwitchKeyboardMode,
             onSearchSubmit = onSearchSubmit,
             filterMode = filterMode,
             foldersCount = foldersCount,
@@ -1509,10 +1641,14 @@ private fun DrawerAzPadControlCluster(
                 chrome.azPadAnchorRect = null
                 chrome.hasEnteredAzPadInGesture = false
                 chrome.isOverlaySearchBarOpen = true
-                scope.launch {
-                    delay(60)
-                    runCatching { chrome.searchFocusRequester.requestFocus() }
-                    keyboardController?.show()
+                if (useBuiltInKeyboard) {
+                    onActivateBuiltInKeyboard()
+                } else {
+                    scope.launch {
+                        delay(60)
+                        runCatching { chrome.searchFocusRequester.requestFocus() }
+                        keyboardController?.show()
+                    }
                 }
             },
             onClearAzFilter = {
@@ -1620,6 +1756,10 @@ private fun DrawerBottomControlsSection(
     swipeUpAtBottomEnabled: Boolean,
     closeHandleDragThresholdPx: Float,
     clearSearchFocus: () -> Unit,
+    useBuiltInKeyboard: Boolean = false,
+    effectiveKeyboardMode: DrawerKeyboardMode = DrawerKeyboardMode.SYSTEM,
+    onActivateBuiltInKeyboard: () -> Unit = {},
+    onSwitchKeyboardMode: (DrawerKeyboardMode) -> Unit = {},
     onSearchQueryChange: (String) -> Unit,
     onSelectAzLetter: (String?) -> Unit,
     onSearchFocusChange: ((Boolean) -> Unit)?,
@@ -1665,6 +1805,10 @@ private fun DrawerBottomControlsSection(
                 azPadGridRows = azPadGridRows,
                 azPadGapSlopPx = azPadGapSlopPx,
                 clearSearchFocus = clearSearchFocus,
+                useBuiltInKeyboard = useBuiltInKeyboard,
+                effectiveKeyboardMode = effectiveKeyboardMode,
+                onActivateBuiltInKeyboard = onActivateBuiltInKeyboard,
+                onSwitchKeyboardMode = onSwitchKeyboardMode,
                 onSearchQueryChange = onSearchQueryChange,
                 onSelectAzLetter = onSelectAzLetter,
                 onSearchFocusChange = onSearchFocusChange,
@@ -1724,7 +1868,13 @@ private fun DrawerBottomControlsSection(
                         chrome.isSearchFocused = focused
                         onSearchFocusChange?.invoke(focused)
                     },
-                    onClearSearchFocus = if (isEmbeddedWidget) clearSearchFocus else null,
+                    onClearSearchFocus = if (isEmbeddedWidget || useBuiltInKeyboard) clearSearchFocus else null,
+                    useBuiltInKeyboard = useBuiltInKeyboard,
+                    activeKeyboardMode = effectiveKeyboardMode,
+                    isBuiltInKeyboardOpen = chrome.isBuiltInKeyboardVisible,
+                    canSwitchToBuiltInKeyboard = state.settings.drawerKeyboardMode != DrawerKeyboardMode.SYSTEM,
+                    onActivateBuiltInKeyboard = onActivateBuiltInKeyboard,
+                    onSwitchBuiltInKeyboardMode = onSwitchKeyboardMode,
                     onSearchSubmit = onSearchSubmit,
                     filterMode = filterMode,
                     foldersCount = foldersCount,

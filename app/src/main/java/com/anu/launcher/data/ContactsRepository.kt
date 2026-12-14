@@ -170,9 +170,11 @@ object ContactsRepository {
             val phone = contact.primaryPhone
             val nameRank = AppSearchMatcher.labelOrPackageMatchRank(contact.displayName, "", q)
             val phoneRank = if (!phone.isNullOrBlank()) {
+                val phoneDigits = phone.filter { it.isDigit() }
                 when {
-                    phone.contains(q, ignoreCase = true) -> 3
-                    digitsQuery.length >= 2 && phone.filter { it.isDigit() }.contains(digitsQuery) -> 3
+                    digitsQuery.length >= 2 && phoneDigits.startsWith(digitsQuery) -> 1
+                    phone.contains(q, ignoreCase = true) -> 2
+                    digitsQuery.length >= 2 && phoneDigits.contains(digitsQuery) -> 2
                     else -> -1
                 }
             } else {

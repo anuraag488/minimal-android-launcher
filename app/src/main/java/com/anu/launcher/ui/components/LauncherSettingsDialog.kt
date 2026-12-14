@@ -53,6 +53,7 @@ import com.anu.launcher.model.CompactChipConfig
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutStyle
 import com.anu.launcher.model.DrawerScrollMode
+import com.anu.launcher.model.DrawerKeyboardMode
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.ThemeAccentOption
@@ -140,6 +141,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Scroll to expand drawer height", "full screen expand"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer scroll behavior", "continuous snap row paged page scrolling"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer search bar position", "top bottom search"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Search keyboard (System, Built-in QWERTY, T9)", "keyboard qwerty t9 dialer keypad built in search"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "A–Z fast-scroll rail & pad", "alphabet index pad width dim background"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Controls & Go-to-Top button position", "left center right scroll top"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Reset sort to Smart on Back", "sort name installed updated"),
@@ -362,6 +364,7 @@ fun LauncherSettingsDialog(
         }
         if (settings.drawerHeightPercent < 100) append(" • ${settings.drawerHeightPercent}% height")
         if (settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM) append(" • Bottom search")
+        if (settings.drawerKeyboardMode != DrawerKeyboardMode.SYSTEM) append(" • ${settings.drawerKeyboardMode.label} keypad")
         if (settings.drawerAzRailPosition == DrawerAzRailPosition.PAD) append(" • A–Z Pad (${settings.drawerAzPadPosition.label})") else if (settings.drawerAzRailPosition != DrawerAzRailPosition.OFF) append(" • A–Z ${settings.drawerAzRailPosition.label}")
         if (settings.showDrawerSections) append(" • Sections")
         if (settings.hiddenDrawerSections.isNotEmpty()) append(" • ${settings.hiddenDrawerSections.size} hidden")

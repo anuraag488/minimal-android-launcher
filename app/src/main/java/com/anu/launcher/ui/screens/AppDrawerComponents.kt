@@ -86,6 +86,7 @@ import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerAzPadPosition
 import com.anu.launcher.model.DrawerFilterMode
+import com.anu.launcher.model.DrawerKeyboardMode
 import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.IconShapeOption
@@ -291,6 +292,12 @@ internal fun DrawerSearchAndOverflowRow(
     onSearchFocusChanged: (Boolean) -> Unit,
     onClearSearchFocus: (() -> Unit)? = null,
     alwaysShowClearWhenEmpty: Boolean = false,
+    useBuiltInKeyboard: Boolean = false,
+    activeKeyboardMode: DrawerKeyboardMode = DrawerKeyboardMode.SYSTEM,
+    isBuiltInKeyboardOpen: Boolean = false,
+    canSwitchToBuiltInKeyboard: Boolean = false,
+    onActivateBuiltInKeyboard: (() -> Unit)? = null,
+    onSwitchBuiltInKeyboardMode: ((DrawerKeyboardMode) -> Unit)? = null,
     onSearchSubmit: () -> Unit,
     filterMode: DrawerFilterMode = DrawerFilterMode.ALL,
     foldersCount: Int = 0,
@@ -356,31 +363,110 @@ internal fun DrawerSearchAndOverflowRow(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Box(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .then(
+                        if (useBuiltInKeyboard && onActivateBuiltInKeyboard != null) {
+                            Modifier.clickable(onClick = onActivateBuiltInKeyboard)
+                        } else {
+                            Modifier
+                        }
+                    ),
                 contentAlignment = Alignment.CenterStart
             ) {
-                if (searchQuery.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.search_apps_placeholder),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textHint,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                if (useBuiltInKeyboard) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = if (activeKeyboardMode == DrawerKeyboardMode.T9) {
+                                    "T9 search apps, contacts…"
+                                } else {
+                                    stringResource(R.string.search_apps_placeholder)
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textHint,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else {
+                            Text(
+                                text = searchQuery,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (isBuiltInKeyboardOpen) {
+                            Spacer(modifier = Modifier.width(1.dp))
+                            Box(
+                                modifier = Modifier
+                                    .width(1.75.dp)
+                                    .height(17.dp)
+                                    .background(palette.primary)
+                            )
+                        }
+                    }
+                } else {
+                    if (searchQuery.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.search_apps_placeholder),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textHint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),
+                        cursorBrush = SolidColor(palette.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { onSearchSubmit() }),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(searchFocusRequester)
+                            .onFocusChanged { onSearchFocusChanged(it.isFocused) }
                     )
                 }
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),
-                    cursorBrush = SolidColor(palette.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSearchSubmit() }),
+            }
+            if (onSwitchBuiltInKeyboardMode != null && (useBuiltInKeyboard || canSwitchToBuiltInKeyboard)) {
+                val pillLabel = when (activeKeyboardMode) {
+                    DrawerKeyboardMode.T9 -> "T9"
+                    DrawerKeyboardMode.QWERTY -> "ABC"
+                    DrawerKeyboardMode.SYSTEM -> "KB"
+                }
+                val nextMode = when (activeKeyboardMode) {
+                    DrawerKeyboardMode.T9 -> DrawerKeyboardMode.QWERTY
+                    DrawerKeyboardMode.QWERTY -> DrawerKeyboardMode.T9
+                    DrawerKeyboardMode.SYSTEM -> DrawerKeyboardMode.QWERTY
+                }
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(searchFocusRequester)
-                        .onFocusChanged { onSearchFocusChanged(it.isFocused) }
-                )
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (useBuiltInKeyboard && isBuiltInKeyboardOpen) palette.primaryContainer else palette.cardSurfaceElevated)
+                        .border(
+                            width = 0.75.dp,
+                            color = if (useBuiltInKeyboard && isBuiltInKeyboardOpen) palette.primary else palette.borderSubtle,
+                            shape = RoundedCornerShape(999.dp)
+                        )
+                        .clickable { onSwitchBuiltInKeyboardMode(nextMode) }
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = pillLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (useBuiltInKeyboard && isBuiltInKeyboardOpen) palette.onPrimaryContainer else palette.textSecondary,
+                        maxLines = 1
+                    )
+                }
             }
             if (searchQuery.isNotEmpty() || (onClearSearchFocus != null && (isSearchFocused || alwaysShowClearWhenEmpty))) {
                 IconButton(

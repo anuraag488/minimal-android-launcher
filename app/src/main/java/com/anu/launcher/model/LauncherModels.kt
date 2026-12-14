@@ -158,6 +158,21 @@ enum class DrawerSearchBarPosition(
     }
 }
 
+enum class DrawerKeyboardMode(
+    val storageKey: String,
+    val label: String
+) {
+    SYSTEM("system", "System"),
+    QWERTY("qwerty", "QWERTY"),
+    T9("t9", "T9");
+
+    companion object {
+        fun fromStorageKey(key: String?): DrawerKeyboardMode {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SYSTEM
+        }
+    }
+}
+
 enum class HomeGestureAction(
     val storageKey: String,
     val label: String
@@ -1784,6 +1799,76 @@ object AppSearchMatcher {
      * 6 = packageName segment contains query
      * 7 = word-anchored fuzzy subsequence match (e.g. "trmx" -> "Termux", "gpy" -> "GPay")
      */
+    fun t9DigitForChar(ch: Char): Char? = when (ch.lowercaseChar()) {
+        'a', 'b', 'c' -> '2'
+        'd', 'e', 'f' -> '3'
+        'g', 'h', 'i' -> '4'
+        'j', 'k', 'l' -> '5'
+        'm', 'n', 'o' -> '6'
+        'p', 'q', 'r', 's' -> '7'
+        't', 'u', 'v' -> '8'
+        'w', 'x', 'y', 'z' -> '9'
+        in '0'..'9' -> ch
+        else -> null
+    }
+
+    fun isT9DigitQuery(query: String): Boolean {
+        val q = query.trim()
+        return q.isNotEmpty() && q.all { it in '0'..'9' } && q.any { it in '2'..'9' }
+    }
+
+    /**
+     * T9 keypad match against [label] and [packageName] for digit queries (2-9, 0-9):
+     * 1 = T9 prefix of label (e.g. "942" -> "WhatsApp", "837" -> "Termux")
+     * 2 = T9 prefix of any word inside label (e.g. "226" -> "HDFC Bank")
+     * 3 = T9 prefix of word initials (e.g. "42" -> "HDFC Bank")
+     * 4 = T9 substring inside label (query length >= 2)
+     * 6 = T9 prefix of a meaningful package segment (query length >= 3)
+     */
+    fun t9MatchRank(label: String, packageName: String, query: String): Int {
+        val q = query.trim()
+        if (!isT9DigitQuery(q)) return -1
+        val trimmed = label.trimStart()
+        if (trimmed.isNotEmpty()) {
+            val compact = StringBuilder(trimmed.length)
+            val wordStarts = ArrayList<Int>(4)
+            val initials = StringBuilder(6)
+            for (i in trimmed.indices) {
+                val ch = trimmed[i]
+                val digit = t9DigitForChar(ch) ?: continue
+                val isBoundary = i == 0 ||
+                    !trimmed[i - 1].isLetterOrDigit() ||
+                    (ch.isUpperCase() && trimmed[i - 1].isLowerCase())
+                if (isBoundary) {
+                    wordStarts.add(compact.length)
+                    initials.append(digit)
+                }
+                compact.append(digit)
+            }
+            val compactStr = compact.toString()
+            if (compactStr.startsWith(q)) return 1
+            for (idx in 1 until wordStarts.size) {
+                val pos = wordStarts[idx]
+                if (pos + q.length <= compactStr.length && compactStr.regionMatches(pos, q, 0, q.length)) {
+                    return 2
+                }
+            }
+            if (q.length >= 2 && initials.toString().startsWith(q)) return 3
+            if (q.length >= 2 && compactStr.contains(q)) return 4
+        }
+        if (q.length >= 3 && packageName.isNotBlank()) {
+            val segments = packageName.split('.')
+            val startIdx = if (segments.size > 1 && segments[0].lowercase() in COMMON_PACKAGE_ROOTS) 1 else 0
+            for (i in startIdx until segments.size) {
+                val segDigits = buildString {
+                    segments[i].forEach { c -> t9DigitForChar(c)?.let { append(it) } }
+                }
+                if (segDigits.startsWith(q)) return 6
+            }
+        }
+        return -1
+    }
+
     fun labelOrPackageMatchRank(label: String, packageName: String, query: String): Int {
         val q = query.trim()
         if (q.isEmpty()) return 0
@@ -1799,6 +1884,8 @@ object AppSearchMatcher {
             0 -> return 5
             1 -> return 6
         }
+        val t9Rank = t9MatchRank(trimmedLabel, packageName, q)
+        if (t9Rank >= 0) return t9Rank
         if (fuzzySubsequenceMatch(trimmedLabel, q)) return 7
         return -1
     }
@@ -2118,6 +2205,7 @@ data class LauncherSettings(
     val drawerScrollToExpandHeight: Boolean = true,
     val drawerScrollMode: DrawerScrollMode = DrawerScrollMode.CONTINUOUS,
     val drawerSearchBarPosition: DrawerSearchBarPosition = DrawerSearchBarPosition.TOP,
+    val drawerKeyboardMode: DrawerKeyboardMode = DrawerKeyboardMode.SYSTEM,
     val drawerAzRailPosition: DrawerAzRailPosition = DrawerAzRailPosition.OFF,
     val drawerAzPadPosition: DrawerAzPadPosition = DrawerAzPadPosition.BOTTOM_CENTER,
     val drawerAzPadWidthPercent: Int = DrawerLayoutConfig.DEFAULT_AZ_PAD_WIDTH_PERCENT,

@@ -18,6 +18,7 @@ import com.anu.launcher.model.DrawerLayoutStyle
 import com.anu.launcher.model.DrawerScrollMode
 import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSortMode
+import com.anu.launcher.model.DrawerKeyboardMode
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.FolderGridConfig
@@ -2142,6 +2143,10 @@ class LauncherStateHolder(
 
     fun setDrawerSearchBarPosition(position: DrawerSearchBarPosition) {
         update { it.copy(settings = it.settings.copy(drawerSearchBarPosition = position)) }
+    }
+
+    fun setDrawerKeyboardMode(mode: DrawerKeyboardMode) {
+        update { it.copy(settings = it.settings.copy(drawerKeyboardMode = mode)) }
     }
 
     fun setDrawerAzRailPosition(position: DrawerAzRailPosition) {

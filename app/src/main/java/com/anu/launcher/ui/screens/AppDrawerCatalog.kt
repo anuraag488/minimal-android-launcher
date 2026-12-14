@@ -610,7 +610,7 @@ internal fun rememberAppDrawerCatalogData(
         buildList {
             if (state.settings.showMostUsedFolderInDrawer) {
                 state.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys, nowMillis)?.let { smart ->
-                    if (q.isEmpty() || smart.name.contains(q, ignoreCase = true)) {
+                    if (q.isEmpty() || AppSearchMatcher.labelOrPackageMatchRank(smart.name, "", q) >= 0) {
                         add(smart)
                     }
                 }
@@ -622,7 +622,7 @@ internal fun rememberAppDrawerCatalogData(
                     nowMillis = nowMillis,
                     notifiedAppKeys = allNotifiedAppKeys
                 )?.let { notifSmart ->
-                    if (q.isEmpty() || notifSmart.name.contains(q, ignoreCase = true)) {
+                    if (q.isEmpty() || AppSearchMatcher.labelOrPackageMatchRank(notifSmart.name, "", q) >= 0) {
                         add(notifSmart)
                     }
                 }
@@ -634,12 +634,15 @@ internal fun rememberAppDrawerCatalogData(
                     .sortedBy { it.name.lowercase() }
                     .forEach { add(it) }
             } else {
-                // Keep all non-manually-hidden folders (including nested subfolders) searchable
+                // Keep all non-manually-hidden folders (including nested subfolders) searchable with T9/acronym/fuzzy
                 state.folders.values
                     .filterNot { it.id in manuallyHiddenFolderIds }
-                    .filter { it.name.contains(q, ignoreCase = true) }
-                    .sortedBy { it.name.lowercase() }
-                    .forEach { add(it) }
+                    .mapNotNull { folder ->
+                        val rank = AppSearchMatcher.labelOrPackageMatchRank(folder.name, "", q)
+                        if (rank >= 0) folder to rank else null
+                    }
+                    .sortedWith(compareBy<Pair<LauncherFolder, Int>> { it.second }.thenBy { it.first.name.lowercase() })
+                    .forEach { add(it.first) }
             }
         }
     }
@@ -708,7 +711,14 @@ internal fun rememberAppDrawerCatalogData(
                 .mapNotNull { state.cachedContacts[it] }
                 .forEach { c ->
                     val nameRank = AppSearchMatcher.labelOrPackageMatchRank(c.displayName, "", q)
-                    val phoneRank = if (c.primaryPhone?.contains(q, ignoreCase = true) == true) 5 else -1
+                    val digitsQ = q.filter { it.isDigit() }
+                    val phoneDigits = c.primaryPhone?.filter { it.isDigit() }.orEmpty()
+                    val phoneRank = when {
+                        digitsQ.length >= 2 && phoneDigits.startsWith(digitsQ) -> 1
+                        c.primaryPhone?.contains(q, ignoreCase = true) == true -> 2
+                        digitsQ.length >= 2 && phoneDigits.contains(digitsQ) -> 2
+                        else -> -1
+                    }
                     val bestRank = listOf(nameRank, phoneRank).filter { it >= 0 }.minOrNull()
                     if (bestRank != null) {
                         ranked.add(bestRank to DrawerUnifiedTile.ContactTile(c))

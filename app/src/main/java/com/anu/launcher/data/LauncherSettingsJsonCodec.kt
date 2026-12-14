@@ -9,6 +9,7 @@ import com.anu.launcher.model.DrawerLayoutStyle
 import com.anu.launcher.model.DrawerScrollMode
 import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSortMode
+import com.anu.launcher.model.DrawerKeyboardMode
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.FolderGridConfig
@@ -136,6 +137,9 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         ),
         drawerSearchBarPosition = DrawerSearchBarPosition.fromStorageKey(
             settingsObj?.optString("drawerSearchBarPosition")
+        ),
+        drawerKeyboardMode = DrawerKeyboardMode.fromStorageKey(
+            settingsObj?.optString("drawerKeyboardMode")
         ),
         drawerAzRailPosition = DrawerAzRailPosition.fromStorageKey(
             settingsObj?.optString("drawerAzRailPosition")
@@ -546,6 +550,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("drawerScrollToExpandHeight", settings.drawerScrollToExpandHeight)
         put("drawerScrollMode", settings.drawerScrollMode.storageKey)
         put("drawerSearchBarPosition", settings.drawerSearchBarPosition.storageKey)
+        put("drawerKeyboardMode", settings.drawerKeyboardMode.storageKey)
         put("drawerAzRailPosition", settings.drawerAzRailPosition.storageKey)
         put("drawerAzPadPosition", settings.drawerAzPadPosition.storageKey)
         put("drawerAzPadWidthPercent", settings.drawerAzPadWidthPercent)
