@@ -212,7 +212,7 @@ class MainActivity : ComponentActivity() {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 writeResult.onSuccess {
                     LauncherLogger.i(ERROR_TAG, "Backup exported (${json.length} chars)")
-                    showToast("Backup saved")
+                    showToast("Backup saved (API keys excluded)")
                 }.onFailure { err ->
                     LauncherLogger.e(ERROR_TAG, "Backup export failed", err)
                     showToast("Backup failed: ${err.localizedMessage ?: "unknown error"}")

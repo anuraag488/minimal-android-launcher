@@ -12,20 +12,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -97,40 +93,28 @@ internal fun childScrolledPastInParentPx(
  * Card wrapper whose [header] sticks at the top of the visible scroll area while its [body]
  * scrolls cleanly underneath, then pushes off smoothly once the card is completely scrolled.
  *
- * Uses a dedicated resizing [matchParentSize] background layer (preserving full rounded top
- * corners, top border, frosted glass sheen, and wallpaper blur) plus an opaque/frosted sticky
- * header bar fill while sticking and dual body clipping (Canvas [clipRect] + RenderNode
- * [graphicsLayer]) so both Compose items and hosted Android AppWidgets clip cleanly.
+ * Uses a dedicated resizing [matchParentSize] background layer (preserving the card's exact
+ * surface color, rounded corners, border, frosted glass sheen, and wallpaper blur without
+ * double-painting) plus dual body clipping (Canvas [clipRect] + RenderNode [graphicsLayer])
+ * so both Compose items and hosted Android AppWidgets clip cleanly below the stuck header.
  */
 @Composable
 internal fun StickyHeaderCard(
     stickyEnabled: Boolean,
     scrollPastTopPx: () -> Float,
-    cornerRadius: Dp,
+    @Suppress("UNUSED_PARAMETER") cornerRadius: Dp,
     surfaceModifier: Modifier,
     horizontalPadding: Dp,
     verticalPadding: Dp,
     headerGap: Dp,
     topBorderColor: Color = LocalLauncherPalette.current.borderSubtle,
     topBorderWidth: Dp = 0.75.dp,
-    stickyHeaderSurfaceColor: Color? = null,
     header: @Composable () -> Unit,
     body: @Composable (bodyScrollPastTopPx: () -> Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val density = LocalDensity.current
-    val cornerRadiusPx = with(density) { cornerRadius.toPx().coerceAtLeast(0f) }
     val dividerColor = palette.divider
-    val resolvedHeaderSurface = stickyHeaderSurfaceColor ?: if (palette.isTransparentTheme) {
-        palette.cardSurfaceElevated.copy(
-            alpha = maxOf(palette.cardSurfaceElevated.alpha, 0.72f)
-        )
-    } else {
-        palette.cardSurfaceElevated.copy(
-            alpha = maxOf(palette.cardSurfaceElevated.alpha, 0.96f)
-        )
-    }
     val metrics = remember { StickyCardMetrics() }
 
     val computeMaxShiftPx: () -> Int = {
@@ -146,8 +130,8 @@ internal fun StickyHeaderCard(
     }
 
     Box(modifier = modifier.fillMaxWidth()) {
-        // Dedicated shrinking card background: keeps native rounded corners, top border,
-        // frosted glass top sheen, and aligned wallpaper blur intact while sticking.
+        // Dedicated shrinking card background: keeps native card surface color, rounded corners,
+        // top border, frosted glass top sheen, and aligned wallpaper blur intact while sticking.
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -203,47 +187,20 @@ internal fun StickyHeaderCard(
                     )
                     .drawBehind {
                         val shift = computeShiftPx()
-                        if (shift > 0) {
-                            val maxShift = computeMaxShiftPx()
+                        if (shift > 0 && shift < computeMaxShiftPx()) {
                             val inset = if (topBorderColor.alpha > 0.001f && topBorderWidth > 0.dp) {
                                 topBorderWidth.toPx()
                             } else {
                                 0f
                             }
-                            val fillW = (size.width - inset * 2f).coerceAtLeast(0f)
-                            val fillH = (size.height - inset).coerceAtLeast(0f)
-                            if (fillW > 0f && fillH > 0f) {
-                                val topR = (cornerRadiusPx - inset)
-                                    .coerceIn(0f, minOf(fillW, fillH) * 0.5f)
-                                val remBelow = (maxShift - shift).coerceAtLeast(0).toFloat()
-                                val botR = (topR - remBelow).coerceIn(0f, topR)
-                                val bottomInset = if (remBelow <= inset) inset else 0f
-                                val headerPath = Path().apply {
-                                    addRoundRect(
-                                        RoundRect(
-                                            left = inset,
-                                            top = inset,
-                                            right = size.width - inset,
-                                            bottom = (size.height - bottomInset).coerceAtLeast(inset),
-                                            topLeftCornerRadius = CornerRadius(topR, topR),
-                                            topRightCornerRadius = CornerRadius(topR, topR),
-                                            bottomLeftCornerRadius = CornerRadius(botR, botR),
-                                            bottomRightCornerRadius = CornerRadius(botR, botR)
-                                        )
-                                    )
-                                }
-                                drawPath(path = headerPath, color = resolvedHeaderSurface)
-                            }
-                            if (shift < maxShift) {
-                                val strokePx = 0.75.dp.toPx()
-                                val y = size.height - strokePx * 0.5f
-                                drawLine(
-                                    color = dividerColor,
-                                    start = Offset(inset, y),
-                                    end = Offset((size.width - inset).coerceAtLeast(inset), y),
-                                    strokeWidth = strokePx
-                                )
-                            }
+                            val strokePx = 0.75.dp.toPx()
+                            val y = size.height - strokePx * 0.5f
+                            drawLine(
+                                color = dividerColor,
+                                start = Offset(inset, y),
+                                end = Offset((size.width - inset).coerceAtLeast(inset), y),
+                                strokeWidth = strokePx
+                            )
                         }
                     }
                     .padding(

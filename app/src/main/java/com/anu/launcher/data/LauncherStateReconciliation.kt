@@ -316,6 +316,10 @@ internal fun prepareRestoredState(
                 folders = cleanedFolders,
                 pages = cleanedPages,
                 smartHubWidgets = cleanedSmartHubWidgets,
+                settings = restoredRaw.settings.copy(
+                    weatherApiKey = restoredRaw.settings.weatherApiKey.ifBlank { currentState.settings.weatherApiKey },
+                    openWeatherApiKey = restoredRaw.settings.openWeatherApiKey.ifBlank { currentState.settings.openWeatherApiKey }
+                ),
                 primaryPageIndex = restoredRaw.primaryPageIndex.coerceIn(0, (cleanedPages.size - 1).coerceAtLeast(0))
             )
         

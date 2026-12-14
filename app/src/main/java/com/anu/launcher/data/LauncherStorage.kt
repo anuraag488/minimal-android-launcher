@@ -83,6 +83,10 @@ class LauncherStorage(context: Context) {
         resolveProvider: (Int) -> String?
     ): String {
         val root = toJsonObject(state, resolveProvider = resolveProvider)
+        root.optJSONObject("settings")?.apply {
+            remove("weatherApiKey")
+            remove("openWeatherApiKey")
+        }
         root.put("backupFormat", BACKUP_FORMAT)
         root.put("backupVersion", BACKUP_VERSION)
         root.put("exportedAtMillis", System.currentTimeMillis())
