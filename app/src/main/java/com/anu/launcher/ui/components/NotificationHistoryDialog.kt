@@ -91,6 +91,12 @@ fun NotificationHistoryDialog(
     var filter by remember { mutableStateOf(NotificationHistoryFilter.ALL) }
     var confirmClear by remember { mutableStateOf(false) }
     LaunchedEffect(search) { confirmClear = false }
+    LaunchedEffect(confirmClear) {
+        if (confirmClear) {
+            delay(3_000L)
+            confirmClear = false
+        }
+    }
     var menuEntry by remember { mutableStateOf<NotificationHistoryEntry?>(null) }
 
     val filterCounts = remember(entries) {
@@ -793,6 +799,12 @@ fun AllNotificationsSheetDialog(
 ) {
     val palette = LocalLauncherPalette.current
     var confirmClear by remember { mutableStateOf(false) }
+    LaunchedEffect(confirmClear) {
+        if (confirmClear) {
+            delay(3_000L)
+            confirmClear = false
+        }
+    }
     var menuNotification by remember { mutableStateOf<ActiveNotificationItem?>(null) }
 
     val safeRadius = cornerRadiusDp.coerceIn(

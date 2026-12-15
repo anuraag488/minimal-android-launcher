@@ -1057,6 +1057,12 @@ private fun buildPaletteFromColorScheme(
             Color(0xFF0F172A).copy(alpha = (0.14f + contrastBoost * 0.55f).coerceAtMost(0.30f))
         }
 
+        val successColor = ColorMath.ensureContrast(
+            foreground = if (isDark) Color(0xFF22C55E) else Color(0xFF15803D),
+            background = effectiveBackdrop,
+            minRatio = minAccent,
+            preferLighter = isDark
+        )
         return LauncherPalette(
             isDark = isDark,
             isTransparentTheme = true,
@@ -1072,13 +1078,8 @@ private fun buildPaletteFromColorScheme(
             dangerContainer = Color(0xE0DC2626),
             warning = if (isDark) Color(0xFFFDE68A) else Color(0xFFB45309),
             warningContainer = if (isDark) Color(0x45D97706) else Color(0x38F59E0B),
-            success = ColorMath.ensureContrast(
-                foreground = if (isDark) Color(0xFF22C55E) else Color(0xFF15803D),
-                background = effectiveBackdrop,
-                minRatio = minAccent,
-                preferLighter = isDark
-            ),
-            onSuccess = ColorMath.bestOnColor(if (isDark) Color(0xFF16A34A) else Color(0xFF15803D)),
+            success = successColor,
+            onSuccess = ColorMath.bestOnColor(successColor),
             successContainer = Color(0xFF16A34A).copy(alpha = if (isDark) (0.28f + contrastBoost * 0.5f).coerceAtMost(0.44f) else (0.16f + contrastBoost * 0.4f).coerceAtMost(0.32f)),
             onSuccessContainer = ColorMath.ensureContrast(
                 foreground = if (isDark) Color(0xFF4ADE80) else Color(0xFF15803D),
@@ -1172,6 +1173,17 @@ private fun buildPaletteFromColorScheme(
         else -> 0.11f
     } + contrastBoost * 0.6f).coerceAtMost(0.32f)
 
+    val tonalSuccessMinRatio = when (contrast) {
+        ThemeContrastOption.STANDARD -> 4.5f
+        ThemeContrastOption.MEDIUM -> 5.6f
+        ThemeContrastOption.HIGH -> 7.0f
+    }
+    val tonalSuccessColor = ColorMath.ensureContrast(
+        foreground = if (isDark) Color(0xFF22C55E) else Color(0xFF15803D),
+        background = surfaceElev,
+        minRatio = tonalSuccessMinRatio,
+        preferLighter = isDark
+    )
     return LauncherPalette(
         isDark = isDark,
         isTransparentTheme = false,
@@ -1187,17 +1199,8 @@ private fun buildPaletteFromColorScheme(
         dangerContainer = Color(0xE0DC2626),
         warning = if (isDark) Color(0xFFFDE68A) else Color(0xFFB45309),
         warningContainer = if (isDark) Color(0x3AD97706) else Color(0x33F59E0B),
-        success = ColorMath.ensureContrast(
-            foreground = if (isDark) Color(0xFF22C55E) else Color(0xFF15803D),
-            background = surfaceElev,
-            minRatio = when (contrast) {
-                ThemeContrastOption.STANDARD -> 4.5f
-                ThemeContrastOption.MEDIUM -> 5.6f
-                ThemeContrastOption.HIGH -> 7.0f
-            },
-            preferLighter = isDark
-        ),
-        onSuccess = ColorMath.bestOnColor(if (isDark) Color(0xFF16A34A) else Color(0xFF15803D)),
+        success = tonalSuccessColor,
+        onSuccess = ColorMath.bestOnColor(tonalSuccessColor),
         successContainer = Color(0xFF16A34A).copy(alpha = if (isDark) (0.28f + contrastBoost * 0.5f).coerceAtMost(0.44f) else (0.16f + contrastBoost * 0.4f).coerceAtMost(0.32f)),
         onSuccessContainer = ColorMath.ensureContrast(
             foreground = if (isDark) Color(0xFF4ADE80) else Color(0xFF15803D),

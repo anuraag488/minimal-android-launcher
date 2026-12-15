@@ -488,8 +488,13 @@ private fun renderLegacyNormalizedOrReshaped(
         val drawH = (intrH * fitScale).roundToInt().coerceIn(1, sizePx)
         val left = (sizePx - drawW) / 2
         val top = (sizePx - drawH) / 2
-        drawable.setBounds(left, top, left + drawW, top + drawH)
-        drawable.draw(rawCanvas)
+        val prevBounds = Rect(drawable.bounds)
+        try {
+            drawable.setBounds(left, top, left + drawW, top + drawH)
+            drawable.draw(rawCanvas)
+        } finally {
+            drawable.bounds = prevBounds
+        }
 
         val metrics = analyzeIconBitmap(rawBitmap)
         return renderNormalizedFromRawBitmap(
@@ -721,7 +726,12 @@ internal fun Drawable.toImageBitmap(maxSizePx: Int): ImageBitmap {
     val height = (rawHeight * scale).toInt().coerceAtLeast(1)
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    setBounds(0, 0, canvas.width, canvas.height)
-    draw(canvas)
+    val prevBounds = Rect(bounds)
+    try {
+        setBounds(0, 0, canvas.width, canvas.height)
+        draw(canvas)
+    } finally {
+        bounds = prevBounds
+    }
     return bitmap.asImageBitmap()
 }

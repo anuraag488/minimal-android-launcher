@@ -3,7 +3,8 @@ package com.anu.launcher.service
 import com.anu.launcher.model.NotificationFlagFilter
 import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationTextMatchMode
-import java.util.Calendar
+import java.time.Instant
+import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 
 data class NotificationRuleDisplayResult(
@@ -135,8 +136,8 @@ object NotificationRuleEngine {
     }
 
     private fun isWithinTimeWindow(startMin: Int, endMin: Int, nowMillis: Long): Boolean {
-        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
-        val currentMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val localTime = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault()).toLocalTime()
+        val currentMin = localTime.hour * 60 + localTime.minute
         val s = startMin.coerceIn(0, 1439)
         val e = endMin.coerceIn(0, 1439)
         return if (s <= e) {

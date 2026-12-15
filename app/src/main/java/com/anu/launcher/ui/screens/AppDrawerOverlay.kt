@@ -390,6 +390,11 @@ fun AppDrawerOverlay(
         }
         prevAzLetter = selectedAzLetter
     }
+    LaunchedEffect(filterMode, state.settings.drawerSortMode) {
+        if (gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0) {
+            gridState.scrollToItem(0)
+        }
+    }
 
     val density = LocalDensity.current
     val closeGridDragThresholdPx = with(density) { 72.dp.toPx() }
@@ -1486,7 +1491,6 @@ private fun DrawerTopHeaderSection(
                 sortMode = sortMode,
                 onSelectSortMode = onSelectSortMode,
                 isAtTop = true,
-                compact = isEmbeddedWidget,
                 onOverflowExpandedChange = { expanded -> if (expanded) keyboardController?.hide(); chrome.overflowMenuExpanded = expanded },
                 onCreateDrawerFolder = onCreateDrawerFolder,
                 isEditLocked = state.settings.lockLayoutEditing,
@@ -1661,7 +1665,6 @@ private fun DrawerAzPadControlCluster(
             sortMode = sortMode,
             onSelectSortMode = onSelectSortMode,
             isAtTop = isAtTop,
-            compact = isEmbeddedWidget,
             onOverflowExpandedChange = { expanded -> if (expanded) keyboardController?.hide(); chrome.overflowMenuExpanded = expanded },
             onCreateDrawerFolder = onCreateDrawerFolder,
             isEditLocked = state.settings.lockLayoutEditing,
@@ -1941,7 +1944,6 @@ private fun DrawerBottomControlsSection(
                     sortMode = sortMode,
                     onSelectSortMode = onSelectSortMode,
                     isAtTop = false,
-                    compact = isEmbeddedWidget,
                     onOverflowExpandedChange = { expanded -> if (expanded) keyboardController?.hide(); chrome.overflowMenuExpanded = expanded },
                     onCreateDrawerFolder = onCreateDrawerFolder,
                     isEditLocked = state.settings.lockLayoutEditing,

@@ -276,6 +276,7 @@ object WallpaperBlurRepository {
                 mutableCopy
             }
         }.onFailure { err ->
+            if (!mutableCopy.isRecycled) mutableCopy.recycle()
             LauncherLogger.w(TAG, "Failed to blur wallpaper bitmap", err)
         }.getOrNull() ?: return@withContext null to WallpaperBlurStatus.UNAVAILABLE
 

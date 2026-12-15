@@ -622,22 +622,7 @@ private fun quickHubTileUsageScore(
     is QuickHubTileItem.AppTile -> state.appUsageStats[tile.app.key]?.effectiveScore(nowMs) ?: 0.0
     is QuickHubTileItem.ShortcutTile -> state.appUsageStats[MostUsedKeys.forShortcut(tile.shortcut.id)]?.effectiveScore(nowMs) ?: 0.0
     is QuickHubTileItem.ContactTile -> state.appUsageStats[MostUsedKeys.forContact(tile.contact.lookupKey)]?.effectiveScore(nowMs) ?: 0.0
-    is QuickHubTileItem.FolderTile -> {
-        var best = 0.0
-        tile.folder.appKeys.forEach { ak ->
-            val s = state.appUsageStats[ak]?.effectiveScore(nowMs) ?: 0.0
-            if (s > best) best = s
-        }
-        tile.folder.shortcutIds.forEach { sid ->
-            val s = state.appUsageStats[MostUsedKeys.forShortcut(sid)]?.effectiveScore(nowMs) ?: 0.0
-            if (s > best) best = s
-        }
-        tile.folder.contactLookupKeys.forEach { lk ->
-            val s = state.appUsageStats[MostUsedKeys.forContact(lk)]?.effectiveScore(nowMs) ?: 0.0
-            if (s > best) best = s
-        }
-        best
-    }
+    is QuickHubTileItem.FolderTile -> state.folderUsageScoreRecursive(tile.folder.id, nowMs)
 }
 
 internal fun resolveAllQuickHubContainers(
@@ -699,11 +684,26 @@ internal fun buildNotificationCardAzPadRows(
     state: LauncherState,
     allApps: List<AppInfo>
 ): List<List<DrawerAzPadCell>> {
+    val shortcutIds = LinkedHashSet<String>().apply {
+        addAll(state.drawerShortcutIds)
+        state.folders.values.forEach { addAll(it.shortcutIds) }
+    }
+    val contactKeys = LinkedHashSet<String>().apply {
+        addAll(state.drawerContactLookupKeys)
+        state.folders.values.forEach { addAll(it.contactLookupKeys) }
+    }
     val labels = buildList {
-        allApps.forEach { add(it.label) }
-        state.drawerFolderIds.forEach { fid -> state.folders[fid]?.name?.let { add(it) } }
-        state.drawerShortcutIds.forEach { sid -> state.pinnedShortcuts[sid]?.label?.let { add(it) } }
-        state.drawerContactLookupKeys.forEach { lk -> state.cachedContacts[lk]?.displayName?.let { add(it) } }
+        allApps.forEach { if (!state.isAppHiddenInDrawer(it.key)) add(it.label) }
+        shortcutIds.forEach { sid ->
+            if (!state.isShortcutHiddenInDrawer(sid)) {
+                state.pinnedShortcuts[sid]?.label?.let { add(it) }
+            }
+        }
+        contactKeys.forEach { lk ->
+            if (!state.isContactHiddenInDrawer(lk)) {
+                state.cachedContacts[lk]?.displayName?.let { add(it) }
+            }
+        }
     }
     if (labels.isEmpty()) return emptyList()
     val presentLetters = BooleanArray(26)
@@ -1764,7 +1764,6 @@ internal fun NotificationCardFloatingSearchCluster(
                         DrawerSortButton(
                             sortMode = bridge.launcherState.settings.drawerSortMode,
                             isAtTop = false,
-                            compact = true,
                             expandedOverride = sortMenuExpanded,
                             onExpandedChange = { open ->
                                 sortMenuExpanded = open
@@ -1786,7 +1785,6 @@ internal fun NotificationCardFloatingSearchCluster(
                             addedItemsCount = bridge.addedItemsCount,
                             hiddenItemsCount = bridge.hiddenItemsCount,
                             isAtTop = false,
-                            compact = true,
                             expandedOverride = filterMenuExpanded,
                             onExpandedChange = { open ->
                                 filterMenuExpanded = open
@@ -1856,7 +1854,6 @@ internal fun NotificationCardFloatingSearchCluster(
                                 onWidgetOptionsClick()
                             },
                             isAtTop = false,
-                            compact = true,
                             highlighted = isBtnHovered,
                             modifier = trackModifier
                         )

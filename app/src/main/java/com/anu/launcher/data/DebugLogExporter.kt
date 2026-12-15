@@ -121,9 +121,7 @@ object DebugLogExporter {
             appendLine("Brand: ${Build.BRAND}")
             appendLine("Model: ${Build.MODEL} (${Build.DEVICE})")
             appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                appendLine("Security patch: ${Build.VERSION.SECURITY_PATCH}")
-            }
+            appendLine("Security patch: ${Build.VERSION.SECURITY_PATCH}")
             appendLine("Build display: ${Build.DISPLAY}")
             appendLine("Screen: ${cfg.screenWidthDp}x${cfg.screenHeightDp}dp (${dm.widthPixels}x${dm.heightPixels}px, density=${dm.density})")
             appendLine("System night mode: $nightMode")

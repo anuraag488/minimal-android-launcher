@@ -699,43 +699,15 @@ fun NotificationCardContainerEditorDialog(
                                             manualTokens = if (it) (manualTokens + tok).distinct() else manualTokens - tok
                                         }
                                     )
-                                    val iconShape = launcherState.settings.iconShape
-                                    when {
-                                        tok.startsWith("app:") -> appsByKey[tok.removePrefix("app:")]?.let { app ->
-                                            AppIconImage(app = app, size = 22.dp, iconShape = iconShape)
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                        }
-                                        tok.startsWith("shortcut:") -> launcherState.pinnedShortcuts[tok.removePrefix("shortcut:")]?.let { sc ->
-                                            PinnedShortcutIcon(
-                                                shortcut = sc,
-                                                icon = shortcutIcons[sc.id],
-                                                parentAppIcon = appIconByPackage[sc.packageName],
-                                                size = 22.dp,
-                                                iconShape = iconShape
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                        }
-                                        tok.startsWith("contact:") -> launcherState.cachedContacts[tok.removePrefix("contact:")]?.let { c ->
-                                            ContactAvatarIcon(
-                                                displayName = c.displayName,
-                                                photo = cachedContactPhotos[c.lookupKey],
-                                                size = 22.dp,
-                                                iconShape = iconShape,
-                                                showBadge = false
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                        }
-                                        tok.startsWith("folder:") -> launcherState.resolveFolder(tok.removePrefix("folder:"), appsByKey.keys, notifiedAppKeys = notifiedAppKeys)?.let { f ->
-                                            FolderPreviewIcon(
-                                                folder = f,
-                                                appsByKey = appsByKey,
-                                                isLinked = false,
-                                                size = 22.dp,
-                                                iconShape = iconShape
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                        }
-                                    }
+                                    ContainerTokenSmallIcon(
+                                        token = tok,
+                                        launcherState = launcherState,
+                                        appsByKey = appsByKey,
+                                        appIconByPackage = appIconByPackage,
+                                        shortcutIcons = shortcutIcons,
+                                        cachedContactPhotos = cachedContactPhotos,
+                                        iconSize = 22.dp
+                                    )
                                     Text(
                                         text = lbl,
                                         style = MaterialTheme.typography.bodySmall,
@@ -1554,7 +1526,7 @@ fun NotificationCardContainerEditorDialog(
                                 columns = columns,
                                 maxItems = maxItems,
                                 showHeader = showHeader,
-                                manualItemTokens = manualTokens,
+                                manualItemTokens = if (NotificationCardContainerSource.MANUAL in selectedSources) manualTokens else emptyList(),
                                 sortMode = sortMode,
                                 customItemOrder = customItemOrder,
                                 excludeShownAbove = excludeShownAbove,
@@ -1624,12 +1596,13 @@ private fun ContainerTokenSmallIcon(
     appsByKey: Map<String, AppInfo>,
     appIconByPackage: Map<String, ImageBitmap?>,
     shortcutIcons: Map<String, ImageBitmap?>,
-    cachedContactPhotos: Map<String, ImageBitmap?>
+    cachedContactPhotos: Map<String, ImageBitmap?>,
+    iconSize: androidx.compose.ui.unit.Dp = 20.dp
 ) {
     val iconShape = launcherState.settings.iconShape
     when {
         token.startsWith("app:") -> appsByKey[token.removePrefix("app:")]?.let { app ->
-            AppIconImage(app = app, size = 20.dp, iconShape = iconShape)
+            AppIconImage(app = app, size = iconSize, iconShape = iconShape)
             Spacer(modifier = Modifier.width(8.dp))
         }
         token.startsWith("shortcut:") -> launcherState.pinnedShortcuts[token.removePrefix("shortcut:")]?.let { sc ->
@@ -1637,7 +1610,7 @@ private fun ContainerTokenSmallIcon(
                 shortcut = sc,
                 icon = shortcutIcons[sc.id],
                 parentAppIcon = appIconByPackage[sc.packageName],
-                size = 20.dp,
+                size = iconSize,
                 iconShape = iconShape
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -1646,7 +1619,7 @@ private fun ContainerTokenSmallIcon(
             ContactAvatarIcon(
                 displayName = c.displayName,
                 photo = cachedContactPhotos[c.lookupKey],
-                size = 20.dp,
+                size = iconSize,
                 iconShape = iconShape,
                 showBadge = false
             )
@@ -1657,7 +1630,7 @@ private fun ContainerTokenSmallIcon(
                 folder = f,
                 appsByKey = appsByKey,
                 isLinked = false,
-                size = 20.dp,
+                size = iconSize,
                 iconShape = iconShape
             )
             Spacer(modifier = Modifier.width(8.dp))

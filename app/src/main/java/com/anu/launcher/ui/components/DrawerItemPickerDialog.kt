@@ -30,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -194,7 +195,7 @@ fun DrawerItemPickerDialog(
         }
         knownDrawerContacts = currentSet
     }
-    var lastHandledAutoSelectTick by remember { mutableStateOf(autoSelectTokenEvent?.first ?: 0) }
+    var lastHandledAutoSelectTick by remember { mutableIntStateOf(autoSelectTokenEvent?.first ?: 0) }
     LaunchedEffect(autoSelectTokenEvent) {
         val ev = autoSelectTokenEvent ?: return@LaunchedEffect
         if (ev.first != lastHandledAutoSelectTick) {

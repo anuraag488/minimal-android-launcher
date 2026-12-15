@@ -12,7 +12,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.Icon
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.pager.PagerState
@@ -313,25 +312,13 @@ private fun LauncherPinConfirmDialogsHost(
             onConfirm = { dest ->
                 ui.pendingPinSearchShortcut = null
                 val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
-                when (dest) {
-                    is PinDestination.HomePageTarget -> {
-                        stateHolder.addPinnedShortcutToHome(pinned, dest.pageIndex)
-                        callbacks.onShowToast("Shortcut '${pinned.label}' added to Page ${dest.pageIndex + 1}")
-                    }
-                    is PinDestination.FolderTarget -> {
-                        stateHolder.addPinnedShortcutToFolder(pinned, dest.folderId)
-                        val fName = stateHolder.state.folders[dest.folderId]?.name ?: "folder"
-                        callbacks.onShowToast("Shortcut '${pinned.label}' added to $fName")
-                    }
-                    PinDestination.DrawerTarget -> {
-                        val (scId, added) = stateHolder.addPinnedShortcutToDrawerReturningId(pinned)
-                        ui.emitPickerAutoSelect("shortcut:$scId")
-                        callbacks.onShowToast(
-                            if (added) "Shortcut '${pinned.label}' added to App Drawer"
-                            else "'${pinned.label}' is already in App Drawer"
-                        )
-                    }
-                }
+                placeShortcutAtDestination(
+                    shortcut = pinned,
+                    dest = dest,
+                    ui = ui,
+                    stateHolder = stateHolder,
+                    onShowToast = callbacks.onShowToast
+                )
                 syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
             }
         )
@@ -432,25 +419,13 @@ private fun LauncherPinConfirmDialogsHost(
             onDismiss = { LegacyPinShortcutHub.consume() },
             onConfirm = { dest ->
                 LegacyPinShortcutHub.consume()
-                when (dest) {
-                    is PinDestination.HomePageTarget -> {
-                        stateHolder.addPinnedShortcutToHome(sc, dest.pageIndex)
-                        callbacks.onShowToast("Shortcut '${sc.label}' added to Home")
-                    }
-                    is PinDestination.FolderTarget -> {
-                        stateHolder.addPinnedShortcutToFolder(sc, dest.folderId)
-                        val fName = stateHolder.state.folders[dest.folderId]?.name ?: "folder"
-                        callbacks.onShowToast("Shortcut '${sc.label}' added to $fName")
-                    }
-                    PinDestination.DrawerTarget -> {
-                        val (scId, added) = stateHolder.addPinnedShortcutToDrawerReturningId(sc)
-                        ui.emitPickerAutoSelect("shortcut:$scId")
-                        callbacks.onShowToast(
-                            if (added) "Shortcut '${sc.label}' added to App Drawer"
-                            else "'${sc.label}' is already in App Drawer"
-                        )
-                    }
-                }
+                placeShortcutAtDestination(
+                    shortcut = sc,
+                    dest = dest,
+                    ui = ui,
+                    stateHolder = stateHolder,
+                    onShowToast = callbacks.onShowToast
+                )
             }
         )
     }
@@ -1697,26 +1672,13 @@ private fun LauncherItemPickerDialogsHost(
                 searchKeywords = "notification history log past dismissed alerts",
                 onSelect = {
                     ui.shortcutPickerDestination = null
-                    val histSc = LauncherBuiltinShortcuts.notificationHistoryShortcut()
-                    when (dest) {
-                        is PinDestination.HomePageTarget -> {
-                            stateHolder.addPinnedShortcutToHome(histSc, dest.pageIndex)
-                            callbacks.onShowToast("Notification History shortcut added to Page ${dest.pageIndex + 1}")
-                        }
-                        is PinDestination.FolderTarget -> {
-                            stateHolder.addPinnedShortcutToFolder(histSc, dest.folderId)
-                            val fName = launcherState.folders[dest.folderId]?.name ?: "folder"
-                            callbacks.onShowToast("Notification History shortcut added to $fName")
-                        }
-                        PinDestination.DrawerTarget -> {
-                            val (scId, added) = stateHolder.addPinnedShortcutToDrawerReturningId(histSc)
-                            ui.emitPickerAutoSelect("shortcut:$scId")
-                            callbacks.onShowToast(
-                                if (added) "Notification History shortcut added to App Drawer"
-                                else "Notification History shortcut is already in App Drawer"
-                            )
-                        }
-                    }
+                    placeShortcutAtDestination(
+                        shortcut = LauncherBuiltinShortcuts.notificationHistoryShortcut(),
+                        dest = dest,
+                        ui = ui,
+                        stateHolder = stateHolder,
+                        onShowToast = callbacks.onShowToast
+                    )
                 }
             )
         )
@@ -1732,25 +1694,13 @@ private fun LauncherItemPickerDialogsHost(
             onSelectAppShortcut = { item ->
                 ui.shortcutPickerDestination = null
                 val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
-                when (dest) {
-                    is PinDestination.HomePageTarget -> {
-                        stateHolder.addPinnedShortcutToHome(pinned, dest.pageIndex)
-                        callbacks.onShowToast("Shortcut '${pinned.label}' added to Page ${dest.pageIndex + 1}")
-                    }
-                    is PinDestination.FolderTarget -> {
-                        stateHolder.addPinnedShortcutToFolder(pinned, dest.folderId)
-                        val fName = launcherState.folders[dest.folderId]?.name ?: "folder"
-                        callbacks.onShowToast("Shortcut '${pinned.label}' added to $fName")
-                    }
-                    PinDestination.DrawerTarget -> {
-                        val (scId, added) = stateHolder.addPinnedShortcutToDrawerReturningId(pinned)
-                        ui.emitPickerAutoSelect("shortcut:$scId")
-                        callbacks.onShowToast(
-                            if (added) "Shortcut '${pinned.label}' added to App Drawer"
-                            else "'${pinned.label}' is already in App Drawer"
-                        )
-                    }
-                }
+                placeShortcutAtDestination(
+                    shortcut = pinned,
+                    dest = dest,
+                    ui = ui,
+                    stateHolder = stateHolder,
+                    onShowToast = callbacks.onShowToast
+                )
                 syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
             },
             onSelectCreateActivity = { item ->
@@ -1795,26 +1745,13 @@ private fun LauncherItemPickerDialogsHost(
                             .clip(androidx.compose.material3.MaterialTheme.shapes.small)
                             .clickable {
                                 ui.launcherActionPickerDestination = null
-                                val actionSc = LauncherBuiltinShortcuts.actionShortcut(action)
-                                when (dest) {
-                                    is PinDestination.HomePageTarget -> {
-                                        stateHolder.addPinnedShortcutToHome(actionSc, dest.pageIndex)
-                                        callbacks.onShowToast("${action.label} shortcut added to Page ${dest.pageIndex + 1}")
-                                    }
-                                    is PinDestination.FolderTarget -> {
-                                        stateHolder.addPinnedShortcutToFolder(actionSc, dest.folderId)
-                                        val fName = launcherState.folders[dest.folderId]?.name ?: "folder"
-                                        callbacks.onShowToast("${action.label} shortcut added to $fName")
-                                    }
-                                    PinDestination.DrawerTarget -> {
-                                        val (scId, added) = stateHolder.addPinnedShortcutToDrawerReturningId(actionSc)
-                                        ui.emitPickerAutoSelect("shortcut:$scId")
-                                        callbacks.onShowToast(
-                                            if (added) "${action.label} shortcut added to App Drawer"
-                                            else "${action.label} shortcut is already in App Drawer"
-                                        )
-                                    }
-                                }
+                                placeShortcutAtDestination(
+                                    shortcut = LauncherBuiltinShortcuts.actionShortcut(action),
+                                    dest = dest,
+                                    ui = ui,
+                                    stateHolder = stateHolder,
+                                    onShowToast = callbacks.onShowToast
+                                )
                             }
                             .padding(horizontal = 8.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1900,5 +1837,33 @@ private fun LauncherItemPickerDialogsHost(
                 }
             }
         )
+    }
+}
+
+private fun placeShortcutAtDestination(
+    shortcut: com.anu.launcher.model.PinnedShortcut,
+    dest: PinDestination,
+    ui: LauncherUiState,
+    stateHolder: LauncherStateHolder,
+    onShowToast: (String) -> Unit
+) {
+    when (dest) {
+        is PinDestination.HomePageTarget -> {
+            stateHolder.addPinnedShortcutToHome(shortcut, dest.pageIndex)
+            onShowToast("Shortcut '${shortcut.label}' added to Page ${dest.pageIndex + 1}")
+        }
+        is PinDestination.FolderTarget -> {
+            stateHolder.addPinnedShortcutToFolder(shortcut, dest.folderId)
+            val fName = stateHolder.state.folders[dest.folderId]?.name ?: "folder"
+            onShowToast("Shortcut '${shortcut.label}' added to $fName")
+        }
+        PinDestination.DrawerTarget -> {
+            val (scId, added) = stateHolder.addPinnedShortcutToDrawerReturningId(shortcut)
+            ui.emitPickerAutoSelect("shortcut:$scId")
+            onShowToast(
+                if (added) "Shortcut '${shortcut.label}' added to App Drawer"
+                else "'${shortcut.label}' is already in App Drawer"
+            )
+        }
     }
 }

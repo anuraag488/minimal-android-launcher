@@ -1203,9 +1203,12 @@ internal fun LauncherRoot(
     val notifCardAzPadRows = remember(
         anyNotifCardHasSearch,
         ui.allApps,
-        launcherState.drawerFolderIds,
+        launcherState.folders,
+        launcherState.pinnedShortcuts,
+        launcherState.cachedContacts,
         launcherState.drawerShortcutIds,
-        launcherState.drawerContactLookupKeys
+        launcherState.drawerContactLookupKeys,
+        launcherState.hiddenDrawerItemKeys
     ) {
         if (!anyNotifCardHasSearch) {
             emptyList()

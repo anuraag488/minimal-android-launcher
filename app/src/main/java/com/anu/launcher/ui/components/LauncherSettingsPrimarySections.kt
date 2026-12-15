@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -459,6 +460,8 @@ internal fun ThemeAndSystemBarsSettingsSection(
             settings.themeAccent != themeDefaults.themeAccent ||
             settings.themeContrast != themeDefaults.themeContrast ||
             settings.themeSurfaceTint != themeDefaults.themeSurfaceTint ||
+            settings.themeMotionStyle != themeDefaults.themeMotionStyle ||
+            settings.themeFontStyle != themeDefaults.themeFontStyle ||
             settings.surfaceOpacityPercent != themeDefaults.surfaceOpacityPercent ||
             settings.glassBlurRadiusDp != themeDefaults.glassBlurRadiusDp ||
             settings.notificationCornerRadiusDp != themeDefaults.notificationCornerRadiusDp ||
@@ -1128,6 +1131,7 @@ internal fun AppDrawerSettingsSection(
         }
         Spacer(modifier = Modifier.height(6.dp))
         val haptic = LocalHapticFeedback.current
+        val sectionRowGapPx = with(LocalDensity.current) { 6.dp.toPx() }
         var localOrder by remember(orderedDrawerSections) { mutableStateOf(orderedDrawerSections) }
         var draggingSection by remember { mutableStateOf<DrawerSectionOption?>(null) }
         var dragOffsetY by remember { mutableFloatStateOf(0f) }
@@ -1185,7 +1189,7 @@ internal fun AppDrawerSettingsSection(
                                     onDrag = { change, dragAmount ->
                                         change.consume()
                                         dragOffsetY += dragAmount.y
-                                        val stepPx = (sectionRowHeightPx + 12).coerceAtLeast(44).toFloat()
+                                        val stepPx = (sectionRowHeightPx + sectionRowGapPx).coerceAtLeast(44f)
                                         val curIdx = localOrder.indexOf(section)
                                         if (curIdx >= 0) {
                                             if (dragOffsetY > stepPx * 0.52f && curIdx < localOrder.lastIndex) {

@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -861,8 +862,8 @@ private fun SmartHubWidgetEditorDialog(
     var title by remember(widget.id) { mutableStateOf(widget.title) }
     var slots by remember(widget.id, widget.slots) { mutableStateOf(widget.slots) }
     var dynamicCanvasHeight by remember(widget.id) { mutableStateOf(widget.dynamicCanvasHeight) }
-    var gridColumns by remember(widget.id) { mutableStateOf(widget.gridColumns) }
-    var gridRows by remember(widget.id) { mutableStateOf(widget.gridRows) }
+    var gridColumns by remember(widget.id) { mutableIntStateOf(widget.gridColumns) }
+    var gridRows by remember(widget.id) { mutableIntStateOf(widget.gridRows) }
     var showHeader by remember(widget.id) { mutableStateOf(widget.showHeader) }
     var autoCollapse by remember(widget.id) { mutableStateOf(widget.autoCollapse && widget.showHeader) }
     var zeroPadding by remember(widget.id) { mutableStateOf(widget.removePadding == true) }

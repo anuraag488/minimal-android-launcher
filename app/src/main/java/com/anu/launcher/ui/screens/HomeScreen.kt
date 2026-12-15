@@ -1385,6 +1385,7 @@ private fun DraggableHomeTile(
     val latestEnd by rememberUpdatedState(onEndDrag)
     val latestCancel by rememberUpdatedState(onCancelDrag)
     val latestBoundsChanged by rememberUpdatedState(onBoundsChanged)
+    val latestDisposeBounds by rememberUpdatedState(onDisposeBounds)
 
     DisposableEffect(boundsKey) {
         posHolder.lastBounds = null
@@ -1392,7 +1393,7 @@ private fun DraggableHomeTile(
             posHolder.lastBounds = bounds
             latestBoundsChanged(bounds)
         }
-        onDispose { onDisposeBounds() }
+        onDispose { latestDisposeBounds() }
     }
 
     Column(

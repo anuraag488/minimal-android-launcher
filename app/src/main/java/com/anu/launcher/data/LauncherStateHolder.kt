@@ -178,11 +178,23 @@ class LauncherStateHolder(
         pruneEmptyPages: Boolean = false,
         transform: (LauncherState) -> LauncherState
     ) {
-        val transformed = transform(state)
+        val previousState = state
+        val transformed = transform(previousState)
         var next = pruneOrphanPinnedShortcuts(transformed)
+        if (previousState.pinnedShortcuts.isNotEmpty()) {
+            previousState.pinnedShortcuts.forEach { (scId, sc) ->
+                if (scId !in next.pinnedShortcuts && sc.popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    safeDeleteWidgetId(sc.popupWidgetId)
+                }
+            }
+        }
         if (next.pinnedShortcuts.size < transformed.pinnedShortcuts.size) {
             transformed.pinnedShortcuts.forEach { (scId, sc) ->
-                if (scId !in next.pinnedShortcuts && sc.popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                if (
+                    scId !in previousState.pinnedShortcuts &&
+                    scId !in next.pinnedShortcuts &&
+                    sc.popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID
+                ) {
                     safeDeleteWidgetId(sc.popupWidgetId)
                 }
             }
@@ -1271,6 +1283,9 @@ class LauncherStateHolder(
         val nextCols = (gridColumns ?: hw.gridColumns).coerceIn(SmartHubCanvasConfig.MIN_COLUMNS, SmartHubCanvasConfig.MAX_COLUMNS)
         val nextRows = (gridRows ?: hw.gridRows).coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
         val nextCellH = (cellHeightDp ?: hw.cellHeightDp).coerceIn(SmartHubCanvasConfig.MIN_CELL_HEIGHT_DP, SmartHubCanvasConfig.MAX_CELL_HEIGHT_DP)
+        if (nextCols == hw.gridColumns && nextRows == hw.gridRows && nextCellH == hw.cellHeightDp) {
+            return true
+        }
         val nextSubCols = nextCols * SmartHubCanvasConfig.SUBGRID_SCALE
         val nextSubRows = nextRows * SmartHubCanvasConfig.SUBGRID_SCALE
         val allRects = hw.slots.map { it.gridRect() } + hw.canvasIcons.map { it.gridRect() }

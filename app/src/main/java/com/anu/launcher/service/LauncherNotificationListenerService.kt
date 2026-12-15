@@ -637,8 +637,11 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         pendingPostedByKey.clear()
         pendingRemovedKeys.clear()
         pendingMediaKeys.clear()
-        rawActiveByKey.clear()
-        parsedByKey.clear()
+        val handlerToClear = syncHandler
+        handlerToClear?.post {
+            rawActiveByKey.clear()
+            parsedByKey.clear()
+        }
         initialSyncDone = false
         isHydrationInProgress = false
         syncHandler = null

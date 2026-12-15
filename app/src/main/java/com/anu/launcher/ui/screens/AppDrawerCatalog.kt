@@ -22,7 +22,6 @@ import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedConfig
 import com.anu.launcher.model.RecentSearchConfig
-import com.anu.launcher.model.RecentSearchStyleOption
 import com.anu.launcher.model.MostUsedEntry
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchItem
@@ -154,7 +153,6 @@ internal class AppDrawerCatalogData(
 
 internal class AppDrawerAzData(
     val activeOrderedSections: List<DrawerSectionOption>,
-    val restStartIndex: Int,
     val azRailEntries: List<DrawerAzEntry>,
     val azFilterResult: AzLetterFilterResult?,
     val showAzRail: Boolean,
@@ -954,46 +952,9 @@ internal fun rememberAppDrawerAzData(
         }
     }
 
-    // Compute exact flat LazyVerticalGrid index where restUnifiedTiles starts
-    val restStartIndex = remember(
-        activeOrderedSections,
-        pinnedDrawerTiles.size,
-        resolvedRecentSearches.size,
-        state.settings.recentSearchStyle,
-        drawerFolders.size,
-        notifiedDrawerApps.size,
-        mostUsedTiles.size,
-        restUnifiedTiles.size,
-        showSections
-    ) {
-        var idx = 0
-        for ((sectionPos, section) in activeOrderedSections.withIndex()) {
-            if (section == DrawerSectionOption.OTHER_APPS) {
-                if (showSections) idx += 1 // header_all_apps
-                break
-            }
-            if (showSections) idx += 1
-            idx += when (section) {
-                DrawerSectionOption.PINNED -> pinnedDrawerTiles.size
-                DrawerSectionOption.FOLDERS -> drawerFolders.size
-                DrawerSectionOption.NOTIFICATIONS -> notifiedDrawerApps.size
-                DrawerSectionOption.MOST_USED -> mostUsedTiles.size
-                DrawerSectionOption.RECENT_SEARCHES -> if (state.settings.recentSearchStyle == RecentSearchStyleOption.ICON_GRID) {
-                    resolvedRecentSearches.size
-                } else {
-                    1
-                }
-                DrawerSectionOption.OTHER_APPS -> 0
-            }
-            if (showSections && sectionPos < activeOrderedSections.lastIndex) {
-                idx += 1 // divider
-            }
-        }
-        idx
-    }
-
     // Complete A–Z catalog: includes ALL installed apps (even those inside folders/Home) plus
     // shortcuts & contacts from the Drawer and from inside folders (including nested folders).
+    // Also populated when a letter is chosen from Smart Hub's floating A–Z pad even if Drawer rail is Off.
     val azCatalogTiles = remember(
         allApps,
         state.folders,
@@ -1006,9 +967,11 @@ internal fun rememberAppDrawerAzData(
         manuallyHiddenContactKeys,
         isSearching,
         filterMode,
-        azRailPosition
+        azRailPosition,
+        selectedAzLetter
     ) {
-        if (azRailPosition == DrawerAzRailPosition.OFF || isSearching || filterMode != DrawerFilterMode.ALL) {
+        val needsAzCatalog = azRailPosition != DrawerAzRailPosition.OFF || selectedAzLetter != null
+        if (!needsAzCatalog || isSearching || filterMode != DrawerFilterMode.ALL) {
             emptyList()
         } else {
             val shortcutIds = LinkedHashSet<String>().apply {
@@ -1234,7 +1197,6 @@ internal fun rememberAppDrawerAzData(
 
     return AppDrawerAzData(
         activeOrderedSections = activeOrderedSections,
-        restStartIndex = restStartIndex,
         azRailEntries = azRailEntries,
         azFilterResult = azFilterResult,
         showAzRail = showAzRail,

@@ -43,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1997,6 +1998,7 @@ fun ReorderPinnedDrawerItemsDialog(
 ) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
+    val rowGapPx = with(LocalDensity.current) { 6.dp.toPx() }
     val resolvedRows = remember(orderedTokens, appsByKey, pinnedShortcuts) {
         orderedTokens.mapNotNull { token ->
             val appKey = DrawerPinnedItemKeys.appKeyFrom(token)
@@ -2134,7 +2136,7 @@ fun ReorderPinnedDrawerItemsDialog(
                                             onDrag = { change, dragAmount ->
                                                 change.consume()
                                                 dragOffsetY += dragAmount.y
-                                                val stepPx = (rowHeightPx + 12).coerceAtLeast(48).toFloat()
+                                                val stepPx = (rowHeightPx + rowGapPx).coerceAtLeast(48f)
                                                 val curIdx = localTokens.indexOf(token)
                                                 if (curIdx >= 0) {
                                                     if (dragOffsetY > stepPx * 0.55f && curIdx < localTokens.lastIndex) {

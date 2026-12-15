@@ -17,11 +17,9 @@ import com.anu.launcher.data.CalendarRepository
 import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.WeatherRepository
 import com.anu.launcher.data.WeatherUiState
+import androidx.compose.runtime.mutableLongStateOf
 import com.anu.launcher.data.LauncherStateHolder
-import com.anu.launcher.data.toShapedIconBitmap
-import com.anu.launcher.model.CreateShortcutActivityItem
 import com.anu.launcher.model.HomeItem
-import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -146,7 +144,7 @@ internal fun LauncherDataEffects(
     val weatherFetchScope = rememberCoroutineScope()
     var activeWeatherDeferred by remember { mutableStateOf<Deferred<WeatherUiState>?>(null) }
     var activeWeatherKey by remember { mutableStateOf<Any?>(null) }
-    var activeWeatherToken by remember { mutableStateOf(0L) }
+    var activeWeatherToken by remember { mutableLongStateOf(0L) }
     LaunchedEffect(
         isActivityStarted,
         hasNotificationCardOnHome,
@@ -436,7 +434,7 @@ internal fun LauncherDataEffects(
                     reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
                     normalizeIconSizes = launcherState.settings.normalizeIconSizes
                 )
-                val createSc = loadCreateShortcutsForPackage(
+                val createSc = AppRepository.loadCreateShortcutsForPackage(
                     context = context,
                     packageName = target.app.packageName,
                     iconShape = launcherState.settings.iconShape,
@@ -518,39 +516,4 @@ internal fun LauncherDataEffects(
     }
 }
 
-private fun loadCreateShortcutsForPackage(
-    context: Context,
-    packageName: String,
-    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
-    reshapeLegacyIcons: Boolean = false,
-    normalizeIconSizes: Boolean = true
-): List<CreateShortcutActivityItem> {
-    if (packageName.isBlank()) return emptyList()
-    val pm = context.packageManager
-    val queryIntent = Intent(Intent.ACTION_CREATE_SHORTCUT).setPackage(packageName)
-    val resolved = runCatching { pm.queryIntentActivities(queryIntent, 0) }.getOrDefault(emptyList())
-    if (resolved.isEmpty()) return emptyList()
-    val appName = runCatching {
-        pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
-    }.getOrDefault(packageName)
-    return resolved.mapNotNull { ri ->
-        val actInfo = ri.activityInfo ?: return@mapNotNull null
-        if (!actInfo.exported) return@mapNotNull null
-        val label = runCatching { ri.loadLabel(pm).toString().trim() }.getOrDefault("").ifEmpty { appName }
-        val icon = runCatching {
-            ri.loadIcon(pm).toShapedIconBitmap(
-                sizePx = 96,
-                iconShape = iconShape,
-                reshapeLegacy = reshapeLegacyIcons,
-                normalizeSize = normalizeIconSizes
-            )
-        }.getOrNull()
-        CreateShortcutActivityItem(
-            label = label,
-            appName = appName,
-            packageName = actInfo.packageName,
-            activityName = actInfo.name,
-            icon = icon
-        )
-    }.sortedBy { it.label.lowercase() }
-}
+

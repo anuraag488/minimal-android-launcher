@@ -79,10 +79,14 @@ internal fun LauncherStateHolder.removeHomePageImpl(pageIndex: Int, removeConten
                     deletedFolderIds = foldersToDelete
                 )
             }
-            val removedShortcutIds = targetPage.items
-                .filterIsInstance<HomeItem.PinnedShortcutRef>()
-                .map { it.shortcutId }
-                .distinct()
+            val removedShortcutIds = buildList {
+                targetPage.items
+                    .filterIsInstance<HomeItem.PinnedShortcutRef>()
+                    .forEach { add(it.shortcutId) }
+                foldersToDelete.forEach { delId ->
+                    current.folders[delId]?.shortcutIds?.forEach { add(it) }
+                }
+            }.distinct()
             if (removedShortcutIds.isNotEmpty()) {
                 val orphanShortcutIds = removedShortcutIds
                     .filterTo(HashSet()) { sid -> !isShortcutPinnedAnywhere(cleaned, sid) }

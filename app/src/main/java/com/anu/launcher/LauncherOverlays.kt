@@ -1304,21 +1304,10 @@ private fun LauncherInWindowOverlaysPart3(
             ui.widgetMenuTargetId = null
         } else {
             val anchor = remember(targetId) {
-                val widgetBounds = ui.homeTileBounds["$currentPageIndex:$targetId"]
-                val touch = ui.lastTouchRootPos
-                when {
-                    touch != null && widgetBounds != null -> {
-                        val cx = touch.x.coerceIn(widgetBounds.left, widgetBounds.right)
-                        val cy = touch.y.coerceIn(widgetBounds.top, widgetBounds.bottom)
-                        Rect(cx - 24f, cy - 24f, cx + 24f, cy + 24f)
-                    }
-                    touch != null -> Rect(touch.x - 24f, touch.y - 24f, touch.x + 24f, touch.y + 24f)
-                    widgetBounds != null -> {
-                        val c = widgetBounds.center
-                        Rect(c.x - 24f, c.y - 24f, c.x + 24f, c.y + 24f)
-                    }
-                    else -> null
-                }
+                resolveWidgetPopupAnchor(
+                    widgetBounds = ui.homeTileBounds["$currentPageIndex:$targetId"],
+                    touch = ui.lastTouchRootPos
+                )
             }
             val spanSub = "${HomeGridConfig.formatSubSpan(item.colSpan)}×${HomeGridConfig.formatSubSpan(item.rowSpan)} cells"
             when (item) {
@@ -1342,27 +1331,13 @@ private fun LauncherInWindowOverlaysPart3(
                     }
                     val widgetPkg = info?.provider?.packageName
                         ?: item.providerComponent?.substringBefore('/')?.takeIf { it.isNotBlank() }
-                    val parentWidgetApp = remember(widgetPkg, appsByKey) {
-                        widgetPkg?.let { pkg -> appsByKey.values.firstOrNull { it.packageName == pkg } }
-                    }
-                    val fallbackWidgetLaunchIntent = remember(widgetPkg, parentWidgetApp) {
-                        if (parentWidgetApp == null && !widgetPkg.isNullOrBlank()) {
-                            runCatching { context.packageManager.getLaunchIntentForPackage(widgetPkg) }.getOrNull()
-                        } else {
-                            null
-                        }
-                    }
-                    val openWidgetAppLabel = remember(parentWidgetApp, fallbackWidgetLaunchIntent, widgetPkg) {
-                        when {
-                            parentWidgetApp != null -> "Open ${parentWidgetApp.label}"
-                            fallbackWidgetLaunchIntent != null && !widgetPkg.isNullOrBlank() -> runCatching {
-                                val pm = context.packageManager
-                                val appLabel = pm.getApplicationLabel(pm.getApplicationInfo(widgetPkg, 0)).toString()
-                                "Open $appLabel"
-                            }.getOrDefault("Open app")
-                            else -> null
-                        }
-                    }
+                    val (openWidgetAppLabel, onOpenWidgetApp) = rememberWidgetParentAppAction(
+                        widgetPkg = widgetPkg,
+                        appsByKey = appsByKey,
+                        context = context,
+                        stateHolder = stateHolder,
+                        callbacks = callbacks
+                    )
                     WidgetOptionsOverlay(
                         title = label,
                         spanSubtitle = spanSub,
@@ -1371,20 +1346,7 @@ private fun LauncherInWindowOverlaysPart3(
                         isZeroPadding = effectivePad == 0,
                         onDismiss = { ui.widgetMenuTargetId = null },
                         openAppLabel = openWidgetAppLabel,
-                        onOpenApp = when {
-                            parentWidgetApp != null -> {
-                                {
-                                    stateHolder.recordAppLaunch(parentWidgetApp.key)
-                                    callbacks.onLaunchApp(parentWidgetApp)
-                                }
-                            }
-                            fallbackWidgetLaunchIntent != null -> {
-                                {
-                                    runCatching { context.startActivity(fallbackWidgetLaunchIntent) }
-                                }
-                            }
-                            else -> null
-                        },
+                        onOpenApp = onOpenWidgetApp,
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
                         onWidgetSettings = if (hasConfigure) {
                             { callbacks.onOpenWidgetSettings(item.appWidgetId) }
@@ -1631,21 +1593,10 @@ private fun LauncherInWindowOverlaysPart3(
             ui.canvasWidgetMenuTarget = null
         } else {
             val anchor = remember(target.containerId, target.slotId, target.anchorRect) {
-                val widgetBounds = target.anchorRect
-                val touch = ui.lastTouchRootPos
-                when {
-                    touch != null && widgetBounds != null -> {
-                        val cx = touch.x.coerceIn(widgetBounds.left, widgetBounds.right)
-                        val cy = touch.y.coerceIn(widgetBounds.top, widgetBounds.bottom)
-                        Rect(cx - 24f, cy - 24f, cx + 24f, cy + 24f)
-                    }
-                    touch != null -> Rect(touch.x - 24f, touch.y - 24f, touch.x + 24f, touch.y + 24f)
-                    widgetBounds != null -> {
-                        val c = widgetBounds.center
-                        Rect(c.x - 24f, c.y - 24f, c.x + 24f, c.y + 24f)
-                    }
-                    else -> null
-                }
+                resolveWidgetPopupAnchor(
+                    widgetBounds = target.anchorRect,
+                    touch = ui.lastTouchRootPos
+                )
             }
             val info = remember(slot.appWidgetId) {
                 if (slot.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) null
@@ -1667,27 +1618,13 @@ private fun LauncherInWindowOverlaysPart3(
             }
             val widgetPkg = info?.provider?.packageName
                 ?: slot.providerComponent?.substringBefore('/')?.takeIf { it.isNotBlank() }
-            val parentWidgetApp = remember(widgetPkg, appsByKey) {
-                widgetPkg?.let { pkg -> appsByKey.values.firstOrNull { it.packageName == pkg } }
-            }
-            val fallbackWidgetLaunchIntent = remember(widgetPkg, parentWidgetApp) {
-                if (parentWidgetApp == null && !widgetPkg.isNullOrBlank()) {
-                    runCatching { context.packageManager.getLaunchIntentForPackage(widgetPkg) }.getOrNull()
-                } else {
-                    null
-                }
-            }
-            val openWidgetAppLabel = remember(parentWidgetApp, fallbackWidgetLaunchIntent, widgetPkg) {
-                when {
-                    parentWidgetApp != null -> "Open ${parentWidgetApp.label}"
-                    fallbackWidgetLaunchIntent != null && !widgetPkg.isNullOrBlank() -> runCatching {
-                        val pm = context.packageManager
-                        val appLabel = pm.getApplicationLabel(pm.getApplicationInfo(widgetPkg, 0)).toString()
-                        "Open $appLabel"
-                    }.getOrDefault("Open app")
-                    else -> null
-                }
-            }
+            val (openWidgetAppLabel, onOpenWidgetApp) = rememberWidgetParentAppAction(
+                widgetPkg = widgetPkg,
+                appsByKey = appsByKey,
+                context = context,
+                stateHolder = stateHolder,
+                callbacks = callbacks
+            )
             val spanSub = "${HomeGridConfig.formatSubSpan(slot.colSpan)}×${HomeGridConfig.formatSubSpan(slot.rowSpan)} cells • ${canvas.title}"
             WidgetOptionsOverlay(
                 title = label,
@@ -1697,20 +1634,7 @@ private fun LauncherInWindowOverlaysPart3(
                 isZeroPadding = effectivePad == 0,
                 onDismiss = { ui.canvasWidgetMenuTarget = null },
                 openAppLabel = openWidgetAppLabel,
-                onOpenApp = when {
-                    parentWidgetApp != null -> {
-                        {
-                            stateHolder.recordAppLaunch(parentWidgetApp.key)
-                            callbacks.onLaunchApp(parentWidgetApp)
-                        }
-                    }
-                    fallbackWidgetLaunchIntent != null -> {
-                        {
-                            runCatching { context.startActivity(fallbackWidgetLaunchIntent) }
-                        }
-                    }
-                    else -> null
-                },
+                onOpenApp = onOpenWidgetApp,
                 onResizeAndMove = {
                     ui.editingSmartHubWidgetId = "${canvas.id}:slot:${slot.id}"
                 },
@@ -1743,6 +1667,69 @@ private fun LauncherInWindowOverlaysPart3(
     }
 }
 
+
+private fun resolveWidgetPopupAnchor(
+    widgetBounds: Rect?,
+    touch: androidx.compose.ui.geometry.Offset?
+): Rect? = when {
+    touch != null && widgetBounds != null -> {
+        val cx = touch.x.coerceIn(widgetBounds.left, widgetBounds.right)
+        val cy = touch.y.coerceIn(widgetBounds.top, widgetBounds.bottom)
+        Rect(cx - 24f, cy - 24f, cx + 24f, cy + 24f)
+    }
+    touch != null -> Rect(touch.x - 24f, touch.y - 24f, touch.x + 24f, touch.y + 24f)
+    widgetBounds != null -> {
+        val c = widgetBounds.center
+        Rect(c.x - 24f, c.y - 24f, c.x + 24f, c.y + 24f)
+    }
+    else -> null
+}
+
+@Composable
+private fun rememberWidgetParentAppAction(
+    widgetPkg: String?,
+    appsByKey: Map<String, AppInfo>,
+    context: android.content.Context,
+    stateHolder: LauncherStateHolder,
+    callbacks: LauncherActivityCallbacks
+): Pair<String?, (() -> Unit)?> {
+    val parentWidgetApp = remember(widgetPkg, appsByKey) {
+        widgetPkg?.let { pkg -> appsByKey.values.firstOrNull { it.packageName == pkg } }
+    }
+    val fallbackLaunchIntent = remember(widgetPkg, parentWidgetApp) {
+        if (parentWidgetApp == null && !widgetPkg.isNullOrBlank()) {
+            runCatching { context.packageManager.getLaunchIntentForPackage(widgetPkg) }.getOrNull()
+        } else {
+            null
+        }
+    }
+    val openLabel = remember(parentWidgetApp, fallbackLaunchIntent, widgetPkg) {
+        when {
+            parentWidgetApp != null -> "Open ${parentWidgetApp.label}"
+            fallbackLaunchIntent != null && !widgetPkg.isNullOrBlank() -> runCatching {
+                val pm = context.packageManager
+                val appLabel = pm.getApplicationLabel(pm.getApplicationInfo(widgetPkg, 0)).toString()
+                "Open $appLabel"
+            }.getOrDefault("Open app")
+            else -> null
+        }
+    }
+    val openAction: (() -> Unit)? = when {
+        parentWidgetApp != null -> {
+            {
+                stateHolder.recordAppLaunch(parentWidgetApp.key)
+                callbacks.onLaunchApp(parentWidgetApp)
+            }
+        }
+        fallbackLaunchIntent != null -> {
+            {
+                runCatching { context.startActivity(fallbackLaunchIntent) }
+            }
+        }
+        else -> null
+    }
+    return openLabel to openAction
+}
 
 @Composable
 private fun TopDropZonePill(

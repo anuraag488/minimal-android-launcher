@@ -627,6 +627,50 @@ object AppRepository {
         }
     }
 
+    fun loadCreateShortcutsForPackage(
+        context: Context,
+        packageName: String,
+        iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+        reshapeLegacyIcons: Boolean = false,
+        normalizeIconSizes: Boolean = true
+    ): List<CreateShortcutActivityItem> {
+        if (packageName.isBlank()) return emptyList()
+        val pm = context.packageManager
+        val queryIntent = Intent(Intent.ACTION_CREATE_SHORTCUT).setPackage(packageName)
+        val resolved = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(queryIntent, PackageManager.ResolveInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(queryIntent, 0)
+            }
+        }.getOrDefault(emptyList())
+        if (resolved.isEmpty()) return emptyList()
+        val appName = runCatching {
+            pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+        }.getOrDefault(packageName)
+        return resolved.mapNotNull { ri ->
+            val actInfo = ri.activityInfo ?: return@mapNotNull null
+            if (!actInfo.exported) return@mapNotNull null
+            val label = runCatching { ri.loadLabel(pm).toString().trim() }.getOrDefault("").ifEmpty { appName }
+            val icon = runCatching {
+                ri.loadIcon(pm).toShapedIconBitmap(
+                    sizePx = 96,
+                    iconShape = iconShape,
+                    reshapeLegacy = reshapeLegacyIcons,
+                    normalizeSize = normalizeIconSizes
+                )
+            }.getOrNull()
+            CreateShortcutActivityItem(
+                label = label,
+                appName = appName,
+                packageName = actInfo.packageName,
+                activityName = actInfo.name,
+                icon = icon
+            )
+        }.sortedBy { it.label.lowercase() }
+    }
+
     suspend fun loadCreateShortcutActivities(
         context: Context,
         iconShape: IconShapeOption = IconShapeOption.SYSTEM,
@@ -780,8 +824,13 @@ object AppRepository {
                 val height = (rawHeight * scale).toInt().coerceAtLeast(1)
                 Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bmp ->
                     val canvas = Canvas(bmp)
-                    drawable.setBounds(0, 0, canvas.width, canvas.height)
-                    drawable.draw(canvas)
+                    val prevBounds = android.graphics.Rect(drawable.bounds)
+                    try {
+                        drawable.setBounds(0, 0, canvas.width, canvas.height)
+                        drawable.draw(canvas)
+                    } finally {
+                        drawable.bounds = prevBounds
+                    }
                 }
             }
             val baos = ByteArrayOutputStream()

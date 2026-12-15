@@ -1023,15 +1023,7 @@ fun NotificationRuleEditorSheetDialog(
                     Text(stringResource(R.string.cancel))
                 }
                 Spacer(modifier = Modifier.width(6.dp))
-                val hasInvalidRegex = remember(titleMatchMode, titlePattern, textMatchMode, textPattern) {
-                    val badTitle = titleMatchMode == NotificationTextMatchMode.REGEX &&
-                        titlePattern.trim().isNotEmpty() &&
-                        runCatching { Regex(titlePattern.trim(), RegexOption.IGNORE_CASE) }.isFailure
-                    val badText = textMatchMode == NotificationTextMatchMode.REGEX &&
-                        textPattern.trim().isNotEmpty() &&
-                        runCatching { Regex(textPattern.trim(), RegexOption.IGNORE_CASE) }.isFailure
-                    badTitle || badText
-                }
+                val hasInvalidRegex = titleRegexError != null || textRegexError != null
                 val canSaveRule = draftRule.hasAnyAction &&
                     !hasInvalidRegex &&
                     !((actionAutoDismiss || actionSnooze) && !draftRule.hasAnyCondition)

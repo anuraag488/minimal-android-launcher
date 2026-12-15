@@ -313,7 +313,6 @@ internal fun DrawerSearchAndOverflowRow(
     sortMode: DrawerSortMode = DrawerSortMode.SMART,
     onSelectSortMode: (DrawerSortMode) -> Unit = {},
     isAtTop: Boolean = true,
-    compact: Boolean = false,
     onWidgetOptionsClick: (() -> Unit)? = null,
     onOverflowExpandedChange: (Boolean) -> Unit,
     onCreateDrawerFolder: () -> Unit,
@@ -524,7 +523,6 @@ internal fun DrawerSearchAndOverflowRow(
         DrawerSortButton(
             sortMode = sortMode,
             isAtTop = isAtTop,
-            compact = compact,
             onSelectSortMode = onSelectSortMode
         )
 
@@ -534,7 +532,6 @@ internal fun DrawerSearchAndOverflowRow(
             addedItemsCount = addedItemsCount,
             hiddenItemsCount = hiddenItemsCount,
             isAtTop = isAtTop,
-            compact = compact,
             onSelectFilterMode = onSelectFilterMode
         )
 
@@ -552,8 +549,7 @@ internal fun DrawerSearchAndOverflowRow(
             onBackupLayout = onBackupLayout,
             onRestoreLayout = onRestoreLayout,
             onWidgetOptionsClick = onWidgetOptionsClick,
-            isAtTop = isAtTop,
-            compact = compact
+            isAtTop = isAtTop
         )
     }
 }
@@ -563,7 +559,6 @@ internal fun DrawerSearchAndOverflowRow(
 internal fun DrawerSortButton(
     sortMode: DrawerSortMode,
     isAtTop: Boolean = false,
-    compact: Boolean = false,
     expandedOverride: Boolean? = null,
     onExpandedChange: ((Boolean) -> Unit)? = null,
     highlighted: Boolean = false,
@@ -652,7 +647,6 @@ internal fun DrawerFilterButton(
     addedItemsCount: Int,
     hiddenItemsCount: Int,
     isAtTop: Boolean = false,
-    compact: Boolean = false,
     expandedOverride: Boolean? = null,
     onExpandedChange: ((Boolean) -> Unit)? = null,
     highlighted: Boolean = false,
@@ -782,7 +776,6 @@ internal fun DrawerOverflowMenuButton(
     onRestoreLayout: () -> Unit,
     onWidgetOptionsClick: (() -> Unit)? = null,
     isAtTop: Boolean = false,
-    compact: Boolean = false,
     highlighted: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -1215,7 +1208,6 @@ internal fun DrawerBottomSearchPadBar(
             DrawerSortButton(
                 sortMode = sortMode,
                 isAtTop = isAtTop,
-                compact = compact,
                 onSelectSortMode = onSelectSortMode
             )
             DrawerFilterButton(
@@ -1224,7 +1216,6 @@ internal fun DrawerBottomSearchPadBar(
                 addedItemsCount = addedItemsCount,
                 hiddenItemsCount = hiddenItemsCount,
                 isAtTop = isAtTop,
-                compact = compact,
                 onSelectFilterMode = onSelectFilterMode
             )
             DrawerOverflowMenuButton(
@@ -1241,8 +1232,7 @@ internal fun DrawerBottomSearchPadBar(
                 onBackupLayout = onBackupLayout,
                 onRestoreLayout = onRestoreLayout,
                 onWidgetOptionsClick = onWidgetOptionsClick,
-                isAtTop = isAtTop,
-                compact = compact
+                isAtTop = isAtTop
             )
             if (padPosition != DrawerAzPadPosition.BOTTOM_RIGHT && activeAzLetter != null && !isPadOpen) {
                 ClearFilterPill()

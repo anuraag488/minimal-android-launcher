@@ -43,7 +43,7 @@ class LauncherAccessibilityService : AccessibilityService() {
             return activeInstance != null
         }
 
-        private fun performAction(globalAction: Int, minSdk: Int = Build.VERSION_CODES.JELLY_BEAN): LockScreenResult {
+        private fun performAction(globalAction: Int, minSdk: Int = Build.VERSION_CODES.O): LockScreenResult {
             if (Build.VERSION.SDK_INT < minSdk) {
                 return LockScreenResult.UNSUPPORTED_ANDROID_VERSION
             }
@@ -61,7 +61,7 @@ class LauncherAccessibilityService : AccessibilityService() {
             performAction(GLOBAL_ACTION_NOTIFICATIONS)
 
         fun pullStatusBar(): LockScreenResult =
-            performAction(GLOBAL_ACTION_QUICK_SETTINGS, Build.VERSION_CODES.JELLY_BEAN_MR1)
+            performAction(GLOBAL_ACTION_QUICK_SETTINGS)
 
         fun openRecents(): LockScreenResult =
             performAction(GLOBAL_ACTION_RECENTS)

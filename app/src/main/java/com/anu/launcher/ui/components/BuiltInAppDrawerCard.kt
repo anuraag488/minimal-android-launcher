@@ -262,7 +262,7 @@ fun BuiltInAppDrawerCard(
     )
     val outerShape = RoundedCornerShape(safeRadiusDp.dp)
 
-    val drawerCardHasWallpaperBlur = !isResizing && LocalWallpaperBlurBackdrop.current != null
+    val drawerCardHasWallpaperBlur = !isResizing && !isClearWidgetBg && LocalWallpaperBlurBackdrop.current != null
     Box(modifier = modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalParentHasWallpaperBlur provides drawerCardHasWallpaperBlur) {
         Column(
@@ -271,7 +271,7 @@ fun BuiltInAppDrawerCard(
                 .padding(if (isResizing) 9.dp else outerPaddingDp.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP).dp)
                 .wallpaperBlurBackdrop(
                     shape = outerShape,
-                    enabled = !isResizing,
+                    enabled = !isResizing && !isClearWidgetBg,
                     ignoreParentBlur = true
                 )
                 .then(

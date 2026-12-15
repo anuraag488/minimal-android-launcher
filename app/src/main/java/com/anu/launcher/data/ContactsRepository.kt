@@ -407,10 +407,29 @@ object ContactsRepository {
     ): ImageBitmap? {
         return runCatching {
             val uri = Uri.parse(photoUri)
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             resolver.openInputStream(uri)?.use { stream ->
-                val raw = BitmapFactory.decodeStream(stream) ?: return@use null
+                BitmapFactory.decodeStream(stream, null, boundsOpts)
+            } ?: return@runCatching null
+
+            val rawW = boundsOpts.outWidth
+            val rawH = boundsOpts.outHeight
+            if (rawW <= 0 || rawH <= 0) return@runCatching null
+
+            val targetDim = sizePx.coerceAtLeast(32)
+            var sample = 1
+            while ((minOf(rawW, rawH) / (sample * 2)) >= targetDim) {
+                sample *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            resolver.openInputStream(uri)?.use { stream ->
+                val raw = BitmapFactory.decodeStream(stream, null, decodeOpts) ?: return@use null
                 try {
-                    shapeSquarePhoto(raw, sizePx, iconShape).asImageBitmap()
+                    shapeSquarePhoto(raw, targetDim, iconShape).asImageBitmap()
                 } finally {
                     raw.recycle()
                 }
