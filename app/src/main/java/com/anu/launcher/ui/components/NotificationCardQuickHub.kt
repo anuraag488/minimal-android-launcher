@@ -162,7 +162,7 @@ class NotificationCardQuickHubBridge(
     val onMoveOrResizeSmartHubCanvasWidget: (containerId: String, slotId: String, newRect: GridRect) -> Boolean = { _, _, _ -> false },
     val onMoveSmartHubCanvasIcon: (containerId: String, iconId: String, targetCol: Int, targetRow: Int) -> Boolean = { _, _, _, _ -> false },
     val onDeleteSmartHubCanvasIcon: (containerId: String, iconId: String) -> Unit = { _, _ -> },
-    val onUpdateSmartHubCanvasGridSize: (containerId: String, gridColumns: Int?, gridRows: Int?, cellHeightDp: Int?) -> Boolean = { _, _, _, _ -> false },
+    val onUpdateSmartHubCanvasGridSize: (containerId: String, gridColumns: Int?, gridRows: Int?) -> Boolean = { _, _, _ -> false },
     val onSetSmartHubCanvasDynamicHeight: (containerId: String, dynamicHeight: Boolean) -> Unit = { _, _ -> },
     val onLongPressCanvasIcon: (containerId: String, iconId: String, tile: QuickHubTileItem, anchorRect: Rect?) -> Unit = { _, _, _, _ -> },
     val onLongPressCanvasWidget: (containerId: String, slotId: String, anchorRect: Rect?) -> Unit = { _, _, _ -> },

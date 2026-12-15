@@ -43,6 +43,7 @@ object NotificationHistoryStore {
     private const val TAG = "NotificationHistory"
 
     private val lock = Any()
+    @Volatile
     private var loaded = false
     private var lastSyncedActiveKeys: Set<String> = emptySet()
 
@@ -275,6 +276,7 @@ object NotificationHistoryStore {
             FileOutputStream(tmp).use { fos ->
                 fos.write(root.toString().toByteArray(Charsets.UTF_8))
                 fos.flush()
+                runCatching { fos.fd.sync() }
             }
             if (!tmp.renameTo(target)) {
                 tmp.copyTo(target, overwrite = true)

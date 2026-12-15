@@ -1124,7 +1124,6 @@ internal fun WallpaperVariantPickerRow(
     includeAmoled: Boolean = false,
     onSelectVariant: (WallpaperThemeVariant) -> Unit
 ) {
-    val palette = LocalLauncherPalette.current
     val options = remember(includeAmoled) {
         if (includeAmoled) {
             WallpaperThemeVariant.entries

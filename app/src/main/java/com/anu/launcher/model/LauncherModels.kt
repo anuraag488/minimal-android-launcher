@@ -1483,18 +1483,6 @@ object SmartHubSectionKeys {
     }
 }
 
-object SmartHubWidgetSlotConfig {
-    const val ROW_UNITS = 12
-    const val MIN_HEIGHT_DP = 70
-    const val MAX_HEIGHT_DP = 600
-    const val DEFAULT_HEIGHT_DP = 180
-
-    private val VALID_WIDTH_SPANS: IntArray = intArrayOf(3, 4, 6, 8, 9, 12)
-
-    fun sanitizeWidthSpan(span: Int): Int =
-        VALID_WIDTH_SPANS.minByOrNull { kotlin.math.abs(it - span) } ?: ROW_UNITS
-}
-
 object SmartHubCanvasConfig {
     const val SUBGRID_SCALE = HomeGridConfig.SUBGRID_SCALE // 2 sub-units per full grid cell (0.5-cell precision)
 
@@ -1507,9 +1495,6 @@ object SmartHubCanvasConfig {
     const val MAX_ROWS = 12
 
     const val DEFAULT_CELL_HEIGHT_DP = 76
-    const val MIN_CELL_HEIGHT_DP = 56
-    const val MAX_CELL_HEIGHT_DP = 104
-
     const val MIN_WIDGET_SUB_SPAN = SUBGRID_SCALE
 }
 
@@ -1529,8 +1514,6 @@ data class SmartHubWidgetSlot(
     val label: String,
     val appWidgetId: Int,
     val providerComponent: String? = null,
-    val widthSpan: Int = SmartHubWidgetSlotConfig.ROW_UNITS,
-    val heightDp: Int = SmartHubWidgetSlotConfig.DEFAULT_HEIGHT_DP,
     val removePadding: Boolean? = null,
     val col: Int = 0,
     val row: Int = 0,
@@ -1549,11 +1532,9 @@ data class SmartHubWidget(
     val showHeader: Boolean = true,
     val autoCollapse: Boolean = false,
     val pinnedAtTop: Boolean = false,
-    val isCanvasGrid: Boolean = true,
     val dynamicCanvasHeight: Boolean = true,
     val gridColumns: Int = SmartHubCanvasConfig.DEFAULT_COLUMNS,
     val gridRows: Int = SmartHubCanvasConfig.DEFAULT_ROWS,
-    val cellHeightDp: Int = SmartHubCanvasConfig.DEFAULT_CELL_HEIGHT_DP,
     val canvasIcons: List<SmartHubCanvasIconItem> = emptyList()
 ) {
     val subColumns: Int

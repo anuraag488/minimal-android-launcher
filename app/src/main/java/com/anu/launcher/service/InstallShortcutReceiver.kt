@@ -6,6 +6,7 @@ import android.content.Intent
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.LauncherLogger
 import com.anu.launcher.data.LauncherStorage
+import com.anu.launcher.data.findExistingMatchingShortcut
 import com.anu.launcher.data.placeItemWithOverflowPage
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
@@ -62,29 +63,47 @@ class InstallShortcutReceiver : BroadcastReceiver() {
             try {
                 val storage = LauncherStorage(appContext)
                 val current = storage.load()
-                val iconSpan = HomeGridConfig.SUBGRID_SCALE
-                val placed = placeItemWithOverflowPage(
-                    current = current,
-                    targetPageIndex = current.safePrimaryPageIndex,
-                    colSpan = iconSpan,
-                    rowSpan = iconSpan
-                ) { rect ->
-                    HomeItem.PinnedShortcutRef(
-                        id = UUID.randomUUID().toString(),
-                        shortcutId = pinned.id,
-                        col = rect.col,
-                        row = rect.row
+                val existing = findExistingMatchingShortcut(current, pinned)
+                val resolvedId = existing?.id ?: pinned.id
+                val merged = if (existing != null) {
+                    existing.copy(
+                        label = pinned.label.ifBlank { existing.label },
+                        iconBase64 = pinned.iconBase64 ?: existing.iconBase64
                     )
+                } else {
+                    pinned
+                }
+                val primaryIdx = current.safePrimaryPageIndex
+                val alreadyOnPage = current.pages.getOrNull(primaryIdx)?.items?.any {
+                    it is HomeItem.PinnedShortcutRef && it.shortcutId == resolvedId
+                } == true
+                val iconSpan = HomeGridConfig.SUBGRID_SCALE
+                val placed = if (alreadyOnPage) {
+                    current
+                } else {
+                    placeItemWithOverflowPage(
+                        current = current,
+                        targetPageIndex = primaryIdx,
+                        colSpan = iconSpan,
+                        rowSpan = iconSpan
+                    ) { rect ->
+                        HomeItem.PinnedShortcutRef(
+                            id = UUID.randomUUID().toString(),
+                            shortcutId = resolvedId,
+                            col = rect.col,
+                            row = rect.row
+                        )
+                    }
                 }
 
-                val nextDrawerShortcuts = if (pinned.id in placed.drawerShortcutIds) {
+                val nextDrawerShortcuts = if (resolvedId in placed.drawerShortcutIds) {
                     placed.drawerShortcutIds
                 } else {
-                    placed.drawerShortcutIds + pinned.id
+                    placed.drawerShortcutIds + resolvedId
                 }
                 storage.save(
                     placed.copy(
-                        pinnedShortcuts = placed.pinnedShortcuts + (pinned.id to pinned),
+                        pinnedShortcuts = placed.pinnedShortcuts + (resolvedId to merged),
                         drawerShortcutIds = nextDrawerShortcuts
                     )
                 )

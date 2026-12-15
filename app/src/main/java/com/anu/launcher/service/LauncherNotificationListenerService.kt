@@ -322,6 +322,7 @@ private sealed interface SingleParseOutcome {
 class LauncherNotificationListenerService : NotificationListenerService() {
 
     private val cacheLock = Any()
+    private val appLabelCache = LruCache<String, String>(MAX_CACHED_ICONS)
     private val iconCache = LruCache<String, CachedBox<ImageBitmap?>>(MAX_CACHED_ICONS)
     private val iconColorCache = LruCache<String, CachedBox<Int?>>(MAX_CACHED_ICONS)
     private val packageResourcesCache = LruCache<String, CachedBox<Resources?>>(MAX_CACHED_PACKAGE_RESOURCES)
@@ -422,10 +423,25 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     private fun clearCaches() {
         synchronized(cacheLock) {
+            appLabelCache.evictAll()
             iconCache.evictAll()
             iconColorCache.evictAll()
             packageResourcesCache.evictAll()
         }
+    }
+
+    private fun getCachedAppLabel(packageName: String): String {
+        synchronized(cacheLock) {
+            appLabelCache.get(packageName)?.let { return it }
+        }
+        val loaded = runCatching {
+            val appInfo = packageManager.getApplicationInfo(packageName, 0)
+            packageManager.getApplicationLabel(appInfo).toString()
+        }.getOrDefault(packageName)
+        synchronized(cacheLock) {
+            appLabelCache.put(packageName, loaded)
+        }
+        return loaded
     }
 
     private fun getCachedAppIcon(packageName: String, loader: () -> ImageBitmap?): ImageBitmap? {
@@ -1016,10 +1032,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                 return SingleParseOutcome.Ignore
             }
 
-            val appName = runCatching {
-                val appInfo = pm.getApplicationInfo(sbn.packageName, 0)
-                pm.getApplicationLabel(appInfo).toString()
-            }.getOrDefault(sbn.packageName)
+            val appName = getCachedAppLabel(sbn.packageName)
 
             val appIcon = getCachedAppIcon(sbn.packageName) {
                 runCatching {

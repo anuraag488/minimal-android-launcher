@@ -202,12 +202,18 @@ internal fun LauncherDataEffects(
         ui.lastHandledWeatherRefreshTick = ui.weatherRefreshTick
 
         if (activeKey.isBlank()) {
+            activeWeatherDeferred?.cancel()
+            activeWeatherDeferred = null
+            activeWeatherToken++
             ui.lastWeatherFetchKey = configKey
             ui.weatherState = WeatherUiState.MissingApiKey
             return@LaunchedEffect
         }
 
         if (settings.weatherManualLocation.isBlank() && !hasLocationPermission) {
+            activeWeatherDeferred?.cancel()
+            activeWeatherDeferred = null
+            activeWeatherToken++
             ui.lastWeatherFetchKey = configKey
             ui.weatherState = WeatherUiState.NeedsLocation
             return@LaunchedEffect

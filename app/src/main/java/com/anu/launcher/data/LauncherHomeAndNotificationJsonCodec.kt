@@ -29,7 +29,6 @@ import com.anu.launcher.model.SmartHubCanvasConfig
 import com.anu.launcher.model.SmartHubCanvasIconItem
 import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.model.SmartHubWidgetSlot
-import com.anu.launcher.model.SmartHubWidgetSlotConfig
 
 
 internal fun parseHomePagesJson(
@@ -724,8 +723,6 @@ internal fun parseSmartHubWidgetsJson(arr: JSONArray?): List<SmartHubWidget> {
                 .coerceIn(SmartHubCanvasConfig.MIN_COLUMNS, SmartHubCanvasConfig.MAX_COLUMNS)
             val gridRows = obj.optInt("gridRows", SmartHubCanvasConfig.DEFAULT_ROWS)
                 .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
-            val cellHeightDp = obj.optInt("cellHeightDp", SmartHubCanvasConfig.DEFAULT_CELL_HEIGHT_DP)
-                .coerceIn(SmartHubCanvasConfig.MIN_CELL_HEIGHT_DP, SmartHubCanvasConfig.MAX_CELL_HEIGHT_DP)
             val maxSubCols = gridColumns * SmartHubCanvasConfig.SUBGRID_SCALE
             val maxSubRows = gridRows * SmartHubCanvasConfig.SUBGRID_SCALE
 
@@ -741,11 +738,6 @@ internal fun parseSmartHubWidgetsJson(arr: JSONArray?): List<SmartHubWidget> {
                         val label = sObj.optString("label").ifBlank {
                             providerComponent?.substringAfterLast('/')?.substringAfterLast('.') ?: "Widget"
                         }
-                        val widthSpan = SmartHubWidgetSlotConfig.sanitizeWidthSpan(
-                            sObj.optInt("widthSpan", SmartHubWidgetSlotConfig.ROW_UNITS)
-                        )
-                        val heightDp = sObj.optInt("heightDp", SmartHubWidgetSlotConfig.DEFAULT_HEIGHT_DP)
-                            .coerceIn(SmartHubWidgetSlotConfig.MIN_HEIGHT_DP, SmartHubWidgetSlotConfig.MAX_HEIGHT_DP)
                         val slotRemovePadding = if (sObj.has("removePadding") && !sObj.isNull("removePadding")) {
                             sObj.optBoolean("removePadding")
                         } else {
@@ -763,8 +755,6 @@ internal fun parseSmartHubWidgetsJson(arr: JSONArray?): List<SmartHubWidget> {
                                 label = label,
                                 appWidgetId = appWidgetId,
                                 providerComponent = providerComponent,
-                                widthSpan = widthSpan,
-                                heightDp = heightDp,
                                 removePadding = slotRemovePadding,
                                 col = c,
                                 row = r,
@@ -818,11 +808,9 @@ internal fun parseSmartHubWidgetsJson(arr: JSONArray?): List<SmartHubWidget> {
                     showHeader = obj.optBoolean("showHeader", true),
                     autoCollapse = obj.optBoolean("autoCollapse", false),
                     pinnedAtTop = obj.optBoolean("pinnedAtTop", false),
-                    isCanvasGrid = true,
                     dynamicCanvasHeight = dynamicCanvasHeight,
                     gridColumns = gridColumns,
                     gridRows = gridRows,
-                    cellHeightDp = cellHeightDp,
                     canvasIcons = parsedIcons
                 )
             )
@@ -846,8 +834,6 @@ internal fun smartHubWidgetsToJson(
                 if (!provider.isNullOrBlank()) {
                     put("providerComponent", provider)
                 }
-                put("widthSpan", SmartHubWidgetSlotConfig.sanitizeWidthSpan(slot.widthSpan))
-                put("heightDp", slot.heightDp.coerceIn(SmartHubWidgetSlotConfig.MIN_HEIGHT_DP, SmartHubWidgetSlotConfig.MAX_HEIGHT_DP))
                 if (slot.removePadding != null) {
                     put("removePadding", slot.removePadding)
                 }
@@ -873,11 +859,9 @@ internal fun smartHubWidgetsToJson(
             if (w.pinnedAtTop) {
                 put("pinnedAtTop", true)
             }
-            put("isCanvasGrid", true)
             put("dynamicCanvasHeight", w.dynamicCanvasHeight)
             put("gridColumns", w.gridColumns.coerceIn(SmartHubCanvasConfig.MIN_COLUMNS, SmartHubCanvasConfig.MAX_COLUMNS))
             put("gridRows", w.gridRows.coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS))
-            put("cellHeightDp", w.cellHeightDp.coerceIn(SmartHubCanvasConfig.MIN_CELL_HEIGHT_DP, SmartHubCanvasConfig.MAX_CELL_HEIGHT_DP))
             if (w.canvasIcons.isNotEmpty()) {
                 val iconsArr = JSONArray()
                 w.canvasIcons.forEach { icon ->

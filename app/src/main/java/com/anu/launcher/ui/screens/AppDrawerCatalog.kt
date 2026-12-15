@@ -318,12 +318,7 @@ internal fun rememberAppDrawerCatalogData(
                             AppSearchMatcher.labelOrPackageMatchRank(tile.app.label, tile.app.packageName, q)
                         is DrawerUnifiedTile.ShortcutTile ->
                             AppSearchMatcher.labelOrPackageMatchRank(tile.shortcut.label, tile.shortcut.packageName, q)
-                        is DrawerUnifiedTile.ContactTile -> {
-                            val nameRank = AppSearchMatcher.labelOrPackageMatchRank(tile.contact.displayName, "", q)
-                            if (nameRank >= 0) nameRank
-                            else if (tile.contact.primaryPhone?.contains(q, ignoreCase = true) == true) 3
-                            else -1
-                        }
+                        is DrawerUnifiedTile.ContactTile -> ContactsRepository.matchRank(tile.contact, q)
                     }
                     if (rank >= 0) tile to rank else null
                 }

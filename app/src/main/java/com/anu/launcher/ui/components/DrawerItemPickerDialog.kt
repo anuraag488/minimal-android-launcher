@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
+import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.CachedContact
@@ -439,11 +440,7 @@ fun DrawerItemPickerDialog(
                         AppSearchMatcher.labelOrPackageMatchRank(entry.app.label, entry.app.packageName, q)
                     is DrawerPickerEntry.ShortcutEntry ->
                         AppSearchMatcher.labelOrPackageMatchRank(entry.shortcut.label, entry.shortcut.packageName, q)
-                    is DrawerPickerEntry.ContactEntry -> {
-                        val nameRank = AppSearchMatcher.labelOrPackageMatchRank(entry.contact.displayName, "", q)
-                        val phoneRank = if (entry.contact.primaryPhone?.contains(q, ignoreCase = true) == true) 3 else -1
-                        listOf(nameRank, phoneRank).filter { it >= 0 }.minOrNull() ?: -1
-                    }
+                    is DrawerPickerEntry.ContactEntry -> ContactsRepository.matchRank(entry.contact, q)
                     is DrawerPickerEntry.FolderEntry ->
                         AppSearchMatcher.labelOrPackageMatchRank(entry.folder.name, "", q)
                 }

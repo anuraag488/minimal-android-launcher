@@ -1587,7 +1587,7 @@ private fun LauncherInWindowOverlaysPart3(
     }
 
     ui.canvasWidgetMenuTarget?.let { target ->
-        val canvas = launcherState.smartHubWidgets.firstOrNull { it.id == target.containerId && it.isCanvasGrid }
+        val canvas = launcherState.smartHubWidgets.firstOrNull { it.id == target.containerId }
         val slot = canvas?.slots?.firstOrNull { it.id == target.slotId }
         if (canvas == null || slot == null) {
             ui.canvasWidgetMenuTarget = null

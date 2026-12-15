@@ -98,7 +98,7 @@ internal fun SmartHubCanvasCard(
     onMoveOrResizeCanvasWidget: (slotId: String, newRect: GridRect) -> Boolean = { _, _ -> false },
     onMoveCanvasIcon: (iconId: String, targetCol: Int, targetRow: Int) -> Boolean = { _, _, _ -> false },
     onDeleteCanvasIcon: (iconId: String) -> Unit = {},
-    onUpdateCanvasGridSize: (gridColumns: Int?, gridRows: Int?, cellHeightDp: Int?) -> Boolean = { _, _, _ -> false },
+    onUpdateCanvasGridSize: (gridColumns: Int?, gridRows: Int?) -> Boolean = { _, _ -> false },
     onSetDynamicHeight: (Boolean) -> Unit = {},
     onLongPressIcon: (iconId: String, tile: QuickHubTileItem, anchorRect: Rect?) -> Unit = { _, _, _ -> },
     onLongPressWidget: (slotId: String, anchorRect: Rect?) -> Unit = { _, _ -> },
@@ -290,7 +290,7 @@ internal fun SmartHubCanvasCard(
                 SubGridNudgePill(
                     label = "C-",
                     highlighted = false,
-                    onClick = { onUpdateCanvasGridSize(gridCols - 1, null, null) }
+                    onClick = { onUpdateCanvasGridSize(gridCols - 1, null) }
                 )
                 Text(
                     text = if (hubWidget.dynamicCanvasHeight) "${gridCols}c" else "${gridCols}×${gridRows}",
@@ -302,18 +302,18 @@ internal fun SmartHubCanvasCard(
                 SubGridNudgePill(
                     label = "C+",
                     highlighted = false,
-                    onClick = { onUpdateCanvasGridSize(gridCols + 1, null, null) }
+                    onClick = { onUpdateCanvasGridSize(gridCols + 1, null) }
                 )
                 if (!hubWidget.dynamicCanvasHeight) {
                     SubGridNudgePill(
                         label = "R-",
                         highlighted = false,
-                        onClick = { onUpdateCanvasGridSize(null, gridRows - 1, null) }
+                        onClick = { onUpdateCanvasGridSize(null, gridRows - 1) }
                     )
                     SubGridNudgePill(
                         label = "R+",
                         highlighted = false,
-                        onClick = { onUpdateCanvasGridSize(null, gridRows + 1, null) }
+                        onClick = { onUpdateCanvasGridSize(null, gridRows + 1) }
                     )
                 }
                 SubGridNudgePill(

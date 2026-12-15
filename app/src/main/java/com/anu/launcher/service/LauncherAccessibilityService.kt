@@ -1,7 +1,6 @@
 package com.anu.launcher.service
 
 import android.accessibilityservice.AccessibilityService
-import android.content.Context
 import android.os.Build
 import android.view.accessibility.AccessibilityEvent
 
@@ -37,7 +36,7 @@ class LauncherAccessibilityService : AccessibilityService() {
         @Volatile
         private var activeInstance: LauncherAccessibilityService? = null
 
-        fun isServiceEnabled(context: Context): Boolean {
+        fun isServiceEnabled(): Boolean {
             // Only report ready when the accessibility service is actively bound so Settings
             // never displays "Enabled" if the OS killed the background service.
             return activeInstance != null

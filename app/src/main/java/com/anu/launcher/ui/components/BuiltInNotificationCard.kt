@@ -1426,8 +1426,8 @@ fun BuiltInNotificationCard(
                                         onDeleteCanvasIcon = { iconId ->
                                             quickHub.onDeleteSmartHubCanvasIcon(hubWidget.id, iconId)
                                         },
-                                        onUpdateCanvasGridSize = { cols, rows, cellH ->
-                                            quickHub.onUpdateSmartHubCanvasGridSize(hubWidget.id, cols, rows, cellH)
+                                        onUpdateCanvasGridSize = { cols, rows ->
+                                            quickHub.onUpdateSmartHubCanvasGridSize(hubWidget.id, cols, rows)
                                         },
                                         onSetDynamicHeight = { dynamic ->
                                             quickHub.onSetSmartHubCanvasDynamicHeight(hubWidget.id, dynamic)
@@ -2092,8 +2092,8 @@ fun BuiltInNotificationCard(
                                                 onDeleteCanvasIcon = { iconId ->
                                                     quickHub.onDeleteSmartHubCanvasIcon(hubWidget.id, iconId)
                                                 },
-                                                onUpdateCanvasGridSize = { cols, rows, cellH ->
-                                                    quickHub.onUpdateSmartHubCanvasGridSize(hubWidget.id, cols, rows, cellH)
+                                                onUpdateCanvasGridSize = { cols, rows ->
+                                                    quickHub.onUpdateSmartHubCanvasGridSize(hubWidget.id, cols, rows)
                                                 },
                                                 onSetDynamicHeight = { dynamic ->
                                                     quickHub.onSetSmartHubCanvasDynamicHeight(hubWidget.id, dynamic)
@@ -2837,7 +2837,6 @@ private fun NotificationSectionColumnContent(
                                 val groupExpanded = NotificationUiRuntimeStore.isAppGroupExpanded(cardId, slot.packageName)
                                 val groupCoordsHolder = remember(slot.slotKey) { StickyCoordsHolder() }
                                 GroupedAppNotificationCard(
-                                    packageName = slot.packageName,
                                     appName = slot.appName,
                                     items = slot.items,
                                     appIcon = quickHub.appIconByPackage[slot.packageName],
@@ -2992,7 +2991,6 @@ private fun LazyListScope.notificationSectionItems(
                     is NotificationDisplaySlot.AppGroup -> {
                         val groupExpanded = NotificationUiRuntimeStore.isAppGroupExpanded(cardId, slot.packageName)
                         GroupedAppNotificationCard(
-                            packageName = slot.packageName,
                             appName = slot.appName,
                             items = slot.items,
                             appIcon = quickHub.appIconByPackage[slot.packageName],
@@ -3118,7 +3116,6 @@ private fun buildNotificationDisplaySlots(items: List<ActiveNotificationItem>): 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GroupedAppNotificationCard(
-    packageName: String,
     appName: String,
     items: List<ActiveNotificationItem>,
     appIcon: androidx.compose.ui.graphics.ImageBitmap?,

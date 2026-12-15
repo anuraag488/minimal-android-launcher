@@ -1915,6 +1915,13 @@ private fun MediaProgressSection(
     ) {
         mutableStateOf<Long?>(null)
     }
+    LaunchedEffect(optimisticPosMs) {
+        if (optimisticPosMs != null) {
+            delay(1_500L)
+            optimisticPosMs = null
+        }
+    }
+
     var nowElapsedMs by remember(
         notificationKey,
         progress.positionMs,

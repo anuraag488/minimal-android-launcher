@@ -1134,7 +1134,7 @@ private fun LauncherNotificationDialogsHost(
     }
 
     ui.pickingCanvasIconsContainerId?.let { canvasId ->
-        val canvasWidget = launcherState.smartHubWidgets.firstOrNull { it.id == canvasId && it.isCanvasGrid }
+        val canvasWidget = launcherState.smartHubWidgets.firstOrNull { it.id == canvasId }
         if (canvasWidget == null) {
             ui.pickingCanvasIconsContainerId = null
         } else {

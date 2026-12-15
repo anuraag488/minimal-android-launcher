@@ -1119,7 +1119,6 @@ private fun SmartHubWidgetEditorDialog(
                                 removePadding = if (zeroPadding) true else null,
                                 pinnedAtTop = pinnedAtTop,
                                 enabled = enabled,
-                                isCanvasGrid = true,
                                 dynamicCanvasHeight = dynamicCanvasHeight,
                                 gridColumns = gridColumns,
                                 gridRows = gridRows

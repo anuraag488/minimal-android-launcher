@@ -245,7 +245,7 @@ internal fun LauncherRoot(
         NotificationHub.hasNotificationAccess(context)
     }
     val hasLockAccessibility = remember(resumeTick) {
-        LauncherAccessibilityService.isServiceEnabled(context)
+        LauncherAccessibilityService.isServiceEnabled()
     }
     val hasCalendarPermission = remember(resumeTick, permissionTick) {
         CalendarRepository.hasCalendarPermission(context)
@@ -1404,8 +1404,8 @@ internal fun LauncherRoot(
                 stateHolder.deleteSmartHubCanvasIcon(containerId, iconId)
                 callbacks.onShowToast("Removed icon from canvas")
             },
-            onUpdateSmartHubCanvasGridSize = { containerId, gridCols, gridRows, cellH ->
-                val ok = stateHolder.updateSmartHubCanvasGridSize(containerId, gridCols, gridRows, cellH)
+            onUpdateSmartHubCanvasGridSize = { containerId, gridCols, gridRows ->
+                val ok = stateHolder.updateSmartHubCanvasGridSize(containerId, gridCols, gridRows)
                 if (!ok) {
                     callbacks.onShowToast("Move or remove items at the edge before shrinking grid")
                 }

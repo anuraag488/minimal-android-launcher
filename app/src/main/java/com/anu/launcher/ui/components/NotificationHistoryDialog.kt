@@ -57,13 +57,10 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import android.text.format.DateFormat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.anu.launcher.service.NotificationHub
-import com.anu.launcher.service.NotificationRuleEngine
 
 private enum class NotificationHistoryFilter(val label: String) {
     ALL("All"),
@@ -490,12 +487,6 @@ private fun NotificationHistoryEntryOptionsDialog(
 ) {
     val context = LocalContext.current
     val palette = LocalLauncherPalette.current
-
-    val titleText = entry.title.trim()
-    val bodyText = entry.text.trim()
-    val detectedCode = remember(titleText, bodyText) {
-        NotificationRuleEngine.extractOtpCode(titleText, bodyText)
-    }
     val is24Hour = DateFormat.is24HourFormat(context)
     val timeLabel = remember(entry.postTime, is24Hour) {
         if (entry.postTime > 0L) {
@@ -513,74 +504,36 @@ private fun NotificationHistoryEntryOptionsDialog(
         add(if (entry.dismissed) "Dismissed" else "Active")
     }.joinToString(" • ")
 
-    LauncherBottomSheetDialog(
-        onDismiss = onDismiss,
-        maxHeightFraction = 0.78f
-    ) {
-        Column(
-            modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (appIcon != null) {
-                    Image(
-                        bitmap = appIcon,
-                        contentDescription = entry.appName,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                    )
-                } else {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_notifications),
-                        contentDescription = null,
-                        tint = palette.primary,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = titleText.ifEmpty { entry.appName },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.textPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            if (bodyText.isNotEmpty() && !bodyText.equals(titleText, ignoreCase = true)) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = bodyText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
+    NotificationOptionsSheetBase(
+        titleText = entry.title.trim(),
+        appName = entry.appName,
+        subtitle = subtitle,
+        bodyText = entry.text.trim(),
+        bodyMaxLines = 4,
+        packageName = entry.packageName,
+        channelId = entry.channelId,
+        channelName = entry.channelName,
+        primaryOpenLabel = "Open app",
+        headerIcon = {
+            if (appIcon != null) {
+                Image(
+                    bitmap = appIcon,
+                    contentDescription = entry.appName,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(palette.cardSurfaceSubtle)
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                )
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.ic_notifications),
+                    contentDescription = null,
+                    tint = palette.primary,
+                    modifier = Modifier.size(28.dp)
                 )
             }
-
-            if (!entry.matchedRuleName.isNullOrBlank()) {
+        },
+        extraBadge = if (!entry.matchedRuleName.isNullOrBlank()) {
+            {
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier
@@ -611,163 +564,26 @@ private fun NotificationHistoryEntryOptionsDialog(
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            if (detectedCode != null) {
-                NotificationMenuRow(
-                    iconRes = R.drawable.ic_copy,
-                    label = "Copy code: $detectedCode",
-                    tint = palette.primary
-                ) {
-                    copyNotificationTextToClipboard(
-                        context = context,
-                        label = "Verification code",
-                        text = detectedCode,
-                        toastMessage = "Copied $detectedCode",
-                        onToast = onCopiedToast
-                    )
-                    onDismiss()
-                }
-            }
-
-            if (titleText.isNotEmpty()) {
-                NotificationMenuRow(
-                    iconRes = R.drawable.ic_copy,
-                    label = "Copy title"
-                ) {
-                    copyNotificationTextToClipboard(
-                        context = context,
-                        label = "Notification title",
-                        text = titleText,
-                        toastMessage = "Title copied",
-                        onToast = onCopiedToast
-                    )
-                    onDismiss()
-                }
-            }
-
-            if (bodyText.isNotEmpty()) {
-                NotificationMenuRow(
-                    iconRes = R.drawable.ic_copy,
-                    label = "Copy text"
-                ) {
-                    copyNotificationTextToClipboard(
-                        context = context,
-                        label = "Notification text",
-                        text = bodyText,
-                        toastMessage = "Text copied",
-                        onToast = onCopiedToast
-                    )
-                    onDismiss()
-                }
-            }
-
-            if (titleText.isNotEmpty() && bodyText.isNotEmpty() && !bodyText.equals(titleText, ignoreCase = true)) {
-                NotificationMenuRow(
-                    iconRes = R.drawable.ic_copy,
-                    label = "Copy title & text"
-                ) {
-                    copyNotificationTextToClipboard(
-                        context = context,
-                        label = "Notification",
-                        text = "$titleText\n$bodyText",
-                        toastMessage = "Title & text copied",
-                        onToast = onCopiedToast
-                    )
-                    onDismiss()
-                }
-            }
-
-            if (titleText.isNotEmpty() || bodyText.isNotEmpty()) {
-                NotificationMenuRow(
-                    iconRes = R.drawable.ic_share,
-                    label = "Share text"
-                ) {
-                    shareNotificationText(context, titleText, bodyText, onCopiedToast)
-                    onDismiss()
-                }
-            }
-
-            HorizontalDivider(
-                color = palette.divider,
-                modifier = Modifier.padding(vertical = 6.dp)
-            )
-
-            NotificationMenuRow(
-                iconRes = R.drawable.ic_rule,
-                label = "Create rule from this notification",
-                tint = palette.primary
-            ) {
-                onCreateRule()
-            }
-
-            NotificationMenuRow(
-                iconRes = R.drawable.ic_notifications,
-                label = "Open app"
-            ) {
-                onOpenApp()
-            }
-
-            if (!entry.channelId.isNullOrBlank()) {
-                val categoryLabel = entry.channelName
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { "Notification category: $it" }
-                    ?: "Notification category"
-                NotificationMenuRow(
-                    iconRes = R.drawable.ic_filter_list,
-                    label = categoryLabel
-                ) {
-                    openNotificationChannelSettings(
-                        context = context,
-                        packageName = entry.packageName,
-                        channelId = entry.channelId
-                    )
-                    onDismiss()
-                }
-            }
-
-            NotificationMenuRow(
-                iconRes = R.drawable.ic_settings,
-                label = "App notification settings"
-            ) {
-                openAppNotificationSettings(context, entry.packageName)
+        } else {
+            null
+        },
+        onDismiss = onDismiss,
+        onPrimaryOpen = onOpenApp,
+        onCreateRule = onCreateRule,
+        dismissActionLabel = if (!entry.dismissed) "Dismiss active notification" else null,
+        dismissActionIconRes = R.drawable.ic_close,
+        onDismissNotification = if (!entry.dismissed) {
+            {
+                NotificationHub.dismiss(entry.notificationKey)
                 onDismiss()
             }
-
-            NotificationMenuRow(
-                iconRes = R.drawable.ic_info,
-                label = "App info"
-            ) {
-                openPackageAppInfo(context, entry.packageName)
-                onDismiss()
-            }
-
-            HorizontalDivider(
-                color = palette.divider,
-                modifier = Modifier.padding(vertical = 6.dp)
-            )
-
-            if (!entry.dismissed) {
-                NotificationMenuRow(
-                    iconRes = R.drawable.ic_close,
-                    label = "Dismiss active notification",
-                    tint = palette.danger
-                ) {
-                    NotificationHub.dismiss(entry.notificationKey)
-                    onDismiss()
-                }
-            }
-
-            NotificationMenuRow(
-                iconRes = R.drawable.ic_delete,
-                label = "Delete from history",
-                tint = palette.danger
-            ) {
-                onDeleteEntry()
-            }
-        }
-    }
+        } else {
+            null
+        },
+        deleteActionLabel = "Delete from history",
+        onDeleteAction = onDeleteEntry,
+        onCopiedToast = onCopiedToast
+    )
 }
 
 /**

@@ -588,7 +588,10 @@ fun Modifier.wallpaperBlurBackdrop(
     val view = LocalView.current
     val screenPosState = remember { mutableStateOf(Offset.Unspecified) }
     val windowLoc = remember { IntArray(2) }
-    val grainBrush = remember { WallpaperBlurRepository.getFrostGrainBrush() }
+    val grainRequested = renderState.current?.grainEnabled ?: renderState.previous?.grainEnabled ?: false
+    val grainBrush = remember(grainRequested) {
+        if (grainRequested) WallpaperBlurRepository.getFrostGrainBrush() else null
+    }
     val isDark = LocalLauncherPalette.current.isDark
 
     fun syncScreenPosition(coords: LayoutCoordinates) {

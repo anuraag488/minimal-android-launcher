@@ -522,6 +522,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         val destroyMsg = "onDestroy@${System.identityHashCode(this)} finishing=$isFinishing changingConfigs=$isChangingConfigurations"
         LauncherLogger.i(LIFECYCLE_TAG, destroyMsg)
+        cleanupPendingWidget()
         stateHolder.shutdown()
         super.onDestroy()
     }

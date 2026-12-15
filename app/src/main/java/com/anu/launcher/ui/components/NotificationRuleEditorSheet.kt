@@ -297,17 +297,12 @@ fun NotificationRulesSheetDialog(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
-                                IconButton(
-                                    onClick = { onDeleteRule(rule.id) },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_delete),
-                                        contentDescription = "Delete rule",
-                                        tint = palette.danger,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                                ConfirmableDangerIconButton(
+                                    contentDescription = "Delete rule",
+                                    iconSize = 16.dp,
+                                    buttonSize = 28.dp,
+                                    onConfirm = { onDeleteRule(rule.id) }
+                                )
                             }
                         }
                     }
