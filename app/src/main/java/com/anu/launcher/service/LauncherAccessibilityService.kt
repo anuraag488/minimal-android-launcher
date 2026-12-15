@@ -42,8 +42,8 @@ class LauncherAccessibilityService : AccessibilityService() {
             return activeInstance != null
         }
 
-        private fun performAction(globalAction: Int, minSdk: Int = Build.VERSION_CODES.O): LockScreenResult {
-            if (Build.VERSION.SDK_INT < minSdk) {
+        private fun performAction(globalAction: Int, minSdk: Int = 0): LockScreenResult {
+            if (minSdk > 0 && Build.VERSION.SDK_INT < minSdk) {
                 return LockScreenResult.UNSUPPORTED_ANDROID_VERSION
             }
             val service = activeInstance ?: return LockScreenResult.NEEDS_PERMISSION

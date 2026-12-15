@@ -43,14 +43,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
+import com.anu.launcher.data.CalendarRepository
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationRuleEngine
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import android.os.Build
 
 internal fun copyNotificationTextToClipboard(
     context: Context,
@@ -103,7 +100,7 @@ internal fun openNotificationChannelSettings(
     channelId: String?
 ) {
     val cleanChannelId = channelId?.trim().orEmpty()
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && cleanChannelId.isNotEmpty()) {
+    if (cleanChannelId.isNotEmpty()) {
         val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
             putExtra(Settings.EXTRA_CHANNEL_ID, cleanChannelId)
@@ -172,7 +169,7 @@ internal fun NotificationItemOptionsDialog(
     }
     val is24Hour = DateFormat.is24HourFormat(context)
     val timeLabel = remember(notification.postTime, is24Hour) {
-        SimpleDateFormat(if (is24Hour) "HH:mm" else "h:mm a", Locale.getDefault()).format(Date(notification.postTime))
+        CalendarRepository.formatLocalTime(notification.postTime, is24Hour)
     }
     val borderAccent = remember(notification.accentColorArgb, notification.isMedia, palette.isDark, palette.primary, palette.borderSubtle) {
         resolveNotificationBorderColor(

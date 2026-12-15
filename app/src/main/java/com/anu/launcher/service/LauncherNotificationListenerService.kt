@@ -256,14 +256,12 @@ object NotificationHub {
     }
 
     fun snooze(key: String, durationMs: Long): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
         val service = activeService ?: return false
         service.snoozeWithCleanup(key, durationMs)
         return true
     }
 
     fun unsnoozeNow(key: String): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
         val service = activeService ?: return false
         service.unsnoozeNow(key)
         return true
@@ -750,11 +748,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         if (!extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) return null
         val baseWhen = notification.`when`
         if (baseWhen <= 0L) return null
-        val isCountDown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
-        } else {
-            false
-        }
+        val isCountDown = extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
         return NotificationChronometerInfo(
             baseWhenMillis = baseWhen,
             isCountDown = isCountDown
@@ -822,7 +816,6 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     internal fun snoozeWithCleanup(key: String, durationMs: Long) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val safeDurationMs = durationMs.coerceIn(60_000L, 24L * 60L * 60L * 1000L)
         pendingCancelKeys[key] = System.currentTimeMillis()
         NotificationHub.removeKeys(setOf(key))
@@ -836,7 +829,6 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     internal fun unsnoozeNow(key: String) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         pendingCancelKeys.remove(key)
         ensureSyncHandler().post {
             runCatching { snoozeNotification(key, 100L) }.onFailure { err ->
@@ -1186,9 +1178,9 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                     }
                 }
 
-                // 3. Snooze (Android 8+, once per content fingerprint so re-posted notifications don't loop)
+                // 3. Snooze (once per content fingerprint so re-posted notifications don't loop)
                 val snoozeRule = matchedRules.firstOrNull { it.actionSnooze }
-                if (snoozeRule != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (snoozeRule != null && sbn.isClearable && !isOngoing) {
                     val snoozeKey = "$fingerprint|${snoozeRule.id}"
                     if (processedSnoozeFingerprints.putIfAbsent(snoozeKey, nowRuleMs) == null) {
                         pruneFingerprintMap(processedSnoozeFingerprints)
@@ -1196,6 +1188,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         val durationMs = durationMinutes * 60_000L
                         pendingCancelKeys[sbn.key] = nowRuleMs
                         val snoozedOk = runCatching { snoozeNotification(sbn.key, durationMs); true }.onFailure { err ->
+                            pendingCancelKeys.remove(sbn.key)
                             LauncherLogger.e(TAG, "Failed to snooze notification ${sbn.packageName}", err)
                         }.getOrDefault(false)
                         if (snoozedOk) {
@@ -1214,29 +1207,29 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                                     context = appCtx
                                 )
                             }
+                            val historyItem = if (!skipHistory) {
+                                val (chId, chName) = resolveChannelInfo(sbn)
+                                ActiveNotificationItem(
+                                    key = sbn.key,
+                                    packageName = sbn.packageName,
+                                    appName = appName,
+                                    title = effectiveTitle,
+                                    text = text,
+                                    postTime = sbn.postTime,
+                                    isClearable = sbn.isClearable,
+                                    isOngoing = isOngoing,
+                                    isMedia = isMedia,
+                                    appIcon = null,
+                                    contentIntent = null,
+                                    actions = emptyList(),
+                                    channelId = chId,
+                                    channelName = chName
+                                )
+                            } else {
+                                null
+                            }
+                            return SingleParseOutcome.RuleHandled(historyItem, ruleMatchSummary)
                         }
-                        val historyItem = if (!skipHistory && !(hideOngoingForHistory && (isOngoing || !sbn.isClearable))) {
-                            val (chId, chName) = resolveChannelInfo(sbn)
-                            ActiveNotificationItem(
-                                key = sbn.key,
-                                packageName = sbn.packageName,
-                                appName = appName,
-                                title = effectiveTitle,
-                                text = text,
-                                postTime = sbn.postTime,
-                                isClearable = sbn.isClearable,
-                                isOngoing = isOngoing,
-                                isMedia = isMedia,
-                                appIcon = null,
-                                contentIntent = null,
-                                actions = emptyList(),
-                                channelId = chId,
-                                channelName = chName
-                            )
-                        } else {
-                            null
-                        }
-                        return SingleParseOutcome.RuleHandled(historyItem, ruleMatchSummary)
                     }
                 }
 
@@ -1659,7 +1652,6 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     private fun resolveChannelInfo(sbn: StatusBarNotification): Pair<String?, String?> {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null to null
         val channelId = runCatching {
             sbn.notification?.channelId?.takeIf { it.isNotBlank() }
         }.getOrNull()
@@ -2136,7 +2128,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     ): ImageBitmap? {
         if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
         return runCatching {
-            val copiedFromHardware = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bitmap.config == Bitmap.Config.HARDWARE
+            val copiedFromHardware = bitmap.config == Bitmap.Config.HARDWARE
             val src = if (copiedFromHardware) {
                 bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return@runCatching null
             } else {

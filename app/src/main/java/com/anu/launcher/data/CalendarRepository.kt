@@ -37,7 +37,10 @@ object CalendarRepository {
         val time24h: DateTimeFormatter,
         val time12h: DateTimeFormatter,
         val day: DateTimeFormatter,
-        val monthDay: DateTimeFormatter
+        val monthDay: DateTimeFormatter,
+        val dayMonthDay: DateTimeFormatter,
+        val monthDayTime24h: DateTimeFormatter,
+        val monthDayTime12h: DateTimeFormatter
     )
 
     @Volatile
@@ -52,9 +55,27 @@ object CalendarRepository {
             time24h = DateTimeFormatter.ofPattern("HH:mm", locale),
             time12h = DateTimeFormatter.ofPattern("h:mm a", locale),
             day = DateTimeFormatter.ofPattern("EEE", locale),
-            monthDay = DateTimeFormatter.ofPattern("MMM d", locale)
+            monthDay = DateTimeFormatter.ofPattern("MMM d", locale),
+            dayMonthDay = DateTimeFormatter.ofPattern("EEE, MMM d", locale),
+            monthDayTime24h = DateTimeFormatter.ofPattern("MMM d, HH:mm", locale),
+            monthDayTime12h = DateTimeFormatter.ofPattern("MMM d, h:mm a", locale)
         ).also { cachedFormatters = it }
     }
+
+    fun formatLocalTime(epochMillis: Long, is24Hour: Boolean): String {
+        val fmts = currentFormatters()
+        val fmt = if (is24Hour) fmts.time24h else fmts.time12h
+        return Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(fmt)
+    }
+
+    fun formatLocalMonthDayTime(epochMillis: Long, is24Hour: Boolean): String {
+        val fmts = currentFormatters()
+        val fmt = if (is24Hour) fmts.monthDayTime24h else fmts.monthDayTime12h
+        return Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(fmt)
+    }
+
+    fun formatDayMonthDay(date: LocalDate): String =
+        date.format(currentFormatters().dayMonthDay)
 
     fun hasCalendarPermission(context: Context): Boolean {
         return ContextCompat.checkSelfPermission(

@@ -205,11 +205,9 @@ object WallpaperBlurRepository {
 
         val (screenW, screenH) = resolveDisplaySizePx(context)
         val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
-        val systemWallpaperId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            runCatching { wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM) }.getOrDefault(-1)
-        } else {
-            -1
-        }
+        val systemWallpaperId = runCatching {
+            wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM)
+        }.getOrDefault(-1)
         val clampedVibrancy = vibrancyPercent.coerceIn(
             ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
             ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT
@@ -321,7 +319,7 @@ object WallpaperBlurRepository {
 
         if (drawable is BitmapDrawable && drawable.bitmap != null) {
             val rawBmp = drawable.bitmap
-            val safeBmp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && rawBmp.config == Bitmap.Config.HARDWARE) {
+            val safeBmp = if (rawBmp.config == Bitmap.Config.HARDWARE) {
                 rawBmp.copy(Bitmap.Config.ARGB_8888, false)
             } else {
                 rawBmp

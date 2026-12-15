@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import android.os.Build
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.view.ViewGroup
@@ -87,6 +86,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.anu.launcher.R
+import com.anu.launcher.data.CalendarRepository
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
@@ -101,8 +101,6 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -314,10 +312,10 @@ private fun SwipeableNotificationRowContent(
     val context = LocalContext.current
     val is24Hour = DateFormat.is24HourFormat(context)
     val timeLabel = remember(notification.postTime, is24Hour) {
-        SimpleDateFormat(if (is24Hour) "HH:mm" else "h:mm a", Locale.getDefault()).format(Date(notification.postTime))
+        CalendarRepository.formatLocalTime(notification.postTime, is24Hour)
     }
 
-    val canSnooze = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && notification.isClearable && !notification.isOngoing
+    val canSnooze = notification.isClearable && !notification.isOngoing
     val effectiveLeftAction = when (swipeLeftAction) {
         NotificationSwipeAction.DISMISS -> if (notification.isClearable) NotificationSwipeAction.DISMISS else NotificationSwipeAction.OFF
         NotificationSwipeAction.SNOOZE -> if (canSnooze) NotificationSwipeAction.SNOOZE else NotificationSwipeAction.OFF
@@ -1604,7 +1602,6 @@ private fun MessagingConversationSection(
     }
 
     val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
-    val timeFormatter = remember(is24Hour) { SimpleDateFormat(if (is24Hour) "HH:mm" else "h:mm a", Locale.getDefault()) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1649,12 +1646,12 @@ private fun MessagingConversationSection(
                     next.isFromSelf != msg.isFromSelf ||
                     !next.senderName.equals(msg.senderName, ignoreCase = true)
 
-                val msgTimeText = remember(msg.timestamp) {
-                    if (msg.timestamp > 0L) timeFormatter.format(Date(msg.timestamp)) else ""
+                val msgTimeText = remember(msg.timestamp, is24Hour) {
+                    if (msg.timestamp > 0L) CalendarRepository.formatLocalTime(msg.timestamp, is24Hour) else ""
                 }
-                val nextTimeText = remember(next?.timestamp) {
+                val nextTimeText = remember(next?.timestamp, is24Hour) {
                     val ts = next?.timestamp ?: 0L
-                    if (ts > 0L) timeFormatter.format(Date(ts)) else ""
+                    if (ts > 0L) CalendarRepository.formatLocalTime(ts, is24Hour) else ""
                 }
                 val showTimestamp = msgTimeText.isNotEmpty() && (isLastInRun || msgTimeText != nextTimeText)
 

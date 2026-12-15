@@ -188,10 +188,9 @@ object WidgetRepository {
         if (packageName.isBlank()) return emptyList()
         val pm = context.packageManager
         val density = context.resources.displayMetrics.density
-        val providers = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            runCatching { appWidgetManager.getInstalledProvidersForPackage(packageName, null) }
-                .getOrElse { appWidgetManager.installedProviders.filter { it.provider.packageName == packageName } }
-        } else {
+        val providers = runCatching {
+            appWidgetManager.getInstalledProvidersForPackage(packageName, null)
+        }.getOrElse {
             appWidgetManager.installedProviders.filter { it.provider.packageName == packageName }
         }
         if (providers.isEmpty()) return emptyList()

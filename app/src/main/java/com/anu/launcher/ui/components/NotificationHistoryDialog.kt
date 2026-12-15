@@ -57,9 +57,7 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import android.text.format.DateFormat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.anu.launcher.data.CalendarRepository
 import com.anu.launcher.service.NotificationHub
 
 private enum class NotificationHistoryFilter(val label: String) {
@@ -490,10 +488,7 @@ private fun NotificationHistoryEntryOptionsDialog(
     val is24Hour = DateFormat.is24HourFormat(context)
     val timeLabel = remember(entry.postTime, is24Hour) {
         if (entry.postTime > 0L) {
-            SimpleDateFormat(
-                if (is24Hour) "MMM d, HH:mm" else "MMM d, h:mm a",
-                Locale.getDefault()
-            ).format(Date(entry.postTime))
+            CalendarRepository.formatLocalMonthDayTime(entry.postTime, is24Hour)
         } else {
             ""
         }

@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
 import com.anu.launcher.model.WeatherProviderOption
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -28,7 +29,6 @@ import java.net.URL
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.math.abs
@@ -337,6 +337,7 @@ object WeatherRepository {
                 )
             )
         } catch (t: Throwable) {
+            if (t is CancellationException) throw t
             WeatherUiState.Error(
                 message = t.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to fetch weather",
                 previous = previous
@@ -394,7 +395,8 @@ object WeatherRepository {
                 cachedSunEntry = CachedSunEntry(cacheKey = cacheKey, events = result)
             }
             result
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
             fallback
         }
     }
@@ -407,9 +409,7 @@ object WeatherRepository {
 
     private fun formatInstantLocalTime(instant: Instant, is24Hour: Boolean): String? {
         return runCatching {
-            val local = instant.atZone(ZoneId.systemDefault())
-            val pattern = if (is24Hour) "HH:mm" else "h:mm a"
-            DateTimeFormatter.ofPattern(pattern, Locale.getDefault()).format(local)
+            CalendarRepository.formatLocalTime(instant.toEpochMilli(), is24Hour)
         }.getOrNull()
     }
 
@@ -537,6 +537,7 @@ object WeatherRepository {
                 )
             )
         } catch (t: Throwable) {
+            if (t is CancellationException) throw t
             return WeatherUiState.Error(
                 message = t.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to fetch OpenWeatherMap One Call 4.0 weather",
                 previous = previous
@@ -601,7 +602,8 @@ object WeatherRepository {
                 forecast = result
             )
             result
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
             fallback
         }
     }
@@ -623,9 +625,11 @@ object WeatherRepository {
                 val bmp = conn.inputStream.use { BitmapFactory.decodeStream(it) }
                 bmp?.asImageBitmap()?.also { iconCache.put(urlStr, it) }
             } else {
+                runCatching { conn.errorStream?.close() }
                 null
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
             null
         } finally {
             conn?.disconnect()

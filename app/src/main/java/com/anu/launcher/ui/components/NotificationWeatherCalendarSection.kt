@@ -61,8 +61,6 @@ import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.roundToInt
 
 data class WeatherDisplayOptions(
@@ -882,7 +880,7 @@ private fun CalendarSidePane(
         }
     }
     val todayDateLabel = remember(todayDate) {
-        todayDate.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
+        CalendarRepository.formatDayMonthDay(todayDate)
     }
 
     Column(
