@@ -12,8 +12,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -68,6 +72,10 @@ data class LauncherPalette(
     val dangerContainer: Color,
     val warning: Color,
     val warningContainer: Color,
+    val success: Color = Color(0xFF16A34A),
+    val onSuccess: Color = Color.White,
+    val successContainer: Color = Color(0x3816A34A),
+    val onSuccessContainer: Color = Color(0xFF4ADE80),
     // Surfaces & overlays
     val scrimOverlayLight: Color,
     val homeScrimTop: Color,
@@ -109,6 +117,14 @@ data class LauncherPalette(
     val glassRimTop: Color = Color.Transparent,
     val glassRimMid: Color = Color.Transparent,
     val glassRimBottom: Color = Color.Transparent
+)
+
+private val LauncherShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(26.dp)
 )
 
 private val LauncherTypography = Typography(
@@ -707,6 +723,9 @@ private fun applyAccentAndContrastToDynamicScheme(
         ThemeContrastOption.HIGH -> 7.0f
     }
     val onSurfTarget = if (contrast == ThemeContrastOption.HIGH) 13.0f else 10.5f
+    val adjSecondary = ColorMath.ensureContrast(surfaceAdjusted.secondary, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
+    val adjTertiary = ColorMath.ensureContrast(surfaceAdjusted.tertiary, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
+    val adjError = ColorMath.ensureContrast(surfaceAdjusted.error, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
     return if (accent == ThemeAccentOption.AUTO) {
         val adjPrimary = ColorMath.ensureContrast(surfaceAdjusted.primary, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
         val adjPrimaryCont = if (isAmoled && isDark) {
@@ -725,6 +744,12 @@ private fun applyAccentAndContrastToDynamicScheme(
             onPrimary = ColorMath.bestOnColor(adjPrimary),
             primaryContainer = adjPrimaryCont,
             onPrimaryContainer = adjOnPrimaryCont,
+            secondary = adjSecondary,
+            onSecondary = ColorMath.bestOnColor(adjSecondary),
+            tertiary = adjTertiary,
+            onTertiary = ColorMath.bestOnColor(adjTertiary),
+            error = adjError,
+            onError = ColorMath.bestOnColor(adjError),
             onSurface = ColorMath.ensureContrast(surfaceAdjusted.onSurface, surfaceAdjusted.surface, onSurfTarget, preferLighter = isDark),
             onSurfaceVariant = ColorMath.ensureContrast(surfaceAdjusted.onSurfaceVariant, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
         )
@@ -734,6 +759,12 @@ private fun applyAccentAndContrastToDynamicScheme(
             onPrimary = tuned.onPrimary,
             primaryContainer = tuned.primaryContainer,
             onPrimaryContainer = tuned.onPrimaryContainer,
+            secondary = adjSecondary,
+            onSecondary = ColorMath.bestOnColor(adjSecondary),
+            tertiary = adjTertiary,
+            onTertiary = ColorMath.bestOnColor(adjTertiary),
+            error = adjError,
+            onError = ColorMath.bestOnColor(adjError),
             surfaceTint = tuned.primary,
             onSurface = ColorMath.ensureContrast(surfaceAdjusted.onSurface, surfaceAdjusted.surface, onSurfTarget, preferLighter = isDark),
             onSurfaceVariant = ColorMath.ensureContrast(surfaceAdjusted.onSurfaceVariant, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
@@ -892,6 +923,20 @@ private fun buildPaletteFromColorScheme(
             dangerContainer = Color(0xE0DC2626),
             warning = if (isDark) Color(0xFFFDE68A) else Color(0xFFB45309),
             warningContainer = if (isDark) Color(0x45D97706) else Color(0x38F59E0B),
+            success = ColorMath.ensureContrast(
+                foreground = if (isDark) Color(0xFF22C55E) else Color(0xFF15803D),
+                background = effectiveBackdrop,
+                minRatio = minAccent,
+                preferLighter = isDark
+            ),
+            onSuccess = ColorMath.bestOnColor(if (isDark) Color(0xFF16A34A) else Color(0xFF15803D)),
+            successContainer = Color(0xFF16A34A).copy(alpha = if (isDark) (0.28f + contrastBoost * 0.5f).coerceAtMost(0.44f) else (0.16f + contrastBoost * 0.4f).coerceAtMost(0.32f)),
+            onSuccessContainer = ColorMath.ensureContrast(
+                foreground = if (isDark) Color(0xFF4ADE80) else Color(0xFF15803D),
+                background = effectiveBackdrop,
+                minRatio = minAccent,
+                preferLighter = isDark
+            ),
             scrimOverlayLight = if (isDark) Color(0x42000000) else Color(0x280F172A),
             homeScrimTop = if (homeUsesDarkText) Color(0x1CFFFFFF) else Color(0x3E000000),
             homeScrimCenter = Color.Transparent,
@@ -993,6 +1038,28 @@ private fun buildPaletteFromColorScheme(
         dangerContainer = Color(0xE0DC2626),
         warning = if (isDark) Color(0xFFFDE68A) else Color(0xFFB45309),
         warningContainer = if (isDark) Color(0x3AD97706) else Color(0x33F59E0B),
+        success = ColorMath.ensureContrast(
+            foreground = if (isDark) Color(0xFF22C55E) else Color(0xFF15803D),
+            background = surfaceElev,
+            minRatio = when (contrast) {
+                ThemeContrastOption.STANDARD -> 4.5f
+                ThemeContrastOption.MEDIUM -> 5.6f
+                ThemeContrastOption.HIGH -> 7.0f
+            },
+            preferLighter = isDark
+        ),
+        onSuccess = ColorMath.bestOnColor(if (isDark) Color(0xFF16A34A) else Color(0xFF15803D)),
+        successContainer = Color(0xFF16A34A).copy(alpha = if (isDark) (0.28f + contrastBoost * 0.5f).coerceAtMost(0.44f) else (0.16f + contrastBoost * 0.4f).coerceAtMost(0.32f)),
+        onSuccessContainer = ColorMath.ensureContrast(
+            foreground = if (isDark) Color(0xFF4ADE80) else Color(0xFF15803D),
+            background = surfaceElev,
+            minRatio = when (contrast) {
+                ThemeContrastOption.STANDARD -> 4.5f
+                ThemeContrastOption.MEDIUM -> 5.6f
+                ThemeContrastOption.HIGH -> 7.0f
+            },
+            preferLighter = isDark
+        ),
         scrimOverlayLight = if (isDark) Color(0x5A000000) else Color(0x420F172A),
         homeScrimTop = when {
             isDark -> Color(0x52000000)
@@ -1056,6 +1123,7 @@ val LocalLauncherPalette = staticCompositionLocalOf {
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MinimalLauncherTheme(
     themeMode: ThemeModeOption = ThemeModeOption.DARK,
@@ -1272,14 +1340,36 @@ fun MinimalLauncherTheme(
         )
     }
 
+    val effectiveColorScheme = remember(colorScheme, palette) {
+        if (palette.isTransparentTheme) {
+            colorScheme.copy(
+                primary = palette.primary,
+                onPrimary = palette.onPrimary,
+                primaryContainer = palette.primaryContainer,
+                onPrimaryContainer = palette.onPrimaryContainer,
+                secondary = palette.secondary,
+                tertiary = palette.tertiary,
+                error = palette.danger,
+                onSurface = palette.textPrimary,
+                onSurfaceVariant = palette.textSecondary,
+                outline = palette.borderStrong,
+                outlineVariant = palette.borderSubtle
+            )
+        } else {
+            colorScheme
+        }
+    }
+
     CompositionLocalProvider(
         LocalLauncherPalette provides palette,
         LocalWallpaperBlurBackdrop provides widgetBlurBackdrop,
         LocalWallpaperBlurRenderState provides blurRenderState,
         LocalWallpaperBlurStatus provides widgetBlurStatus
     ) {
-        MaterialTheme(
-            colorScheme = colorScheme,
+        MaterialExpressiveTheme(
+            colorScheme = effectiveColorScheme,
+            motionScheme = MotionScheme.expressive(),
+            shapes = LauncherShapes,
             typography = LauncherTypography,
             content = content
         )

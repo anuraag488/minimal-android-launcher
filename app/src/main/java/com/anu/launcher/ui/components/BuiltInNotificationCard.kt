@@ -1991,7 +1991,7 @@ fun BuiltInNotificationCard(
                                             horizontalPadding = notifContainerPadH,
                                             verticalPadding = notifContainerPadV,
                                             headerGap = notifContainerGapDp,
-                                            topBorderColor = if (highlightCollapsedNotifCard) Color(0xFF16A34A).copy(alpha = 0.75f) else activeNotifPalette.borderSubtle,
+                                            topBorderColor = if (highlightCollapsedNotifCard) activeNotifPalette.success.copy(alpha = 0.75f) else activeNotifPalette.borderSubtle,
                                             topBorderWidth = if (highlightCollapsedNotifCard) 1.25.dp else 0.75.dp,
                                             header = renderNotifHeader,
                                             body = { bodyScroll -> renderNotifBody(bodyScroll) }
@@ -2335,7 +2335,7 @@ private fun NotificationsSectionHeader(
                         elevatedSheen = false
                     ).then(
                         if (highlightHeaderBorder) {
-                            Modifier.border(1.25.dp, Color(0xFF16A34A).copy(alpha = 0.75f), headerCardShape)
+                            Modifier.border(1.25.dp, palette.success.copy(alpha = 0.75f), headerCardShape)
                         } else {
                             Modifier
                         }
@@ -2345,7 +2345,7 @@ private fun NotificationsSectionHeader(
                         .background(palette.cardSurfaceSubtle)
                         .border(
                             width = if (highlightHeaderBorder) 1.25.dp else 0.75.dp,
-                            color = if (highlightHeaderBorder) Color(0xFF16A34A).copy(alpha = 0.75f) else palette.borderSubtle,
+                            color = if (highlightHeaderBorder) palette.success.copy(alpha = 0.75f) else palette.borderSubtle,
                             shape = headerCardShape
                         )
                     else -> Modifier.clip(headerCardShape)
@@ -2393,7 +2393,7 @@ private fun NotificationsSectionHeader(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0xFF16A34A).copy(alpha = if (palette.isDark) 0.28f else 0.16f))
+                        .background(palette.successContainer)
                         .then(
                             if (onMarkAllSeen != null) {
                                 Modifier.clickable(onClick = onMarkAllSeen)
@@ -2407,7 +2407,7 @@ private fun NotificationsSectionHeader(
                         text = "+$unseenCount new",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (palette.isDark) Color(0xFF4ADE80) else Color(0xFF15803D),
+                        color = palette.onSuccessContainer,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -2741,7 +2741,7 @@ private fun Modifier.unifiedNotifContainerSurface(
                 elevatedSheen = false
             ).then(
                 if (highlightUnseen) {
-                    Modifier.border(1.25.dp, Color(0xFF16A34A).copy(alpha = 0.75f), shape)
+                    Modifier.border(1.25.dp, palette.success.copy(alpha = 0.75f), shape)
                 } else {
                     Modifier
                 }
@@ -2752,7 +2752,7 @@ private fun Modifier.unifiedNotifContainerSurface(
                 .background(palette.cardSurfaceSubtle)
                 .border(
                     width = if (highlightUnseen) 1.25.dp else 0.75.dp,
-                    color = if (highlightUnseen) Color(0xFF16A34A).copy(alpha = 0.75f) else palette.borderSubtle,
+                    color = if (highlightUnseen) palette.success.copy(alpha = 0.75f) else palette.borderSubtle,
                     shape = shape
                 )
         }
@@ -3188,7 +3188,7 @@ private fun GroupedAppNotificationCard(
                     elevatedSheen = false
                 ).then(
                     if (hasUnseen && !expanded) {
-                        Modifier.border(1.25.dp, Color(0xFF16A34A).copy(alpha = 0.75f), shape)
+                        Modifier.border(1.25.dp, palette.success.copy(alpha = 0.75f), shape)
                     } else {
                         Modifier
                     }
@@ -3199,7 +3199,7 @@ private fun GroupedAppNotificationCard(
                     .background(palette.cardSurfaceElevated)
                     .border(
                         width = if (hasUnseen && !expanded) 1.25.dp else 0.75.dp,
-                        color = if (hasUnseen && !expanded) Color(0xFF16A34A).copy(alpha = 0.75f) else palette.borderSubtle,
+                        color = if (hasUnseen && !expanded) palette.success.copy(alpha = 0.75f) else palette.borderSubtle,
                         shape = shape
                     )
             }
@@ -3265,7 +3265,7 @@ private fun GroupedAppNotificationCard(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(Color(0xFF16A34A).copy(alpha = if (palette.isDark) 0.28f else 0.16f))
+                                .background(palette.successContainer)
                                 .clickable { NotificationUiRuntimeStore.markNotificationsSeen(items) }
                                 .padding(horizontal = 6.dp, vertical = 1.dp)
                         ) {
@@ -3273,7 +3273,7 @@ private fun GroupedAppNotificationCard(
                                 text = "+$unseenCount new",
                                 style = MaterialTheme.typography.labelSmall.scaledBy(groupHeaderTextScale),
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (palette.isDark) Color(0xFF4ADE80) else Color(0xFF15803D),
+                                color = palette.onSuccessContainer,
                                 maxLines = 1
                             )
                         }

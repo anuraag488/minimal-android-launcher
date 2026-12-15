@@ -1,8 +1,6 @@
 package com.anu.launcher.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +22,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -82,11 +81,12 @@ internal fun AnchoredOverlayBox(
     val anchorGapPx = with(density) { 10.dp.roundToPx() }
     val maxPopupWidthPx = with(density) { maxPopupWidth.roundToPx() }
 
+    val enterSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val enterProgress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         enterProgress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 165, easing = FastOutSlowInEasing)
+            animationSpec = enterSpec
         )
     }
 
@@ -232,11 +232,12 @@ internal fun LauncherBottomSheetDialog(
     val maxSheetHeight = (config.screenHeightDp * maxHeightFraction).dp.coerceIn(280.dp, 740.dp)
     val sheetShape = RoundedCornerShape(26.dp)
 
+    val enterSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val enterProgress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         enterProgress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+            animationSpec = enterSpec
         )
     }
 

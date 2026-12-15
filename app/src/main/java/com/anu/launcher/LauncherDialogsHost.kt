@@ -66,6 +66,7 @@ import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.LegacyShortcutRequest
 import com.anu.launcher.ui.components.LauncherBuiltinShortcutOption
 import com.anu.launcher.ui.components.LauncherBuiltinWidgetOption
+import com.anu.launcher.ui.components.LauncherBottomSheetDialog
 import com.anu.launcher.ui.components.LauncherSettingsDialog
 import com.anu.launcher.ui.components.LauncherSettingsSection
 import com.anu.launcher.ui.components.LauncherSettingsUiCallbacks
@@ -665,64 +666,67 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 if (launcherState.settings.openWeatherApiKey.isNotBlank()) add("OpenWeatherMap")
             }.joinToString(" & ")
         }
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { ui.isBackupExportConfirmOpen = false },
-            containerColor = palette.cardSurfaceElevated,
-            titleContentColor = palette.textPrimary,
-            textContentColor = palette.textSecondary,
-            title = {
+        LauncherBottomSheetDialog(
+            onDismiss = { ui.isBackupExportConfirmOpen = false },
+            maxHeightFraction = 0.56f
+        ) {
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)
+            ) {
                 androidx.compose.material3.Text(
                     text = "Backup layout",
-                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    color = palette.textPrimary
                 )
-            },
-            text = {
-                androidx.compose.foundation.layout.Column {
-                    androidx.compose.material3.Text(
-                        text = if (savedKeyNames.isNotEmpty()) {
-                            "You have saved $savedKeyNames API key(s). Choose whether to include them in this backup file."
-                        } else {
-                            "Choose whether to include Weather API keys in this backup file."
-                        },
-                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary
-                    )
-                    androidx.compose.foundation.layout.Spacer(
-                        modifier = Modifier.height(10.dp)
-                    )
-                    SettingToggleRow(
-                        title = "Include Weather API keys",
-                        subtitle = "Keep off when sharing backups or storing them in cloud drives",
-                        checked = includeApiKeys,
-                        onCheckedChange = { includeApiKeys = it }
-                    )
-                }
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(
-                    onClick = {
-                        val exportWithKeys = includeApiKeys
-                        ui.isBackupExportConfirmOpen = false
-                        callbacks.onBackupLayout(exportWithKeys)
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(8.dp))
+                androidx.compose.material3.Text(
+                    text = if (savedKeyNames.isNotEmpty()) {
+                        "You have saved $savedKeyNames API key(s). Choose whether to include them in this backup file."
+                    } else {
+                        "Choose whether to include Weather API keys in this backup file."
+                    },
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary
+                )
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(10.dp))
+                SettingToggleRow(
+                    title = "Include Weather API keys",
+                    subtitle = "Keep off when sharing backups or storing them in cloud drives",
+                    checked = includeApiKeys,
+                    onCheckedChange = { includeApiKeys = it }
+                )
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(10.dp))
+                androidx.compose.material3.HorizontalDivider(color = palette.divider)
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(6.dp))
+                androidx.compose.foundation.layout.Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End
+                ) {
+                    androidx.compose.material3.TextButton(
+                        onClick = { ui.isBackupExportConfirmOpen = false }
+                    ) {
+                        androidx.compose.material3.Text(
+                            text = "Cancel",
+                            color = palette.textSecondary
+                        )
                     }
-                ) {
-                    androidx.compose.material3.Text(
-                        text = "Export backup",
-                        color = palette.primary
-                    )
-                }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(
-                    onClick = { ui.isBackupExportConfirmOpen = false }
-                ) {
-                    androidx.compose.material3.Text(
-                        text = "Cancel",
-                        color = palette.textSecondary
-                    )
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            val exportWithKeys = includeApiKeys
+                            ui.isBackupExportConfirmOpen = false
+                            callbacks.onBackupLayout(exportWithKeys)
+                        }
+                    ) {
+                        androidx.compose.material3.Text(
+                            text = "Export backup",
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            color = palette.primary
+                        )
+                    }
                 }
             }
-        )
+        }
     }
 
     if (ui.isWeatherConfigOpen) {

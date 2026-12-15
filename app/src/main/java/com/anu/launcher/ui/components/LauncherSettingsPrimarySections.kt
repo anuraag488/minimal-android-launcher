@@ -154,7 +154,11 @@ internal fun ThemeAndSystemBarsSettingsSection(
             )
             Spacer(modifier = Modifier.height(6.dp))
             WallpaperVariantPickerRow(
-                selectedVariant = settings.wallpaperThemeVariant,
+                selectedVariant = if (settings.wallpaperThemeVariant == WallpaperThemeVariant.AMOLED) {
+                    WallpaperThemeVariant.DARK
+                } else {
+                    settings.wallpaperThemeVariant
+                },
                 onSelectVariant = { stateHolder.setWallpaperThemeVariant(it) }
             )
             Spacer(modifier = Modifier.height(4.dp))

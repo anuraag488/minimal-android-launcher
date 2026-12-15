@@ -775,47 +775,58 @@ fun LauncherSettingsDialog(
             val currentSettings = stateHolder.state.settings
             val hasWeatherKeys = currentSettings.weatherApiKey.isNotBlank() ||
                 currentSettings.openWeatherApiKey.isNotBlank()
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { showResetAllSettingsConfirm = false },
-                containerColor = palette.cardSurfaceElevated,
-                titleContentColor = palette.textPrimary,
-                textContentColor = palette.textSecondary,
-                title = { Text("Reset all settings?") },
-                text = {
-                    androidx.compose.foundation.layout.Column {
-                        Text(
-                            text = "Resets all launcher settings (theme, icons, grid, drawer, folders, Smart Hub, and gestures) to defaults. Your Home pages, folders, widgets, shortcuts, contacts, and notification rules will be kept.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
+            LauncherBottomSheetDialog(
+                onDismiss = { showResetAllSettingsConfirm = false },
+                maxHeightFraction = 0.58f
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+                    Text(
+                        text = "Reset all settings?",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Resets all launcher settings (theme, icons, grid, drawer, folders, Smart Hub, and gestures) to defaults. Your Home pages, folders, widgets, shortcuts, contacts, and notification rules will be kept.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                    if (hasWeatherKeys) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SettingToggleRow(
+                            title = "Keep saved Weather API keys",
+                            subtitle = "Preserve your Google Weather / OpenWeatherMap API keys",
+                            checked = keepWeatherKeysOnReset,
+                            onCheckedChange = { keepWeatherKeysOnReset = it }
                         )
-                        if (hasWeatherKeys) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            SettingToggleRow(
-                                title = "Keep saved Weather API keys",
-                                subtitle = "Preserve your Google Weather / OpenWeatherMap API keys",
-                                checked = keepWeatherKeysOnReset,
-                                onCheckedChange = { keepWeatherKeysOnReset = it }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(color = palette.divider)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { showResetAllSettingsConfirm = false }) {
+                            Text("Cancel", color = palette.textSecondary)
+                        }
+                        TextButton(
+                            onClick = {
+                                showResetAllSettingsConfirm = false
+                                stateHolder.resetAllSettingsToDefaults(keepWeatherApiKeys = keepWeatherKeysOnReset)
+                                uiCallbacks.onShowToast("All settings reset to defaults")
+                            }
+                        ) {
+                            Text(
+                                text = "Reset settings",
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.danger
                             )
                         }
                     }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            showResetAllSettingsConfirm = false
-                            stateHolder.resetAllSettingsToDefaults(keepWeatherApiKeys = keepWeatherKeysOnReset)
-                            uiCallbacks.onShowToast("All settings reset to defaults")
-                        }
-                    ) {
-                        Text("Reset settings", color = palette.danger)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showResetAllSettingsConfirm = false }) {
-                        Text("Cancel", color = palette.textSecondary)
-                    }
                 }
-            )
+            }
         }
     }
 }

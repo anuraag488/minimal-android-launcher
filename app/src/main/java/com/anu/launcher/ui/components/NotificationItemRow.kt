@@ -42,8 +42,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -760,14 +758,14 @@ private fun NotificationRowHeader(
                 modifier = Modifier
                     .padding(end = 6.dp)
                     .clip(badgeShape)
-                    .background(Color(0xFF16A34A).copy(alpha = if (palette.isDark) 0.28f else 0.16f))
+                    .background(palette.successContainer)
                     .padding(horizontal = 6.dp, vertical = 1.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_call),
                     contentDescription = "Call",
-                    tint = if (palette.isDark) Color(0xFF4ADE80) else Color(0xFF15803D),
+                    tint = palette.onSuccessContainer,
                     modifier = Modifier.size(10.dp)
                 )
                 Spacer(modifier = Modifier.width(3.dp))
@@ -775,7 +773,7 @@ private fun NotificationRowHeader(
                     text = if (notification.callInfo.isVideo) "Video" else "Call",
                     style = metrics.headerLabelStyle,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (palette.isDark) Color(0xFF4ADE80) else Color(0xFF15803D)
+                    color = palette.onSuccessContainer
                 )
             }
         } else if (notification.isMedia) {
@@ -1456,7 +1454,7 @@ private fun NotificationSnoozeIconButton(
                 modifier = Modifier.size(iconSize)
             )
         }
-        DropdownMenu(
+        LauncherPopupMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) }
         ) {
@@ -1468,21 +1466,10 @@ private fun NotificationSnoozeIconButton(
                     mins % 60 == 0 -> "Snooze ${mins / 60} hours"
                     else -> "Snooze ${mins / 60}h ${mins % 60}m"
                 }
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = if (isDefault) "$label (default)" else label,
-                            fontWeight = if (isDefault) FontWeight.SemiBold else FontWeight.Normal
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_snooze),
-                            contentDescription = null,
-                            tint = if (isDefault) palette.primary else palette.textSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
+                LauncherPopupMenuItem(
+                    text = if (isDefault) "$label (default)" else label,
+                    iconRes = R.drawable.ic_snooze,
+                    selected = isDefault,
                     onClick = { onSelectMinutes(mins) }
                 )
             }
@@ -2199,6 +2186,7 @@ private fun CallStyleActionsRow(
     val callPadV = (7f * actionScale).coerceIn(4f, 12f).dp
     val callIconDp = (15f * actionScale).coerceIn(11f, 22f).dp
     val callGapDp = (5f * actionScale).coerceIn(3f, 8f).dp
+    val palette = LocalLauncherPalette.current
     val callTextStyle = MaterialTheme.typography.labelMedium.scaledBy(actionScale)
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -2263,7 +2251,7 @@ private fun CallStyleActionsRow(
                 modifier = Modifier
                     .weight(1f)
                     .clip(actionShape)
-                    .background(Color(0xFF16A34A))
+                    .background(palette.success)
                     .clickable { onTriggerPendingIntent(label, pi) }
                     .padding(horizontal = callPadH, vertical = callPadV),
                 horizontalArrangement = Arrangement.Center,
@@ -2272,7 +2260,7 @@ private fun CallStyleActionsRow(
                 Icon(
                     painter = painterResource(R.drawable.ic_call),
                     contentDescription = label,
-                    tint = Color.White,
+                    tint = palette.onSuccess,
                     modifier = Modifier.size(callIconDp)
                 )
                 Spacer(modifier = Modifier.width(callGapDp))
@@ -2280,7 +2268,7 @@ private fun CallStyleActionsRow(
                     text = label,
                     style = callTextStyle,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White
+                    color = palette.onSuccess
                 )
             }
         }

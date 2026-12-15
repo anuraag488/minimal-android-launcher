@@ -82,7 +82,7 @@ val LocalIconLabelSizeSp = compositionLocalOf { IconAppearanceConfig.DEFAULT_LAB
 val LocalShowIconLabelBackground = compositionLocalOf { false }
 val LocalIconBadgeAppearance = compositionLocalOf { IconBadgeAppearance() }
 
-private val UnseenNotificationBadgeGreen = Color(0xFF16A34A)
+// Unseen notification badges read contrast-verified palette.success
 private val WHITESPACE_REGEX = Regex("\\s+")
 
 private fun BadgeCornerPosition.toAlignment(): Alignment = when (this) {
@@ -107,7 +107,8 @@ fun NotificationCountBadge(
     val borderDp = (1.25f * scale).coerceIn(0.75f, 2f).dp
     val hPadDp = (4f * scale).coerceIn(2f, 8f).dp
     val textSp = (10f * scale).coerceIn(6.5f, 17f)
-    val badgeBg = if (hasUnseen) UnseenNotificationBadgeGreen else palette.danger
+    val badgeBg = if (hasUnseen) palette.success else palette.danger
+    val badgeFg = if (hasUnseen) palette.onSuccess else Color.White
     val badgeText = if (count > 99) "99+" else count.toString()
     Box(
         modifier = modifier
@@ -120,7 +121,7 @@ fun NotificationCountBadge(
     ) {
         Text(
             text = badgeText,
-            color = Color.White,
+            color = badgeFg,
             fontSize = textSp.sp,
             lineHeight = (textSp + 1f).sp,
             fontWeight = FontWeight.Bold,
