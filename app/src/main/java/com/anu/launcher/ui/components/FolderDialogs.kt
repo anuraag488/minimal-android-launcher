@@ -154,8 +154,9 @@ fun PickExistingFolderDialog(
                             candidate.childFolderIds.size +
                             candidate.shortcutIds.size +
                             candidate.contactLookupKeys.size
-                        val rowIconShape = remember(LocalLauncherIconShape.current) {
-                            iconComposeShape(LocalLauncherIconShape.current)
+                        val rowLauncherIconShape = LocalLauncherIconShape.current
+                        val rowIconShape = remember(rowLauncherIconShape) {
+                            iconComposeShape(rowLauncherIconShape)
                         }
                         Row(
                             modifier = Modifier

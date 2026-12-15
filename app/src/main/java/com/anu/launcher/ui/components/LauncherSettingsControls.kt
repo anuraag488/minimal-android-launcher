@@ -349,66 +349,6 @@ internal fun LauncherSplitActionButton(
     }
 }
 
-internal data class SegmentedActionRowSpec(
-    val title: String,
-    val subtitle: String? = null,
-    val iconRes: Int,
-    val tint: Color? = null,
-    val onClick: () -> Unit
-)
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun ExpressiveSegmentedActionList(
-    items: List<SegmentedActionRowSpec>,
-    modifier: Modifier = Modifier
-) {
-    val palette = LocalLauncherPalette.current
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
-    ) {
-        items.forEachIndexed { index, spec ->
-            val iconTint = spec.tint ?: palette.primary
-            SegmentedListItem(
-                onClick = spec.onClick,
-                shapes = ListItemDefaults.segmentedShapes(index = index, count = items.size),
-                colors = ListItemDefaults.segmentedColors(
-                    containerColor = palette.cardSurfaceSubtle
-                ),
-                leadingContent = {
-                    Icon(
-                        painter = painterResource(spec.iconRes),
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(20.dp)
-                    )
-                },
-                supportingContent = spec.subtitle?.let { sub ->
-                    {
-                        Text(
-                            text = sub,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textMuted,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                },
-                content = {
-                    Text(
-                        text = spec.title,
-                        style = MaterialTheme.typography.titleSmallEmphasized,
-                        color = spec.tint ?: palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ExpressiveOptionChip(

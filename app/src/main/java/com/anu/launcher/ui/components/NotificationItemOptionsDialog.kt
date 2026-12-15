@@ -216,8 +216,9 @@ internal fun NotificationItemOptionsDialog(
                                 .clip(RoundedCornerShape(9.dp))
                         )
                     } else {
-                        val fallbackIconShape = remember(LocalLauncherIconShape.current) {
-                            iconComposeShape(LocalLauncherIconShape.current)
+                        val fallbackLauncherIconShape = LocalLauncherIconShape.current
+                        val fallbackIconShape = remember(fallbackLauncherIconShape) {
+                            iconComposeShape(fallbackLauncherIconShape)
                         }
                         Box(
                             modifier = Modifier

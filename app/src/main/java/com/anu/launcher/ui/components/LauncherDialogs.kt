@@ -1010,8 +1010,9 @@ fun HomeBackgroundMenuDialog(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
-                val menuIconShape = remember(LocalLauncherIconShape.current) {
-                    iconComposeShape(LocalLauncherIconShape.current)
+                val menuLauncherIconShape = LocalLauncherIconShape.current
+                val menuIconShape = remember(menuLauncherIconShape) {
+                    iconComposeShape(menuLauncherIconShape)
                 }
                 val menuPalette = LocalLauncherPalette.current
                 Row(

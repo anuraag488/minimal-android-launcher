@@ -248,11 +248,6 @@ class LauncherStateHolder(
         includeApiKeys: Boolean = false
     ): String = storage.exportBackupJson(snapshot, resolveProvider, includeApiKeys = includeApiKeys)
 
-    fun exportBackupJson(
-        resolveProvider: (Int) -> String?,
-        includeApiKeys: Boolean = false
-    ): String = exportBackupJsonSnapshot(state, resolveProvider, includeApiKeys = includeApiKeys)
-
     internal fun prepareBackupRestore(
         rawJson: String,
         currentSnapshot: LauncherState,
@@ -278,19 +273,6 @@ class LauncherStateHolder(
         return prepared.summary
     }
 
-    fun restoreFromBackupJson(
-        rawJson: String,
-        isWidgetBound: (Int) -> Boolean,
-        isProviderInstalled: (String) -> Boolean
-    ): Result<RestoreSummary> {
-        val prepared = prepareBackupRestore(
-            rawJson = rawJson,
-            currentSnapshot = state,
-            isWidgetBound = isWidgetBound,
-            isProviderInstalled = isProviderInstalled
-        ).getOrElse { return Result.failure(it) }
-        return Result.success(applyPreparedRestore(prepared))
-    }
     // -----------------------------------------------------------------------
     // Settings & Configurable Grid Size
     // -----------------------------------------------------------------------
