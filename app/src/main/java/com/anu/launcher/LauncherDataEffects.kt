@@ -17,6 +17,7 @@ import com.anu.launcher.data.CalendarRepository
 import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.WeatherRepository
 import com.anu.launcher.data.WeatherUiState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.HomeItem
@@ -95,8 +96,13 @@ internal fun LauncherDataEffects(
     }
     val sunEventBufferMs = 60_000L
 
+    var weatherErrorRetryCount by remember { mutableIntStateOf(0) }
+    var cachedLocationRecheckCount by remember { mutableIntStateOf(0) }
+    var lastHandledWeatherScheduleTick by remember { mutableIntStateOf(0) }
+
     // Schedule automatic weather refresh on the configured interval (measured from last fetch,
-    // including manual refreshes) and 1 minute after sunrise/sunset to flip day/night icons.
+    // including manual refreshes), 1 minute after sunrise/sunset to flip day/night icons,
+    // and bounded backoff retries after boot-time transient errors or cached-location fallbacks.
     // Strictly pauses when the activity is stopped or the screen is off.
     LaunchedEffect(
         isActivityStarted,
@@ -105,6 +111,8 @@ internal fun LauncherDataEffects(
         launcherState.settings.showWeatherInNotificationCard,
         launcherState.settings.weatherProvider,
         launcherState.settings.activeWeatherApiKey,
+        launcherState.settings.weatherManualLocation,
+        hasLocationPermission,
         weatherRefreshIntervalMs,
         ui.weatherState
     ) {
@@ -118,23 +126,49 @@ internal fun LauncherDataEffects(
             return@LaunchedEffect
         }
         if (launcherState.settings.activeWeatherApiKey.isBlank()) return@LaunchedEffect
-        val loaded = (ui.weatherState as? WeatherUiState.Loaded)?.snapshot ?: return@LaunchedEffect
-        val nowMs = System.currentTimeMillis()
-        val elapsed = (nowMs - loaded.fetchedAtMillis).coerceAtLeast(0L)
-        var remaining = (weatherRefreshIntervalMs - elapsed).coerceAtLeast(1_000L)
+        if (launcherState.settings.weatherManualLocation.isBlank() && !hasLocationPermission) return@LaunchedEffect
 
-        // Also wake 1 minute after today's sunrise or sunset if it arrives sooner than the interval
-        listOfNotNull(loaded.sunriseEpochMillis, loaded.sunsetEpochMillis).forEach { sunMs ->
-            val triggerAt = sunMs + sunEventBufferMs
-            if (loaded.fetchedAtMillis < triggerAt) {
-                val untilSun = (triggerAt - nowMs).coerceAtLeast(1_000L)
-                if (untilSun < remaining) remaining = untilSun
+        when (val currentWeather = ui.weatherState) {
+            is WeatherUiState.Loaded -> {
+                val loaded = currentWeather.snapshot
+                val nowMs = System.currentTimeMillis()
+                val elapsed = (nowMs - loaded.fetchedAtMillis).coerceAtLeast(0L)
+                var remaining = (weatherRefreshIntervalMs - elapsed).coerceAtLeast(1_000L)
+
+                // Also wake 1 minute after today's sunrise or sunset if it arrives sooner than the interval
+                listOfNotNull(loaded.sunriseEpochMillis, loaded.sunsetEpochMillis).forEach { sunMs ->
+                    val triggerAt = sunMs + sunEventBufferMs
+                    if (loaded.fetchedAtMillis < triggerAt) {
+                        val untilSun = (triggerAt - nowMs).coerceAtLeast(1_000L)
+                        if (untilSun < remaining) remaining = untilSun
+                    }
+                }
+
+                val isCachedRecheck = loaded.usedCachedLocationFallback && cachedLocationRecheckCount < 2
+                if (isCachedRecheck) {
+                    val recheckDelay = if (cachedLocationRecheckCount == 0) 30_000L else 90_000L
+                    if (recheckDelay < remaining) remaining = recheckDelay
+                }
+
+                delay(remaining)
+                if (isActivityStarted && isScreenInteractive()) {
+                    if (isCachedRecheck) {
+                        cachedLocationRecheckCount++
+                    }
+                    ui.weatherScheduleTick++
+                }
             }
-        }
-
-        delay(remaining)
-        if (isActivityStarted && isScreenInteractive()) {
-            ui.weatherScheduleTick++
+            is WeatherUiState.Error -> {
+                val retryDelaysMs = longArrayOf(15_000L, 35_000L, 75_000L, 180_000L)
+                val attempt = weatherErrorRetryCount
+                if (attempt >= retryDelaysMs.size) return@LaunchedEffect
+                delay(retryDelaysMs[attempt])
+                if (isActivityStarted && isScreenInteractive()) {
+                    weatherErrorRetryCount = attempt + 1
+                    ui.weatherScheduleTick++
+                }
+            }
+            else -> return@LaunchedEffect
         }
     }
 
@@ -178,7 +212,12 @@ internal fun LauncherDataEffects(
 
         val nowMs = System.currentTimeMillis()
         val isManualRefresh = ui.weatherRefreshTick != ui.lastHandledWeatherRefreshTick
+        val isScheduledRefresh = ui.weatherScheduleTick != lastHandledWeatherScheduleTick
         val isConfigChanged = configKey != ui.lastWeatherFetchKey
+        if (isManualRefresh || isConfigChanged) {
+            weatherErrorRetryCount = 0
+            cachedLocationRecheckCount = 0
+        }
         val crossedSunBoundary = prevSnapshot != null && listOfNotNull(
             prevSnapshot.sunriseEpochMillis,
             prevSnapshot.sunsetEpochMillis
@@ -186,9 +225,11 @@ internal fun LauncherDataEffects(
             val triggerAt = sunMs + sunEventBufferMs
             prevSnapshot.fetchedAtMillis < triggerAt && nowMs >= triggerAt
         }
+        val isCachedFallbackRecheck = isScheduledRefresh && prevSnapshot?.usedCachedLocationFallback == true
         val isStale = prevSnapshot == null ||
             (nowMs - prevSnapshot.fetchedAtMillis) >= weatherRefreshIntervalMs ||
-            crossedSunBoundary
+            crossedSunBoundary ||
+            isCachedFallbackRecheck
 
         if (
             !isManualRefresh &&
@@ -196,10 +237,12 @@ internal fun LauncherDataEffects(
             !isStale &&
             ui.weatherState is WeatherUiState.Loaded
         ) {
+            lastHandledWeatherScheduleTick = ui.weatherScheduleTick
             return@LaunchedEffect
         }
 
         ui.lastHandledWeatherRefreshTick = ui.weatherRefreshTick
+        lastHandledWeatherScheduleTick = ui.weatherScheduleTick
 
         if (activeKey.isBlank()) {
             activeWeatherDeferred?.cancel()
@@ -244,15 +287,21 @@ internal fun LauncherDataEffects(
                     useFahrenheit = settings.weatherUseFahrenheit,
                     manualLocation = settings.weatherManualLocation,
                     previous = if (isConfigChanged) null else prevSnapshot,
-                    forceFreshLocation = isManualRefresh,
+                    forceFreshLocation = isManualRefresh || isCachedFallbackRecheck,
                     includeSunTimes = includeSunTimes,
                     provider = settings.weatherProvider,
                     includeForecastDetails = includeOwmForecast
                 )
                 if (isActive && activeWeatherToken == fetchToken) {
+                    if (fetched is WeatherUiState.Loaded) {
+                        weatherErrorRetryCount = 0
+                        if (!fetched.snapshot.usedCachedLocationFallback) {
+                            cachedLocationRecheckCount = 0
+                        }
+                    }
                     ui.weatherState = fetched
                     val weatherResultSummary = when (fetched) {
-                        is WeatherUiState.Loaded -> "Loaded(unit=${fetched.snapshot.unitSymbol}, hasIcon=${fetched.snapshot.iconBitmap != null})"
+                        is WeatherUiState.Loaded -> "Loaded(unit=${fetched.snapshot.unitSymbol}, hasIcon=${fetched.snapshot.iconBitmap != null}, cachedLoc=${fetched.snapshot.usedCachedLocationFallback})"
                         is WeatherUiState.Error -> "Error(${fetched.message})"
                         WeatherUiState.MissingApiKey -> "MissingApiKey"
                         WeatherUiState.NeedsLocation -> "NeedsLocation"

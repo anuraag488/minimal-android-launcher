@@ -8,10 +8,12 @@ import android.graphics.BitmapFactory
 import android.location.Address
 import android.location.Geocoder
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
+import android.os.Looper
 import android.text.format.DateFormat
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
@@ -52,7 +54,8 @@ data class WeatherSnapshot(
     val locationName: String,
     val latitude: Double,
     val longitude: Double,
-    val fetchedAtMillis: Long
+    val fetchedAtMillis: Long,
+    val usedCachedLocationFallback: Boolean = false
 )
 
 sealed interface WeatherUiState {
@@ -66,12 +69,19 @@ sealed interface WeatherUiState {
 private data class ResolvedCoordinates(
     val latitude: Double,
     val longitude: Double,
-    val displayName: String
+    val displayName: String,
+    val isCachedFallback: Boolean = false
 )
 
 object WeatherRepository {
 
     private const val LAST_KNOWN_MAX_AGE_MS = 5L * 60L * 1000L // 5 min
+    private const val LOCATION_PREFS_NAME = "weather_location_cache"
+    private const val KEY_LAST_LAT_BITS = "last_lat_bits"
+    private const val KEY_LAST_LON_BITS = "last_lon_bits"
+    private const val KEY_LAST_NAME = "last_name"
+    private const val KEY_LAST_SAVED_AT = "last_saved_at"
+    private const val CACHED_LOCATION_MAX_AGE_MS = 14L * 24L * 60L * 60L * 1000L // 14 days
 
     private data class CachedSunEvents(
         val sunriseText: String? = null,
@@ -333,7 +343,8 @@ object WeatherRepository {
                     locationName = coords.displayName,
                     latitude = coords.latitude,
                     longitude = coords.longitude,
-                    fetchedAtMillis = System.currentTimeMillis()
+                    fetchedAtMillis = System.currentTimeMillis(),
+                    usedCachedLocationFallback = coords.isCachedFallback
                 )
             )
         } catch (t: Throwable) {
@@ -533,7 +544,8 @@ object WeatherRepository {
                     locationName = coords.displayName,
                     latitude = coords.latitude,
                     longitude = coords.longitude,
-                    fetchedAtMillis = System.currentTimeMillis()
+                    fetchedAtMillis = System.currentTimeMillis(),
+                    usedCachedLocationFallback = coords.isCachedFallback
                 )
             )
         } catch (t: Throwable) {
@@ -660,9 +672,75 @@ object WeatherRepository {
         }
 
         if (!hasLocationPermission(context)) return null
-        val loc = getDeviceLocation(context, forceFresh = forceFreshLocation) ?: return null
-        val cityName = reverseGeocodeName(context, loc.latitude, loc.longitude) ?: "Local Weather"
-        return ResolvedCoordinates(loc.latitude, loc.longitude, cityName)
+        val cachedFallback = loadLastResolvedLocation(context)
+        val loc = getDeviceLocation(context, forceFresh = forceFreshLocation)
+        if (loc != null) {
+            val nearbyCachedName = cachedFallback
+                ?.takeIf {
+                    abs(it.latitude - loc.latitude) < 0.15 &&
+                        abs(it.longitude - loc.longitude) < 0.15 &&
+                        it.displayName.isNotBlank() &&
+                        it.displayName != "Local Weather"
+                }
+                ?.displayName
+            val cityName = reverseGeocodeName(context, loc.latitude, loc.longitude)
+                ?: nearbyCachedName
+                ?: "Local Weather"
+            saveLastResolvedLocation(context, loc.latitude, loc.longitude, cityName)
+            return ResolvedCoordinates(
+                latitude = loc.latitude,
+                longitude = loc.longitude,
+                displayName = cityName,
+                isCachedFallback = false
+            )
+        }
+        return cachedFallback
+    }
+
+    private fun saveLastResolvedLocation(
+        context: Context,
+        latitude: Double,
+        longitude: Double,
+        displayName: String
+    ) {
+        if (!latitude.isFinite() || !longitude.isFinite()) return
+        runCatching {
+            context.applicationContext
+                .getSharedPreferences(LOCATION_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putLong(KEY_LAST_LAT_BITS, latitude.toBits())
+                .putLong(KEY_LAST_LON_BITS, longitude.toBits())
+                .putString(KEY_LAST_NAME, displayName)
+                .putLong(KEY_LAST_SAVED_AT, System.currentTimeMillis())
+                .apply()
+        }
+    }
+
+    private fun loadLastResolvedLocation(context: Context): ResolvedCoordinates? {
+        return runCatching {
+            val prefs = context.applicationContext
+                .getSharedPreferences(LOCATION_PREFS_NAME, Context.MODE_PRIVATE)
+            if (!prefs.contains(KEY_LAST_LAT_BITS) || !prefs.contains(KEY_LAST_LON_BITS)) {
+                return@runCatching null
+            }
+            val savedAt = prefs.getLong(KEY_LAST_SAVED_AT, 0L)
+            val ageMs = System.currentTimeMillis() - savedAt
+            if (savedAt <= 0L || ageMs !in 0L..CACHED_LOCATION_MAX_AGE_MS) {
+                return@runCatching null
+            }
+            val lat = Double.fromBits(prefs.getLong(KEY_LAST_LAT_BITS, 0L))
+            val lon = Double.fromBits(prefs.getLong(KEY_LAST_LON_BITS, 0L))
+            if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) {
+                return@runCatching null
+            }
+            val name = prefs.getString(KEY_LAST_NAME, null)?.takeIf { it.isNotBlank() } ?: "Local Weather"
+            ResolvedCoordinates(
+                latitude = lat,
+                longitude = lon,
+                displayName = name,
+                isCachedFallback = true
+            )
+        }.getOrNull()
     }
 
     @SuppressLint("MissingPermission")
@@ -691,24 +769,28 @@ object WeatherRepository {
             return bestLastKnown
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val activeProvider = providers
-                .filterNot { it == LocationManager.PASSIVE_PROVIDER }
-                .firstOrNull { provider ->
-                    runCatching {
-                        lm.allProviders.contains(provider) && lm.isProviderEnabled(provider)
-                    }.getOrDefault(false)
-                }
+        val enabledProviders = providers
+            .filterNot { it == LocationManager.PASSIVE_PROVIDER }
+            .filter { provider ->
+                runCatching {
+                    lm.allProviders.contains(provider) && lm.isProviderEnabled(provider)
+                }.getOrDefault(false)
+            }
 
-            if (activeProvider != null) {
-                val timeoutMs = if (bestLastKnown != null) 4_500L else 7_000L
-                val fresh = withTimeoutOrNull(timeoutMs) {
+        for (provider in enabledProviders) {
+            val timeoutMs = when {
+                bestLastKnown != null -> 3_500L
+                provider == LocationManager.GPS_PROVIDER -> 6_000L
+                else -> 5_000L
+            }
+            val fresh = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                withTimeoutOrNull(timeoutMs) {
                     suspendCancellableCoroutine { cont ->
                         val signal = CancellationSignal()
                         cont.invokeOnCancellation { signal.cancel() }
                         runCatching {
                             lm.getCurrentLocation(
-                                activeProvider,
+                                provider,
                                 signal,
                                 ContextCompat.getMainExecutor(context)
                             ) { location ->
@@ -719,9 +801,30 @@ object WeatherRepository {
                         }
                     }
                 }
-                if (fresh != null) {
-                    return fresh
+            } else {
+                withTimeoutOrNull(timeoutMs) {
+                    suspendCancellableCoroutine { cont ->
+                        val listener = object : LocationListener {
+                            override fun onLocationChanged(location: Location) {
+                                runCatching { lm.removeUpdates(this) }
+                                if (cont.isActive) cont.resume(location)
+                            }
+                        }
+                        cont.invokeOnCancellation {
+                            runCatching { lm.removeUpdates(listener) }
+                        }
+                        runCatching {
+                            @Suppress("DEPRECATION")
+                            lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+                        }.onFailure {
+                            runCatching { lm.removeUpdates(listener) }
+                            if (cont.isActive) cont.resume(null)
+                        }
+                    }
                 }
+            }
+            if (fresh != null) {
+                return fresh
             }
         }
         return bestLastKnown

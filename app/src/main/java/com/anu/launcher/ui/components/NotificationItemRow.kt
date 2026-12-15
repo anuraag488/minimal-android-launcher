@@ -8,11 +8,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
 import android.os.SystemClock
 import android.text.format.DateFormat
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.RemoteViews
+import android.widget.TextView
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -62,6 +68,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -97,6 +104,9 @@ import com.anu.launcher.service.NotificationMessageItem
 import com.anu.launcher.service.NotificationCallInfo
 import com.anu.launcher.service.NotificationChronometerInfo
 import com.anu.launcher.service.NotificationProgressInfo
+import com.anu.launcher.model.ThemeContrastOption
+import com.anu.launcher.ui.theme.ColorMath
+import com.anu.launcher.ui.theme.LauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.delay
@@ -372,7 +382,7 @@ private fun SwipeableNotificationRowContent(
     }
 
     val swipeBgBaseColor = when (activeSwipeAction) {
-        NotificationSwipeAction.SNOOZE -> Color(0xCCD97706)
+        NotificationSwipeAction.SNOOZE -> Color(0xCCB45309)
         NotificationSwipeAction.DISMISS -> Color(0xCCDC2626)
         NotificationSwipeAction.OFF -> Color.Transparent
     }
@@ -1450,6 +1460,63 @@ private fun NotificationSnoozeIconButton(
     }
 }
 
+private fun themedRemoteViewsContext(base: Context, isDark: Boolean): Context {
+    val desiredNight = if (isDark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+    val currentNight = base.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+    if (currentNight == desiredNight) return base
+    val cfg = Configuration(base.resources.configuration).apply {
+        uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or desiredNight
+    }
+    return runCatching { base.createConfigurationContext(cfg) }.getOrDefault(base)
+}
+
+private fun hasOwnVisibleBackground(view: View): Boolean {
+    val bg = view.background ?: return false
+    return when (bg) {
+        is ColorDrawable -> AndroidColor.alpha(bg.color) >= 140
+        else -> bg.alpha >= 140
+    }
+}
+
+private fun adaptRemoteViewsTextContrast(root: View, palette: LauncherPalette) {
+    val effectiveCardBg = ColorMath.compositeOver(
+        palette.cardSurfaceElevated,
+        if (palette.isDark) Color(0xFF121620) else Color(0xFFF3F5F9)
+    )
+    val primaryArgb = palette.textPrimary.toArgb()
+    val secondaryArgb = palette.textSecondary.toArgb()
+
+    fun visit(view: View, ancestorHasBackground: Boolean) {
+        val ownBg = hasOwnVisibleBackground(view)
+        val hasSurfaceBehind = ancestorHasBackground || ownBg
+        if (view is TextView && !hasSurfaceBehind) {
+            val curColor = view.currentTextColor
+            val curAlpha = AndroidColor.alpha(curColor)
+            if (curAlpha >= 32) {
+                val ratio = ColorMath.contrastRatio(Color(curColor).copy(alpha = 1f), effectiveCardBg)
+                if (ratio < 3.6f) {
+                    view.setTextColor(if (curAlpha <= 195) secondaryArgb else primaryArgb)
+                }
+            }
+            val hintColor = view.currentHintTextColor
+            val hintAlpha = AndroidColor.alpha(hintColor)
+            if (hintAlpha >= 32) {
+                val hintRatio = ColorMath.contrastRatio(Color(hintColor).copy(alpha = 1f), effectiveCardBg)
+                if (hintRatio < 3.0f) {
+                    view.setHintTextColor(secondaryArgb)
+                }
+            }
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                visit(view.getChildAt(i), hasSurfaceBehind)
+            }
+        }
+    }
+
+    visit(root, ancestorHasBackground = false)
+}
+
 @Composable
 private fun NotificationRemoteViewsHost(
     notificationKey: String,
@@ -1460,14 +1527,21 @@ private fun NotificationRemoteViewsHost(
     onLongPress: () -> Unit,
     onInflateFailed: () -> Unit
 ) {
+    val palette = LocalLauncherPalette.current
     val latestOnOpen by rememberUpdatedState(onOpen)
     val latestOnLongPress by rememberUpdatedState(onLongPress)
     val latestOnFailed by rememberUpdatedState(onInflateFailed)
-    var lastAppliedRef by remember(notificationKey) { mutableStateOf<RemoteViews?>(null) }
-    var lastAppliedLayoutId by remember(notificationKey) { mutableIntStateOf(0) }
+    var lastAppliedRef by remember(notificationKey, palette.isDark) { mutableStateOf<RemoteViews?>(null) }
+    var lastAppliedLayoutId by remember(notificationKey, palette.isDark) { mutableIntStateOf(0) }
+    var lastTintKey by remember(notificationKey, palette.isDark) { mutableIntStateOf(0) }
+    val currentTintKey = remember(palette.textPrimary, palette.textSecondary, palette.cardSurfaceElevated) {
+        var h = palette.textPrimary.hashCode()
+        h = 31 * h + palette.textSecondary.hashCode()
+        31 * h + palette.cardSurfaceElevated.hashCode()
+    }
     val clipShape = RoundedCornerShape(cornerRadius)
 
-    key(notificationKey) {
+    key(notificationKey, palette.isDark) {
         AndroidView(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1493,7 +1567,12 @@ private fun NotificationRemoteViewsHost(
                     latestOnLongPress()
                     true
                 }
+                val themedCtx = themedRemoteViewsContext(container.context, palette.isDark)
                 if (lastAppliedRef === primaryRemoteViews && container.childCount > 0) {
+                    if (lastTintKey != currentTintKey) {
+                        container.getChildAt(0)?.let { adaptRemoteViewsTextContrast(it, palette) }
+                        lastTintKey = currentTintKey
+                    }
                     return@AndroidView
                 }
 
@@ -1503,20 +1582,22 @@ private fun NotificationRemoteViewsHost(
                     lastAppliedLayoutId != 0 &&
                     lastAppliedLayoutId == primaryRemoteViews.layoutId &&
                     runCatching {
-                        primaryRemoteViews.reapply(container.context, existingChild)
+                        primaryRemoteViews.reapply(themedCtx, existingChild)
                     }.isSuccess
 
                 if (reapplied) {
+                    adaptRemoteViewsTextContrast(existingChild, palette)
                     lastAppliedRef = primaryRemoteViews
+                    lastTintKey = currentTintKey
                     return@AndroidView
                 }
 
                 var appliedLayoutId = primaryRemoteViews.layoutId
                 val inflated = runCatching {
-                    primaryRemoteViews.apply(container.context, container)
+                    primaryRemoteViews.apply(themedCtx, container)
                 }.getOrNull() ?: fallbackRemoteViews?.let { fb ->
                     appliedLayoutId = fb.layoutId
-                    runCatching { fb.apply(container.context, container) }.getOrNull()
+                    runCatching { fb.apply(themedCtx, container) }.getOrNull()
                 }
 
                 if (inflated != null) {
@@ -1529,14 +1610,17 @@ private fun NotificationRemoteViewsHost(
                         lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
                     }
                     inflated.layoutParams = lp
+                    adaptRemoteViewsTextContrast(inflated, palette)
                     container.removeAllViews()
                     container.addView(inflated)
                     lastAppliedRef = primaryRemoteViews
                     lastAppliedLayoutId = appliedLayoutId
+                    lastTintKey = currentTintKey
                 } else {
                     container.removeAllViews()
                     lastAppliedRef = null
                     lastAppliedLayoutId = 0
+                    lastTintKey = 0
                     latestOnFailed()
                 }
             },
@@ -1546,6 +1630,7 @@ private fun NotificationRemoteViewsHost(
                 container.removeAllViews()
                 lastAppliedRef = null
                 lastAppliedLayoutId = 0
+                lastTintKey = 0
             }
         )
     }
@@ -1706,8 +1791,19 @@ private fun MessagingConversationSection(
                         }
                     }
                 } else {
-                    val accent = remember(msg.senderName, palette.isDark) {
-                        senderAccentColor(msg.senderName, palette.isDark)
+                    val accent = remember(msg.senderName, palette.isDark, palette.cardSurfaceSubtle, palette.contrastLevel) {
+                        val base = senderAccentColor(msg.senderName, palette.isDark)
+                        val minRatio = when (palette.contrastLevel) {
+                            ThemeContrastOption.STANDARD -> 4.5f
+                            ThemeContrastOption.MEDIUM -> 5.6f
+                            ThemeContrastOption.HIGH -> 7.0f
+                        }
+                        ColorMath.ensureContrast(
+                            foreground = base,
+                            background = palette.cardSurfaceSubtle,
+                            minRatio = minRatio,
+                            preferLighter = palette.isDark
+                        )
                     }
                     val bubbleShape = RoundedCornerShape(
                         topStart = if (isContinuation) contBubbleRadius else tailBubbleRadius,
