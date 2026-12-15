@@ -15,6 +15,7 @@ import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchItem
+import com.anu.launcher.model.SmartFolders
 
 internal fun pruneEmptyPagesFromState(current: LauncherState): LauncherState {
     if (current.pages.size <= 1) return current
@@ -152,6 +153,91 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
         current.cachedContacts
     }
 
+    fun isValidItemToken(token: String): Boolean = when {
+        token.startsWith("shortcut:") -> token.removePrefix("shortcut:") in nextPinned
+        token.startsWith("contact:") -> token.removePrefix("contact:") in nextContacts
+        token.startsWith("folder:") -> {
+            val fid = token.removePrefix("folder:")
+            SmartFolders.isSmartFolder(fid) || fid in current.folders
+        }
+        else -> true
+    }
+
+    var hubWidgetsChanged = false
+    val nextSmartHubWidgets = if (current.smartHubWidgets.any { hw -> hw.canvasIcons.any { !isValidItemToken(it.token) } }) {
+        hubWidgetsChanged = true
+        current.smartHubWidgets.map { hw ->
+            if (hw.canvasIcons.all { isValidItemToken(it.token) }) {
+                hw
+            } else {
+                hw.copy(canvasIcons = hw.canvasIcons.filter { isValidItemToken(it.token) })
+            }
+        }
+    } else {
+        current.smartHubWidgets
+    }
+
+    var containersChanged = false
+    val nextContainers = if (
+        current.notificationCardContainers.any { c ->
+            c.manualItemTokens.any { !isValidItemToken(it) } ||
+                c.customItemOrder.any { !isValidItemToken(it) } ||
+                c.excludedItemTokens.any { !isValidItemToken(it) } ||
+                c.sourceFolderIds.any { fid -> !SmartFolders.isSmartFolder(fid) && fid !in current.folders }
+        }
+    ) {
+        containersChanged = true
+        current.notificationCardContainers.map { c ->
+            val nextManual = c.manualItemTokens.filter(::isValidItemToken)
+            val nextOrder = c.customItemOrder.filter(::isValidItemToken)
+            val nextExcluded = c.excludedItemTokens.filter(::isValidItemToken)
+            val nextSourceFolders = c.sourceFolderIds.filter { fid ->
+                SmartFolders.isSmartFolder(fid) || fid in current.folders
+            }
+            if (
+                nextManual.size == c.manualItemTokens.size &&
+                nextOrder.size == c.customItemOrder.size &&
+                nextExcluded.size == c.excludedItemTokens.size &&
+                nextSourceFolders.size == c.sourceFolderIds.size
+            ) {
+                c
+            } else {
+                c.copy(
+                    manualItemTokens = nextManual,
+                    customItemOrder = nextOrder,
+                    excludedItemTokens = nextExcluded,
+                    sourceFolderIds = nextSourceFolders
+                )
+            }
+        }
+    } else {
+        current.notificationCardContainers
+    }
+
+    var recentsChanged = false
+    val nextRecents = if (
+        current.recentSearchItems.any { item ->
+            when (item) {
+                is RecentSearchItem.Folder -> !SmartFolders.isSmartFolder(item.folderId) && item.folderId !in current.folders
+                is RecentSearchItem.Shortcut -> item.shortcutId !in nextPinned
+                is RecentSearchItem.Contact -> item.lookupKey !in nextContacts
+                else -> false
+            }
+        }
+    ) {
+        recentsChanged = true
+        current.recentSearchItems.filter { item ->
+            when (item) {
+                is RecentSearchItem.Folder -> SmartFolders.isSmartFolder(item.folderId) || item.folderId in current.folders
+                is RecentSearchItem.Shortcut -> item.shortcutId in nextPinned
+                is RecentSearchItem.Contact -> item.lookupKey in nextContacts
+                else -> true
+            }
+        }
+    } else {
+        current.recentSearchItems
+    }
+
     val drawerFolderSet = current.drawerFolderIds.toSet()
     val drawerShortcutSet = current.drawerShortcutIds.toSet()
     val drawerContactSet = current.drawerContactLookupKeys.toSet()
@@ -174,6 +260,9 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
     if (
         nextPinned === current.pinnedShortcuts &&
         nextContacts === current.cachedContacts &&
+        !hubWidgetsChanged &&
+        !containersChanged &&
+        !recentsChanged &&
         nextHidden.size == current.hiddenDrawerItemKeys.size
     ) {
         return current
@@ -181,6 +270,9 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
     return current.copy(
         pinnedShortcuts = nextPinned,
         cachedContacts = nextContacts,
+        smartHubWidgets = nextSmartHubWidgets,
+        notificationCardContainers = nextContainers,
+        recentSearchItems = nextRecents,
         hiddenDrawerItemKeys = nextHidden
     )
 }

@@ -369,21 +369,24 @@ object DebugLogExporter {
                 .redirectErrorStream(true)
                 .start()
 
+            val ringLock = Any()
             val ring = ArrayDeque<String>(512)
             var totalChars = 0
             val readerThread = Thread({
                 runCatching {
                     process.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
                         lines.forEach { line ->
-                            if (ring.size >= MAX_LOGCAT_LINES) {
-                                val dropped = ring.removeFirst()
-                                totalChars -= dropped.length + 1
-                            }
-                            ring.addLast(line)
-                            totalChars += line.length + 1
-                            while (totalChars > MAX_LOGCAT_CHARS && ring.size > 1) {
-                                val dropped = ring.removeFirst()
-                                totalChars -= dropped.length + 1
+                            synchronized(ringLock) {
+                                if (ring.size >= MAX_LOGCAT_LINES) {
+                                    val dropped = ring.removeFirst()
+                                    totalChars -= dropped.length + 1
+                                }
+                                ring.addLast(line)
+                                totalChars += line.length + 1
+                                while (totalChars > MAX_LOGCAT_CHARS && ring.size > 1) {
+                                    val dropped = ring.removeFirst()
+                                    totalChars -= dropped.length + 1
+                                }
                             }
                         }
                     }
@@ -400,7 +403,8 @@ object DebugLogExporter {
             readerThread.join(1000L)
 
             val succeeded = finished && runCatching { process.exitValue() == 0 }.getOrDefault(false)
-            succeeded to ring.toList()
+            val snapshot = synchronized(ringLock) { ring.toList() }
+            succeeded to snapshot
         }.getOrElse { err ->
             Log.w(TAG, "Failed to read logcat via ${command.joinToString(" ")}", err)
             false to emptyList()

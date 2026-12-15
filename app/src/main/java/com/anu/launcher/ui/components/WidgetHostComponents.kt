@@ -81,6 +81,7 @@ import android.appwidget.AppWidgetProviderInfo
 import androidx.compose.runtime.LaunchedEffect
 
 val LocalWidgetThemeEpoch = compositionLocalOf { 0 }
+val LocalAppPackageRefreshEpoch = compositionLocalOf { 0 }
 
 private class WidgetLongPressTouchGuard {
     var movedBeyondSlop: Boolean = false
@@ -247,7 +248,8 @@ fun GridWidgetCard(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val providerInfo = remember(widgetItem.appWidgetId) {
+    val packageRefreshEpoch = LocalAppPackageRefreshEpoch.current
+    val providerInfo = remember(widgetItem.appWidgetId, packageRefreshEpoch) {
         if (widgetItem.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
             null
         } else {
@@ -437,7 +439,8 @@ fun FolderWidgetCard(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val providerInfo = remember(folderWidget.appWidgetId) {
+    val packageRefreshEpoch = LocalAppPackageRefreshEpoch.current
+    val providerInfo = remember(folderWidget.appWidgetId, packageRefreshEpoch) {
         if (folderWidget.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
             null
         } else {

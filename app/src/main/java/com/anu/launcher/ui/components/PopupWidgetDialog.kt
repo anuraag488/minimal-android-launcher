@@ -57,7 +57,8 @@ fun PopupWidgetDialog(
     onDismiss: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val providerInfo = remember(shortcut.popupWidgetId) {
+    val packageRefreshEpoch = LocalAppPackageRefreshEpoch.current
+    val providerInfo = remember(shortcut.popupWidgetId, packageRefreshEpoch) {
         if (shortcut.popupWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) null
         else appWidgetManager.getAppWidgetInfo(shortcut.popupWidgetId)
     }

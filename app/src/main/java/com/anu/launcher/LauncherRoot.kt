@@ -90,6 +90,7 @@ import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.ui.components.LocalIsLauncherStarted
 import com.anu.launcher.ui.components.LocalWidgetThemeEpoch
+import com.anu.launcher.ui.components.LocalAppPackageRefreshEpoch
 import com.anu.launcher.ui.components.LocalNotificationCardBehavior
 import com.anu.launcher.ui.components.LocalNotificationCardQuickHubBridge
 import com.anu.launcher.ui.components.NotificationCardQuickHubBridge
@@ -1482,7 +1483,8 @@ internal fun LauncherRoot(
         LocalIconBadgeAppearance provides iconBadgeAppearance,
         LocalAppDrawerWidgetHostBridge provides appDrawerWidgetBridge,
         LocalIsLauncherStarted provides isActivityStarted,
-        LocalWidgetThemeEpoch provides themeConfigTick
+        LocalWidgetThemeEpoch provides themeConfigTick,
+        LocalAppPackageRefreshEpoch provides ui.refreshTrigger
     ) {
     Box(
         modifier = Modifier

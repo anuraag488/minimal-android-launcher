@@ -102,7 +102,6 @@ internal fun childScrolledPastInParentPx(
 internal fun StickyHeaderCard(
     stickyEnabled: Boolean,
     scrollPastTopPx: () -> Float,
-    @Suppress("UNUSED_PARAMETER") cornerRadius: Dp,
     surfaceModifier: Modifier,
     horizontalPadding: Dp,
     verticalPadding: Dp,

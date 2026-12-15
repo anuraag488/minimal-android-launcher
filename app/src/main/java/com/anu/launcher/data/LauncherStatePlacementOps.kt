@@ -272,11 +272,6 @@ internal fun LauncherStateHolder.linkPinnedShortcutToDrawerImpl(shortcutId: Stri
 
 internal fun LauncherStateHolder.deleteShortcutEverywhereImpl(shortcutId: String) {
     if (shortcutId.isBlank()) return
-    state.pinnedShortcuts[shortcutId]?.let { existingSc ->
-        if (existingSc.popupWidgetId != android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) {
-            safeDeleteWidgetId(existingSc.popupWidgetId)
-        }
-    }
     update(pruneEmptyPages = true) { current ->
         val pinToken = DrawerPinnedItemKeys.forShortcut(shortcutId)
         val hiddenToken = DrawerHiddenItemKeys.forShortcut(shortcutId)
@@ -809,7 +804,12 @@ internal fun LauncherStateHolder.removeShortcutFromFolderImpl(folderId: String, 
         if (isShortcutPinnedAnywhere(next, shortcutId)) {
             next
         } else {
-            next.copy(appUsageStats = next.appUsageStats - MostUsedKeys.forShortcut(shortcutId))
+            next.copy(
+                appUsageStats = next.appUsageStats - MostUsedKeys.forShortcut(shortcutId),
+                recentSearchItems = next.recentSearchItems.filterNot {
+                    it is RecentSearchItem.Shortcut && it.shortcutId == shortcutId
+                }
+            )
         }
     }
 }
@@ -848,7 +848,12 @@ internal fun LauncherStateHolder.removeHomeItemImpl(itemId: String) {
                 if (isShortcutPinnedAnywhere(next, target.shortcutId)) {
                     next
                 } else {
-                    next.copy(appUsageStats = next.appUsageStats - MostUsedKeys.forShortcut(target.shortcutId))
+                    next.copy(
+                        appUsageStats = next.appUsageStats - MostUsedKeys.forShortcut(target.shortcutId),
+                        recentSearchItems = next.recentSearchItems.filterNot {
+                            it is RecentSearchItem.Shortcut && it.shortcutId == target.shortcutId
+                        }
+                    )
                 }
             }
         }

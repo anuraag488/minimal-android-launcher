@@ -1031,7 +1031,6 @@ internal fun NotificationCardQuickContainerCard(
         StickyHeaderCard(
             stickyEnabled = true,
             scrollPastTopPx = stickyScrollPastTopPx,
-            cornerRadius = cardCornerRadius,
             surfaceModifier = cardSurfaceMod,
             horizontalPadding = 8.dp,
             verticalPadding = 6.dp,

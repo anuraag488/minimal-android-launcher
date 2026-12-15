@@ -1986,7 +1986,6 @@ fun BuiltInNotificationCard(
                                         StickyHeaderCard(
                                             stickyEnabled = true,
                                             scrollPastTopPx = notifScrollPastPx,
-                                            cornerRadius = innerRadius,
                                             surfaceModifier = notifSurfaceMod,
                                             horizontalPadding = notifContainerPadH,
                                             verticalPadding = notifContainerPadV,
@@ -3361,7 +3360,6 @@ private fun GroupedAppNotificationCard(
         StickyHeaderCard(
             stickyEnabled = true,
             scrollPastTopPx = stickyScrollPastTopPx,
-            cornerRadius = cardCornerRadius,
             surfaceModifier = groupSurfaceMod,
             horizontalPadding = 8.dp,
             verticalPadding = 7.dp,

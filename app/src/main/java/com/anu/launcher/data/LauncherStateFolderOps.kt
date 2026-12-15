@@ -84,11 +84,16 @@ internal fun LauncherStateHolder.removeHomePageImpl(pageIndex: Int, removeConten
                 .map { it.shortcutId }
                 .distinct()
             if (removedShortcutIds.isNotEmpty()) {
-                val orphanUsageKeys = removedShortcutIds
-                    .filter { sid -> !isShortcutPinnedAnywhere(cleaned, sid) }
-                    .map { MostUsedKeys.forShortcut(it) }
-                if (orphanUsageKeys.isNotEmpty()) {
-                    cleaned = cleaned.copy(appUsageStats = cleaned.appUsageStats - orphanUsageKeys.toSet())
+                val orphanShortcutIds = removedShortcutIds
+                    .filterTo(HashSet()) { sid -> !isShortcutPinnedAnywhere(cleaned, sid) }
+                if (orphanShortcutIds.isNotEmpty()) {
+                    val orphanUsageKeys = orphanShortcutIds.mapTo(HashSet()) { MostUsedKeys.forShortcut(it) }
+                    cleaned = cleaned.copy(
+                        appUsageStats = cleaned.appUsageStats - orphanUsageKeys,
+                        recentSearchItems = cleaned.recentSearchItems.filterNot {
+                            it is RecentSearchItem.Shortcut && it.shortcutId in orphanShortcutIds
+                        }
+                    )
                 }
             }
             cleaned
@@ -642,8 +647,13 @@ internal fun LauncherStateHolder.removeChildFolderFromParentImpl(parentFolderId:
     if (childFolderId !in parent.childFolderIds) return
     val stillInOtherParent = state.folders.values.any { it.id != parentFolderId && childFolderId in it.childFolderIds }
     val stillElsewhere = stillInOtherParent || state.isFolderOnHome(childFolderId) || state.isFolderInDrawer(childFolderId)
-    if (!stillElsewhere) {
-        state.folders[childFolderId]?.widgets?.forEach { safeDeleteWidgetId(it.appWidgetId) }
+    val toDelete = if (!stillElsewhere && childFolderId in state.folders) {
+        collectExclusivelyOwnedSubtree(state, childFolderId)
+    } else {
+        emptySet()
+    }
+    toDelete.forEach { delId ->
+        state.folders[delId]?.widgets?.forEach { safeDeleteWidgetId(it.appWidgetId) }
     }
     update { current ->
         val curParent = current.folders[parentFolderId] ?: return@update current
@@ -656,10 +666,30 @@ internal fun LauncherStateHolder.removeChildFolderFromParentImpl(parentFolderId:
         val referencedElsewhere = nextFolders.values.any { childFolderId in it.childFolderIds } ||
             current.isFolderOnHome(childFolderId) ||
             childFolderId in current.drawerFolderIds
-        if (!referencedElsewhere) {
-            nextFolders = nextFolders - childFolderId
+        if (!referencedElsewhere && toDelete.isNotEmpty()) {
+            nextFolders = (nextFolders - toDelete).mapValues { (_, f) ->
+                if (f.childFolderIds.any { it in toDelete }) {
+                    f.copy(
+                        childFolderIds = f.childFolderIds.filterNot { it in toDelete },
+                        customItemOrder = f.customItemOrder.filterNot { token ->
+                            toDelete.any { delId -> token == FolderItemOrderKeys.forFolder(delId) }
+                        }
+                    )
+                } else {
+                    f
+                }
+            }
+            val deletedFolderHiddenTokens = toDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
+            current.copy(
+                folders = nextFolders,
+                hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
+                recentSearchItems = current.recentSearchItems.filterNot {
+                    it is RecentSearchItem.Folder && it.folderId in toDelete
+                }
+            )
+        } else {
+            current.copy(folders = nextFolders)
         }
-        current.copy(folders = nextFolders)
     }
 }
 

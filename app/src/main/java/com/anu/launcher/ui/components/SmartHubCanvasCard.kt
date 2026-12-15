@@ -323,8 +323,9 @@ internal fun SmartHubCanvasCard(
                 )
             }
 
+            val packageRefreshEpoch = LocalAppPackageRefreshEpoch.current
             if (selectedWidget != null) {
-                val editSlotProvider = remember(selectedWidget.appWidgetId) {
+                val editSlotProvider = remember(selectedWidget.appWidgetId, packageRefreshEpoch) {
                     if (selectedWidget.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) null
                     else appWidgetManager.getAppWidgetInfo(selectedWidget.appWidgetId)
                 }
@@ -558,7 +559,8 @@ internal fun SmartHubCanvasCard(
                 // Render hosted widgets
                 hubWidget.slots.forEach { slot ->
                     androidx.compose.runtime.key("canvas_slot_${slot.id}") {
-                        val slotProvider = remember(slot.appWidgetId) {
+                        val slotRefreshEpoch = LocalAppPackageRefreshEpoch.current
+                        val slotProvider = remember(slot.appWidgetId, slotRefreshEpoch) {
                             if (slot.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) null
                             else appWidgetManager.getAppWidgetInfo(slot.appWidgetId)
                         }
@@ -952,7 +954,6 @@ internal fun SmartHubCanvasCard(
         StickyHeaderCard(
             stickyEnabled = expanded && !isCanvasEditing,
             scrollPastTopPx = stickyScrollPastTopPx,
-            cornerRadius = cardCornerRadius,
             surfaceModifier = cardSurfaceMod,
             horizontalPadding = if (isCanvasEditing) 8.dp else if (isContainerZeroPad) 0.dp else 8.dp,
             verticalPadding = 6.dp,
