@@ -45,7 +45,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -411,21 +410,12 @@ internal fun SettingSliderRow(
         SliderState(
             value = clampedInitial.toFloat(),
             steps = totalSteps,
-            valueRange = min.toFloat()..max.toFloat()
+            trackRange = min.toFloat()..max.toFloat()
         )
     }
     LaunchedEffect(clampedInitial) {
         if (abs(sliderState.value - clampedInitial.toFloat()) >= safeStep * 0.5f) {
             sliderState.value = clampedInitial.toFloat()
-        }
-    }
-    LaunchedEffect(sliderState, min, max, safeStep) {
-        snapshotFlow { sliderState.value }.collect { raw ->
-            val snapped = min + (((raw - min) / safeStep).roundToInt() * safeStep)
-            val clamped = snapped.coerceIn(min, max)
-            if (clamped != value) {
-                onValueChange(clamped)
-            }
         }
     }
 
@@ -468,6 +458,14 @@ internal fun SettingSliderRow(
         }
         Slider(
             state = sliderState,
+            onValueChange = { raw ->
+                sliderState.value = raw
+                val snapped = min + (((raw - min) / safeStep).roundToInt() * safeStep)
+                val clamped = snapped.coerceIn(min, max)
+                if (clamped != value) {
+                    onValueChange(clamped)
+                }
+            },
             colors = SliderDefaults.colors(
                 thumbColor = palette.primary,
                 activeTrackColor = palette.primary,

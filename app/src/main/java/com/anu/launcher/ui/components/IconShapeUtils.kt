@@ -5,12 +5,10 @@ import android.graphics.Path as AndroidPath
 import android.graphics.RectF
 import android.graphics.drawable.AdaptiveIconDrawable
 import androidx.compose.foundation.shape.GenericShape
-import androidx.compose.material3.toPath
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposePath
-import androidx.compose.ui.graphics.asAndroidPath
 import com.anu.launcher.model.IconShapeOption
 import kotlin.math.PI
 import kotlin.math.abs
@@ -24,9 +22,25 @@ import kotlin.math.sin
  * Shared by both Bitmap icon rendering (adaptive & reshaped legacy icons)
  * and Compose [iconComposeShape] so folders, shortcuts, and app icons match cleanly.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun fitMaterialShapePath(composePath: androidx.compose.ui.graphics.Path, sizePx: Float): AndroidPath {
-    val copy = AndroidPath(composePath.asAndroidPath())
+private fun fitMaterialShapePath(
+    polygon: androidx.graphics.shapes.RoundedPolygon,
+    sizePx: Float
+): AndroidPath {
+    val copy = AndroidPath()
+    val cubics = polygon.cubics
+    if (cubics.isNotEmpty()) {
+        val first = cubics[0]
+        copy.moveTo(first.anchor0X, first.anchor0Y)
+        for (i in cubics.indices) {
+            val c = cubics[i]
+            copy.cubicTo(
+                c.control0X, c.control0Y,
+                c.control1X, c.control1Y,
+                c.anchor1X, c.anchor1Y
+            )
+        }
+        copy.close()
+    }
     val bounds = RectF()
     copy.computeBounds(bounds, true)
     val scaleBase = maxOf(bounds.width(), bounds.height()).takeIf { it > 0.001f } ?: 1f
@@ -119,12 +133,12 @@ fun createIconMaskPath(shape: IconShapeOption, sizePx: Float): AndroidPath {
             path.addRoundRect(RectF(0f, 0f, s, s), r, r, AndroidPath.Direction.CW)
         }
 
-        IconShapeOption.COOKIE -> return fitMaterialShapePath(MaterialShapes.Cookie9Sided.toPath(), s)
-        IconShapeOption.CLOVER -> return fitMaterialShapePath(MaterialShapes.Clover4Leaf.toPath(), s)
-        IconShapeOption.SOFT_BURST -> return fitMaterialShapePath(MaterialShapes.SoftBurst.toPath(), s)
-        IconShapeOption.SUNNY -> return fitMaterialShapePath(MaterialShapes.Sunny.toPath(), s)
-        IconShapeOption.ARCH -> return fitMaterialShapePath(MaterialShapes.Arch.toPath(), s)
-        IconShapeOption.PENTAGON -> return fitMaterialShapePath(MaterialShapes.Pentagon.toPath(), s)
+        IconShapeOption.COOKIE -> return fitMaterialShapePath(MaterialShapes.Cookie9Sided, s)
+        IconShapeOption.CLOVER -> return fitMaterialShapePath(MaterialShapes.Clover4Leaf, s)
+        IconShapeOption.SOFT_BURST -> return fitMaterialShapePath(MaterialShapes.SoftBurst, s)
+        IconShapeOption.SUNNY -> return fitMaterialShapePath(MaterialShapes.Sunny, s)
+        IconShapeOption.ARCH -> return fitMaterialShapePath(MaterialShapes.Arch, s)
+        IconShapeOption.PENTAGON -> return fitMaterialShapePath(MaterialShapes.Pentagon, s)
     }
 
     return path
