@@ -239,6 +239,13 @@ object NotificationHub {
         activeService?.scheduleSync(0L)
     }
 
+    fun refreshIfNeeded() {
+        val service = activeService ?: return
+        if (!service.isHydrated && !service.isHydrationInProgress) {
+            service.scheduleSync(0L)
+        }
+    }
+
     fun dismiss(key: String) {
         val service = activeService
         if (service != null) {
@@ -326,7 +333,11 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     // Per-key live notification state maintained exclusively on NotificationSyncThread
     private val rawActiveByKey = LinkedHashMap<String, StatusBarNotification>()
     private val parsedByKey = LinkedHashMap<String, ParsedNotificationRecord>()
+    @Volatile
     private var initialSyncDone: Boolean = false
+    @Volatile
+    internal var isHydrationInProgress: Boolean = false
+    internal val isHydrated: Boolean get() = initialSyncDone
     // Coalesced per-key dirty queues populated by onNotificationPosted / onNotificationRemoved / MediaController
     private val pendingPostedByKey = ConcurrentHashMap<String, StatusBarNotification>()
     private val pendingRemovedKeys: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
@@ -536,27 +547,34 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         pendingCancelKeys.clear()
         NotificationHub.activeService = this
         LauncherLogger.i(TAG, "Notification listener connected")
+        isHydrationInProgress = true
         ensureSyncHandler().post {
-            if (!NotificationHub.rulesLoaded) {
-                runCatching {
-                    val savedState = LauncherStorage(applicationContext).load()
-                    NotificationHub.rules = savedState.notificationRules
-                    NotificationHub.historyEnabled = savedState.settings.notificationHistoryEnabled
-                    NotificationHub.historyLimit = savedState.settings.notificationHistoryLimit
-                    NotificationHub.hideOngoingNotifications = savedState.settings.hideOngoingNotifications
-                    NotificationHub.rulesLoaded = true
-                }.onFailure { err ->
-                    LauncherLogger.e(TAG, "Failed to load notification rules on listener connect", err)
+            try {
+                if (!NotificationHub.rulesLoaded) {
+                    runCatching {
+                        val savedState = LauncherStorage(applicationContext).load()
+                        NotificationHub.rules = savedState.notificationRules
+                        NotificationHub.historyEnabled = savedState.settings.notificationHistoryEnabled
+                        NotificationHub.historyLimit = savedState.settings.notificationHistoryLimit
+                        NotificationHub.hideOngoingNotifications = savedState.settings.hideOngoingNotifications
+                        NotificationHub.rulesLoaded = true
+                    }.onFailure { err ->
+                        LauncherLogger.e(TAG, "Failed to load notification rules on listener connect", err)
+                    }
                 }
+                syncActiveNotificationsInternal()
+            } finally {
+                isHydrationInProgress = false
+                lastSyncCompletedElapsedMs = SystemClock.elapsedRealtime()
             }
-            syncActiveNotificationsInternal()
-            lastSyncCompletedElapsedMs = SystemClock.elapsedRealtime()
         }
     }
 
     override fun onListenerDisconnected() {
         LauncherLogger.i(TAG, "Notification listener disconnected")
         pendingCancelKeys.clear()
+        initialSyncDone = false
+        isHydrationInProgress = false
         clearMediaSessions()
         clearIncrementalState()
         clearCaches()
@@ -622,6 +640,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         rawActiveByKey.clear()
         parsedByKey.clear()
         initialSyncDone = false
+        isHydrationInProgress = false
         syncHandler = null
         syncThread?.quitSafely()
         syncThread = null
@@ -1532,8 +1551,10 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         pendingRemovedKeys.clear()
         pendingMediaKeys.clear()
 
+        var fetchFailed = false
         val rawList = runCatching { activeNotifications?.toList().orEmpty() }
             .onFailure { err ->
+                fetchFailed = true
                 LauncherLogger.e(TAG, "Failed to fetch activeNotifications", err)
             }
             .getOrDefault(emptyList())
@@ -1577,7 +1598,9 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             }
         }
 
-        initialSyncDone = true
+        if (!fetchFailed) {
+            initialSyncDone = true
+        }
 
         // Unregister callbacks for media sessions whose notifications are gone
         mediaSessions.keys.toList().forEach { key ->

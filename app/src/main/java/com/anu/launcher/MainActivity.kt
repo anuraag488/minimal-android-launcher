@@ -488,7 +488,7 @@ class MainActivity : ComponentActivity() {
         ContactsRepository.invalidateSearchCache()
         stateHolder.reloadFromStorage()
         resumeTick++
-        NotificationHub.refresh()
+        NotificationHub.refreshIfNeeded()
     }
 
     override fun onPause() {
