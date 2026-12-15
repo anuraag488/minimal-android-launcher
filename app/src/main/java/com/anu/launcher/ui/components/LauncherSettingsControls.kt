@@ -1,6 +1,8 @@
 package com.anu.launcher.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,8 +69,10 @@ import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.model.WeatherProviderOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CollapsibleSettingsSection(
     iconRes: Int,
@@ -78,15 +83,16 @@ internal fun CollapsibleSettingsSection(
     content: @Composable () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val sectionShape = MaterialTheme.shapes.medium
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(sectionShape)
             .background(if (expanded) palette.cardSurface else palette.cardSurfaceSubtle)
             .border(
                 width = 1.dp,
                 color = if (expanded) palette.primary.copy(alpha = 0.45f) else palette.borderSubtle,
-                shape = RoundedCornerShape(16.dp)
+                shape = sectionShape
             )
     ) {
         Row(
@@ -140,8 +146,10 @@ internal fun CollapsibleSettingsSection(
 
         AnimatedVisibility(
             visible = expanded,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
+            enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+            exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) +
+                fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
         ) {
             Column(
                 modifier = Modifier
@@ -432,12 +440,14 @@ internal fun IconShapePickerGrid(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ThemeModePickerRow(
     selectedMode: ThemeModeOption,
     onSelectMode: (ThemeModeOption) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val baseRadius = LocalLauncherCornerRadiusDp.current
     val rows = remember {
         listOf(
             listOf(ThemeModeOption.DARK, ThemeModeOption.AMOLED, ThemeModeOption.LIGHT),
@@ -452,15 +462,31 @@ internal fun ThemeModePickerRow(
             ) {
                 rowModes.forEach { option ->
                     val isSelected = option == selectedMode
+                    val chipRadius by animateDpAsState(
+                        targetValue = if (baseRadius == 0) 0.dp else if (isSelected) (baseRadius * 0.9f).roundToInt().coerceIn(8, 22).dp else (baseRadius * 0.55f).roundToInt().coerceIn(4, 14).dp,
+                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                        label = "theme_mode_radius"
+                    )
+                    val chipBg by animateColorAsState(
+                        targetValue = if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated,
+                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        label = "theme_mode_bg"
+                    )
+                    val chipBorder by animateColorAsState(
+                        targetValue = if (isSelected) palette.primary else palette.borderSubtle,
+                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        label = "theme_mode_border"
+                    )
+                    val chipShape = RoundedCornerShape(chipRadius)
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                            .clip(chipShape)
+                            .background(chipBg)
                             .border(
                                 width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) palette.primary else palette.borderSubtle,
-                                shape = RoundedCornerShape(14.dp)
+                                color = chipBorder,
+                                shape = chipShape
                             )
                             .clickable { onSelectMode(option) }
                             .padding(vertical = 10.dp, horizontal = 8.dp),

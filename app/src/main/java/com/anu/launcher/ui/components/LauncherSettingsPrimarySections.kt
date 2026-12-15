@@ -310,8 +310,8 @@ internal fun ThemeAndSystemBarsSettingsSection(
         )
 
         SettingSliderRow(
-            title = "Card & widget corner radius",
-            subtitle = "Roundness of Smart Hub, App Drawer widget, section headers & notification cards",
+            title = "Corner radius (cards, dialogs & search)",
+            subtitle = "Roundness of Smart Hub, widgets, dialogs, folders, popups & search bars (0dp = sharp)",
             value = settings.notificationCornerRadiusDp,
             min = NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
             max = NotificationWidgetConfig.MAX_CORNER_RADIUS_DP,

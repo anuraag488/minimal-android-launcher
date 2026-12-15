@@ -2,6 +2,7 @@ package com.anu.launcher.ui.screens
 
 import android.os.SystemClock
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +35,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
@@ -98,6 +100,8 @@ import com.anu.launcher.ui.components.LauncherPopupMenuDivider
 import com.anu.launcher.ui.components.LauncherPopupMenuItem
 import com.anu.launcher.ui.components.iconComposeShape
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherIconShape
+import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlin.math.roundToInt
@@ -325,6 +329,7 @@ internal fun DrawerSearchAndOverflowRow(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
+    val searchBarShape = RoundedCornerShape(LocalLauncherCornerRadiusDp.current.coerceIn(0, 22).dp)
     val barHeight = 44.dp
     val iconSize = 20.dp
     Row(
@@ -347,12 +352,12 @@ internal fun DrawerSearchAndOverflowRow(
             modifier = Modifier
                 .weight(1f)
                 .height(barHeight)
-                .clip(RoundedCornerShape(23.dp))
+                .clip(searchBarShape)
                 .background(if (isSearchFocused) palette.cardSurfaceElevated else palette.cardSurfaceSubtle)
                 .border(
                     width = if (isSearchFocused) 1.5.dp else 1.dp,
                     color = if (isSearchFocused) palette.primary else palette.borderSubtle,
-                    shape = RoundedCornerShape(23.dp)
+                    shape = searchBarShape
                 )
                 .padding(start = 12.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -553,6 +558,7 @@ internal fun DrawerSearchAndOverflowRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DrawerSortButton(
     sortMode: DrawerSortMode,
@@ -565,6 +571,8 @@ internal fun DrawerSortButton(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
+    val iconShape = LocalLauncherIconShape.current
+    val btnShape = remember(iconShape) { iconComposeShape(iconShape) }
     val btnSize = 44.dp
     val iconSize = 20.dp
     var internalExpanded by remember { mutableStateOf(false) }
@@ -577,17 +585,27 @@ internal fun DrawerSortButton(
         }
     }
     val isActive = highlighted || expanded || sortMode != DrawerSortMode.SMART
+    val bgColor by animateColorAsState(
+        targetValue = if (isActive) palette.primaryContainer else palette.cardSurfaceSubtle,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "drawer_sort_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isActive) palette.primary else palette.borderSubtle,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "drawer_sort_border"
+    )
 
     Box(modifier = modifier.size(btnSize)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(CircleShape)
-                .background(if (isActive) palette.primaryContainer else palette.cardSurfaceSubtle)
+                .clip(btnShape)
+                .background(bgColor)
                 .border(
                     width = if (highlighted) 2.dp else if (isActive) 1.5.dp else 1.dp,
-                    color = if (isActive) palette.primary else palette.borderSubtle,
-                    shape = CircleShape
+                    color = borderColor,
+                    shape = btnShape
                 )
                 .clickable { setExpanded(true) },
             contentAlignment = Alignment.Center
@@ -626,6 +644,7 @@ internal fun DrawerSortButton(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DrawerFilterButton(
     filterMode: DrawerFilterMode,
@@ -641,6 +660,8 @@ internal fun DrawerFilterButton(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
+    val iconShape = LocalLauncherIconShape.current
+    val btnShape = remember(iconShape) { iconComposeShape(iconShape) }
     val btnSize = 44.dp
     val iconSize = 20.dp
     var internalExpanded by remember { mutableStateOf(false) }
@@ -653,17 +674,27 @@ internal fun DrawerFilterButton(
         }
     }
     val isActive = highlighted || expanded || filterMode != DrawerFilterMode.ALL
+    val bgColor by animateColorAsState(
+        targetValue = if (isActive) palette.primaryContainer else palette.cardSurfaceSubtle,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "drawer_filter_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isActive) palette.primary else palette.borderSubtle,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "drawer_filter_border"
+    )
 
     Box(modifier = modifier.size(btnSize)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(CircleShape)
-                .background(if (isActive) palette.primaryContainer else palette.cardSurfaceSubtle)
+                .clip(btnShape)
+                .background(bgColor)
                 .border(
                     width = if (highlighted) 2.dp else if (isActive) 1.5.dp else 1.dp,
-                    color = if (isActive) palette.primary else palette.borderSubtle,
-                    shape = CircleShape
+                    color = borderColor,
+                    shape = btnShape
                 )
                 .clickable { setExpanded(true) },
             contentAlignment = Alignment.Center
@@ -734,6 +765,7 @@ internal fun DrawerFilterButton(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DrawerOverflowMenuButton(
     overflowMenuExpanded: Boolean,
@@ -755,19 +787,31 @@ internal fun DrawerOverflowMenuButton(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
+    val iconShape = LocalLauncherIconShape.current
+    val btnShape = remember(iconShape) { iconComposeShape(iconShape) }
     val btnSize = 44.dp
     val iconSize = 20.dp
     val isActive = highlighted || overflowMenuExpanded
+    val bgColor by animateColorAsState(
+        targetValue = if (isActive) palette.primaryContainer else palette.cardSurfaceSubtle,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "drawer_overflow_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isActive) palette.primary else palette.borderSubtle,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "drawer_overflow_border"
+    )
     Box(modifier = modifier.size(btnSize)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(CircleShape)
-                .background(if (isActive) palette.primaryContainer else palette.cardSurfaceSubtle)
+                .clip(btnShape)
+                .background(bgColor)
                 .border(
                     width = if (highlighted) 2.dp else if (isActive) 1.5.dp else 1.dp,
-                    color = if (isActive) palette.primary else palette.borderSubtle,
-                    shape = CircleShape
+                    color = borderColor,
+                    shape = btnShape
                 )
                 .clickable { onOverflowExpandedChange(true) },
             contentAlignment = Alignment.Center
@@ -1030,15 +1074,17 @@ internal fun DrawerBottomSearchPadBar(
     @Composable
     fun SearchPadCircleButton(btnModifier: Modifier = Modifier) {
         val isSearchHighlighted = isPadOpen || activeAzLetter != null
+        val iconShape = LocalLauncherIconShape.current
+        val searchBtnShape = remember(iconShape) { iconComposeShape(iconShape) }
         Box(
             modifier = btnModifier
                 .size(buttonSize)
-                .clip(CircleShape)
+                .clip(searchBtnShape)
                 .background(if (isSearchHighlighted) palette.primaryContainer else palette.cardSurfaceSubtle)
                 .border(
                     width = if (isSearchHighlighted) 1.5.dp else 1.dp,
                     color = if (isSearchHighlighted) palette.primary else palette.borderSubtle,
-                    shape = CircleShape
+                    shape = searchBtnShape
                 )
                 .onGloballyPositioned { coords ->
                     buttonCoordsHolder.coords = coords
@@ -1238,7 +1284,7 @@ internal fun DrawerAzPadOverlay(
     )
     val showPillBelow = anchorButtonRect != null &&
         anchorButtonRect.top < (statusTopPx + with(density) { 240.dp.toPx() })
-    val padShape = RoundedCornerShape(22.dp)
+    val padShape = MaterialTheme.shapes.large
 
     val padSurfaceColor = palette.dialogSurface
     val padBorderColor = palette.primary.copy(alpha = 0.45f)

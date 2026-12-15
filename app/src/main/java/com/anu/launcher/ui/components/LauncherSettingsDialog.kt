@@ -63,6 +63,7 @@ import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -498,16 +499,17 @@ fun LauncherSettingsDialog(
                 .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            val settingsSearchShape = RoundedCornerShape(LocalLauncherCornerRadiusDp.current.coerceIn(0, 21).dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(42.dp)
-                    .clip(RoundedCornerShape(21.dp))
+                    .clip(settingsSearchShape)
                     .background(palette.cardSurfaceSubtle)
                     .border(
                         width = if (isSearching) 1.5.dp else 1.dp,
                         color = if (isSearching) palette.primary else palette.borderSubtle,
-                        shape = RoundedCornerShape(21.dp)
+                        shape = settingsSearchShape
                     )
                     .padding(start = 12.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically

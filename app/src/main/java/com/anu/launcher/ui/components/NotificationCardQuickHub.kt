@@ -28,9 +28,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items as lazyRowItems
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -94,6 +94,9 @@ import com.anu.launcher.ui.screens.DrawerFilterButton
 import com.anu.launcher.ui.screens.DrawerOverflowMenuButton
 import com.anu.launcher.ui.screens.DrawerSortButton
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import kotlin.math.roundToInt
+import com.anu.launcher.ui.theme.LocalLauncherIconShape
+import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import androidx.compose.runtime.CompositionLocalProvider
@@ -1318,6 +1321,7 @@ private enum class FloatingSearchActiveGestureMode {
  *   and allows scrubbing continuously across those buttons before lifting the finger to open a menu directly
  * - Drag up (default) opens the unclipped floating A–Z pad
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun NotificationCardFloatingSearchCluster(
     bridge: NotificationCardQuickHubBridge,
@@ -1391,8 +1395,10 @@ internal fun NotificationCardFloatingSearchCluster(
     @Composable
     fun SearchCircleButton() {
         val highlighted = isAzPadActive || showExtraButtons
+        val iconShape = LocalLauncherIconShape.current
+        val searchBtnShape = remember(iconShape) { iconComposeShape(iconShape) }
         Surface(
-            shape = CircleShape,
+            shape = searchBtnShape,
             color = Color.Transparent,
             shadowElevation = 8.dp
         ) {
@@ -1400,13 +1406,13 @@ internal fun NotificationCardFloatingSearchCluster(
                 modifier = Modifier
                     .size(44.dp)
                     .wallpaperBlurBackdrop(
-                        shape = CircleShape,
+                        shape = searchBtnShape,
                         enabled = !showExtraButtons,
                         ignoreParentBlur = true
                     )
                     .frostedGlassSurface(
                         palette = palette,
-                        shape = CircleShape,
+                        shape = searchBtnShape,
                         surfaceColor = if (highlighted) palette.primaryContainer else palette.dialogSurface,
                         borderWidth = if (highlighted) 1.5.dp else 1.dp,
                         elevatedSheen = true
@@ -1860,7 +1866,16 @@ internal fun NotificationCardFloatingSearchCluster(
         }
     }
 
-    val capsuleShape = RoundedCornerShape(999.dp)
+    val cornerRadiusDp = LocalLauncherCornerRadiusDp.current
+    val capsuleShape = if (cornerRadiusDp >= 22) {
+        RoundedCornerShape(999.dp)
+    } else {
+        RoundedCornerShape((cornerRadiusDp * 1.1f).roundToInt().coerceIn(0, 26).dp)
+    }
+    val clusterEnter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+        scaleIn(MaterialTheme.motionScheme.fastSpatialSpec(), initialScale = 0.84f)
+    val clusterExit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+        scaleOut(MaterialTheme.motionScheme.fastSpatialSpec(), targetScale = 0.84f)
     Row(
         modifier = modifier
             .then(
@@ -1889,8 +1904,8 @@ internal fun NotificationCardFloatingSearchCluster(
         if (position == NotificationCardSearchPosition.BOTTOM_RIGHT) {
             AnimatedVisibility(
                 visible = showExtraButtons,
-                enter = fadeIn() + scaleIn(initialScale = 0.88f),
-                exit = fadeOut() + scaleOut(targetScale = 0.88f)
+                enter = clusterEnter,
+                exit = clusterExit
             ) {
                 ExtraThreeButtons()
             }
@@ -1899,8 +1914,8 @@ internal fun NotificationCardFloatingSearchCluster(
             SearchCircleButton()
             AnimatedVisibility(
                 visible = showExtraButtons,
-                enter = fadeIn() + scaleIn(initialScale = 0.88f),
-                exit = fadeOut() + scaleOut(targetScale = 0.88f)
+                enter = clusterEnter,
+                exit = clusterExit
             ) {
                 ExtraThreeButtons()
             }

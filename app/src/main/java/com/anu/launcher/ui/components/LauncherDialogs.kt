@@ -133,7 +133,7 @@ fun AppLongPressMenuOverlay(
     var showingWidgets by remember(app.key) { mutableStateOf(false) }
 
     val palette = LocalLauncherPalette.current
-    val popupShape = RoundedCornerShape(22.dp)
+    val popupShape = MaterialTheme.shapes.large
     val scrollState = rememberScrollState()
     AnchoredOverlayBox(
         anchorRect = anchorRect,
@@ -1231,7 +1231,7 @@ fun PinnedShortcutOptionsOverlay(
     var pickingFolder by remember(shortcut.id) { mutableStateOf(false) }
 
     val palette = LocalLauncherPalette.current
-    val popupShape = RoundedCornerShape(22.dp)
+    val popupShape = MaterialTheme.shapes.large
     val scrollState = rememberScrollState()
     AnchoredOverlayBox(
         anchorRect = anchorRect,
@@ -1505,7 +1505,7 @@ fun ContactOptionsOverlay(
     val palette = LocalLauncherPalette.current
     var pickingFolder by remember(contact.lookupKey) { mutableStateOf(false) }
 
-    val popupShape = RoundedCornerShape(22.dp)
+    val popupShape = MaterialTheme.shapes.large
     val scrollState = rememberScrollState()
     AnchoredOverlayBox(
         anchorRect = anchorRect,

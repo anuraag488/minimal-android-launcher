@@ -21,9 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +58,7 @@ import kotlin.math.roundToInt
  *
  * When [anchorRect] is null, docks cleanly in the thumb-friendly lower zone.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AnchoredOverlayBox(
     anchorRect: Rect?,
@@ -81,7 +82,7 @@ internal fun AnchoredOverlayBox(
     val anchorGapPx = with(density) { 10.dp.roundToPx() }
     val maxPopupWidthPx = with(density) { maxPopupWidth.roundToPx() }
 
-    val enterSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val enterSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     val enterProgress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         enterProgress.animateTo(
@@ -99,7 +100,7 @@ internal fun AnchoredOverlayBox(
         modifier = Modifier
             .fillMaxSize()
             .alpha(if (isHiddenForDrag) 0f else 1f)
-            .background(scrimColor.copy(alpha = scrimColor.alpha * enterProgress.value))
+            .background(scrimColor.copy(alpha = scrimColor.alpha * enterProgress.value.coerceIn(0f, 1f)))
             .clickable(
                 enabled = !isPointerStillDown && !isHiddenForDrag,
                 interactionSource = remember { MutableInteractionSource() },
@@ -204,7 +205,7 @@ internal fun AnchoredOverlayBox(
                 placeable.placeWithLayer(placeX, placeY) {
                     scaleX = scale
                     scaleY = scale
-                    alpha = anim
+                    alpha = anim.coerceIn(0f, 1f)
                     translationY = slideOffset
                     transformOrigin = TransformOrigin(pivotX, pivotY)
                 }
@@ -217,6 +218,7 @@ internal fun AnchoredOverlayBox(
  * Floating frosted-glass bottom sheet dialog docked neatly above the navigation bar and IME
  * keyboard — replaces centered modal dialogs for comfortable one-handed reach.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun LauncherBottomSheetDialog(
     onDismiss: () -> Unit,
@@ -230,9 +232,9 @@ internal fun LauncherBottomSheetDialog(
     val config = LocalConfiguration.current
     val density = LocalDensity.current
     val maxSheetHeight = (config.screenHeightDp * maxHeightFraction).dp.coerceIn(280.dp, 740.dp)
-    val sheetShape = RoundedCornerShape(26.dp)
+    val sheetShape = MaterialTheme.shapes.extraLarge
 
-    val enterSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val enterSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     val enterProgress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         enterProgress.animateTo(
@@ -270,7 +272,7 @@ internal fun LauncherBottomSheetDialog(
                     .fillMaxWidth()
                     .heightIn(max = maxSheetHeight)
                     .graphicsLayer {
-                        alpha = anim
+                        alpha = anim.coerceIn(0f, 1f)
                         translationY = slidePx
                     }
                     .clickable(

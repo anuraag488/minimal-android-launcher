@@ -97,6 +97,7 @@ import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.ui.theme.LauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.LocalWallpaperBlurBackdrop
 import com.anu.launcher.ui.theme.frostedGlassSurface
@@ -659,8 +660,9 @@ fun AppDrawerOverlay(
                         .imePadding()
                 )
         ) {
+            val drawerTopRadius = (LocalLauncherCornerRadiusDp.current * 1.18f).roundToInt().coerceIn(0, 32).dp
             val sheetShape = if (!isSheetFullyExpanded) {
-                RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+                RoundedCornerShape(topStart = drawerTopRadius, topEnd = drawerTopRadius)
             } else {
                 RoundedCornerShape(0.dp)
             }
@@ -1387,16 +1389,17 @@ private fun DrawerTopHeaderSection(
 
         if (isDraggingDrawerAppInDrawer) {
             val isHoveringHomeStrip = hoverTarget == HoverTarget.TopHomeDropZone
+            val dropStripShape = RoundedCornerShape(LocalLauncherCornerRadiusDp.current.coerceIn(0, 25).dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
-                    .clip(RoundedCornerShape(25.dp))
+                    .clip(dropStripShape)
                     .background(if (isHoveringHomeStrip) palette.primary else palette.cardSurfaceElevated)
                     .border(
                         width = 1.5.dp,
                         color = if (isHoveringHomeStrip) palette.onPrimary else palette.primary.copy(alpha = 0.65f),
-                        shape = RoundedCornerShape(25.dp)
+                        shape = dropStripShape
                     ),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically

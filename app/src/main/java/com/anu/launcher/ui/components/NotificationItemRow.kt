@@ -1,12 +1,7 @@
 package com.anu.launcher.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -43,6 +38,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -1276,6 +1273,7 @@ private fun NotificationInlineDirectReply(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NotificationProgressSection(
     progress: NotificationProgressInfo,
@@ -1297,35 +1295,11 @@ private fun NotificationProgressSection(
             )
             return
         }
-        val infiniteTransition = rememberInfiniteTransition(label = "notif_indeterminate_progress")
-        val phase by infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1250, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "notif_progress_phase"
+        LinearWavyProgressIndicator(
+            modifier = Modifier.fillMaxWidth(),
+            color = barColor,
+            trackColor = palette.borderSubtle
         )
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .clip(pillShape)
-                .background(palette.borderSubtle)
-        ) {
-            val segWidth = maxWidth * 0.36f
-            val travel = maxWidth + segWidth
-            val offsetX = (travel * phase) - segWidth
-            Box(
-                modifier = Modifier
-                    .offset(x = offsetX)
-                    .width(segWidth)
-                    .height(4.dp)
-                    .clip(pillShape)
-                    .background(barColor)
-            )
-        }
     } else {
         val animatedFraction by animateFloatAsState(
             targetValue = progress.fraction,

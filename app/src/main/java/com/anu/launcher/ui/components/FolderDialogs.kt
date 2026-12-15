@@ -786,7 +786,7 @@ fun FolderOptionsOverlay(
     val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
 
     val palette = LocalLauncherPalette.current
-    val popupShape = RoundedCornerShape(22.dp)
+    val popupShape = MaterialTheme.shapes.large
     val scrollState = rememberScrollState()
     AnchoredOverlayBox(
         anchorRect = anchorRect,

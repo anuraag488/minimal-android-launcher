@@ -48,12 +48,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anu.launcher.model.ThemeAccentOption
+import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
+import kotlin.math.roundToInt
 
 @Immutable
 data class LauncherPalette(
@@ -119,13 +122,19 @@ data class LauncherPalette(
     val glassRimBottom: Color = Color.Transparent
 )
 
-private val LauncherShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(26.dp)
-)
+private fun buildLauncherShapes(cornerRadiusDp: Int): Shapes {
+    val r = cornerRadiusDp.coerceIn(
+        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+    )
+    return Shapes(
+        extraSmall = RoundedCornerShape((r * 0.36f).roundToInt().dp),
+        small = RoundedCornerShape((r * 0.55f).roundToInt().dp),
+        medium = RoundedCornerShape((r * 0.78f).roundToInt().dp),
+        large = RoundedCornerShape(r.dp),
+        extraLarge = RoundedCornerShape((r * 1.18f).roundToInt().coerceAtMost(32).dp)
+    )
+}
 
 private val LauncherTypography = Typography(
     displayLarge = TextStyle(
@@ -1105,6 +1114,9 @@ private fun buildPaletteFromColorScheme(
     )
 }
 
+val LocalLauncherCornerRadiusDp = staticCompositionLocalOf { NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP }
+val LocalLauncherIconShape = staticCompositionLocalOf { IconShapeOption.SYSTEM }
+
 val LocalLauncherPalette = staticCompositionLocalOf {
     val defaultScheme = buildTonalColorScheme(
         seeds = DefaultDarkSeeds,
@@ -1138,6 +1150,8 @@ fun MinimalLauncherTheme(
     widgetBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP,
     widgetBlurVibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
     widgetBlurGrainEnabled: Boolean = true,
+    cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
+    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     refreshTick: Int = 0,
     content: @Composable () -> Unit
 ) {
@@ -1340,7 +1354,12 @@ fun MinimalLauncherTheme(
         )
     }
 
-    val effectiveColorScheme = remember(colorScheme, palette) {
+    val safeCornerRadiusDp = cornerRadiusDp.coerceIn(
+        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+    )
+    val dynamicShapes = remember(safeCornerRadiusDp) { buildLauncherShapes(safeCornerRadiusDp) }
+    val resolvedColorScheme = remember(colorScheme, palette) {
         if (palette.isTransparentTheme) {
             colorScheme.copy(
                 primary = palette.primary,
@@ -1362,14 +1381,16 @@ fun MinimalLauncherTheme(
 
     CompositionLocalProvider(
         LocalLauncherPalette provides palette,
+        LocalLauncherCornerRadiusDp provides safeCornerRadiusDp,
+        LocalLauncherIconShape provides iconShape,
         LocalWallpaperBlurBackdrop provides widgetBlurBackdrop,
         LocalWallpaperBlurRenderState provides blurRenderState,
         LocalWallpaperBlurStatus provides widgetBlurStatus
     ) {
         MaterialExpressiveTheme(
-            colorScheme = effectiveColorScheme,
+            colorScheme = resolvedColorScheme,
             motionScheme = MotionScheme.expressive(),
-            shapes = LauncherShapes,
+            shapes = dynamicShapes,
             typography = LauncherTypography,
             content = content
         )

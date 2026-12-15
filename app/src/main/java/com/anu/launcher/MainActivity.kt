@@ -355,6 +355,8 @@ class MainActivity : ComponentActivity() {
                 widgetBlurRadiusDp = currentSettings.widgetBlurRadiusDp,
                 widgetBlurVibrancyPercent = currentSettings.widgetBlurVibrancyPercent,
                 widgetBlurGrainEnabled = currentSettings.widgetBlurGrainEnabled,
+                cornerRadiusDp = currentSettings.notificationCornerRadiusDp,
+                iconShape = currentSettings.iconShape,
                 refreshTick = resumeTick + themeConfigTick + permissionTick
             ) {
                 LaunchedEffect(pendingCreatedContactResult) {

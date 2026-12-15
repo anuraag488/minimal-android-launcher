@@ -66,7 +66,7 @@ fun PopupWidgetDialog(
         LauncherBuiltinShortcuts.MIN_POPUP_WIDGET_HEIGHT_DP,
         LauncherBuiltinShortcuts.MAX_POPUP_WIDGET_HEIGHT_DP
     )
-    val cardShape = RoundedCornerShape(24.dp)
+    val cardShape = MaterialTheme.shapes.extraLarge
 
     Dialog(
         onDismissRequest = onDismiss,

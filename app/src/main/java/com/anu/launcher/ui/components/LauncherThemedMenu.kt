@@ -1,6 +1,7 @@
 package com.anu.launcher.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -12,18 +13,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +91,7 @@ private class LauncherMenuPositionProvider(
  * Theme-aware popup menu that matches Dark, AMOLED, Light, Wallpaper, and Transparent Frosted Glass
  * themes cleanly and positions itself right above/below its anchor button without drifting left.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LauncherPopupMenu(
     expanded: Boolean,
@@ -98,7 +103,7 @@ fun LauncherPopupMenu(
     if (!expanded) return
     val palette = LocalLauncherPalette.current
     val density = LocalDensity.current
-    val shape = RoundedCornerShape(18.dp)
+    val shape = MaterialTheme.shapes.medium
     val preferAbove = alignment == Alignment.BottomStart ||
         alignment == Alignment.BottomCenter ||
         alignment == Alignment.BottomEnd
@@ -112,16 +117,30 @@ fun LauncherPopupMenu(
             gapPx = gapPx
         )
     }
+    val enterSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val enterProgress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enterProgress.animateTo(1f, animationSpec = enterSpec)
+    }
+    val scrollState = rememberScrollState()
 
     Popup(
         popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true)
     ) {
+        val anim = enterProgress.value
+        val scale = 0.88f + 0.12f * anim
         Surface(
             modifier = Modifier
                 .widthIn(min = 188.dp, max = 264.dp)
-                .heightIn(max = 420.dp),
+                .heightIn(max = 420.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = anim.coerceIn(0f, 1f)
+                    transformOrigin = TransformOrigin(0.5f, if (preferAbove) 0.95f else 0.05f)
+                },
             shape = shape,
             color = Color.Transparent,
             shadowElevation = 14.dp
@@ -136,7 +155,7 @@ fun LauncherPopupMenu(
                         borderWidth = 1.dp,
                         elevatedSheen = true
                     )
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
                     .padding(vertical = 6.dp)
             ) {
                 content()
