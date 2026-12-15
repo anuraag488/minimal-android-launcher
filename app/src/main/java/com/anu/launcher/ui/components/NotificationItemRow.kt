@@ -2,7 +2,6 @@ package com.anu.launcher.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -279,7 +278,7 @@ private fun rememberNotificationRowScaleMetrics(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SwipeableNotificationRowContent(
     notification: ActiveNotificationItem,
@@ -300,6 +299,8 @@ private fun SwipeableNotificationRowContent(
     val metrics = rememberNotificationRowScaleMetrics(LocalNotificationCardBehavior.current)
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val swipeDismissSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val swipeRecoilSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     val offsetX = remember(notification.key) { Animatable(0f) }
     var rowWidthPx by remember { mutableFloatStateOf(300f) }
     val latestOnDismiss by rememberUpdatedState(onDismiss)
@@ -442,7 +443,7 @@ private fun SwipeableNotificationRowContent(
                                     if (triggeredAction != NotificationSwipeAction.OFF) {
                                         scope.launch {
                                             val target = if (offsetX.value > 0f) rowWidthPx else -rowWidthPx
-                                            offsetX.animateTo(target, tween(140))
+                                            offsetX.animateTo(target, swipeDismissSpec)
                                             when (triggeredAction) {
                                                 NotificationSwipeAction.DISMISS -> latestOnDismiss()
                                                 NotificationSwipeAction.SNOOZE -> latestOnSnooze(latestDefaultSnooze)
@@ -451,12 +452,12 @@ private fun SwipeableNotificationRowContent(
                                         }
                                     } else {
                                         scope.launch {
-                                            offsetX.animateTo(0f, tween(160))
+                                            offsetX.animateTo(0f, swipeRecoilSpec)
                                         }
                                     }
                                 },
                                 onDragCancel = {
-                                    scope.launch { offsetX.animateTo(0f, tween(160)) }
+                                    scope.launch { offsetX.animateTo(0f, swipeRecoilSpec) }
                                 }
                             )
                         }
@@ -1303,7 +1304,7 @@ private fun NotificationProgressSection(
     } else {
         val animatedFraction by animateFloatAsState(
             targetValue = progress.fraction,
-            animationSpec = tween(durationMillis = 160),
+            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
             label = "notif_determinate_progress"
         )
         Row(
@@ -1897,6 +1898,7 @@ private fun MessageBubbleBody(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MediaProgressSection(
     notificationKey: String,
@@ -1954,11 +1956,18 @@ private fun MediaProgressSection(
         0f
     }
 
+    val isWaving = isLauncherStarted && progress.isPlaying
+    val waveAmplitude by animateFloatAsState(
+        targetValue = if (isWaving) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "media_wave_amplitude"
+    )
+
     Column(modifier = Modifier.fillMaxWidth()) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(14.dp)
+                .height(18.dp)
                 .onSizeChanged { barWidthPx = it.width.toFloat().coerceAtLeast(1f) }
                 .then(
                     if (progress.canSeek && progress.durationMs > 0L) {
@@ -1977,24 +1986,18 @@ private fun MediaProgressSection(
             contentAlignment = Alignment.CenterStart
         ) {
             val trackWidth = maxWidth
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.5.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(palette.borderSubtle)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction)
-                        .height(3.5.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(palette.primary)
-                )
-            }
+            LinearWavyProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.fillMaxWidth(),
+                color = palette.primary,
+                trackColor = palette.borderSubtle,
+                amplitude = { _ -> waveAmplitude },
+                wavelength = 24.dp,
+                waveSpeed = if (isWaving) 24.dp else 0.dp
+            )
 
             if (progress.canSeek) {
-                val thumbSize = 9.dp
+                val thumbSize = 10.dp
                 val thumbOffsetX = ((trackWidth - thumbSize) * fraction).coerceAtLeast(0.dp)
                 Box(
                     modifier = Modifier

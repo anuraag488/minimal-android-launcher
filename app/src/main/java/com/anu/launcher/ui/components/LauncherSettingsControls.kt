@@ -52,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import com.anu.launcher.R
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.IconShapeOption
@@ -165,6 +166,91 @@ internal fun CollapsibleSettingsSection(
 }
 
 @Composable
+internal fun LauncherSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        thumbContent = if (checked) {
+            {
+                Icon(
+                    painter = painterResource(R.drawable.ic_check),
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        } else {
+            null
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ExpressiveOptionChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    unselectedSurface: Color = LocalLauncherPalette.current.cardSurfaceSubtle,
+    horizontalPadding: Dp = 6.dp,
+    verticalPadding: Dp = 8.dp,
+    compactText: Boolean = false
+) {
+    val palette = LocalLauncherPalette.current
+    val baseRadius = LocalLauncherCornerRadiusDp.current
+    val chipRadius by animateDpAsState(
+        targetValue = if (baseRadius == 0) {
+            0.dp
+        } else if (selected) {
+            (baseRadius * 0.9f).roundToInt().coerceIn(8, 22).dp
+        } else {
+            (baseRadius * 0.52f).roundToInt().coerceIn(4, 13).dp
+        },
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "expr_chip_radius"
+    )
+    val chipBg by animateColorAsState(
+        targetValue = if (selected) palette.primaryContainer else unselectedSurface,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "expr_chip_bg"
+    )
+    val chipBorder by animateColorAsState(
+        targetValue = if (selected) palette.primary else palette.borderSubtle,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "expr_chip_border"
+    )
+    val chipShape = RoundedCornerShape(chipRadius)
+    Box(
+        modifier = modifier
+            .clip(chipShape)
+            .background(chipBg)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = chipBorder,
+                shape = chipShape
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = if (compactText) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) palette.onPrimaryContainer else if (compactText) palette.textSecondary else palette.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
 internal fun SettingsFilterChip(
     label: String,
     iconRes: Int,
@@ -173,14 +259,37 @@ internal fun SettingsFilterChip(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
+    val baseRadius = LocalLauncherCornerRadiusDp.current
+    val chipRadius by animateDpAsState(
+        targetValue = if (baseRadius == 0) {
+            0.dp
+        } else if (selected) {
+            (baseRadius * 0.9f).roundToInt().coerceIn(8, 22).dp
+        } else {
+            (baseRadius * 0.52f).roundToInt().coerceIn(4, 13).dp
+        },
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "filter_chip_radius"
+    )
+    val chipBg by animateColorAsState(
+        targetValue = if (selected) palette.primaryContainer else palette.cardSurfaceElevated,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "filter_chip_bg"
+    )
+    val chipBorder by animateColorAsState(
+        targetValue = if (selected) palette.primary else palette.borderSubtle,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "filter_chip_border"
+    )
+    val chipShape = RoundedCornerShape(chipRadius)
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) palette.primaryContainer else palette.cardSurfaceElevated)
+            .clip(chipShape)
+            .background(chipBg)
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) palette.primary else palette.borderSubtle,
-                shape = RoundedCornerShape(12.dp)
+                color = chipBorder,
+                shape = chipShape
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
@@ -382,7 +491,7 @@ internal fun SettingToggleRow(
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Switch(
+        LauncherSwitch(
             checked = checked,
             onCheckedChange = null
         )
@@ -578,35 +687,17 @@ internal fun ThemeContrastPickerRow(
     selectedContrast: ThemeContrastOption,
     onSelectContrast: (ThemeContrastOption) -> Unit
 ) {
-    val palette = LocalLauncherPalette.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         ThemeContrastOption.entries.forEach { option ->
-            val isSelected = option == selectedContrast
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle)
-                    .border(
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) palette.primary else palette.borderSubtle,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .clickable { onSelectContrast(option) }
-                    .padding(vertical = 8.dp, horizontal = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = option.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                    maxLines = 1
-                )
-            }
+            ExpressiveOptionChip(
+                label = option.label,
+                selected = option == selectedContrast,
+                onClick = { onSelectContrast(option) },
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -616,35 +707,18 @@ internal fun ThemeSurfaceTintPickerRow(
     selectedTint: ThemeSurfaceTintOption,
     onSelectTint: (ThemeSurfaceTintOption) -> Unit
 ) {
-    val palette = LocalLauncherPalette.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         ThemeSurfaceTintOption.entries.forEach { option ->
-            val isSelected = option == selectedTint
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle)
-                    .border(
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) palette.primary else palette.borderSubtle,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .clickable { onSelectTint(option) }
-                    .padding(vertical = 8.dp, horizontal = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = option.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                    maxLines = 1
-                )
-            }
+            ExpressiveOptionChip(
+                label = option.label,
+                selected = option == selectedTint,
+                onClick = { onSelectTint(option) },
+                horizontalPadding = 4.dp,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -806,29 +880,13 @@ internal fun WallpaperVariantPickerRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         options.forEach { variant ->
-            val isSelected = variant == effectiveSelected
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle)
-                    .border(
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) palette.primary else palette.borderSubtle,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .clickable { onSelectVariant(variant) }
-                    .padding(vertical = 8.dp, horizontal = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = if (variant == WallpaperThemeVariant.SYSTEM) systemLabel else variant.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                    maxLines = 1
-                )
-            }
+            ExpressiveOptionChip(
+                label = if (variant == WallpaperThemeVariant.SYSTEM) systemLabel else variant.label,
+                selected = variant == effectiveSelected,
+                onClick = { onSelectVariant(variant) },
+                horizontalPadding = 4.dp,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -839,7 +897,6 @@ internal fun WallpaperColorSourcePickerRow(
     supportsMaterialYou: Boolean,
     onSelectSource: (WallpaperColorSource) -> Unit
 ) {
-    val palette = LocalLauncherPalette.current
     val options = if (supportsMaterialYou) {
         WallpaperColorSource.entries
     } else {
@@ -851,29 +908,13 @@ internal fun WallpaperColorSourcePickerRow(
     ) {
         options.forEach { source ->
             val isSelected = source == selectedSource || (!supportsMaterialYou && source == WallpaperColorSource.DIRECT)
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle)
-                    .border(
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) palette.primary else palette.borderSubtle,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .clickable { onSelectSource(source) }
-                    .padding(vertical = 8.dp, horizontal = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = source.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            ExpressiveOptionChip(
+                label = source.label,
+                selected = isSelected,
+                onClick = { onSelectSource(source) },
+                horizontalPadding = 8.dp,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -1299,28 +1340,13 @@ internal fun GestureActionPickerSection(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             options.forEach { action ->
-                val isSelected = action == selectedAction
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable { onSelectAction(action) }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = action.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1
-                    )
-                }
+                ExpressiveOptionChip(
+                    label = action.label,
+                    selected = action == selectedAction,
+                    onClick = { onSelectAction(action) },
+                    unselectedSurface = palette.cardSurfaceElevated,
+                    horizontalPadding = 12.dp
+                )
             }
         }
     }
@@ -1337,29 +1363,13 @@ internal fun NotificationSwipeActionRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         NotificationSwipeAction.entries.forEach { action ->
-            val isSelected = action == selected
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                    .border(
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) palette.primary else palette.borderSubtle,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .clickable { onSelect(action) }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = action.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                    maxLines = 1
-                )
-            }
+            ExpressiveOptionChip(
+                label = action.label,
+                selected = action == selected,
+                onClick = { onSelect(action) },
+                unselectedSurface = palette.cardSurfaceElevated,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }

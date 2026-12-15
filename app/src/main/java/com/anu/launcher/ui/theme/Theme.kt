@@ -7,8 +7,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -1336,7 +1334,7 @@ fun MinimalLauncherTheme(
             blurCrossfade.snapTo(0f)
             blurCrossfade.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                animationSpec = MotionScheme.expressive().slowEffectsSpec()
             )
             previousBlurBackdrop = null
         } else {

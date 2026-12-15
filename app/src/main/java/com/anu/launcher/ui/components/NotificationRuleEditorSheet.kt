@@ -30,7 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -254,7 +253,7 @@ fun NotificationRulesSheetDialog(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Switch(
+                                LauncherSwitch(
                                     checked = rule.enabled,
                                     onCheckedChange = { onToggleRule(rule.id, it) }
                                 )
@@ -1058,7 +1057,6 @@ private fun <T> RuleEnumChipRow(
     labelOf: (T) -> String,
     onSelect: (T) -> Unit
 ) {
-    val palette = LocalLauncherPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1066,26 +1064,14 @@ private fun <T> RuleEnumChipRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         options.forEach { option ->
-            val isSel = option == selected
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (isSel) palette.primaryContainer else palette.cardSurfaceSubtle)
-                    .border(
-                        width = if (isSel) 1.5.dp else 1.dp,
-                        color = if (isSel) palette.primary else palette.borderSubtle,
-                        shape = RoundedCornerShape(999.dp)
-                    )
-                    .clickable { onSelect(option) }
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-            ) {
-                Text(
-                    text = labelOf(option),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSel) palette.onPrimaryContainer else palette.textSecondary
-                )
-            }
+            ExpressiveOptionChip(
+                label = labelOf(option),
+                selected = option == selected,
+                onClick = { onSelect(option) },
+                horizontalPadding = 10.dp,
+                verticalPadding = 5.dp,
+                compactText = true
+            )
         }
     }
 }

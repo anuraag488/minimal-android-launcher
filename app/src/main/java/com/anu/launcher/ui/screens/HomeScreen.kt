@@ -32,14 +32,15 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableLongStateOf
 import android.os.SystemClock
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -111,6 +112,7 @@ import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.ui.components.LocalNotificationCardQuickHubBridge
 import com.anu.launcher.ui.components.NotificationCardFloatingSearchCluster
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HomeScreen(
     state: LauncherState,
@@ -593,7 +595,7 @@ fun HomeScreen(
                         }
                         val animatedExtraCanvasDp by animateDpAsState(
                             targetValue = extraCanvasPushDp,
-                            animationSpec = tween(durationMillis = 160),
+                            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
                             label = "home_push_canvas"
                         )
                         val canvasHeightDp = baseCanvasHeightDp + animatedExtraCanvasDp
@@ -759,7 +761,7 @@ fun HomeScreen(
                                 val targetPushDp = computePushOffsetDp(item)
                                 val animatedPushDp by animateDpAsState(
                                     targetValue = targetPushDp,
-                                    animationSpec = tween(durationMillis = 160),
+                                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
                                     label = "item_push_${item.id}"
                                 )
                                 val itemModifier = Modifier
@@ -1261,15 +1263,27 @@ fun HomeScreen(
                         repeat(state.pages.size) { index ->
                             val active = pagerState.currentPage == index
                             val isPrimary = index == state.safePrimaryPageIndex
+                            val dotWidth by animateDpAsState(
+                                targetValue = if (isPrimary) (if (active) 16.dp else 10.dp) else (if (active) 10.dp else 6.dp),
+                                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                label = "home_dot_w_$index"
+                            )
+                            val dotHeight by animateDpAsState(
+                                targetValue = if (active) 8.dp else 6.dp,
+                                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                label = "home_dot_h_$index"
+                            )
+                            val dotColor by animateColorAsState(
+                                targetValue = if (active) palette.homeDotActive else palette.homeDotInactive,
+                                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                                label = "home_dot_c_$index"
+                            )
                             Box(
                                 modifier = Modifier
                                     .padding(horizontal = 4.dp)
-                                    .size(
-                                        width = if (isPrimary) (if (active) 14.dp else 10.dp) else (if (active) 8.dp else 6.dp),
-                                        height = if (active) 8.dp else 6.dp
-                                    )
+                                    .size(width = dotWidth, height = dotHeight)
                                     .clip(CircleShape)
-                                    .background(if (active) palette.homeDotActive else palette.homeDotInactive)
+                                    .background(dotColor)
                             )
                         }
                     }

@@ -27,11 +27,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -97,6 +97,8 @@ import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.ui.theme.LauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherIconShape
+import com.anu.launcher.ui.components.iconComposeShape
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.LocalWallpaperBlurBackdrop
@@ -1984,6 +1986,7 @@ internal suspend fun LazyGridState.fastScrollToTop(columns: Int) {
     animateScrollToItem(0)
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DrawerScrollToTopButton(
     gridState: LazyGridState,
@@ -1992,6 +1995,8 @@ internal fun DrawerScrollToTopButton(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
+    val iconShape = LocalLauncherIconShape.current
+    val btnShape = remember(iconShape) { iconComposeShape(iconShape) }
     val isScrolled by remember(gridState) {
         derivedStateOf {
             gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 80
@@ -2000,13 +2005,15 @@ internal fun DrawerScrollToTopButton(
     val btnSize = if (compact) 34.dp else 40.dp
     AnimatedVisibility(
         visible = isScrolled,
-        enter = fadeIn() + scaleIn(initialScale = 0.85f),
-        exit = fadeOut() + scaleOut(targetScale = 0.85f),
+        enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+            scaleIn(MaterialTheme.motionScheme.fastSpatialSpec(), initialScale = 0.82f),
+        exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+            scaleOut(MaterialTheme.motionScheme.fastSpatialSpec(), targetScale = 0.82f),
         modifier = modifier
     ) {
         Surface(
             onClick = onClick,
-            shape = CircleShape,
+            shape = btnShape,
             color = palette.cardSurfaceElevated,
             shadowElevation = 6.dp,
             modifier = Modifier.size(btnSize)
@@ -2014,7 +2021,7 @@ internal fun DrawerScrollToTopButton(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .border(1.dp, palette.primary.copy(alpha = 0.65f), CircleShape),
+                    .border(1.dp, palette.primary.copy(alpha = 0.65f), btnShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

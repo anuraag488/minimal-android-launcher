@@ -5,7 +5,6 @@ import android.content.pm.LauncherApps
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -24,6 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -119,6 +120,7 @@ import com.anu.launcher.ui.components.IconBadgeAppearance
 import com.anu.launcher.ui.components.LocalIconBadgeAppearance
 
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun LauncherRoot(
     stateHolder: LauncherStateHolder,
@@ -1177,7 +1179,7 @@ internal fun LauncherRoot(
     }
     val animatedHomeBlurDp by animateDpAsState(
         targetValue = targetGlassBlurDp,
-        animationSpec = tween(durationMillis = 160),
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "transparent_home_blur"
     )
     val targetWindowBlurPx = with(density) { (targetGlassBlurDp * 1.35f).toPx().roundToInt() }
