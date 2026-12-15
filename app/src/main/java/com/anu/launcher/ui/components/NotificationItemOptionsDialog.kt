@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,6 +45,7 @@ import com.anu.launcher.R
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationRuleEngine
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -214,12 +216,23 @@ internal fun NotificationItemOptionsDialog(
                                 .clip(RoundedCornerShape(9.dp))
                         )
                     } else {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_notifications),
-                            contentDescription = null,
-                            tint = palette.primary,
-                            modifier = Modifier.size(28.dp)
-                        )
+                        val fallbackIconShape = remember(LocalLauncherIconShape.current) {
+                            iconComposeShape(LocalLauncherIconShape.current)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(fallbackIconShape)
+                                .background(palette.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_notifications),
+                                contentDescription = null,
+                                tint = palette.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.width(12.dp))
@@ -253,7 +266,7 @@ internal fun NotificationItemOptionsDialog(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .background(palette.cardSurfaceSubtle)
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                     )
@@ -414,20 +427,37 @@ internal fun NotificationMenuRow(
     tint: Color = LocalLauncherPalette.current.textPrimary,
     onClick: () -> Unit
 ) {
+    val palette = LocalLauncherPalette.current
+    val launcherIconShape = LocalLauncherIconShape.current
+    val menuIconShape = remember(launcherIconShape) { iconComposeShape(launcherIconShape) }
+    val iconContainerBg = when (tint) {
+        palette.danger -> palette.danger.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
+        palette.warning -> palette.warningContainer
+        palette.primary -> palette.primaryContainer.copy(alpha = if (palette.isDark) 0.72f else 0.85f)
+        else -> palette.cardSurfaceElevated
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.small)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 11.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(19.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(menuIconShape)
+                .background(iconContainerBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(18.dp)
+            )
+        }
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = label,

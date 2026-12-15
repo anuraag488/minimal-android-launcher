@@ -195,7 +195,7 @@ fun WidgetPickerDialog(
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
                 placeholder = { Text(stringResource(R.string.search_widgets_placeholder)) }
             )
 
@@ -446,7 +446,7 @@ fun ConfirmExternalPinDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .background(LocalLauncherPalette.current.cardSurfaceSubtle)
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -728,7 +728,7 @@ fun ShortcutPickerDialog(
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
                 placeholder = { Text(stringResource(R.string.search_shortcuts_placeholder)) }
             )
 
@@ -1203,7 +1203,7 @@ fun ContactPickerDialog(
                         onValueChange = { query = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                         placeholder = { Text(stringResource(R.string.search_contacts_placeholder)) }
                     )
 

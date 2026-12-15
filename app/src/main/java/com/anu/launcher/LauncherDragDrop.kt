@@ -52,7 +52,13 @@ internal fun handleLauncherDragEnd(
     if (drag == null) return
 
     if (wasShortLongPress || !drag.hasEnteredDragMode) {
-        ui.showImmediateLongPressOverlay(drag.payload, stateHolder, appsByKey, drag.currentPosition)
+        val alreadyShowingOverlay = ui.appMenuTarget != null ||
+            ui.folderOptionsTarget != null ||
+            ui.shortcutMenuTarget != null ||
+            ui.contactMenuTarget != null
+        if (!alreadyShowingOverlay) {
+            ui.showImmediateLongPressOverlay(drag.payload, stateHolder, appsByKey, drag.currentPosition)
+        }
         return
     }
 

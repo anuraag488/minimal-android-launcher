@@ -68,6 +68,7 @@ import com.anu.launcher.service.LegacyShortcutRequest
 import com.anu.launcher.ui.components.LauncherBuiltinShortcutOption
 import com.anu.launcher.ui.components.LauncherBuiltinWidgetOption
 import com.anu.launcher.ui.components.LauncherBottomSheetDialog
+import com.anu.launcher.ui.components.iconComposeShape
 import com.anu.launcher.ui.components.SplitButtonMenuOption
 import com.anu.launcher.ui.components.LauncherSplitActionButton
 import com.anu.launcher.ui.components.LauncherSettingsDialog
@@ -557,10 +558,13 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 checkboxChecked = removePageContents,
                 onCheckboxCheckedChange = { removePageContents = it },
                 previewIcon = {
+                    val pageIconShape = remember(launcherState.settings.iconShape) {
+                        iconComposeShape(launcherState.settings.iconShape)
+                    }
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(pageIconShape)
                             .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1758,7 +1762,10 @@ private fun LauncherItemPickerDialogsHost(
 
     ui.launcherActionPickerDestination?.let { dest ->
         val palette = LocalLauncherPalette.current
-        com.anu.launcher.ui.components.LauncherBottomSheetDialog(
+        val actionIconShape = remember(launcherState.settings.iconShape) {
+            iconComposeShape(launcherState.settings.iconShape)
+        }
+        LauncherBottomSheetDialog(
             onDismiss = { ui.launcherActionPickerDestination = null },
             maxHeightFraction = 0.72f
         ) {
@@ -1767,10 +1774,10 @@ private fun LauncherItemPickerDialogsHost(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
+                @OptIn(ExperimentalMaterial3ExpressiveApi::class)
                 androidx.compose.material3.Text(
                     text = "Launcher Action",
-                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMediumEmphasized,
                     color = palette.textPrimary
                 )
                 androidx.compose.material3.Text(
@@ -1785,7 +1792,7 @@ private fun LauncherItemPickerDialogsHost(
                     androidx.compose.foundation.layout.Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(androidx.compose.material3.MaterialTheme.shapes.small)
                             .clickable {
                                 ui.launcherActionPickerDestination = null
                                 val actionSc = LauncherBuiltinShortcuts.actionShortcut(action)
@@ -1815,7 +1822,7 @@ private fun LauncherItemPickerDialogsHost(
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(actionIconShape)
                                 .background(palette.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {

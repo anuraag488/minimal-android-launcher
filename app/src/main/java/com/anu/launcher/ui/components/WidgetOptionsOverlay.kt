@@ -1,27 +1,37 @@
 package com.anu.launcher.ui.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
@@ -32,6 +42,7 @@ fun WidgetOptionsOverlay(
     spanSubtitle: String,
     anchorRect: Rect?,
     touchPosition: Offset? = null,
+    headerIconRes: Int = R.drawable.ic_widgets,
     isZeroPadding: Boolean? = null,
     onDismiss: () -> Unit,
     openAppLabel: String? = null,
@@ -55,6 +66,8 @@ fun WidgetOptionsOverlay(
 ) {
     val palette = LocalLauncherPalette.current
     val popupShape = MaterialTheme.shapes.large
+    val launcherIconShape = LocalLauncherIconShape.current
+    val headerIconShape = remember(launcherIconShape) { iconComposeShape(launcherIconShape) }
     val scrollState = rememberScrollState()
 
     AnchoredOverlayBox(
@@ -70,7 +83,7 @@ fun WidgetOptionsOverlay(
             modifier = popupModifier.fillMaxWidth(),
             shape = popupShape,
             color = Color.Transparent,
-            shadowElevation = 16.dp
+            shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
         ) {
             Column(
                 modifier = Modifier
@@ -85,19 +98,45 @@ fun WidgetOptionsOverlay(
                     .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
                     .padding(14.dp)
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    color = palette.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = spanSubtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.primary
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(headerIconShape)
+                            .background(palette.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(headerIconRes),
+                            contentDescription = null,
+                            tint = palette.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = spanSubtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(10.dp))
                 HorizontalDivider(color = palette.divider)

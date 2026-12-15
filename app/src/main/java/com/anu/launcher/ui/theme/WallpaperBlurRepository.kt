@@ -35,6 +35,8 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
@@ -583,26 +585,31 @@ fun Modifier.wallpaperBlurBackdrop(
     val renderState = LocalWallpaperBlurRenderState.current
     if (renderState.current == null && renderState.previous == null) return this
     val view = LocalView.current
-    val screenPosState = remember { mutableStateOf(Offset.Zero) }
+    val screenPosState = remember { mutableStateOf(Offset.Unspecified) }
     val windowLoc = remember { IntArray(2) }
     val grainBrush = remember { WallpaperBlurRepository.getFrostGrainBrush() }
     val isDark = LocalLauncherPalette.current.isDark
 
-    return this
-        .onGloballyPositioned { coords ->
-            view.getLocationOnScreen(windowLoc)
-            val posInWindow = coords.positionInWindow()
-            val screenPos = Offset(
-                x = windowLoc[0].toFloat() + posInWindow.x,
-                y = windowLoc[1].toFloat() + posInWindow.y
-            )
-            if (screenPosState.value != screenPos) {
-                screenPosState.value = screenPos
-            }
+    fun syncScreenPosition(coords: LayoutCoordinates) {
+        if (!coords.isAttached) return
+        view.getLocationOnScreen(windowLoc)
+        val posInWindow = coords.positionInWindow()
+        val screenPos = Offset(
+            x = windowLoc[0].toFloat() + posInWindow.x,
+            y = windowLoc[1].toFloat() + posInWindow.y
+        )
+        if (screenPosState.value != screenPos) {
+            screenPosState.value = screenPos
         }
+    }
+
+    return this
+        .onPlaced { coords -> syncScreenPosition(coords) }
+        .onGloballyPositioned { coords -> syncScreenPosition(coords) }
         .clip(shape)
         .drawBehind {
             val topLeft = screenPosState.value
+            if (topLeft == Offset.Unspecified) return@drawBehind
             val prev = renderState.previous
             val curr = renderState.current
             val progress = renderState.progressProvider().coerceIn(0f, 1f)

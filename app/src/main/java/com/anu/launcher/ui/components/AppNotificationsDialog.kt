@@ -217,7 +217,7 @@ fun AppNotificationsPreviewDialog(
                         onDismiss()
                         onLaunchApp()
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.primary,
                         contentColor = palette.onPrimary

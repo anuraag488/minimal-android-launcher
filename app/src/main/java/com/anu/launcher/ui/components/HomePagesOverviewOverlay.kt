@@ -87,12 +87,13 @@ fun HomePagesOverviewOverlay(
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             // Top bar
+            val topBarShape = MaterialTheme.shapes.large
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(topBarShape)
                     .background(palette.dialogSurface.copy(alpha = 0.92f))
-                    .border(1.dp, palette.borderSubtle, RoundedCornerShape(18.dp))
+                    .border(1.dp, palette.borderSubtle, topBarShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -124,9 +125,9 @@ fun HomePagesOverviewOverlay(
                     if (!isEditLocked && pages.size < HomeGridConfig.MAX_PAGES) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(MaterialTheme.shapes.small)
                                 .background(palette.primaryContainer)
-                                .border(0.75.dp, palette.primary, RoundedCornerShape(10.dp))
+                                .border(0.75.dp, palette.primary, MaterialTheme.shapes.small)
                                 .clickable(onClick = onAddPageLeft)
                                 .padding(horizontal = 8.dp, vertical = 5.dp)
                         ) {
@@ -139,9 +140,9 @@ fun HomePagesOverviewOverlay(
                         }
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(MaterialTheme.shapes.small)
                                 .background(palette.primaryContainer)
-                                .border(0.75.dp, palette.primary, RoundedCornerShape(10.dp))
+                                .border(0.75.dp, palette.primary, MaterialTheme.shapes.small)
                                 .clickable(onClick = onAddPageRight)
                                 .padding(horizontal = 8.dp, vertical = 5.dp)
                         ) {
@@ -223,7 +224,7 @@ private fun PageOverviewCard(
     onRemove: (() -> Unit)?
 ) {
     val palette = LocalLauncherPalette.current
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = MaterialTheme.shapes.large
 
     Column(
         modifier = Modifier

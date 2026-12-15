@@ -1321,15 +1321,16 @@ fun DragFloatingPreview(
         else -> palette.primary
     }
 
+    val previewShape = MaterialTheme.shapes.large
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
+        shape = previewShape,
         color = palette.dialogSurface,
         shadowElevation = 12.dp
     ) {
         Row(
             modifier = Modifier
-                .border(1.5.dp, accentColor, RoundedCornerShape(18.dp))
+                .border(1.5.dp, accentColor, previewShape)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

@@ -57,6 +57,7 @@ import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
@@ -153,10 +154,13 @@ fun PickExistingFolderDialog(
                             candidate.childFolderIds.size +
                             candidate.shortcutIds.size +
                             candidate.contactLookupKeys.size
+                        val rowIconShape = remember(LocalLauncherIconShape.current) {
+                            iconComposeShape(LocalLauncherIconShape.current)
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(MaterialTheme.shapes.small)
                                 .background(palette.cardSurfaceSubtle)
                                 .clickable {
                                     onSelectFolder(candidate)
@@ -165,12 +169,20 @@ fun PickExistingFolderDialog(
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_folder),
-                                contentDescription = null,
-                                tint = palette.primary,
-                                modifier = Modifier.size(22.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(rowIconShape)
+                                    .background(palette.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_folder),
+                                    contentDescription = null,
+                                    tint = palette.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -677,14 +689,15 @@ private fun FolderSettingPill(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
+    val pillShape = MaterialTheme.shapes.small
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(pillShape)
             .background(if (selected) palette.primaryContainer else palette.cardSurfaceSubtle)
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
                 color = if (selected) palette.primary else palette.borderSubtle,
-                shape = RoundedCornerShape(12.dp)
+                shape = pillShape
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 8.dp),
@@ -725,6 +738,7 @@ fun RenameFolderDialog(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -804,7 +818,7 @@ fun FolderOptionsOverlay(
             modifier = popupModifier.fillMaxWidth(),
             shape = popupShape,
             color = Color.Transparent,
-            shadowElevation = 16.dp
+            shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
         ) {
             Column(
                 modifier = Modifier
@@ -830,7 +844,7 @@ fun FolderOptionsOverlay(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .clickable(enabled = !isPointerStillDown) {
                             onDismiss()
                             onOpen()

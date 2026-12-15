@@ -35,11 +35,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -986,10 +987,14 @@ internal fun LauncherRoot(
             onLongPressContact = { contact ->
                 val live = stateHolder.state
                 val inDrawer = live.isContactInDrawer(contact.lookupKey)
+                val recentId = live.recentSearchItems.firstOrNull {
+                    it is RecentSearchItem.Contact && it.lookupKey == contact.lookupKey
+                }?.id
                 ui.contactMenuTarget = ContactMenuTarget(
                     contact = contact,
                     isInDrawer = inDrawer,
-                    isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in live.appUsageStats)
+                    isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in live.appUsageStats || recentId != null),
+                    recentSearchItemId = recentId
                 )
             },
             onFolderClick = { folder, _ ->
@@ -1119,12 +1124,6 @@ internal fun LauncherRoot(
 
     val isAnyGlassOverlayOpen = ui.isDrawerOpen ||
         ui.openFolderTarget != null ||
-        ui.appMenuTarget != null ||
-        ui.folderOptionsTarget != null ||
-        ui.shortcutMenuTarget != null ||
-        ui.contactMenuTarget != null ||
-        ui.widgetMenuTargetId != null ||
-        ui.canvasWidgetMenuTarget != null ||
         ui.activeWidgetAzPadOverlay != null ||
         ui.isHomeMenuOpen ||
         ui.isPagesOverviewOpen ||
@@ -1182,7 +1181,11 @@ internal fun LauncherRoot(
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "transparent_home_blur"
     )
-    val targetWindowBlurPx = with(density) { (targetGlassBlurDp * 1.35f).toPx().roundToInt() }
+    val targetWindowBlurPx = if (launcherState.settings.widgetBlurEnabled) {
+        0
+    } else {
+        with(density) { (targetGlassBlurDp * 1.35f).toPx().roundToInt() }
+    }
     LaunchedEffect(targetWindowBlurPx) {
         callbacks.onUpdateWindowBackdropBlur(targetWindowBlurPx)
     }
@@ -1245,23 +1248,32 @@ internal fun LauncherRoot(
             hasReorderablePinnedItems = launcherState.orderedPinnedDrawerItemTokens().size >= 2,
             onLaunchApp = { app -> latestLaunchOrPreviewApp(app) },
             onLongPressApp = { app, anchor ->
+                val recentId = stateHolder.state.recentSearchItems.firstOrNull {
+                    it is RecentSearchItem.App && it.appKey == app.key
+                }?.id
                 ui.appMenuTarget = AppMenuTarget(
                     app = app,
                     homeItemId = null,
                     isInDrawer = true,
-                    anchorRect = anchor
+                    anchorRect = anchor,
+                    recentSearchItemId = recentId
                 )
             },
             onLaunchShortcut = { sc -> executePinnedShortcut(sc) },
             onLongPressShortcut = { sc, anchor ->
-                val inDrawer = stateHolder.state.isShortcutInDrawer(sc.id)
+                val live = stateHolder.state
+                val inDrawer = live.isShortcutInDrawer(sc.id)
+                val recentId = live.recentSearchItems.firstOrNull {
+                    it is RecentSearchItem.Shortcut && it.shortcutId == sc.id
+                }?.id
                 ui.shortcutMenuTarget = PinnedShortcutMenuTarget(
                     shortcutId = sc.id,
                     homeItemId = null,
                     folderId = null,
                     isInDrawer = inDrawer,
                     isMostUsedOnly = !inDrawer,
-                    anchorRect = anchor
+                    anchorRect = anchor,
+                    recentSearchItemId = recentId
                 )
             },
             onOpenContact = { contact ->
@@ -1271,11 +1283,15 @@ internal fun LauncherRoot(
             onLongPressContact = { contact, anchor ->
                 val live = stateHolder.state
                 val inDrawer = live.isContactInDrawer(contact.lookupKey)
+                val recentId = live.recentSearchItems.firstOrNull {
+                    it is RecentSearchItem.Contact && it.lookupKey == contact.lookupKey
+                }?.id
                 ui.contactMenuTarget = ContactMenuTarget(
                     contact = contact,
                     isInDrawer = inDrawer,
-                    isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in live.appUsageStats),
-                    anchorRect = anchor
+                    isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in live.appUsageStats || recentId != null),
+                    anchorRect = anchor,
+                    recentSearchItemId = recentId
                 )
             },
             onOpenFolder = { folder, anchor ->
@@ -1288,10 +1304,14 @@ internal fun LauncherRoot(
                 )
             },
             onLongPressFolder = { folder, anchor ->
+                val recentId = stateHolder.state.recentSearchItems.firstOrNull {
+                    it is RecentSearchItem.Folder && it.folderId == folder.id
+                }?.id
                 ui.folderOptionsTarget = FolderContextTarget(
                     folderId = folder.id,
                     location = FolderLocation.DRAWER,
-                    anchorRect = anchor
+                    anchorRect = anchor,
+                    recentSearchItemId = recentId
                 )
             },
             onOpenDrawer = {
@@ -1502,19 +1522,17 @@ internal fun LauncherRoot(
                 }
             }
     ) {
+        val animatedHomeBlurPx = with(density) { animatedHomeBlurDp.toPx() }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && animatedHomeBlurDp > 0.5.dp) {
-                        Modifier.blur(
-                            radius = animatedHomeBlurDp,
-                            edgeTreatment = BlurredEdgeTreatment.Unbounded
-                        )
+                .graphicsLayer {
+                    renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && animatedHomeBlurPx > 0.5f) {
+                        BlurEffect(animatedHomeBlurPx, animatedHomeBlurPx, TileMode.Decal)
                     } else {
-                        Modifier
+                        null
                     }
-                )
+                }
         ) {
         HomeScreen(
             state = launcherState,
@@ -1659,19 +1677,8 @@ internal fun LauncherRoot(
         }
 
         if (ui.isDrawerOpen) {
-            val isDraggingOverHome = ui.activeDrag?.isOverHomeCanvas == true
-            val isDraggingDrawerAppInDrawer = ui.activeDrag?.let {
-                val p = it.payload
-                it.hasEnteredDragMode && !it.promotedToHome && (
-                    p is DragPayload.DrawerApp ||
-                        p is DragPayload.DrawerShortcut ||
-                        p is DragPayload.DrawerContact ||
-                        (p is DragPayload.FolderApp && p.fromLocation == FolderLocation.DRAWER) ||
-                        (p is DragPayload.FolderShortcut && p.fromLocation == FolderLocation.DRAWER) ||
-                        (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER) ||
-                        (p is DragPayload.FolderSubfolder && p.fromLocation == FolderLocation.DRAWER)
-                    )
-            } == true
+            val isDraggingOverHome = isDraggingOverHomeGlobal
+            val isDraggingDrawerAppInDrawer = isDraggingDrawerAppInDrawerGlobal
 
             AppDrawerOverlay(
                 state = launcherState,
@@ -1767,10 +1774,14 @@ internal fun LauncherRoot(
                 },
                 onLongPressContact = { contact ->
                     val inDrawer = launcherState.isContactInDrawer(contact.lookupKey)
+                    val recentId = launcherState.recentSearchItems.firstOrNull {
+                        it is RecentSearchItem.Contact && it.lookupKey == contact.lookupKey
+                    }?.id
                     ui.contactMenuTarget = ContactMenuTarget(
                         contact = contact,
                         isInDrawer = inDrawer,
-                        isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in launcherState.appUsageStats)
+                        isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in launcherState.appUsageStats || recentId != null),
+                        recentSearchItemId = recentId
                     )
                 },
                 onFolderClick = { folder ->

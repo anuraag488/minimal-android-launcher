@@ -78,7 +78,7 @@ fun PopupWidgetDialog(
                 .heightIn(max = 640.dp),
             shape = cardShape,
             color = Color.Transparent,
-            shadowElevation = 20.dp
+            shadowElevation = if (palette.isTransparentTheme) 0.dp else 20.dp
         ) {
             Column(
                 modifier = Modifier
@@ -121,9 +121,9 @@ fun PopupWidgetDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(MaterialTheme.shapes.extraSmall)
                                 .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(8.dp))
+                                .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.extraSmall)
                                 .clickable { onAdjustHeightDp(safeHeightDp - 40) }
                                 .padding(horizontal = 7.dp, vertical = 3.dp),
                             contentAlignment = Alignment.Center
@@ -138,9 +138,9 @@ fun PopupWidgetDialog(
                         Spacer(modifier = Modifier.width(4.dp))
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(MaterialTheme.shapes.extraSmall)
                                 .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(8.dp))
+                                .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.extraSmall)
                                 .clickable { onAdjustHeightDp(safeHeightDp + 40) }
                                 .padding(horizontal = 7.dp, vertical = 3.dp),
                             contentAlignment = Alignment.Center
@@ -208,7 +208,7 @@ fun PopupWidgetDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(140.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(MaterialTheme.shapes.medium)
                             .background(palette.cardSurfaceSubtle)
                             .padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -240,7 +240,7 @@ fun PopupWidgetDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(safeHeightDp.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(MaterialTheme.shapes.medium)
                     ) {
                         AppWidgetHostContent(
                             appWidgetId = shortcut.popupWidgetId,

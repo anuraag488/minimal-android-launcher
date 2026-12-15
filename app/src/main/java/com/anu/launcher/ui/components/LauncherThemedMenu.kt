@@ -41,6 +41,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.anu.launcher.R
+import kotlinx.coroutines.launch
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
@@ -117,10 +118,13 @@ fun LauncherPopupMenu(
             gapPx = gapPx
         )
     }
-    val enterSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-    val enterProgress = remember { Animatable(0f) }
+    val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val scaleProgress = remember { Animatable(0f) }
+    val alphaProgress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        enterProgress.animateTo(1f, animationSpec = enterSpec)
+        launch { scaleProgress.animateTo(1f, animationSpec = spatialSpec) }
+        launch { alphaProgress.animateTo(1f, animationSpec = effectsSpec) }
     }
     val scrollState = rememberScrollState()
 
@@ -129,21 +133,20 @@ fun LauncherPopupMenu(
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true)
     ) {
-        val anim = enterProgress.value
-        val scale = 0.88f + 0.12f * anim
         Surface(
             modifier = Modifier
                 .widthIn(min = 188.dp, max = 264.dp)
                 .heightIn(max = 420.dp)
                 .graphicsLayer {
+                    val scale = 0.90f + 0.10f * scaleProgress.value
                     scaleX = scale
                     scaleY = scale
-                    alpha = anim.coerceIn(0f, 1f)
+                    alpha = alphaProgress.value.coerceIn(0f, 1f)
                     transformOrigin = TransformOrigin(0.5f, if (preferAbove) 0.95f else 0.05f)
                 },
             shape = shape,
             color = Color.Transparent,
-            shadowElevation = 14.dp
+            shadowElevation = if (palette.isTransparentTheme) 0.dp else 14.dp
         ) {
             Column(
                 modifier = Modifier

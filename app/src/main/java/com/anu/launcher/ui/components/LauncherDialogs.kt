@@ -151,7 +151,7 @@ fun AppLongPressMenuOverlay(
             modifier = popupModifier.fillMaxWidth(),
             shape = popupShape,
             color = Color.Transparent,
-            shadowElevation = 16.dp
+            shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
         ) {
             Column(
                 modifier = Modifier
@@ -169,7 +169,7 @@ fun AppLongPressMenuOverlay(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .then(
                             if (onLaunchApp != null) {
                                 Modifier.clickable(enabled = !isPointerStillDown) {
@@ -293,12 +293,13 @@ fun AppLongPressMenuOverlay(
                     Spacer(modifier = Modifier.height(6.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         appWidgets.forEach { wItem ->
+                            val widgetRowShape = MaterialTheme.shapes.small
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(widgetRowShape)
                                     .background(palette.cardSurfaceSubtle)
-                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                    .border(0.75.dp, palette.borderSubtle, widgetRowShape)
                                     .clickable {
                                         onAddWidgetToHome(wItem)
                                         onDismiss()
@@ -313,14 +314,14 @@ fun AppLongPressMenuOverlay(
                                         modifier = Modifier
                                             .size(38.dp)
                                             .clip(itemIconShape)
-                                            .background(palette.divider)
+                                            .background(palette.cardSurfaceElevated)
                                     )
                                 } else {
                                     Box(
                                         modifier = Modifier
                                             .size(38.dp)
                                             .clip(itemIconShape)
-                                            .background(palette.borderSubtle),
+                                            .background(palette.cardSurfaceElevated),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
@@ -352,7 +353,10 @@ fun AppLongPressMenuOverlay(
                                         onAddWidgetToHome(wItem)
                                         onDismiss()
                                     },
-                                    modifier = Modifier.size(30.dp)
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(itemIconShape)
+                                        .background(palette.cardSurfaceElevated)
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.ic_home),
@@ -362,9 +366,13 @@ fun AppLongPressMenuOverlay(
                                     )
                                 }
                                 if (folders.isNotEmpty() || onCreateFolder != null) {
+                                    Spacer(modifier = Modifier.width(4.dp))
                                     IconButton(
                                         onClick = { pickingFolderForWidget = wItem },
-                                        modifier = Modifier.size(30.dp)
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(itemIconShape)
+                                            .background(palette.cardSurfaceElevated)
                                     ) {
                                         Icon(
                                             painter = painterResource(R.drawable.ic_folder_add),
@@ -546,12 +554,12 @@ fun AppLongPressMenuOverlay(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(MaterialTheme.shapes.small)
                                         .clickable {
                                             onDismiss()
                                             onLaunchShortcut(item)
                                         }
-                                        .padding(horizontal = 8.dp, vertical = 9.dp),
+                                        .padding(horizontal = 8.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (item.icon != null) {
@@ -559,21 +567,22 @@ fun AppLongPressMenuOverlay(
                                             bitmap = item.icon,
                                             contentDescription = item.label,
                                             modifier = Modifier
-                                                .size(28.dp)
+                                                .size(30.dp)
                                                 .clip(itemIconShape)
+                                                .background(palette.cardSurfaceElevated)
                                         )
                                     } else {
                                         Box(
                                             modifier = Modifier
-                                                .size(28.dp)
+                                                .size(30.dp)
                                                 .clip(itemIconShape)
-                                                .background(LocalLauncherPalette.current.borderSubtle),
+                                                .background(palette.cardSurfaceElevated),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_shortcut),
                                                 contentDescription = null,
-                                                tint = LocalLauncherPalette.current.textPrimary,
+                                                tint = palette.textPrimary,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -582,7 +591,7 @@ fun AppLongPressMenuOverlay(
                                     Text(
                                         text = item.label,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = LocalLauncherPalette.current.textPrimary,
+                                        color = palette.textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
@@ -593,38 +602,49 @@ fun AppLongPressMenuOverlay(
                                                 onPinShortcutToHome(item)
                                                 onDismiss()
                                             },
-                                            modifier = Modifier.size(30.dp)
+                                            modifier = Modifier
+                                                .size(30.dp)
+                                                .clip(itemIconShape)
+                                                .background(palette.cardSurfaceElevated)
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_home),
                                                 contentDescription = "Pin shortcut to Home",
-                                                tint = LocalLauncherPalette.current.primary,
+                                                tint = palette.primary,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
+                                        Spacer(modifier = Modifier.width(4.dp))
                                         IconButton(
                                             onClick = {
                                                 onPinShortcutToDrawer(item)
                                                 onDismiss()
                                             },
-                                            modifier = Modifier.size(30.dp)
+                                            modifier = Modifier
+                                                .size(30.dp)
+                                                .clip(itemIconShape)
+                                                .background(palette.cardSurfaceElevated)
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_apps),
                                                 contentDescription = "Add shortcut to App Drawer",
-                                                tint = LocalLauncherPalette.current.tertiary,
+                                                tint = palette.tertiary,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
                                         if (folders.isNotEmpty() || onCreateFolder != null) {
+                                            Spacer(modifier = Modifier.width(4.dp))
                                             IconButton(
                                                 onClick = { pickingFolderForShortcut = item },
-                                                modifier = Modifier.size(30.dp)
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(itemIconShape)
+                                                    .background(palette.cardSurfaceElevated)
                                             ) {
                                                 Icon(
                                                     painter = painterResource(R.drawable.ic_folder_add),
                                                     contentDescription = "Add shortcut to folder",
-                                                    tint = LocalLauncherPalette.current.secondary,
+                                                    tint = palette.secondary,
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             }
@@ -637,12 +657,12 @@ fun AppLongPressMenuOverlay(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(MaterialTheme.shapes.small)
                                         .clickable {
                                             onDismiss()
                                             onCreateShortcut(createItem, PinDestination.HomePageTarget(currentPageIndex))
                                         }
-                                        .padding(horizontal = 8.dp, vertical = 9.dp),
+                                        .padding(horizontal = 8.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (createItem.icon != null) {
@@ -650,21 +670,22 @@ fun AppLongPressMenuOverlay(
                                             bitmap = createItem.icon,
                                             contentDescription = createItem.label,
                                             modifier = Modifier
-                                                .size(28.dp)
+                                                .size(30.dp)
                                                 .clip(itemIconShape)
+                                                .background(palette.cardSurfaceElevated)
                                         )
                                     } else {
                                         Box(
                                             modifier = Modifier
-                                                .size(28.dp)
+                                                .size(30.dp)
                                                 .clip(itemIconShape)
-                                                .background(LocalLauncherPalette.current.borderSubtle),
+                                                .background(palette.cardSurfaceElevated),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_add),
                                                 contentDescription = null,
-                                                tint = LocalLauncherPalette.current.secondary,
+                                                tint = palette.secondary,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -673,7 +694,7 @@ fun AppLongPressMenuOverlay(
                                     Text(
                                         text = createItem.label,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = LocalLauncherPalette.current.textPrimary,
+                                        color = palette.textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
@@ -683,38 +704,49 @@ fun AppLongPressMenuOverlay(
                                             onCreateShortcut(createItem, PinDestination.HomePageTarget(currentPageIndex))
                                             onDismiss()
                                         },
-                                        modifier = Modifier.size(30.dp)
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(itemIconShape)
+                                            .background(palette.cardSurfaceElevated)
                                     ) {
                                         Icon(
                                             painter = painterResource(R.drawable.ic_home),
                                             contentDescription = "Add shortcut to Home",
-                                            tint = LocalLauncherPalette.current.primary,
+                                            tint = palette.primary,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
+                                    Spacer(modifier = Modifier.width(4.dp))
                                     IconButton(
                                         onClick = {
                                             onCreateShortcut(createItem, PinDestination.DrawerTarget)
                                             onDismiss()
                                         },
-                                        modifier = Modifier.size(30.dp)
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(itemIconShape)
+                                            .background(palette.cardSurfaceElevated)
                                     ) {
                                         Icon(
                                             painter = painterResource(R.drawable.ic_apps),
                                             contentDescription = "Add shortcut to App Drawer",
-                                            tint = LocalLauncherPalette.current.tertiary,
+                                            tint = palette.tertiary,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
                                     if (folders.isNotEmpty() || onCreateFolder != null) {
+                                        Spacer(modifier = Modifier.width(4.dp))
                                         IconButton(
                                             onClick = { pickingFolderForCreateShortcut = createItem },
-                                            modifier = Modifier.size(30.dp)
+                                            modifier = Modifier
+                                                .size(30.dp)
+                                                .clip(itemIconShape)
+                                                .background(palette.cardSurfaceElevated)
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_folder_add),
                                                 contentDescription = "Add shortcut to folder",
-                                                tint = LocalLauncherPalette.current.secondary,
+                                                tint = palette.secondary,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -783,7 +815,14 @@ internal fun QuickIconAction(
         }
     }
     val effectiveTint = if (armed) palette.danger else tint
-    val shape = RoundedCornerShape(12.dp)
+    val shape = MaterialTheme.shapes.small
+    val iconContainerBg = when {
+        armed -> palette.danger.copy(alpha = 0.22f)
+        tint == palette.danger -> palette.danger.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
+        tint == palette.warning -> palette.warningContainer
+        tint == palette.primary -> palette.primaryContainer.copy(alpha = if (palette.isDark) 0.72f else 0.85f)
+        else -> palette.cardSurfaceElevated
+    }
     Column(
         modifier = modifier
             .clip(shape)
@@ -826,7 +865,7 @@ internal fun QuickIconAction(
             modifier = Modifier
                 .size(34.dp)
                 .clip(quickIconShape)
-                .background(LocalLauncherPalette.current.cardSurfaceElevated),
+                .background(iconContainerBg),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -971,10 +1010,14 @@ fun HomeBackgroundMenuDialog(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
+                val menuIconShape = remember(LocalLauncherIconShape.current) {
+                    iconComposeShape(LocalLauncherIconShape.current)
+                }
+                val menuPalette = LocalLauncherPalette.current
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .clickable {
                             onToggleLockLayoutEditing(!isEditLocked)
                             onDismiss()
@@ -987,13 +1030,21 @@ fun HomeBackgroundMenuDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_lock),
-                            contentDescription = null,
-                            tint = if (isEditLocked) LocalLauncherPalette.current.warning else LocalLauncherPalette.current.textPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(menuIconShape)
+                                .background(if (isEditLocked) menuPalette.warningContainer else menuPalette.cardSurfaceElevated),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lock),
+                                contentDescription = null,
+                                tint = if (isEditLocked) menuPalette.warning else menuPalette.textPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
                                 text = "Lock layout editing",
@@ -1048,7 +1099,7 @@ fun HomeBackgroundMenuDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .clickable {
                             onToggleVerticalScroll(!isVerticalScrollEnabled)
                             onDismiss()
@@ -1061,13 +1112,21 @@ fun HomeBackgroundMenuDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_down),
-                            contentDescription = null,
-                            tint = if (isVerticalScrollEnabled) LocalLauncherPalette.current.primary else LocalLauncherPalette.current.textPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(menuIconShape)
+                                .background(if (isVerticalScrollEnabled) menuPalette.primaryContainer else menuPalette.cardSurfaceElevated),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_arrow_down),
+                                contentDescription = null,
+                                tint = if (isVerticalScrollEnabled) menuPalette.primary else menuPalette.textPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
                                 text = "Vertical scroll on this page",
@@ -1135,8 +1194,17 @@ internal fun ActionMenuRow(
             armed = false
         }
     }
-    val shape = RoundedCornerShape(12.dp)
+    val launcherIconShape = LocalLauncherIconShape.current
+    val actionIconShape = remember(launcherIconShape) { iconComposeShape(launcherIconShape) }
+    val shape = MaterialTheme.shapes.small
     val effectiveTint = if (armed) palette.danger else tint
+    val iconContainerBg = when {
+        armed -> palette.danger.copy(alpha = 0.22f)
+        tint == palette.danger -> palette.danger.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
+        tint == palette.warning -> palette.warningContainer
+        tint == palette.primary -> palette.primaryContainer.copy(alpha = if (palette.isDark) 0.72f else 0.85f)
+        else -> palette.cardSurfaceElevated
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1173,16 +1241,24 @@ internal fun ActionMenuRow(
                     Modifier.clickable(onClick = onClick)
                 }
             )
-            .padding(horizontal = 10.dp, vertical = 12.dp),
+            .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = effectiveTint,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(modifier = Modifier.width(14.dp))
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(actionIconShape)
+                .background(iconContainerBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = effectiveTint,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = if (armed) (confirmLabel ?: "Tap again to confirm") else label,
             color = effectiveTint,
@@ -1259,7 +1335,7 @@ fun PinnedShortcutOptionsOverlay(
             modifier = popupModifier.fillMaxWidth(),
             shape = popupShape,
             color = Color.Transparent,
-            shadowElevation = 16.dp
+            shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
         ) {
             Column(
                 modifier = Modifier
@@ -1277,7 +1353,7 @@ fun PinnedShortcutOptionsOverlay(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .clickable(enabled = !isPointerStillDown) {
                             onDismiss()
                             onOpen()
@@ -1533,7 +1609,7 @@ fun ContactOptionsOverlay(
             modifier = popupModifier.fillMaxWidth(),
             shape = popupShape,
             color = Color.Transparent,
-            shadowElevation = 16.dp
+            shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
         ) {
             Column(
                 modifier = Modifier
@@ -1551,7 +1627,7 @@ fun ContactOptionsOverlay(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .clickable(enabled = !isPointerStillDown) {
                             onDismiss()
                             onOpenContact()
@@ -1798,7 +1874,7 @@ internal fun FolderPickerWithCreateSection(
                     )
                 }
             } else {
-                val formShape = RoundedCornerShape(14.dp)
+                val formShape = MaterialTheme.shapes.medium
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1819,7 +1895,7 @@ internal fun FolderPickerWithCreateSection(
                         onValueChange = { newFolderName = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.small,
                         placeholder = { Text("Folder name") },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { submitCreate() })
@@ -1835,7 +1911,7 @@ internal fun FolderPickerWithCreateSection(
                         )
                         locations.forEach { (loc, label) ->
                             val selected = loc == selectedLocation
-                            val chipShape = RoundedCornerShape(10.dp)
+                            val chipShape = MaterialTheme.shapes.small
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -2177,7 +2253,8 @@ fun ConfirmDeleteItemDialog(
     onConfirm: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val dialogShape = RoundedCornerShape(24.dp)
+    val dialogShape = MaterialTheme.shapes.extraLarge
+    val previewShape = MaterialTheme.shapes.medium
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -2185,7 +2262,6 @@ fun ConfirmDeleteItemDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(palette.scrimOverlayLight)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -2205,7 +2281,7 @@ fun ConfirmDeleteItemDialog(
                     ),
                 shape = dialogShape,
                 color = Color.Transparent,
-                shadowElevation = 18.dp
+                shadowElevation = if (palette.isTransparentTheme) 0.dp else 18.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -2230,9 +2306,9 @@ fun ConfirmDeleteItemDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(previewShape)
                             .background(palette.cardSurfaceSubtle)
-                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                            .border(0.75.dp, palette.borderSubtle, previewShape)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {

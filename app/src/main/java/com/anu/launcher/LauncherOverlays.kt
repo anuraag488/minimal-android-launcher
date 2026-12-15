@@ -49,6 +49,7 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
+import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedKeys
@@ -633,15 +634,23 @@ internal fun LauncherInWindowOverlays(
         val contact = target.contact
         val usageKey = MostUsedKeys.forContact(contact.lookupKey)
         val isInMostUsed = usageKey in launcherState.appUsageStats
+        val recentEntryId = target.recentSearchItemId
+            ?: launcherState.recentSearchItems.firstOrNull {
+                it is RecentSearchItem.Contact && it.lookupKey == contact.lookupKey
+            }?.id
+        val isInRecent = recentEntryId != null
         val photo = ui.cachedContactPhotos[contact.lookupKey]
             ?: ui.contactSearchResults.firstOrNull { it.lookupKey == contact.lookupKey }?.photo
         val isFromCanvas = target.canvasContainerId != null && target.canvasIconId != null
+        val isTransientMostUsedOrRecent = !isFromCanvas &&
+            target.homeItemId == null &&
+            target.folderId == null &&
+            !target.isInDrawer
         val canRemove = isFromCanvas ||
             target.homeItemId != null ||
             target.folderId != null ||
             target.isInDrawer ||
-            (target.isMostUsedOnly && isInMostUsed) ||
-            (!target.isInDrawer && target.homeItemId == null && target.folderId == null && isInMostUsed)
+            (isTransientMostUsedOrRecent && (isInMostUsed || isInRecent))
 
         val menuTouchPos = remember(target) { target.touchPosition ?: ui.lastTouchRootPos }
         ContactOptionsOverlay(
@@ -756,9 +765,15 @@ internal fun LauncherInWindowOverlays(
                         target.isInDrawer -> {
                             ui.pendingDeleteContactLookupKey = contact.lookupKey
                         }
-                        isInMostUsed -> {
-                            stateHolder.removeFromMostUsed(usageKey)
-                            callbacks.onShowToast("Removed '${contact.displayName}' from Most Used")
+                        isInMostUsed || isInRecent -> {
+                            if (isInMostUsed) stateHolder.removeFromMostUsed(usageKey)
+                            if (recentEntryId != null) stateHolder.removeRecentSearchItem(recentEntryId)
+                            val sourceLabel = when {
+                                isInMostUsed && isInRecent -> "Most Used & Recent"
+                                isInMostUsed -> "Most Used"
+                                else -> "Recently Used"
+                            }
+                            callbacks.onShowToast("Removed '${contact.displayName}' from $sourceLabel")
                         }
                     }
                 }
@@ -794,10 +809,14 @@ internal fun LauncherInWindowOverlays(
             } else {
                 null
             },
-            onRemoveFromRecentSearches = target.recentSearchItemId?.let { recentId ->
-                {
-                    stateHolder.removeRecentSearchItem(recentId)
-                    callbacks.onShowToast("Removed from recently used")
+            onRemoveFromRecentSearches = if (isTransientMostUsedOrRecent) {
+                null
+            } else {
+                recentEntryId?.let { recentId ->
+                    {
+                        stateHolder.removeRecentSearchItem(recentId)
+                        callbacks.onShowToast("Removed from recently used")
+                    }
                 }
             },
             isEditLocked = launcherState.settings.lockLayoutEditing
@@ -1182,8 +1201,20 @@ private fun LauncherInWindowOverlaysPart2(
                             callbacks.onShowToast("Removed '${sc.label}' from folder")
                         }
                         target.isMostUsedOnly -> {
-                            stateHolder.removeFromMostUsed(MostUsedKeys.forShortcut(sc.id))
-                            callbacks.onShowToast("Removed '${sc.label}' from Most Used")
+                            val scUsageKey = MostUsedKeys.forShortcut(sc.id)
+                            val wasInMostUsed = scUsageKey in launcherState.appUsageStats
+                            val scRecentId = target.recentSearchItemId
+                                ?: launcherState.recentSearchItems.firstOrNull {
+                                    it is RecentSearchItem.Shortcut && it.shortcutId == sc.id
+                                }?.id
+                            if (wasInMostUsed) stateHolder.removeFromMostUsed(scUsageKey)
+                            if (scRecentId != null) stateHolder.removeRecentSearchItem(scRecentId)
+                            val sourceLabel = when {
+                                wasInMostUsed && scRecentId != null -> "Most Used & Recent"
+                                wasInMostUsed -> "Most Used"
+                                else -> "Recently Used"
+                            }
+                            callbacks.onShowToast("Removed '${sc.label}' from $sourceLabel")
                         }
                         target.isInDrawer -> {
                             ui.pendingDeleteShortcutId = sc.id
@@ -1228,10 +1259,14 @@ private fun LauncherInWindowOverlaysPart2(
                 } else {
                     null
                 },
-                onRemoveFromRecentSearches = target.recentSearchItemId?.let { recentId ->
-                    {
-                        stateHolder.removeRecentSearchItem(recentId)
-                        callbacks.onShowToast("Removed from recently used")
+                onRemoveFromRecentSearches = if (target.isMostUsedOnly && target.canvasContainerId == null && target.homeItemId == null && target.folderId == null && !target.isInDrawer) {
+                    null
+                } else {
+                    target.recentSearchItemId?.let { recentId ->
+                        {
+                            stateHolder.removeRecentSearchItem(recentId)
+                            callbacks.onShowToast("Removed from recently used")
+                        }
                     }
                 },
                 onOpenAccessibilitySettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsAccessibility == true && !hasLockAccessibility) {
@@ -1419,6 +1454,28 @@ private fun LauncherInWindowOverlaysPart3(
                         pressedToken == SmartHubSectionKeys.NOTIFICATIONS -> "Remove Notifications"
                         else -> null
                     }
+                    fun applyHubOverride(
+                        showNotif: Boolean? = item.showNotificationsOverride,
+                        showWc: Boolean? = item.showWeatherCalendarOverride,
+                        containerIds: List<String>? = item.enabledContainerIdsOverride,
+                        hubWidgetIds: List<String>? = item.enabledHubWidgetIdsOverride
+                    ) {
+                        stateHolder.updateNotificationCardOverrides(
+                            itemId = item.id,
+                            showNotificationsOverride = showNotif,
+                            showWeatherCalendarOverride = showWc,
+                            pinWeatherCalendarOverride = item.pinWeatherCalendarOverride,
+                            searchPositionOverride = item.searchPositionOverride,
+                            enabledContainerIdsOverride = containerIds,
+                            enabledHubWidgetIdsOverride = hubWidgetIds,
+                            pinNotificationsOverride = item.pinNotificationsOverride,
+                            showCardHeaderOverride = item.showCardHeaderOverride,
+                            hideCardBackgroundOverride = item.hideCardBackgroundOverride,
+                            sectionOrderOverride = item.sectionOrderOverride,
+                            notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
+                            notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
+                        )
+                    }
                     val onRemoveContainerAction: (() -> Unit)? = when {
                         pressedQuickContainer != null -> {
                             {
@@ -1426,21 +1483,7 @@ private fun LauncherInWindowOverlaysPart3(
                                 if (item.enabledContainerIdsOverride != null || hubCount > 1) {
                                     val baseIds = item.enabledContainerIdsOverride
                                         ?: launcherState.notificationCardContainers.filter { it.enabled }.map { it.id }
-                                    stateHolder.updateNotificationCardOverrides(
-                                        itemId = item.id,
-                                        showNotificationsOverride = item.showNotificationsOverride,
-                                        showWeatherCalendarOverride = item.showWeatherCalendarOverride,
-                                        pinWeatherCalendarOverride = item.pinWeatherCalendarOverride,
-                                        searchPositionOverride = item.searchPositionOverride,
-                                        enabledContainerIdsOverride = baseIds.filterNot { it == cid },
-                                        enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride,
-                                        pinNotificationsOverride = item.pinNotificationsOverride,
-                                        showCardHeaderOverride = item.showCardHeaderOverride,
-                                        hideCardBackgroundOverride = item.hideCardBackgroundOverride,
-                                        sectionOrderOverride = item.sectionOrderOverride,
-                                        notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
-                                        notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
-                                    )
+                                    applyHubOverride(containerIds = baseIds.filterNot { it == cid })
                                     callbacks.onShowToast("Removed '${pressedQuickContainer.title}' from this Smart Hub")
                                 } else {
                                     stateHolder.deleteNotificationCardContainer(cid)
@@ -1457,21 +1500,7 @@ private fun LauncherInWindowOverlaysPart3(
                                 if (item.enabledHubWidgetIdsOverride != null || hubCount > 1) {
                                     val baseIds = item.enabledHubWidgetIdsOverride
                                         ?: launcherState.smartHubWidgets.filter { it.enabled }.map { it.id }
-                                    stateHolder.updateNotificationCardOverrides(
-                                        itemId = item.id,
-                                        showNotificationsOverride = item.showNotificationsOverride,
-                                        showWeatherCalendarOverride = item.showWeatherCalendarOverride,
-                                        pinWeatherCalendarOverride = item.pinWeatherCalendarOverride,
-                                        searchPositionOverride = item.searchPositionOverride,
-                                        enabledContainerIdsOverride = item.enabledContainerIdsOverride,
-                                        enabledHubWidgetIdsOverride = baseIds.filterNot { it == wid },
-                                        pinNotificationsOverride = item.pinNotificationsOverride,
-                                        showCardHeaderOverride = item.showCardHeaderOverride,
-                                        hideCardBackgroundOverride = item.hideCardBackgroundOverride,
-                                        sectionOrderOverride = item.sectionOrderOverride,
-                                        notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
-                                        notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
-                                    )
+                                    applyHubOverride(hubWidgetIds = baseIds.filterNot { it == wid })
                                     callbacks.onShowToast("Removed '${pressedCanvasWidget.title}' from this Smart Hub")
                                 } else {
                                     stateHolder.deleteSmartHubWidget(wid)
@@ -1482,21 +1511,7 @@ private fun LauncherInWindowOverlaysPart3(
                         pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR -> {
                             {
                                 if (togglePerWidgetOverride) {
-                                    stateHolder.updateNotificationCardOverrides(
-                                        itemId = item.id,
-                                        showNotificationsOverride = item.showNotificationsOverride,
-                                        showWeatherCalendarOverride = false,
-                                        pinWeatherCalendarOverride = item.pinWeatherCalendarOverride,
-                                        searchPositionOverride = item.searchPositionOverride,
-                                        enabledContainerIdsOverride = item.enabledContainerIdsOverride,
-                                        enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride,
-                                        pinNotificationsOverride = item.pinNotificationsOverride,
-                                        showCardHeaderOverride = item.showCardHeaderOverride,
-                                        hideCardBackgroundOverride = item.hideCardBackgroundOverride,
-                                        sectionOrderOverride = item.sectionOrderOverride,
-                                        notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
-                                        notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
-                                    )
+                                    applyHubOverride(showWc = false)
                                     callbacks.onShowToast("Removed Weather & Calendar from this Smart Hub")
                                 } else {
                                     stateHolder.setShowWeatherCalendarCard(false)
@@ -1507,21 +1522,7 @@ private fun LauncherInWindowOverlaysPart3(
                         pressedToken == SmartHubSectionKeys.NOTIFICATIONS -> {
                             {
                                 if (item.showNotificationsOverride != null || hubCount > 1) {
-                                    stateHolder.updateNotificationCardOverrides(
-                                        itemId = item.id,
-                                        showNotificationsOverride = false,
-                                        showWeatherCalendarOverride = item.showWeatherCalendarOverride,
-                                        pinWeatherCalendarOverride = item.pinWeatherCalendarOverride,
-                                        searchPositionOverride = item.searchPositionOverride,
-                                        enabledContainerIdsOverride = item.enabledContainerIdsOverride,
-                                        enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride,
-                                        pinNotificationsOverride = item.pinNotificationsOverride,
-                                        showCardHeaderOverride = item.showCardHeaderOverride,
-                                        hideCardBackgroundOverride = item.hideCardBackgroundOverride,
-                                        sectionOrderOverride = item.sectionOrderOverride,
-                                        notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
-                                        notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
-                                    )
+                                    applyHubOverride(showNotif = false)
                                     callbacks.onShowToast("Removed Notifications from this Smart Hub")
                                 } else {
                                     stateHolder.setShowNotificationsInNotificationCard(false)
@@ -1549,6 +1550,12 @@ private fun LauncherInWindowOverlaysPart3(
                         },
                         anchorRect = anchor,
                         touchPosition = anchor?.center,
+                        headerIconRes = when {
+                            pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR -> R.drawable.ic_weather
+                            pressedCanvasWidget != null -> R.drawable.ic_widgets
+                            pressedQuickContainer != null -> R.drawable.ic_apps
+                            else -> R.drawable.ic_notifications
+                        },
                         onDismiss = {
                             ui.widgetMenuTargetId = null
                             ui.widgetMenuSmartHubContainerToken = null
@@ -1566,21 +1573,7 @@ private fun LauncherInWindowOverlaysPart3(
                             {
                                 val nextVisible = !wcVisible
                                 if (togglePerWidgetOverride) {
-                                    stateHolder.updateNotificationCardOverrides(
-                                        itemId = item.id,
-                                        showNotificationsOverride = item.showNotificationsOverride,
-                                        showWeatherCalendarOverride = nextVisible,
-                                        pinWeatherCalendarOverride = item.pinWeatherCalendarOverride,
-                                        searchPositionOverride = item.searchPositionOverride,
-                                        enabledContainerIdsOverride = item.enabledContainerIdsOverride,
-                                        enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride,
-                                        pinNotificationsOverride = item.pinNotificationsOverride,
-                                        showCardHeaderOverride = item.showCardHeaderOverride,
-                                        hideCardBackgroundOverride = item.hideCardBackgroundOverride,
-                                        sectionOrderOverride = item.sectionOrderOverride,
-                                        notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
-                                        notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
-                                    )
+                                    applyHubOverride(showWc = nextVisible)
                                     callbacks.onShowToast(
                                         if (nextVisible) "Weather & Calendar shown on this Smart Hub"
                                         else "Weather & Calendar hidden on this Smart Hub"
@@ -1611,6 +1604,7 @@ private fun LauncherInWindowOverlaysPart3(
                         spanSubtitle = spanSub,
                         anchorRect = anchor,
                         touchPosition = anchor?.center,
+                        headerIconRes = R.drawable.ic_apps,
                         onDismiss = { ui.widgetMenuTargetId = null },
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
                         onWidgetSettings = { ui.openSettings(LauncherSettingsSection.APP_DRAWER) },

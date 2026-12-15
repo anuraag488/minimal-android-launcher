@@ -420,7 +420,7 @@ internal fun LauncherDataEffects(
         )
     }
 
-    LaunchedEffect(ui.appMenuTarget) {
+    LaunchedEffect(ui.appMenuTarget?.app?.key) {
         val target = ui.appMenuTarget
         if (target == null) {
             ui.appMenuShortcuts = emptyList()

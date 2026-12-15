@@ -403,7 +403,7 @@ fun FolderOpenOverlay(
                 .heightIn(max = folderPopupMaxHeightDp),
             shape = folderPopupShape,
             color = Color.Transparent,
-            shadowElevation = 16.dp
+            shadowElevation = if (overlayPalette.isTransparentTheme) 0.dp else 16.dp
         ) {
             CompositionLocalProvider(LocalParentHasWallpaperBlur provides true) {
             Column(
@@ -1641,12 +1641,12 @@ private fun DraggableFolderTile(
                 posHolder.tileCoords = coords
                 posHolder.rootPosition = coords.positionInRoot()
             }
-            .clip(RoundedCornerShape(14.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(if (isHeld) palette.primaryContainer.copy(alpha = 0.7f) else Color.Transparent)
             .border(
                 width = if (isHeld) 1.5.dp else 0.dp,
                 color = if (isHeld) palette.primary else Color.Transparent,
-                shape = RoundedCornerShape(14.dp)
+                shape = MaterialTheme.shapes.medium
             )
             .clickable(onClick = onClick)
             .then(

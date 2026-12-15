@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -50,6 +51,7 @@ import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * In-window contextual popup container that measures its popup child and anchors it right
@@ -82,13 +84,13 @@ internal fun AnchoredOverlayBox(
     val anchorGapPx = with(density) { 10.dp.roundToPx() }
     val maxPopupWidthPx = with(density) { maxPopupWidth.roundToPx() }
 
-    val enterSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-    val enterProgress = remember { Animatable(0f) }
+    val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val scaleProgress = remember { Animatable(0f) }
+    val alphaProgress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        enterProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = enterSpec
-        )
+        launch { scaleProgress.animateTo(1f, animationSpec = spatialSpec) }
+        launch { alphaProgress.animateTo(1f, animationSpec = effectsSpec) }
     }
 
     // Use a single consistent scrim across hold and release so lifting the finger
@@ -100,7 +102,12 @@ internal fun AnchoredOverlayBox(
         modifier = Modifier
             .fillMaxSize()
             .alpha(if (isHiddenForDrag) 0f else 1f)
-            .background(scrimColor.copy(alpha = scrimColor.alpha * enterProgress.value.coerceIn(0f, 1f)))
+            .drawBehind {
+                val a = scrimColor.alpha * alphaProgress.value.coerceIn(0f, 1f)
+                if (a > 0.001f) {
+                    drawRect(scrimColor.copy(alpha = a))
+                }
+            }
             .clickable(
                 enabled = !isPointerStillDown && !isHiddenForDrag,
                 interactionSource = remember { MutableInteractionSource() },
@@ -197,15 +204,15 @@ internal fun AnchoredOverlayBox(
                 pivotY = 1.0f
             }
 
-            val anim = enterProgress.value
-            val scale = if (centerOnTouch) 0.88f + 0.12f * anim else 0.90f + 0.10f * anim
-            val slideOffset = if (centerOnTouch) 0f else ((1f - anim) * (if (pivotY > 0.5f) 14f else -14f))
-
             layout(containerW, containerH) {
                 placeable.placeWithLayer(placeX, placeY) {
+                    val sAnim = scaleProgress.value
+                    val aAnim = alphaProgress.value.coerceIn(0f, 1f)
+                    val scale = if (centerOnTouch) 0.90f + 0.10f * sAnim else 0.92f + 0.08f * sAnim
+                    val slideOffset = if (centerOnTouch) 0f else ((1f - sAnim) * (if (pivotY > 0.5f) 14f else -14f))
                     scaleX = scale
                     scaleY = scale
-                    alpha = anim.coerceIn(0f, 1f)
+                    alpha = aAnim
                     translationY = slideOffset
                     transformOrigin = TransformOrigin(pivotX, pivotY)
                 }
@@ -234,13 +241,14 @@ internal fun LauncherBottomSheetDialog(
     val maxSheetHeight = (config.screenHeightDp * maxHeightFraction).dp.coerceIn(280.dp, 740.dp)
     val sheetShape = MaterialTheme.shapes.extraLarge
 
-    val enterSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-    val enterProgress = remember { Animatable(0f) }
+    val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val slideProgress = remember { Animatable(0f) }
+    val alphaProgress = remember { Animatable(0f) }
+    val slideDistancePx = with(density) { 26.dp.toPx() }
     LaunchedEffect(Unit) {
-        enterProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = enterSpec
-        )
+        launch { slideProgress.animateTo(1f, animationSpec = spatialSpec) }
+        launch { alphaProgress.animateTo(1f, animationSpec = effectsSpec) }
     }
 
     Dialog(
@@ -264,16 +272,13 @@ internal fun LauncherBottomSheetDialog(
                 .padding(bottom = 10.dp),
             contentAlignment = Alignment.BottomCenter
         ) {
-            val anim = enterProgress.value
-            val slidePx = with(density) { 26.dp.toPx() } * (1f - anim)
-
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = maxSheetHeight)
                     .graphicsLayer {
-                        alpha = anim.coerceIn(0f, 1f)
-                        translationY = slidePx
+                        alpha = alphaProgress.value.coerceIn(0f, 1f)
+                        translationY = slideDistancePx * (1f - slideProgress.value)
                     }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -282,7 +287,7 @@ internal fun LauncherBottomSheetDialog(
                     ),
                 shape = sheetShape,
                 color = Color.Transparent,
-                shadowElevation = 18.dp
+                shadowElevation = if (palette.isTransparentTheme) 0.dp else 18.dp
             ) {
                 Column(
                     modifier = Modifier
