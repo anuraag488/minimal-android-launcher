@@ -67,6 +67,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -955,9 +956,13 @@ fun HomeScreen(
                                         } else {
                                             itemModifier
                                         }
-                                        DisposableEffect(pageIndex, item.id) {
+                                        DisposableEffect(item.id) {
                                             onDispose {
                                                 measuredNotifHeightsPx.remove(item.id)
+                                            }
+                                        }
+                                        DisposableEffect(pageIndex, item.id) {
+                                            onDispose {
                                                 onUnregisterTileBounds(pageIndex, item.id)
                                             }
                                         }
@@ -1028,11 +1033,18 @@ fun HomeScreen(
                                                 onDragDelta = onHomeDragDelta,
                                                 onEndDrag = { onEndHomeDrag(false) },
                                                 onCancelDrag = onCancelHomeDrag,
-                                                modifier = Modifier.onSizeChanged { sz ->
-                                                    if (useDynamic && sz.height > 0 && measuredNotifHeightsPx[item.id] != sz.height) {
-                                                        measuredNotifHeightsPx[item.id] = sz.height
+                                                modifier = Modifier
+                                                    .onSizeChanged { sz ->
+                                                        if (useDynamic && sz.height > 0 && measuredNotifHeightsPx[item.id] != sz.height) {
+                                                            measuredNotifHeightsPx[item.id] = sz.height
+                                                        }
                                                     }
-                                                }
+                                                    .onPlaced { coords ->
+                                                        val h = coords.size.height
+                                                        if (useDynamic && h > 0 && measuredNotifHeightsPx[item.id] != h) {
+                                                            measuredNotifHeightsPx[item.id] = h
+                                                        }
+                                                    }
                                             )
                                         }
                                     }
@@ -1375,6 +1387,11 @@ private fun DraggableHomeTile(
     val latestBoundsChanged by rememberUpdatedState(onBoundsChanged)
 
     DisposableEffect(boundsKey) {
+        posHolder.lastBounds = null
+        posHolder.tileCoords?.takeIf { it.isAttached }?.boundsInRoot()?.let { bounds ->
+            posHolder.lastBounds = bounds
+            latestBoundsChanged(bounds)
+        }
         onDispose { onDisposeBounds() }
     }
 
