@@ -36,6 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -90,6 +92,13 @@ fun WidgetPickerDialog(
     onSelectWidget: (WidgetProviderItem) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val hideImeAnd: (() -> Unit) -> Unit = { action ->
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+        action()
+    }
     var query by remember { mutableStateOf("") }
     var expandedPackages by remember {
         mutableStateOf(
@@ -144,7 +153,7 @@ fun WidgetPickerDialog(
     val allExpanded = allGroupKeys.isNotEmpty() && allGroupKeys.all { it in expandedPackages }
 
     LauncherBottomSheetDialog(
-        onDismiss = onDismiss,
+        onDismiss = { hideImeAnd(onDismiss) },
         maxHeightFraction = 0.86f
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
@@ -179,7 +188,7 @@ fun WidgetPickerDialog(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss) {
+                IconButton(onClick = { hideImeAnd(onDismiss) }) {
                     Icon(
                         painter = painterResource(R.drawable.ic_close),
                         contentDescription = stringResource(R.string.cancel),
@@ -271,7 +280,7 @@ fun WidgetPickerDialog(
                                             .clip(RoundedCornerShape(15.dp))
                                             .background(palette.cardSurfaceSubtle)
                                             .border(0.75.dp, palette.primary.copy(alpha = 0.35f), RoundedCornerShape(15.dp))
-                                            .clickable { option.onSelect() }
+                                            .clickable { hideImeAnd(option.onSelect) }
                                             .padding(11.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -356,7 +365,7 @@ fun WidgetPickerDialog(
                                             .clip(RoundedCornerShape(15.dp))
                                             .background(palette.cardSurfaceSubtle)
                                             .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(15.dp))
-                                            .clickable { onSelectWidget(item) }
+                                            .clickable { hideImeAnd { onSelectWidget(item) } }
                                             .padding(11.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -602,6 +611,13 @@ fun ShortcutPickerDialog(
     onSelectCreateActivity: (CreateShortcutActivityItem) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val hideImeAnd: (() -> Unit) -> Unit = { action ->
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+        action()
+    }
     var query by remember { mutableStateOf("") }
     var expandedPackages by remember {
         mutableStateOf(
@@ -677,7 +693,7 @@ fun ShortcutPickerDialog(
     val allExpanded = allGroupKeys.isNotEmpty() && allGroupKeys.all { it in expandedPackages }
 
     LauncherBottomSheetDialog(
-        onDismiss = onDismiss,
+        onDismiss = { hideImeAnd(onDismiss) },
         maxHeightFraction = 0.86f
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
@@ -712,7 +728,7 @@ fun ShortcutPickerDialog(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss) {
+                IconButton(onClick = { hideImeAnd(onDismiss) }) {
                     Icon(
                         painter = painterResource(R.drawable.ic_close),
                         contentDescription = stringResource(R.string.cancel),
@@ -815,7 +831,7 @@ fun ShortcutPickerDialog(
                                             .clip(RoundedCornerShape(14.dp))
                                             .background(palette.cardSurfaceSubtle)
                                             .border(0.75.dp, palette.primary.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                                            .clickable { option.onSelect() }
+                                            .clickable { hideImeAnd(option.onSelect) }
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -905,7 +921,7 @@ fun ShortcutPickerDialog(
                                                     .clip(RoundedCornerShape(14.dp))
                                                     .background(palette.cardSurfaceSubtle)
                                                     .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
-                                                    .clickable { onSelectAppShortcut(item) }
+                                                    .clickable { hideImeAnd { onSelectAppShortcut(item) } }
                                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
@@ -955,7 +971,7 @@ fun ShortcutPickerDialog(
                                                     .clip(RoundedCornerShape(14.dp))
                                                     .background(palette.cardSurfaceSubtle)
                                                     .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
-                                                    .clickable { onSelectCreateActivity(item) }
+                                                    .clickable { hideImeAnd { onSelectCreateActivity(item) } }
                                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
@@ -1100,6 +1116,13 @@ fun ContactPickerDialog(
     onSelectContact: (ContactInfo) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val hideImeAnd: (() -> Unit) -> Unit = { action ->
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+        action()
+    }
     var query by remember { mutableStateOf("") }
 
     val filtered = remember(contacts, query) {
@@ -1115,7 +1138,7 @@ fun ContactPickerDialog(
     }
 
     LauncherBottomSheetDialog(
-        onDismiss = onDismiss,
+        onDismiss = { hideImeAnd(onDismiss) },
         maxHeightFraction = 0.84f
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
@@ -1132,7 +1155,7 @@ fun ContactPickerDialog(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = { hideImeAnd(onDismiss) }) {
                         Icon(
                             painter = painterResource(R.drawable.ic_close),
                             contentDescription = stringResource(R.string.cancel),
@@ -1257,7 +1280,7 @@ fun ContactPickerDialog(
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(14.dp))
                                             .background(palette.cardSurfaceSubtle)
-                                            .clickable { onSelectContact(contact) }
+                                            .clickable { hideImeAnd { onSelectContact(contact) } }
                                             .padding(horizontal = 12.dp, vertical = 9.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {

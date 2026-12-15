@@ -4,19 +4,20 @@ import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,186 +73,202 @@ fun PopupWidgetDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        Box(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .heightIn(max = 640.dp),
-            shape = cardShape,
-            color = Color.Transparent,
-            shadowElevation = if (palette.isTransparentTheme) 0.dp else 20.dp
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            Column(
+            Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .wallpaperBlurBackdrop(shape = cardShape, ignoreParentBlur = true)
-                    .frostedGlassSurface(
-                        palette = palette,
-                        shape = cardShape,
-                        surfaceColor = palette.dialogSurface,
-                        borderWidth = 1.dp,
-                        elevatedSheen = true
-                    )
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .fillMaxWidth(0.92f)
+                    .heightIn(max = 640.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    ),
+                shape = cardShape,
+                color = Color.Transparent,
+                shadowElevation = if (palette.isTransparentTheme) 0.dp else 20.dp
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .wallpaperBlurBackdrop(shape = cardShape, ignoreParentBlur = true)
+                        .frostedGlassSurface(
+                            palette = palette,
+                            shape = cardShape,
+                            surfaceColor = palette.dialogSurface,
+                            borderWidth = 1.dp,
+                            elevatedSheen = true
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_widgets),
-                            contentDescription = null,
-                            tint = palette.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = shortcut.label,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.extraSmall)
-                                .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.extraSmall)
-                                .clickable { onAdjustHeightDp(safeHeightDp - 40) }
-                                .padding(horizontal = 7.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "H-",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.textSecondary
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.extraSmall)
-                                .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.extraSmall)
-                                .clickable { onAdjustHeightDp(safeHeightDp + 40) }
-                                .padding(horizontal = 7.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "H+",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.textSecondary
-                            )
-                        }
-                        if (providerInfo?.configure != null && onWidgetSettings != null) {
-                            IconButton(
-                                onClick = {
-                                    onDismiss()
-                                    onWidgetSettings()
-                                },
-                                modifier = Modifier.size(30.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_settings),
-                                    contentDescription = "Widget settings",
-                                    tint = palette.primary,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                        }
-                        if (onOpenApp != null) {
-                            IconButton(
-                                onClick = {
-                                    onDismiss()
-                                    onOpenApp()
-                                },
-                                modifier = Modifier.size(30.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_apps),
-                                    contentDescription = openAppLabel ?: "Open app",
-                                    tint = palette.textSecondary,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.size(30.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
                         ) {
                             Icon(
-                                painter = painterResource(R.drawable.ic_close),
-                                contentDescription = "Close popup widget",
-                                tint = palette.textSecondary,
+                                painter = painterResource(R.drawable.ic_widgets),
+                                contentDescription = null,
+                                tint = palette.primary,
                                 modifier = Modifier.size(18.dp)
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = shortcut.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-                HorizontalDivider(color = palette.divider)
-                Spacer(modifier = Modifier.height(8.dp))
-
-                if (providerInfo == null) {
-                    val canRestore = !shortcut.popupWidgetProvider.isNullOrBlank() && onRestoreWidget != null
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(140.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(palette.cardSurfaceSubtle)
-                            .padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = if (canRestore) "Widget needs to be restored" else "Widget is unavailable",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.textSecondary
-                        )
-                        if (canRestore) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            TextButton(
-                                onClick = {
-                                    onDismiss()
-                                    onRestoreWidget?.invoke()
-                                }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(MaterialTheme.shapes.extraSmall)
+                                    .background(palette.cardSurfaceSubtle)
+                                    .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.extraSmall)
+                                    .clickable { onAdjustHeightDp(safeHeightDp - 40) }
+                                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "Restore widget",
-                                    color = palette.primary,
-                                    fontWeight = FontWeight.SemiBold
+                                    text = "H-",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.textSecondary
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(MaterialTheme.shapes.extraSmall)
+                                    .background(palette.cardSurfaceSubtle)
+                                    .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.extraSmall)
+                                    .clickable { onAdjustHeightDp(safeHeightDp + 40) }
+                                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "H+",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.textSecondary
+                                )
+                            }
+                            if (providerInfo?.configure != null && onWidgetSettings != null) {
+                                IconButton(
+                                    onClick = {
+                                        onDismiss()
+                                        onWidgetSettings()
+                                    },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_settings),
+                                        contentDescription = "Widget settings",
+                                        tint = palette.primary,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                            }
+                            if (onOpenApp != null) {
+                                IconButton(
+                                    onClick = {
+                                        onDismiss()
+                                        onOpenApp()
+                                    },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_apps),
+                                        contentDescription = openAppLabel ?: "Open app",
+                                        tint = palette.textSecondary,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_close),
+                                    contentDescription = "Close popup widget",
+                                    tint = palette.textSecondary,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     }
-                } else {
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(safeHeightDp.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                    ) {
-                        AppWidgetHostContent(
-                            appWidgetId = shortcut.popupWidgetId,
-                            providerInfo = providerInfo,
-                            appWidgetHost = appWidgetHost,
-                            widthDp = maxWidth.value.coerceAtLeast(140f),
-                            heightDp = safeHeightDp.toFloat().coerceAtLeast(100f),
-                            isDark = palette.isDark,
-                            suppressLongPress = { true },
-                            onLongPress = {}
-                        )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    HorizontalDivider(color = palette.divider)
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    if (providerInfo == null) {
+                        val canRestore = !shortcut.popupWidgetProvider.isNullOrBlank() && onRestoreWidget != null
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(140.dp)
+                                .clip(MaterialTheme.shapes.medium)
+                                .background(palette.cardSurfaceSubtle)
+                                .padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = if (canRestore) "Widget needs to be restored" else "Widget is unavailable",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textSecondary
+                            )
+                            if (canRestore) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                TextButton(
+                                    onClick = {
+                                        onDismiss()
+                                        onRestoreWidget?.invoke()
+                                    }
+                                ) {
+                                    Text(
+                                        text = "Restore widget",
+                                        color = palette.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(safeHeightDp.dp)
+                                .clip(MaterialTheme.shapes.medium)
+                        ) {
+                            AppWidgetHostContent(
+                                appWidgetId = shortcut.popupWidgetId,
+                                providerInfo = providerInfo,
+                                appWidgetHost = appWidgetHost,
+                                widthDp = maxWidth.value.coerceAtLeast(140f),
+                                heightDp = safeHeightDp.toFloat().coerceAtLeast(100f),
+                                isDark = palette.isDark,
+                                suppressLongPress = { true },
+                                onLongPress = {}
+                            )
+                        }
                     }
                 }
             }
