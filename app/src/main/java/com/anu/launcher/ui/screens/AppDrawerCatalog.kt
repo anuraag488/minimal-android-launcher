@@ -2,6 +2,7 @@ package com.anu.launcher.ui.screens
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.ui.components.computeNotifiedAppKeys
 import com.anu.launcher.ui.components.LocalNotifiedAppKeys
@@ -706,21 +707,13 @@ internal fun rememberAppDrawerCatalogData(
                 addAll(state.drawerContactLookupKeys)
                 state.folders.values.forEach { addAll(it.contactLookupKeys) }
             }
+            val digitsQ = q.filter { it.isDigit() }
             searchableContactKeys
                 .filterNot { it in manuallyHiddenContactKeys }
                 .mapNotNull { state.cachedContacts[it] }
                 .forEach { c ->
-                    val nameRank = AppSearchMatcher.labelOrPackageMatchRank(c.displayName, "", q)
-                    val digitsQ = q.filter { it.isDigit() }
-                    val phoneDigits = c.primaryPhone?.filter { it.isDigit() }.orEmpty()
-                    val phoneRank = when {
-                        digitsQ.length >= 2 && phoneDigits.startsWith(digitsQ) -> 1
-                        c.primaryPhone?.contains(q, ignoreCase = true) == true -> 2
-                        digitsQ.length >= 2 && phoneDigits.contains(digitsQ) -> 2
-                        else -> -1
-                    }
-                    val bestRank = listOf(nameRank, phoneRank).filter { it >= 0 }.minOrNull()
-                    if (bestRank != null) {
+                    val bestRank = ContactsRepository.matchRank(c, q, digitsQ)
+                    if (bestRank >= 0) {
                         ranked.add(bestRank to DrawerUnifiedTile.ContactTile(c))
                     }
                 }

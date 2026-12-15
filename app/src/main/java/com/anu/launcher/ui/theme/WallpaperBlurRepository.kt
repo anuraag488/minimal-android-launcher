@@ -96,6 +96,8 @@ object WallpaperBlurRepository {
         val backdrop: WallpaperBlurBackdrop
     )
 
+    private val cropLock = Any()
+
     @Volatile
     private var cachedCrop: CachedWallpaperCrop? = null
 
@@ -106,7 +108,13 @@ object WallpaperBlurRepository {
     private var cachedGrainBrush: ShaderBrush? = null
 
     fun invalidateCache() {
-        cachedCrop = null
+        synchronized(cropLock) {
+            val oldCrop = cachedCrop
+            cachedCrop = null
+            oldCrop?.bitmap?.let { bmp ->
+                if (!bmp.isRecycled) bmp.recycle()
+            }
+        }
         cachedBackdrop = null
     }
 
@@ -215,7 +223,11 @@ object WallpaperBlurRepository {
         }
         val cacheKey = "$wallpaperKey|$screenW|$screenH"
 
-        val baseCrop = cachedCrop?.takeIf { it.key == cacheKey }?.bitmap ?: run {
+        val mutableCopy = synchronized(cropLock) {
+            cachedCrop?.takeIf { it.key == cacheKey && !it.bitmap.isRecycled }
+                ?.bitmap
+                ?.copy(Bitmap.Config.ARGB_8888, true)
+        } ?: run {
             val drawable = try {
                 wm.drawable
             } catch (_: SecurityException) {
@@ -233,22 +245,26 @@ object WallpaperBlurRepository {
                 LauncherLogger.w(TAG, "Failed to render center-cropped wallpaper", err)
             }.getOrNull() ?: return@withContext null to WallpaperBlurStatus.UNAVAILABLE
 
-            cachedCrop = CachedWallpaperCrop(
-                key = cacheKey,
-                screenWidthPx = screenW,
-                screenHeightPx = screenH,
-                bitmap = cropped
-            )
-            cropped
-        }
+            synchronized(cropLock) {
+                val oldCrop = cachedCrop
+                cachedCrop = CachedWallpaperCrop(
+                    key = cacheKey,
+                    screenWidthPx = screenW,
+                    screenHeightPx = screenH,
+                    bitmap = cropped
+                )
+                if (oldCrop != null && oldCrop.bitmap !== cropped && !oldCrop.bitmap.isRecycled) {
+                    oldCrop.bitmap.recycle()
+                }
+                cropped.copy(Bitmap.Config.ARGB_8888, true)
+            }
+        } ?: return@withContext null to WallpaperBlurStatus.UNAVAILABLE
 
         val scaledRadius = ((blurRadiusDp * density) / DOWNSAMPLE_FACTOR.toFloat())
             .roundToInt()
             .coerceIn(1, 48)
 
         val processedBitmap = runCatching {
-            val mutableCopy = baseCrop.copy(Bitmap.Config.ARGB_8888, true)
-                ?: return@runCatching null
             stackBlurInPlace(mutableCopy, scaledRadius)
             if (clampedVibrancy != 100) {
                 val boosted = applySaturationBoost(mutableCopy, clampedVibrancy / 100f)

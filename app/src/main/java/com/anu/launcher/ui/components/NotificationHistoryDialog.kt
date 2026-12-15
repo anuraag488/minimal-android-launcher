@@ -88,6 +88,22 @@ fun NotificationHistoryDialog(
     var confirmClear by remember { mutableStateOf(false) }
     var menuEntry by remember { mutableStateOf<NotificationHistoryEntry?>(null) }
 
+    val filterCounts = remember(entries) {
+        var active = 0
+        var dismissed = 0
+        var ruleMatched = 0
+        entries.forEach { e ->
+            if (e.dismissed) dismissed++ else active++
+            if (!e.matchedRuleName.isNullOrBlank()) ruleMatched++
+        }
+        mapOf(
+            NotificationHistoryFilter.ALL to entries.size,
+            NotificationHistoryFilter.ACTIVE to active,
+            NotificationHistoryFilter.DISMISSED to dismissed,
+            NotificationHistoryFilter.RULE_MATCHED to ruleMatched
+        )
+    }
+
     val filteredEntries = remember(entries, search, filter) {
         val q = search.trim()
         entries.filter { entry ->
@@ -223,12 +239,7 @@ fun NotificationHistoryDialog(
             ) {
                 NotificationHistoryFilter.entries.forEach { option ->
                     val selected = filter == option
-                    val count = when (option) {
-                        NotificationHistoryFilter.ALL -> entries.size
-                        NotificationHistoryFilter.ACTIVE -> entries.count { !it.dismissed }
-                        NotificationHistoryFilter.DISMISSED -> entries.count { it.dismissed }
-                        NotificationHistoryFilter.RULE_MATCHED -> entries.count { !it.matchedRuleName.isNullOrBlank() }
-                    }
+                    val count = filterCounts[option] ?: 0
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -1048,6 +1059,7 @@ fun SnoozedNotificationsSheetDialog(
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(entries.size) {
+        if (entries.isEmpty()) return@LaunchedEffect
         while (true) {
             nowMillis = System.currentTimeMillis()
             delay(15_000L)

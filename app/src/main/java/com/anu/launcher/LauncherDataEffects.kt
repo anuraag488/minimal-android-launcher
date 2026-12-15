@@ -299,9 +299,16 @@ internal fun LauncherDataEffects(
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
+                val action = intent?.action
+                if (
+                    action == Intent.ACTION_PACKAGE_REMOVED &&
+                    intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+                ) {
+                    return
+                }
                 LauncherLogger.d(
                     "LauncherData",
-                    "Package broadcast action=${intent?.action} pkg=${intent?.data?.schemeSpecificPart ?: "unknown"}"
+                    "Package broadcast action=$action pkg=${intent?.data?.schemeSpecificPart ?: "unknown"}"
                 )
                 ui.refreshTrigger++
             }
@@ -322,6 +329,9 @@ internal fun LauncherDataEffects(
         launcherState.settings.reshapeLegacyIcons,
         launcherState.settings.normalizeIconSizes
     ) {
+        if (ui.refreshTrigger > 0) {
+            delay(150L)
+        }
         val loadedApps = AppRepository.loadLaunchableApps(
             context = context,
             iconShape = launcherState.settings.iconShape,

@@ -36,7 +36,6 @@ object HomeGridConfig {
  * Coordinates in sub-grid units (1 full cell = [HomeGridConfig.SUBGRID_SCALE] units).
  */
 object MostUsedConfig {
-    const val HALF_LIFE_DAYS = 7.0
     const val HALF_LIFE_MILLIS = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0
     const val MIN_EFFECTIVE_SCORE = 0.001
     const val DRAWER_MAX_ROWS = 2
@@ -1473,7 +1472,6 @@ object SmartHubCanvasConfig {
     const val DEFAULT_CELL_HEIGHT_DP = 76
     const val MIN_CELL_HEIGHT_DP = 56
     const val MAX_CELL_HEIGHT_DP = 104
-    const val CELL_HEIGHT_STEP_DP = 4
 
     const val MIN_WIDGET_SUB_SPAN = SUBGRID_SCALE
 }

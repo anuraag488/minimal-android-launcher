@@ -83,6 +83,7 @@ val LocalShowIconLabelBackground = compositionLocalOf { false }
 val LocalIconBadgeAppearance = compositionLocalOf { IconBadgeAppearance() }
 
 private val UnseenNotificationBadgeGreen = Color(0xFF16A34A)
+private val WHITESPACE_REGEX = Regex("\\s+")
 
 private fun BadgeCornerPosition.toAlignment(): Alignment = when (this) {
     BadgeCornerPosition.TOP_LEFT -> Alignment.TopStart
@@ -920,7 +921,7 @@ fun ContactAvatarIcon(
 ) {
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
     val initials = remember(displayName) {
-        val parts = displayName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val parts = displayName.trim().split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
         when {
             parts.size >= 2 -> "${parts.first().take(1)}${parts.last().take(1)}".uppercase()
             parts.size == 1 -> parts.first().take(2).uppercase()

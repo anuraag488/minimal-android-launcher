@@ -31,6 +31,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -858,14 +859,26 @@ private fun CalendarSidePane(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
+    val isLauncherStarted = LocalIsLauncherStarted.current
     val rippleShape = RoundedCornerShape((cardCornerRadius * 0.45f).coerceIn(0.dp, 6.dp))
     var todayDate by remember { mutableStateOf(LocalDate.now()) }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(todayDate) {
         val now = LocalDateTime.now()
         val nextMidnight = todayDate.plusDays(1).atStartOfDay()
         val millisUntilMidnight = Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1_000L)
         delay(millisUntilMidnight + 500L)
         todayDate = LocalDate.now()
+        nowMillis = System.currentTimeMillis()
+    }
+    LaunchedEffect(isLauncherStarted, events.isNotEmpty()) {
+        nowMillis = System.currentTimeMillis()
+        if (!isLauncherStarted || events.isEmpty()) return@LaunchedEffect
+        while (true) {
+            val msToNextMinute = (60_000L - (nowMillis % 60_000L)).coerceIn(1_000L, 60_000L)
+            delay(msToNextMinute + 250L)
+            nowMillis = System.currentTimeMillis()
+        }
     }
     val todayDateLabel = remember(todayDate) {
         todayDate.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
@@ -957,11 +970,20 @@ private fun CalendarSidePane(
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     events.forEach { event ->
                         key("${event.eventId}_${event.beginMillis}") {
-                            val scheduleText = remember(event, compact, is24Hour) {
+                            val minuteBucket = nowMillis / 60_000L
+                            val scheduleText = remember(event, compact, is24Hour, todayDate, minuteBucket) {
                                 if (compact) {
-                                    CalendarRepository.formatCompactEventSchedule(event, is24Hour = is24Hour)
+                                    CalendarRepository.formatCompactEventSchedule(
+                                        event = event,
+                                        is24Hour = is24Hour,
+                                        nowMillis = nowMillis
+                                    )
                                 } else {
-                                    CalendarRepository.formatEventSchedule(event, is24Hour = is24Hour)
+                                    CalendarRepository.formatEventSchedule(
+                                        event = event,
+                                        is24Hour = is24Hour,
+                                        nowMillis = nowMillis
+                                    )
                                 }
                             }
                             val barColor = if (event.displayColor != 0) {

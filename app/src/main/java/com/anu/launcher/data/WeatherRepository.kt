@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
 import android.text.format.DateFormat
+import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
@@ -30,6 +31,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.coroutines.resume
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 data class WeatherSnapshot(
@@ -102,6 +104,49 @@ object WeatherRepository {
 
     @Volatile
     private var cachedOwmForecastEntry: CachedOwmForecastEntry? = null
+
+    private val iconCache = LruCache<String, ImageBitmap>(32)
+    private val reverseGeocodeCache = LruCache<String, String>(24)
+
+    private data class HttpResponse(
+        val code: Int,
+        val body: String
+    )
+
+    private fun httpGet(
+        urlStr: String,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int
+    ): HttpResponse {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
+                setRequestProperty("Accept", "application/json")
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            HttpResponse(code = code, body = body)
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun isSameWeatherDayAndLocation(
+        previous: WeatherSnapshot?,
+        coords: ResolvedCoordinates
+    ): Boolean {
+        if (previous == null) return false
+        if (abs(previous.latitude - coords.latitude) > 0.15 || abs(previous.longitude - coords.longitude) > 0.15) {
+            return false
+        }
+        val zone = ZoneId.systemDefault()
+        val prevDate = Instant.ofEpochMilli(previous.fetchedAtMillis).atZone(zone).toLocalDate()
+        return prevDate == LocalDate.now(zone)
+    }
 
     fun refreshIntervalMillis(minutes: Int): Long =
         minutes.coerceIn(15, 360).toLong() * 60L * 1000L
@@ -181,18 +226,10 @@ object WeatherRepository {
             .build()
             .toString()
 
-        var connection: HttpURLConnection? = null
         try {
-            connection = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 8_000
-                readTimeout = 8_000
-                setRequestProperty("Accept", "application/json")
-            }
-
-            val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val response = httpGet(requestUrl, connectTimeoutMs = 8_000, readTimeoutMs = 8_000)
+            val code = response.code
+            val body = response.body
 
             if (code !in 200..299) {
                 val apiMsg = runCatching {
@@ -276,6 +313,7 @@ object WeatherRepository {
                 CachedSunEvents()
             }
 
+            val canReusePrevSun = includeSunTimes && isSameWeatherDayAndLocation(previous, coords)
             WeatherUiState.Loaded(
                 WeatherSnapshot(
                     temperatureDegrees = degrees,
@@ -288,10 +326,10 @@ object WeatherRepository {
                     humidityPercent = humidity,
                     rainProbabilityPercent = rainProb,
                     windSpeedText = windSpeedText,
-                    sunriseTimeText = sunEvents.sunriseText ?: previous?.sunriseTimeText,
-                    sunsetTimeText = sunEvents.sunsetText ?: previous?.sunsetTimeText,
-                    sunriseEpochMillis = sunEvents.sunriseEpochMillis ?: previous?.sunriseEpochMillis,
-                    sunsetEpochMillis = sunEvents.sunsetEpochMillis ?: previous?.sunsetEpochMillis,
+                    sunriseTimeText = sunEvents.sunriseText ?: if (canReusePrevSun) previous?.sunriseTimeText else null,
+                    sunsetTimeText = sunEvents.sunsetText ?: if (canReusePrevSun) previous?.sunsetTimeText else null,
+                    sunriseEpochMillis = sunEvents.sunriseEpochMillis ?: if (canReusePrevSun) previous?.sunriseEpochMillis else null,
+                    sunsetEpochMillis = sunEvents.sunsetEpochMillis ?: if (canReusePrevSun) previous?.sunsetEpochMillis else null,
                     locationName = coords.displayName,
                     latitude = coords.latitude,
                     longitude = coords.longitude,
@@ -303,8 +341,6 @@ object WeatherRepository {
                 message = t.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to fetch weather",
                 previous = previous
             )
-        } finally {
-            connection?.disconnect()
         }
     }
 
@@ -319,11 +355,11 @@ object WeatherRepository {
         val dateKey = LocalDate.now().toString()
         val locKey = String.format(Locale.US, "%.1f,%.1f", latitude, longitude)
         val cacheKey = "$dateKey|$locKey|$is24h"
-        val existingEntry = cachedSunEntry
-        val existing = existingEntry?.events ?: CachedSunEvents()
-        if (!forceRefresh && existingEntry?.cacheKey == cacheKey && (existing.sunriseText != null || existing.sunsetText != null)) {
-            return existing
+        val matchingCached = cachedSunEntry?.takeIf { it.cacheKey == cacheKey }?.events
+        if (!forceRefresh && matchingCached != null && (matchingCached.sunriseText != null || matchingCached.sunsetText != null)) {
+            return matchingCached
         }
+        val fallback = matchingCached ?: CachedSunEvents()
 
         val urlStr = Uri.Builder()
             .scheme("https")
@@ -336,21 +372,14 @@ object WeatherRepository {
             .build()
             .toString()
 
-        var conn: HttpURLConnection? = null
         return try {
-            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 7_000
-                readTimeout = 7_000
-                setRequestProperty("Accept", "application/json")
+            val response = httpGet(urlStr, connectTimeoutMs = 7_000, readTimeoutMs = 7_000)
+            if (response.code !in 200..299) {
+                return fallback
             }
-            if (conn.responseCode !in 200..299) {
-                return existing
-            }
-            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val days = JSONObject(body).optJSONArray("forecastDays") ?: return existing
-            val today = days.optJSONObject(0) ?: return existing
-            val sunObj = today.optJSONObject("sunEvents") ?: return existing
+            val days = JSONObject(response.body).optJSONArray("forecastDays") ?: return fallback
+            val today = days.optJSONObject(0) ?: return fallback
+            val sunObj = today.optJSONObject("sunEvents") ?: return fallback
             val sunriseIso = sunObj.optString("sunriseTime")
             val sunsetIso = sunObj.optString("sunsetTime")
             val sunriseInstant = parseIsoInstant(sunriseIso)
@@ -366,9 +395,7 @@ object WeatherRepository {
             }
             result
         } catch (_: Throwable) {
-            existing
-        } finally {
-            conn?.disconnect()
+            fallback
         }
     }
 
@@ -412,17 +439,10 @@ object WeatherRepository {
             .build()
             .toString()
 
-        var connection: HttpURLConnection? = null
         try {
-            connection = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 8_000
-                readTimeout = 8_000
-                setRequestProperty("Accept", "application/json")
-            }
-            val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val response = httpGet(requestUrl, connectTimeoutMs = 8_000, readTimeoutMs = 8_000)
+            val code = response.code
+            val body = response.body
 
             if (code !in 200..299) {
                 val apiMsg = runCatching {
@@ -493,6 +513,7 @@ object WeatherRepository {
             val resolvedMaxTemp = owmDaily.maxTempDegrees?.let { maxOf(it, degrees) }
             val resolvedMinTemp = owmDaily.minTempDegrees?.let { minOf(it, degrees) }
 
+            val canReusePrevSun = isSameWeatherDayAndLocation(previous, coords)
             return WeatherUiState.Loaded(
                 WeatherSnapshot(
                     temperatureDegrees = degrees,
@@ -505,10 +526,10 @@ object WeatherRepository {
                     humidityPercent = humidity,
                     rainProbabilityPercent = owmDaily.rainProbabilityPercent,
                     windSpeedText = windSpeedText,
-                    sunriseTimeText = sunriseInstant?.let { formatInstantLocalTime(it, is24h) } ?: previous?.sunriseTimeText,
-                    sunsetTimeText = sunsetInstant?.let { formatInstantLocalTime(it, is24h) } ?: previous?.sunsetTimeText,
-                    sunriseEpochMillis = sunriseInstant?.toEpochMilli() ?: previous?.sunriseEpochMillis,
-                    sunsetEpochMillis = sunsetInstant?.toEpochMilli() ?: previous?.sunsetEpochMillis,
+                    sunriseTimeText = sunriseInstant?.let { formatInstantLocalTime(it, is24h) } ?: if (canReusePrevSun) previous?.sunriseTimeText else null,
+                    sunsetTimeText = sunsetInstant?.let { formatInstantLocalTime(it, is24h) } ?: if (canReusePrevSun) previous?.sunsetTimeText else null,
+                    sunriseEpochMillis = sunriseInstant?.toEpochMilli() ?: if (canReusePrevSun) previous?.sunriseEpochMillis else null,
+                    sunsetEpochMillis = sunsetInstant?.toEpochMilli() ?: if (canReusePrevSun) previous?.sunsetEpochMillis else null,
                     locationName = coords.displayName,
                     latitude = coords.latitude,
                     longitude = coords.longitude,
@@ -520,8 +541,6 @@ object WeatherRepository {
                 message = t.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to fetch OpenWeatherMap One Call 4.0 weather",
                 previous = previous
             )
-        } finally {
-            connection?.disconnect()
         }
     }
 
@@ -536,11 +555,11 @@ object WeatherRepository {
         val locKey = String.format(Locale.US, "%.1f,%.1f", latitude, longitude)
         val cacheKey = "$dateKey|$locKey|$units"
         val now = System.currentTimeMillis()
-        val existingEntry = cachedOwmForecastEntry
-        val existing = existingEntry?.forecast ?: CachedOwmForecast()
-        if (!forceRefresh && existingEntry?.cacheKey == cacheKey && (now - existingEntry.fetchedAtMillis) < OWM_FORECAST_CACHE_MS) {
-            return existing
+        val matchingEntry = cachedOwmForecastEntry?.takeIf { it.cacheKey == cacheKey }
+        if (!forceRefresh && matchingEntry != null && (now - matchingEntry.fetchedAtMillis) < OWM_FORECAST_CACHE_MS) {
+            return matchingEntry.forecast
         }
+        val fallback = matchingEntry?.forecast ?: CachedOwmForecast()
 
         val urlStr = Uri.Builder()
             .scheme("https")
@@ -554,19 +573,12 @@ object WeatherRepository {
             .build()
             .toString()
 
-        var conn: HttpURLConnection? = null
         return try {
-            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 6_000
-                readTimeout = 6_000
-                setRequestProperty("Accept", "application/json")
+            val response = httpGet(urlStr, connectTimeoutMs = 6_000, readTimeoutMs = 6_000)
+            if (response.code !in 200..299) {
+                return fallback
             }
-            if (conn.responseCode !in 200..299) {
-                return existing
-            }
-            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val today = extractOneCall4Record(JSONObject(body)) ?: return existing
+            val today = extractOneCall4Record(JSONObject(response.body)) ?: return fallback
 
             val popPercent = if (today.has("pop") && !today.isNull("pop")) {
                 val p = today.optDouble("pop", Double.NaN)
@@ -590,36 +602,34 @@ object WeatherRepository {
             )
             result
         } catch (_: Throwable) {
-            existing
-        } finally {
-            conn?.disconnect()
+            fallback
         }
     }
 
     private fun fetchIconBitmap(iconBaseUri: String): ImageBitmap? {
-        val candidates = if (iconBaseUri.endsWith(".png", ignoreCase = true)) {
-            listOf(iconBaseUri)
+        val urlStr = if (iconBaseUri.endsWith(".png", ignoreCase = true)) {
+            iconBaseUri
         } else {
-            listOf("$iconBaseUri.png")
+            "$iconBaseUri.png"
         }
-        for (urlStr in candidates) {
-            var conn: HttpURLConnection? = null
-            try {
-                conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5_000
-                    readTimeout = 5_000
-                }
-                if (conn.responseCode in 200..299) {
-                    val bmp = conn.inputStream.use { BitmapFactory.decodeStream(it) }
-                    if (bmp != null) return bmp.asImageBitmap()
-                }
-            } catch (_: Throwable) {
-                // Ignore icon failure and fall back to vector icon
-            } finally {
-                conn?.disconnect()
+        iconCache.get(urlStr)?.let { return it }
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5_000
+                readTimeout = 5_000
             }
+            if (conn.responseCode in 200..299) {
+                val bmp = conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                bmp?.asImageBitmap()?.also { iconCache.put(urlStr, it) }
+            } else {
+                null
+            }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            conn?.disconnect()
         }
-        return null
     }
 
     private suspend fun resolveLocation(
@@ -720,9 +730,19 @@ object WeatherRepository {
             withTimeoutOrNull(5_000L) {
                 suspendCancellableCoroutine { cont ->
                     runCatching {
-                        geocoder.getFromLocationName(query, 1) { list ->
-                            if (cont.isActive) cont.resume(list.firstOrNull())
-                        }
+                        geocoder.getFromLocationName(
+                            query,
+                            1,
+                            object : Geocoder.GeocodeListener {
+                                override fun onGeocode(addresses: MutableList<Address>) {
+                                    if (cont.isActive) cont.resume(addresses.firstOrNull())
+                                }
+
+                                override fun onError(errorMessage: String?) {
+                                    if (cont.isActive) cont.resume(null)
+                                }
+                            }
+                        )
                     }.onFailure {
                         if (cont.isActive) cont.resume(null)
                     }
@@ -741,15 +761,29 @@ object WeatherRepository {
         latitude: Double,
         longitude: Double
     ): String? {
+        val locale = Locale.getDefault()
+        val cacheKey = "${String.format(Locale.US, "%.2f,%.2f", latitude, longitude)}|${locale.toLanguageTag()}"
+        reverseGeocodeCache.get(cacheKey)?.let { return it }
         if (!Geocoder.isPresent()) return null
-        val geocoder = Geocoder(context, Locale.getDefault())
+        val geocoder = Geocoder(context, locale)
         val addr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             withTimeoutOrNull(4_000L) {
                 suspendCancellableCoroutine<Address?> { cont ->
                     runCatching {
-                        geocoder.getFromLocation(latitude, longitude, 1) { list ->
-                            if (cont.isActive) cont.resume(list.firstOrNull())
-                        }
+                        geocoder.getFromLocation(
+                            latitude,
+                            longitude,
+                            1,
+                            object : Geocoder.GeocodeListener {
+                                override fun onGeocode(addresses: MutableList<Address>) {
+                                    if (cont.isActive) cont.resume(addresses.firstOrNull())
+                                }
+
+                                override fun onError(errorMessage: String?) {
+                                    if (cont.isActive) cont.resume(null)
+                                }
+                            }
+                        )
                     }.onFailure {
                         if (cont.isActive) cont.resume(null)
                     }
@@ -761,7 +795,9 @@ object WeatherRepository {
                 geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull()
             }.getOrNull()
         }
-        return addr?.let(::formatAddressName)
+        return addr?.let(::formatAddressName)?.also { name ->
+            reverseGeocodeCache.put(cacheKey, name)
+        }
     }
 
     private fun formatAddressName(address: Address): String? {

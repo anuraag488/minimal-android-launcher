@@ -153,6 +153,31 @@ object ContactsRepository {
         }
     }
 
+    fun matchRank(
+        contact: CachedContact,
+        query: String,
+        digitsQuery: String = query.filter { it.isDigit() }
+    ): Int {
+        val nameRank = AppSearchMatcher.labelOrPackageMatchRank(contact.displayName, "", query)
+        val phone = contact.primaryPhone
+        val phoneRank = if (!phone.isNullOrBlank()) {
+            val phoneDigits = phone.filter { it.isDigit() }
+            when {
+                digitsQuery.length >= 2 && phoneDigits.startsWith(digitsQuery) -> 1
+                phone.contains(query, ignoreCase = true) -> 2
+                digitsQuery.length >= 2 && phoneDigits.contains(digitsQuery) -> 2
+                else -> -1
+            }
+        } else {
+            -1
+        }
+        return when {
+            nameRank >= 0 && phoneRank >= 0 -> minOf(nameRank, phoneRank)
+            nameRank >= 0 -> nameRank
+            else -> phoneRank
+        }
+    }
+
     suspend fun searchContacts(
         context: Context,
         query: String,
@@ -167,26 +192,10 @@ object ContactsRepository {
         val matched = ArrayList<Pair<Int, CachedContact>>()
 
         for (contact in indexedContacts) {
-            val phone = contact.primaryPhone
-            val nameRank = AppSearchMatcher.labelOrPackageMatchRank(contact.displayName, "", q)
-            val phoneRank = if (!phone.isNullOrBlank()) {
-                val phoneDigits = phone.filter { it.isDigit() }
-                when {
-                    digitsQuery.length >= 2 && phoneDigits.startsWith(digitsQuery) -> 1
-                    phone.contains(q, ignoreCase = true) -> 2
-                    digitsQuery.length >= 2 && phoneDigits.contains(digitsQuery) -> 2
-                    else -> -1
-                }
-            } else {
-                -1
+            val bestRank = matchRank(contact, q, digitsQuery)
+            if (bestRank >= 0) {
+                matched.add(bestRank to contact)
             }
-            val bestRank = when {
-                nameRank >= 0 && phoneRank >= 0 -> minOf(nameRank, phoneRank)
-                nameRank >= 0 -> nameRank
-                phoneRank >= 0 -> phoneRank
-                else -> continue
-            }
-            matched.add(bestRank to contact)
         }
 
         if (matched.isEmpty()) return@withContext emptyList()

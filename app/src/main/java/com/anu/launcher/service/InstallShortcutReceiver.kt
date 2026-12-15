@@ -6,10 +6,9 @@ import android.content.Intent
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.LauncherLogger
 import com.anu.launcher.data.LauncherStorage
-import com.anu.launcher.model.GridRect
+import com.anu.launcher.data.placeItemWithOverflowPage
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
-import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.PinnedShortcut
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,58 +62,30 @@ class InstallShortcutReceiver : BroadcastReceiver() {
             try {
                 val storage = LauncherStorage(appContext)
                 val current = storage.load()
-                val targetPageIdx = current.safePrimaryPageIndex
-                val targetPage = current.pages.getOrNull(targetPageIdx) ?: return@Thread
                 val iconSpan = HomeGridConfig.SUBGRID_SCALE
-
-                val maxSubRows = current.pageMaxSubRows(targetPage)
-                var freeRect: GridRect? = null
-                for (step in listOf(iconSpan, 1)) {
-                    var r = 0
-                    while (r <= maxSubRows - iconSpan && freeRect == null) {
-                        var c = 0
-                        while (c <= current.subColumns - iconSpan && freeRect == null) {
-                            val candidate = GridRect(c, r, iconSpan, iconSpan)
-                            if (targetPage.items.none { it.gridRect().overlaps(candidate) }) {
-                                freeRect = candidate
-                            }
-                            c += step
-                        }
-                        r += step
-                    }
-                    if (freeRect != null) break
-                }
-
-                val updatedPages = if (freeRect != null) {
-                    val ref = HomeItem.PinnedShortcutRef(
+                val placed = placeItemWithOverflowPage(
+                    current = current,
+                    targetPageIndex = current.safePrimaryPageIndex,
+                    colSpan = iconSpan,
+                    rowSpan = iconSpan
+                ) { rect ->
+                    HomeItem.PinnedShortcutRef(
                         id = UUID.randomUUID().toString(),
                         shortcutId = pinned.id,
-                        col = freeRect.col,
-                        row = freeRect.row
+                        col = rect.col,
+                        row = rect.row
                     )
-                    current.pages.mapIndexed { idx, page ->
-                        if (idx == targetPageIdx) page.copy(items = page.items + ref) else page
-                    }
-                } else {
-                    val ref = HomeItem.PinnedShortcutRef(
-                        id = UUID.randomUUID().toString(),
-                        shortcutId = pinned.id,
-                        col = 0,
-                        row = 0
-                    )
-                    current.pages + HomePage(id = UUID.randomUUID().toString(), items = listOf(ref))
                 }
 
-                val nextDrawerShortcuts = if (pinned.id in current.drawerShortcutIds) {
-                    current.drawerShortcutIds
+                val nextDrawerShortcuts = if (pinned.id in placed.drawerShortcutIds) {
+                    placed.drawerShortcutIds
                 } else {
-                    current.drawerShortcutIds + pinned.id
+                    placed.drawerShortcutIds + pinned.id
                 }
                 storage.save(
-                    current.copy(
-                        pinnedShortcuts = current.pinnedShortcuts + (pinned.id to pinned),
-                        drawerShortcutIds = nextDrawerShortcuts,
-                        pages = updatedPages
+                    placed.copy(
+                        pinnedShortcuts = placed.pinnedShortcuts + (pinned.id to pinned),
+                        drawerShortcutIds = nextDrawerShortcuts
                     )
                 )
             } catch (t: Throwable) {

@@ -31,10 +31,30 @@ object CalendarRepository {
 
     private const val LOOKAHEAD_DAYS_MS = 30L * 24L * 60L * 60L * 1000L
     private const val ALL_DAY_LOOKBACK_MS = 24L * 60L * 60L * 1000L
-    private val TIME_FMT_24H: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
-    private val TIME_FMT_12H: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
-    private val DAY_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
-    private val MONTH_DAY_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
+
+    private data class LocaleFormatters(
+        val localeTag: String,
+        val time24h: DateTimeFormatter,
+        val time12h: DateTimeFormatter,
+        val day: DateTimeFormatter,
+        val monthDay: DateTimeFormatter
+    )
+
+    @Volatile
+    private var cachedFormatters: LocaleFormatters? = null
+
+    private fun currentFormatters(): LocaleFormatters {
+        val locale = Locale.getDefault()
+        val tag = locale.toLanguageTag()
+        cachedFormatters?.takeIf { it.localeTag == tag }?.let { return it }
+        return LocaleFormatters(
+            localeTag = tag,
+            time24h = DateTimeFormatter.ofPattern("HH:mm", locale),
+            time12h = DateTimeFormatter.ofPattern("h:mm a", locale),
+            day = DateTimeFormatter.ofPattern("EEE", locale),
+            monthDay = DateTimeFormatter.ofPattern("MMM d", locale)
+        ).also { cachedFormatters = it }
+    }
 
     fun hasCalendarPermission(context: Context): Boolean {
         return ContextCompat.checkSelfPermission(
@@ -160,13 +180,14 @@ object CalendarRepository {
         val localZone = ZoneId.systemDefault()
         val today = Instant.ofEpochMilli(nowMillis).atZone(localZone).toLocalDate()
         val tomorrow = today.plusDays(1)
-        val timeFmt = if (is24Hour) TIME_FMT_24H else TIME_FMT_12H
+        val fmts = currentFormatters()
+        val timeFmt = if (is24Hour) fmts.time24h else fmts.time12h
 
         fun dayLabel(date: LocalDate): String = when {
             date == today -> "Today"
             date == tomorrow -> "Tomorrow"
-            date.isAfter(today) && !date.isAfter(today.plusDays(6)) -> date.format(DAY_FMT)
-            else -> date.format(MONTH_DAY_FMT)
+            date.isAfter(today) && !date.isAfter(today.plusDays(6)) -> date.format(fmts.day)
+            else -> date.format(fmts.monthDay)
         }
 
         if (event.allDay) {
@@ -193,7 +214,8 @@ object CalendarRepository {
         val localZone = ZoneId.systemDefault()
         val today = Instant.ofEpochMilli(nowMillis).atZone(localZone).toLocalDate()
         val tomorrow = today.plusDays(1)
-        val timeFmt = if (is24Hour) TIME_FMT_24H else TIME_FMT_12H
+        val fmts = currentFormatters()
+        val timeFmt = if (is24Hour) fmts.time24h else fmts.time12h
 
         if (event.allDay) {
             val startDate = Instant.ofEpochMilli(event.beginMillis).atZone(ZoneOffset.UTC).toLocalDate()
@@ -201,8 +223,8 @@ object CalendarRepository {
             return when {
                 effectiveDate == today -> "Today"
                 effectiveDate == tomorrow -> "Tmrw"
-                effectiveDate.isAfter(today) && !effectiveDate.isAfter(today.plusDays(6)) -> effectiveDate.format(DAY_FMT)
-                else -> effectiveDate.format(MONTH_DAY_FMT)
+                effectiveDate.isAfter(today) && !effectiveDate.isAfter(today.plusDays(6)) -> effectiveDate.format(fmts.day)
+                else -> effectiveDate.format(fmts.monthDay)
             }
         }
 
@@ -216,8 +238,8 @@ object CalendarRepository {
             startDate == today -> startZdt.format(timeFmt)
             startDate == tomorrow -> "Tmrw ${startZdt.format(timeFmt)}"
             startDate.isAfter(today) && !startDate.isAfter(today.plusDays(6)) ->
-                "${startDate.format(DAY_FMT)} ${startZdt.format(timeFmt)}"
-            else -> startDate.format(MONTH_DAY_FMT)
+                "${startDate.format(fmts.day)} ${startZdt.format(timeFmt)}"
+            else -> startDate.format(fmts.monthDay)
         }
     }
 }
