@@ -400,9 +400,13 @@ internal fun LauncherStateHolder.moveFolderAppToHomeImpl(
         val afterRemove = if (removeFromSourceFolder && !SmartFolders.isSmartFolder(sourceFolderId)) {
             val src = current.folders[sourceFolderId]
             if (src != null) {
+                val orderToken = FolderItemOrderKeys.forApp(appKey)
                 current.copy(
                     folders = current.folders + (
-                        sourceFolderId to src.copy(appKeys = src.appKeys.filterNot { it == appKey })
+                        sourceFolderId to src.copy(
+                            appKeys = src.appKeys.filterNot { it == appKey },
+                            customItemOrder = src.customItemOrder.filterNot { it == orderToken }
+                        )
                     )
                 )
             } else {
@@ -446,8 +450,12 @@ internal fun LauncherStateHolder.moveFolderAppToFolderImpl(
         if (removeFromSourceFolder && !SmartFolders.isSmartFolder(sourceFolderId)) {
             val src = nextFolders[sourceFolderId]
             if (src != null) {
+                val orderToken = FolderItemOrderKeys.forApp(appKey)
                 nextFolders = nextFolders + (
-                    sourceFolderId to src.copy(appKeys = src.appKeys.filterNot { it == appKey })
+                    sourceFolderId to src.copy(
+                        appKeys = src.appKeys.filterNot { it == appKey },
+                        customItemOrder = src.customItemOrder.filterNot { it == orderToken }
+                    )
                 )
             }
         }
@@ -475,9 +483,13 @@ internal fun LauncherStateHolder.moveFolderShortcutToHomeImpl(
     update { current ->
         val folder = current.folders[folderId]
         val withoutInFolder = if (removeFromSourceFolder && !SmartFolders.isSmartFolder(folderId) && folder != null) {
+            val orderToken = FolderItemOrderKeys.forShortcut(shortcutId)
             current.copy(
                 folders = current.folders + (
-                    folderId to folder.copy(shortcutIds = folder.shortcutIds.filterNot { it == shortcutId })
+                    folderId to folder.copy(
+                        shortcutIds = folder.shortcutIds.filterNot { it == shortcutId },
+                        customItemOrder = folder.customItemOrder.filterNot { it == orderToken }
+                    )
                 )
             )
         } else {
@@ -518,8 +530,12 @@ internal fun LauncherStateHolder.moveFolderShortcutToFolderImpl(
         if (removeFromSourceFolder && !SmartFolders.isSmartFolder(sourceFolderId)) {
             val src = nextFolders[sourceFolderId]
             if (src != null) {
+                val orderToken = FolderItemOrderKeys.forShortcut(shortcutId)
                 nextFolders = nextFolders + (
-                    sourceFolderId to src.copy(shortcutIds = src.shortcutIds.filterNot { it == shortcutId })
+                    sourceFolderId to src.copy(
+                        shortcutIds = src.shortcutIds.filterNot { it == shortcutId },
+                        customItemOrder = src.customItemOrder.filterNot { it == orderToken }
+                    )
                 )
             }
         }
@@ -681,11 +697,14 @@ internal fun LauncherStateHolder.removeContactFromFolderImpl(folderId: String, l
     if (SmartFolders.isSmartFolder(folderId)) return
     val existing = state.folders[folderId] ?: return
     if (lookupKey !in existing.contactLookupKeys) return
+    val orderToken = FolderItemOrderKeys.forContact(lookupKey)
     update { current ->
+        val cur = current.folders[folderId] ?: return@update current
         current.copy(
             folders = current.folders + (
-                folderId to existing.copy(
-                    contactLookupKeys = existing.contactLookupKeys.filterNot { it == lookupKey }
+                folderId to cur.copy(
+                    contactLookupKeys = cur.contactLookupKeys.filterNot { it == lookupKey },
+                    customItemOrder = cur.customItemOrder.filterNot { it == orderToken }
                 )
             )
         )
@@ -707,9 +726,11 @@ internal fun LauncherStateHolder.dropContactIntoFolderImpl(
         if (sourceFolderId != null && !SmartFolders.isSmartFolder(sourceFolderId)) {
             val src = nextFolders[sourceFolderId]
             if (src != null) {
+                val orderToken = FolderItemOrderKeys.forContact(lookupKey)
                 nextFolders = nextFolders + (
                     sourceFolderId to src.copy(
-                        contactLookupKeys = src.contactLookupKeys.filterNot { it == lookupKey }
+                        contactLookupKeys = src.contactLookupKeys.filterNot { it == lookupKey },
+                        customItemOrder = src.customItemOrder.filterNot { it == orderToken }
                     )
                 )
             }
@@ -759,10 +780,12 @@ internal fun LauncherStateHolder.moveFolderContactToHomeImpl(
     update { current ->
         val folder = current.folders[folderId]
         val withoutInFolder = if (removeFromSourceFolder && !SmartFolders.isSmartFolder(folderId) && folder != null) {
+            val orderToken = FolderItemOrderKeys.forContact(lookupKey)
             current.copy(
                 folders = current.folders + (
                     folderId to folder.copy(
-                        contactLookupKeys = folder.contactLookupKeys.filterNot { it == lookupKey }
+                        contactLookupKeys = folder.contactLookupKeys.filterNot { it == lookupKey },
+                        customItemOrder = folder.customItemOrder.filterNot { it == orderToken }
                     )
                 )
             )
@@ -795,10 +818,15 @@ internal fun LauncherStateHolder.removeShortcutFromFolderImpl(folderId: String, 
     if (SmartFolders.isSmartFolder(folderId)) return
     val existing = state.folders[folderId] ?: return
     if (shortcutId !in existing.shortcutIds) return
+    val orderToken = FolderItemOrderKeys.forShortcut(shortcutId)
     update { current ->
+        val cur = current.folders[folderId] ?: return@update current
         val next = current.copy(
             folders = current.folders + (
-                folderId to existing.copy(shortcutIds = existing.shortcutIds.filterNot { it == shortcutId })
+                folderId to cur.copy(
+                    shortcutIds = cur.shortcutIds.filterNot { it == shortcutId },
+                    customItemOrder = cur.customItemOrder.filterNot { it == orderToken }
+                )
             )
         )
         if (isShortcutPinnedAnywhere(next, shortcutId)) {

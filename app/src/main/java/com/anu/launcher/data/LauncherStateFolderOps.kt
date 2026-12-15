@@ -12,11 +12,30 @@ import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LauncherFolder
+import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.model.SmartFolders
 import java.util.UUID
 
+private fun pruneOrphanShortcutStats(
+    cleaned: LauncherState,
+    candidateShortcutIds: Collection<String>
+): LauncherState {
+    if (candidateShortcutIds.isEmpty()) return cleaned
+    val orphanShortcutIds = candidateShortcutIds
+        .asSequence()
+        .distinct()
+        .filterTo(HashSet()) { sid -> !isShortcutPinnedAnywhere(cleaned, sid) }
+    if (orphanShortcutIds.isEmpty()) return cleaned
+    val orphanUsageKeys = orphanShortcutIds.mapTo(HashSet()) { MostUsedKeys.forShortcut(it) }
+    return cleaned.copy(
+        appUsageStats = cleaned.appUsageStats - orphanUsageKeys,
+        recentSearchItems = cleaned.recentSearchItems.filterNot {
+            it is RecentSearchItem.Shortcut && it.shortcutId in orphanShortcutIds
+        }
+    )
+}
 
 internal fun LauncherStateHolder.removeHomePageImpl(pageIndex: Int, removeContents: Boolean): Boolean {
     if (state.pages.size <= 1) return false
@@ -87,19 +106,7 @@ internal fun LauncherStateHolder.removeHomePageImpl(pageIndex: Int, removeConten
                     current.folders[delId]?.shortcutIds?.forEach { add(it) }
                 }
             }.distinct()
-            if (removedShortcutIds.isNotEmpty()) {
-                val orphanShortcutIds = removedShortcutIds
-                    .filterTo(HashSet()) { sid -> !isShortcutPinnedAnywhere(cleaned, sid) }
-                if (orphanShortcutIds.isNotEmpty()) {
-                    val orphanUsageKeys = orphanShortcutIds.mapTo(HashSet()) { MostUsedKeys.forShortcut(it) }
-                    cleaned = cleaned.copy(
-                        appUsageStats = cleaned.appUsageStats - orphanUsageKeys,
-                        recentSearchItems = cleaned.recentSearchItems.filterNot {
-                            it is RecentSearchItem.Shortcut && it.shortcutId in orphanShortcutIds
-                        }
-                    )
-                }
-            }
+            cleaned = pruneOrphanShortcutStats(cleaned, removedShortcutIds)
             cleaned
         } else {
             var mergedState = current.copy(
@@ -350,9 +357,16 @@ internal fun LauncherStateHolder.removeAppFromFolderImpl(folderId: String, appKe
     if (SmartFolders.isSmartFolder(folderId)) return
     val existing = state.folders[folderId] ?: return
     if (appKey !in existing.appKeys) return
+    val orderToken = FolderItemOrderKeys.forApp(appKey)
     update { current ->
+        val cur = current.folders[folderId] ?: return@update current
         current.copy(
-            folders = current.folders + (folderId to existing.copy(appKeys = existing.appKeys.filterNot { it == appKey }))
+            folders = current.folders + (
+                folderId to cur.copy(
+                    appKeys = cur.appKeys.filterNot { it == appKey },
+                    customItemOrder = cur.customItemOrder.filterNot { it == orderToken }
+                )
+            )
         )
     }
 }
@@ -360,10 +374,11 @@ internal fun LauncherStateHolder.removeAppFromFolderImpl(folderId: String, appKe
 internal fun LauncherStateHolder.renameFolderImpl(folderId: String, newName: String) {
     val cleaned = newName.trim()
     if (cleaned.isEmpty()) return
-    val existing = state.folders[folderId] ?: return
+    if (folderId !in state.folders) return
     update { current ->
+        val cur = current.folders[folderId] ?: return@update current
         current.copy(
-            folders = current.folders + (folderId to existing.copy(name = cleaned))
+            folders = current.folders + (folderId to cur.copy(name = cleaned))
         )
     }
 }
@@ -601,9 +616,11 @@ internal fun LauncherStateHolder.addExistingFolderToFolderImpl(
         var nextFolders = current.folders
         if (sourceParentFolderId != null && sourceParentFolderId != parentFolderId) {
             nextFolders[sourceParentFolderId]?.let { srcParent ->
+                val childToken = FolderItemOrderKeys.forFolder(childFolderId)
                 nextFolders = nextFolders + (
                     sourceParentFolderId to srcParent.copy(
-                        childFolderIds = srcParent.childFolderIds.filterNot { it == childFolderId }
+                        childFolderIds = srcParent.childFolderIds.filterNot { it == childFolderId },
+                        customItemOrder = srcParent.customItemOrder.filterNot { it == childToken }
                     )
                 )
             }
@@ -684,13 +701,18 @@ internal fun LauncherStateHolder.removeChildFolderFromParentImpl(parentFolderId:
                 }
             }
             val deletedFolderHiddenTokens = toDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
-            current.copy(
-                folders = nextFolders,
-                hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
-                recentSearchItems = current.recentSearchItems.filterNot {
-                    it is RecentSearchItem.Folder && it.folderId in toDelete
-                }
+            val removedShortcutIds = toDelete.flatMap { delId -> current.folders[delId]?.shortcutIds.orEmpty() }
+            val cleaned = pruneDeletedTokensFromHubs(
+                current.copy(
+                    folders = nextFolders,
+                    hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
+                    recentSearchItems = current.recentSearchItems.filterNot {
+                        it is RecentSearchItem.Folder && it.folderId in toDelete
+                    }
+                ),
+                deletedFolderIds = toDelete
             )
+            pruneOrphanShortcutStats(cleaned, removedShortcutIds)
         } else {
             current.copy(folders = nextFolders)
         }
@@ -712,10 +734,12 @@ internal fun LauncherStateHolder.moveChildFolderToHomeImpl(
         if (removeFromParent) {
             val p = next.folders[parentFolderId]
             if (p != null) {
+                val childToken = FolderItemOrderKeys.forFolder(childFolderId)
                 next = next.copy(
                     folders = next.folders + (
                         parentFolderId to p.copy(
-                            childFolderIds = p.childFolderIds.filterNot { it == childFolderId }
+                            childFolderIds = p.childFolderIds.filterNot { it == childFolderId },
+                            customItemOrder = p.customItemOrder.filterNot { it == childToken }
                         )
                     )
                 )
@@ -753,9 +777,11 @@ internal fun LauncherStateHolder.moveChildFolderToDrawerImpl(
         var nextFolders = current.folders
         if (removeFromParent) {
             nextFolders[parentFolderId]?.let { p ->
+                val childToken = FolderItemOrderKeys.forFolder(childFolderId)
                 nextFolders = nextFolders + (
                     parentFolderId to p.copy(
-                        childFolderIds = p.childFolderIds.filterNot { it == childFolderId }
+                        childFolderIds = p.childFolderIds.filterNot { it == childFolderId },
+                        customItemOrder = p.customItemOrder.filterNot { it == childToken }
                     )
                 )
             }
@@ -801,7 +827,8 @@ internal fun LauncherStateHolder.unlinkFolderFromHomeImpl(folderId: String) {
             current.copy(pages = nextPages)
         } else {
             val deletedFolderHiddenTokens = toDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
-            pruneDeletedTokensFromHubs(
+            val removedShortcutIds = toDelete.flatMap { delId -> current.folders[delId]?.shortcutIds.orEmpty() }
+            val cleaned = pruneDeletedTokensFromHubs(
                 current.copy(
                     folders = current.folders - toDelete,
                     pages = nextPages,
@@ -812,6 +839,7 @@ internal fun LauncherStateHolder.unlinkFolderFromHomeImpl(folderId: String) {
                 ),
                 deletedFolderIds = toDelete
             )
+            pruneOrphanShortcutStats(cleaned, removedShortcutIds)
         }
     }
 }
@@ -840,7 +868,8 @@ internal fun LauncherStateHolder.unlinkFolderFromDrawerImpl(folderId: String) {
             current.copy(drawerFolderIds = nextDrawer)
         } else {
             val deletedFolderHiddenTokens = toDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
-            pruneDeletedTokensFromHubs(
+            val removedShortcutIds = toDelete.flatMap { delId -> current.folders[delId]?.shortcutIds.orEmpty() }
+            val cleaned = pruneDeletedTokensFromHubs(
                 current.copy(
                     folders = current.folders - toDelete,
                     drawerFolderIds = nextDrawer,
@@ -851,6 +880,7 @@ internal fun LauncherStateHolder.unlinkFolderFromDrawerImpl(folderId: String) {
                 ),
                 deletedFolderIds = toDelete
             )
+            pruneOrphanShortcutStats(cleaned, removedShortcutIds)
         }
     }
 }
@@ -887,7 +917,8 @@ internal fun LauncherStateHolder.deleteFolderEverywhereImpl(folderId: String) {
             }
         }
         val deletedFolderHiddenTokens = toDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
-        pruneDeletedTokensFromHubs(
+        val removedShortcutIds = toDelete.flatMap { delId -> current.folders[delId]?.shortcutIds.orEmpty() }
+        val cleaned = pruneDeletedTokensFromHubs(
             current.copy(
                 folders = cleanedFolders,
                 drawerFolderIds = current.drawerFolderIds.filterNot { it in toDelete },
@@ -899,6 +930,7 @@ internal fun LauncherStateHolder.deleteFolderEverywhereImpl(folderId: String) {
             ),
             deletedFolderIds = toDelete
         )
+        pruneOrphanShortcutStats(cleaned, removedShortcutIds)
     }
 }
 

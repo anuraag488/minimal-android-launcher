@@ -489,30 +489,30 @@ internal fun NotificationOptionsSheetBase(
                 }
             }
 
-            val hasDismiss = !dismissActionLabel.isNullOrBlank() && onDismissNotification != null
-            val hasDelete = !deleteActionLabel.isNullOrBlank() && onDeleteAction != null
-            if (hasDismiss || hasDelete) {
+            val safeDismissLabel = dismissActionLabel?.takeIf { it.isNotBlank() }
+            val safeDeleteLabel = deleteActionLabel?.takeIf { it.isNotBlank() }
+            val showDismissRow = safeDismissLabel != null && onDismissNotification != null
+            val showDeleteRow = safeDeleteLabel != null && onDeleteAction != null
+            if (showDismissRow || showDeleteRow) {
                 HorizontalDivider(
                     color = palette.divider,
                     modifier = Modifier.padding(vertical = 6.dp)
                 )
-                if (hasDismiss) {
+                if (safeDismissLabel != null && onDismissNotification != null) {
                     NotificationMenuRow(
                         iconRes = dismissActionIconRes,
-                        label = dismissActionLabel!!,
-                        tint = palette.danger
-                    ) {
-                        onDismissNotification!!()
-                    }
+                        label = safeDismissLabel,
+                        tint = palette.danger,
+                        onClick = onDismissNotification
+                    )
                 }
-                if (hasDelete) {
+                if (safeDeleteLabel != null && onDeleteAction != null) {
                     NotificationMenuRow(
                         iconRes = R.drawable.ic_delete,
-                        label = deleteActionLabel!!,
-                        tint = palette.danger
-                    ) {
-                        onDeleteAction!!()
-                    }
+                        label = safeDeleteLabel,
+                        tint = palette.danger,
+                        onClick = onDeleteAction
+                    )
                 }
             }
         }

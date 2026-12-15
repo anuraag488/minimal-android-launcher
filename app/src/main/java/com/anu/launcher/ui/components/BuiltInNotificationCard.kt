@@ -355,8 +355,12 @@ object NotificationSnoozeStore {
         loadedFromPrefs = true
         val parsed = parseEntriesFromPrefs(context.applicationContext)
         if (parsed.isNotEmpty()) {
-            entries.clear()
-            entries.addAll(parsed)
+            val existingKeys = entries.mapTo(HashSet()) { it.key }
+            parsed.forEach { entry ->
+                if (entry.key !in existingKeys) {
+                    entries.add(entry)
+                }
+            }
         }
     }
 

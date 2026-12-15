@@ -142,14 +142,16 @@ internal fun handleLauncherDragEnd(
                 ui.drawerSearchQuery = ""
                 when (finalHover) {
                     is HoverTarget.HomeApp -> {
-                        stateHolder.mergeAppsIntoHomeFolder(
+                        val created = stateHolder.mergeAppsIntoHomeFolder(
                             draggedAppKey = payload.appKey,
                             draggedHomeItemId = null,
                             targetHomeItemId = finalHover.itemId,
                             targetAppKey = finalHover.appKey,
                             targetPageIndex = livePageIndex
                         )
-                        callbacks.onShowToast("Created Home folder")
+                        if (created != null) {
+                            callbacks.onShowToast("Created Home folder")
+                        }
                     }
                     is HoverTarget.HomeFolder -> {
                         stateHolder.dropAppIntoFolder(finalHover.folderId, payload.appKey)
@@ -172,8 +174,10 @@ internal fun handleLauncherDragEnd(
             } else {
                 when (finalHover) {
                     is HoverTarget.DrawerApp -> {
-                        stateHolder.mergeAppsIntoDrawerFolder(finalHover.appKey, payload.appKey)
-                        callbacks.onShowToast("Created Drawer folder")
+                        val created = stateHolder.mergeAppsIntoDrawerFolder(finalHover.appKey, payload.appKey)
+                        if (created != null) {
+                            callbacks.onShowToast("Created Drawer folder")
+                        }
                     }
                     is HoverTarget.DrawerFolder -> {
                         stateHolder.dropAppIntoFolder(finalHover.folderId, payload.appKey)
@@ -250,14 +254,16 @@ internal fun handleLauncherDragEnd(
                     appsByKey[payload.appKey]?.let { callbacks.onUninstallApp(it) }
                 }
                 is HoverTarget.HomeApp -> {
-                    stateHolder.mergeAppsIntoHomeFolder(
+                    val created = stateHolder.mergeAppsIntoHomeFolder(
                         draggedAppKey = payload.appKey,
                         draggedHomeItemId = payload.itemId,
                         targetHomeItemId = finalHover.itemId,
                         targetAppKey = finalHover.appKey,
                         targetPageIndex = livePageIndex
                     )
-                    callbacks.onShowToast("Created folder")
+                    if (created != null) {
+                        callbacks.onShowToast("Created folder")
+                    }
                 }
                 is HoverTarget.HomeFolder -> {
                     stateHolder.dropAppIntoFolder(
@@ -600,17 +606,21 @@ internal fun handleLauncherDragEnd(
                         }
                     }
                     is HoverTarget.HomeApp -> {
-                        if (removeFromSrc) {
-                            stateHolder.removeAppFromFolder(payload.folderId, payload.appKey)
+                        if (finalHover.appKey != payload.appKey) {
+                            val created = stateHolder.mergeAppsIntoHomeFolder(
+                                draggedAppKey = payload.appKey,
+                                draggedHomeItemId = null,
+                                targetHomeItemId = finalHover.itemId,
+                                targetAppKey = finalHover.appKey,
+                                targetPageIndex = livePageIndex
+                            )
+                            if (created != null) {
+                                if (removeFromSrc) {
+                                    stateHolder.removeAppFromFolder(payload.folderId, payload.appKey)
+                                }
+                                callbacks.onShowToast("Created Home folder")
+                            }
                         }
-                        stateHolder.mergeAppsIntoHomeFolder(
-                            draggedAppKey = payload.appKey,
-                            draggedHomeItemId = null,
-                            targetHomeItemId = finalHover.itemId,
-                            targetAppKey = finalHover.appKey,
-                            targetPageIndex = livePageIndex
-                        )
-                        callbacks.onShowToast("Created Home folder")
                     }
                     else -> {
                         val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
@@ -647,11 +657,15 @@ internal fun handleLauncherDragEnd(
                         }
                     }
                     is HoverTarget.DrawerApp -> {
-                        if (removeFromSrc) {
-                            stateHolder.removeAppFromFolder(payload.folderId, payload.appKey)
+                        if (finalHover.appKey != payload.appKey) {
+                            val created = stateHolder.mergeAppsIntoDrawerFolder(finalHover.appKey, payload.appKey)
+                            if (created != null) {
+                                if (removeFromSrc) {
+                                    stateHolder.removeAppFromFolder(payload.folderId, payload.appKey)
+                                }
+                                callbacks.onShowToast("Created Drawer folder")
+                            }
                         }
-                        stateHolder.mergeAppsIntoDrawerFolder(finalHover.appKey, payload.appKey)
-                        callbacks.onShowToast("Created Drawer folder")
                     }
                     else -> {
                         if (removeFromSrc) {
@@ -1056,12 +1070,19 @@ internal fun computeHoverTarget(
             if (rect.contains(pos)) {
                 when (item) {
                     is HomeItem.AppShortcut -> {
+                        val draggedAppKey = when (p) {
+                            is DragPayload.HomeApp -> p.appKey
+                            is DragPayload.DrawerApp -> p.appKey
+                            is DragPayload.FolderApp -> p.appKey
+                            else -> null
+                        }
                         val canMergeWithApp = p !is DragPayload.HomeWidget &&
                             p !is DragPayload.DrawerShortcut &&
                             p !is DragPayload.DrawerContact &&
                             p !is DragPayload.FolderShortcut &&
                             p !is DragPayload.FolderContact &&
-                            p !is DragPayload.FolderSubfolder
+                            p !is DragPayload.FolderSubfolder &&
+                            (draggedAppKey == null || draggedAppKey != item.appKey)
                         if (canMergeWithApp) {
                             return HoverTarget.HomeApp(item.id, item.appKey)
                         }

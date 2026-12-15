@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.core.content.ContextCompat
 import com.anu.launcher.data.LauncherLogger
 import com.anu.launcher.model.ThemeAppearanceConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -233,6 +234,7 @@ object WallpaperBlurRepository {
             } catch (_: SecurityException) {
                 return@withContext null to WallpaperBlurStatus.PERMISSION_REQUIRED
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 LauncherLogger.w(TAG, "Unable to read system wallpaper drawable", t)
                 return@withContext null to WallpaperBlurStatus.UNAVAILABLE
             } ?: return@withContext null to WallpaperBlurStatus.UNAVAILABLE
