@@ -36,7 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -44,6 +46,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
+import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.CachedContact
+import com.anu.launcher.model.IconShapeOption
+import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.FolderSortMode
@@ -748,6 +754,14 @@ fun FolderOptionsOverlay(
     parentFolderName: String? = null,
     isPointerStillDown: Boolean,
     anchorRect: Rect? = null,
+    touchPosition: Offset? = null,
+    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    appsByKey: Map<String, AppInfo> = emptyMap(),
+    pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap(),
+    shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
+    cachedContacts: Map<String, CachedContact> = emptyMap(),
+    cachedContactPhotos: Map<String, ImageBitmap?> = emptyMap(),
+    allFolders: Map<String, LauncherFolder> = emptyMap(),
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onFolderSettings: (() -> Unit)? = null,
@@ -773,11 +787,14 @@ fun FolderOptionsOverlay(
 
     val palette = LocalLauncherPalette.current
     val popupShape = RoundedCornerShape(22.dp)
+    val scrollState = rememberScrollState()
     AnchoredOverlayBox(
         anchorRect = anchorRect,
         isPointerStillDown = isPointerStillDown,
+        centerOnTouch = true,
+        touchPosition = touchPosition,
         maxPopupWidth = 304.dp,
-        maxPopupHeightFraction = 0.68f,
+        maxPopupHeightFraction = 0.96f,
         onDismiss = onDismiss
     ) { popupModifier ->
         Surface(
@@ -796,17 +813,9 @@ fun FolderOptionsOverlay(
                         borderWidth = 1.dp,
                         elevatedSheen = true
                     )
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
                     .padding(14.dp)
             ) {
-                Text(
-                    text = folder.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = palette.textPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
                 val subtitleText = when {
                     isPointerStillDown -> "Lift to select • Drag to move"
                     parentFolderName != null -> "Subfolder inside $parentFolderName"
@@ -815,13 +824,50 @@ fun FolderOptionsOverlay(
                     isLinked -> "Linked between Drawer & Home"
                     else -> null
                 }
-                if (subtitleText != null) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = subtitleText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isSmart && !isNotifSmart && !isPointerStillDown) palette.warning else palette.primary
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(enabled = !isPointerStillDown) {
+                            onDismiss()
+                            onOpen()
+                        }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FolderPreviewIcon(
+                        folder = folder,
+                        appsByKey = appsByKey,
+                        isLinked = isLinked,
+                        size = 40.dp,
+                        iconShape = iconShape,
+                        pinnedShortcuts = pinnedShortcuts,
+                        shortcutIcons = shortcutIcons,
+                        cachedContacts = cachedContacts,
+                        cachedContactPhotos = cachedContactPhotos,
+                        allFolders = allFolders.ifEmpty { LocalLauncherFolders.current },
+                        showNotificationBadge = false
                     )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = folder.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (subtitleText != null) {
+                            Text(
+                                text = subtitleText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSmart && !isNotifSmart && !isPointerStillDown) palette.warning else palette.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
 
                 if (!isSmart && !isEditLocked) {

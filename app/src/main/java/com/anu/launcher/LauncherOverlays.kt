@@ -318,6 +318,7 @@ internal fun LauncherInWindowOverlays(
 
     // In-window App Long-Press overlay
     ui.appMenuTarget?.let { target ->
+        val menuTouchPos = remember(target) { target.touchPosition ?: ui.lastTouchRootPos }
         val currentFolder = target.folderId?.let { launcherState.folders[it] }
         val currentCanvasTitle = target.canvasContainerId?.let { cid ->
             launcherState.smartHubWidgets.firstOrNull { it.id == cid }?.title ?: "Canvas"
@@ -332,10 +333,20 @@ internal fun LauncherInWindowOverlays(
             inUserFolderName = currentFolder?.name ?: currentCanvasTitle,
             isPointerStillDown = isLongPressHeld,
             anchorRect = target.anchorRect,
+            touchPosition = menuTouchPos,
+            iconShape = launcherState.settings.iconShape,
             folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
             defaultFolderLocation = if (target.homeItemId != null) FolderLocation.HOME else if (ui.isDrawerOpen) FolderLocation.DRAWER else FolderLocation.HOME,
             onCreateFolder = createFolderForPicker,
             onDismiss = { ui.appMenuTarget = null },
+            onLaunchApp = {
+                ui.openFolderTarget = null
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                ui.drawerSearchQuery = ""
+                stateHolder.recordAppLaunch(target.app.key)
+                callbacks.onLaunchApp(target.app)
+            },
             onLaunchShortcut = { shortcut ->
                 val cachedShortcut = AppRepository.buildPinnedShortcutFromShortcutInfo(context, shortcut.shortcutInfo)
                 stateHolder.recordAppShortcutLaunch(cachedShortcut)
@@ -473,6 +484,7 @@ internal fun LauncherInWindowOverlays(
             val currentCanvasTitle = target.canvasContainerId?.let { cid ->
                 launcherState.smartHubWidgets.firstOrNull { it.id == cid }?.title ?: "Canvas"
             }
+            val menuTouchPos = remember(target) { target.touchPosition ?: ui.lastTouchRootPos }
             FolderOptionsOverlay(
                 folder = folder,
                 location = target.location,
@@ -480,12 +492,20 @@ internal fun LauncherInWindowOverlays(
                 parentFolderName = parentFolder?.name ?: currentCanvasTitle,
                 isPointerStillDown = isLongPressHeld,
                 anchorRect = target.anchorRect,
+                touchPosition = menuTouchPos,
+                iconShape = launcherState.settings.iconShape,
+                appsByKey = appsByKey,
+                pinnedShortcuts = launcherState.pinnedShortcuts,
+                shortcutIcons = ui.shortcutIcons,
+                cachedContacts = launcherState.cachedContacts,
+                cachedContactPhotos = ui.cachedContactPhotos,
+                allFolders = launcherState.folders,
                 onDismiss = { ui.folderOptionsTarget = null },
                 onOpen = {
                     if (target.parentFolderId != null && ui.openFolderTarget?.folderId == target.parentFolderId) {
                         ui.pushNestedFolder(folder.id)
                     } else {
-                        ui.openFolderTarget = target
+                        ui.openFolderTarget = target.copy(touchPosition = menuTouchPos)
                     }
                 },
                 onFolderSettings = { ui.folderSettingsFolderId = folder.id },
@@ -623,6 +643,7 @@ internal fun LauncherInWindowOverlays(
             (target.isMostUsedOnly && isInMostUsed) ||
             (!target.isInDrawer && target.homeItemId == null && target.folderId == null && isInMostUsed)
 
+        val menuTouchPos = remember(target) { target.touchPosition ?: ui.lastTouchRootPos }
         ContactOptionsOverlay(
             contact = contact,
             photo = photo,
@@ -633,6 +654,7 @@ internal fun LauncherInWindowOverlays(
             isAlreadyInDrawer = launcherState.isContactInDrawer(contact.lookupKey),
             isPointerStillDown = isLongPressHeld,
             anchorRect = target.anchorRect,
+            touchPosition = menuTouchPos,
             folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
             currentPageIndex = currentPageIndex,
             defaultFolderLocation = if (target.homeItemId != null) FolderLocation.HOME else if (target.isInDrawer || ui.isDrawerOpen) FolderLocation.DRAWER else FolderLocation.HOME,
@@ -1065,6 +1087,7 @@ private fun LauncherInWindowOverlaysPart2(
             }
             val parentApp = appsByKey.values.firstOrNull { it.packageName == resolvedPkg }
             val parentIcon = appIconByPackage[resolvedPkg]
+            val menuTouchPos = remember(target) { target.touchPosition ?: ui.lastTouchRootPos }
             PinnedShortcutOptionsOverlay(
                 shortcut = sc,
                 icon = ui.shortcutIcons[sc.id],
@@ -1085,6 +1108,7 @@ private fun LauncherInWindowOverlaysPart2(
                 isMostUsedOnly = target.isMostUsedOnly,
                 isPointerStillDown = isLongPressHeld,
                 anchorRect = target.anchorRect,
+                touchPosition = menuTouchPos,
                 folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
                 currentPageIndex = currentPageIndex,
                 defaultFolderLocation = if (target.homeItemId != null) FolderLocation.HOME else if (target.isInDrawer || ui.isDrawerOpen) FolderLocation.DRAWER else FolderLocation.HOME,
@@ -1308,6 +1332,7 @@ private fun LauncherInWindowOverlaysPart3(
                         title = label,
                         spanSubtitle = spanSub,
                         anchorRect = anchor,
+                        touchPosition = anchor?.center,
                         isZeroPadding = effectivePad == 0,
                         onDismiss = { ui.widgetMenuTargetId = null },
                         openAppLabel = openWidgetAppLabel,
@@ -1523,6 +1548,7 @@ private fun LauncherInWindowOverlaysPart3(
                             spanSub
                         },
                         anchorRect = anchor,
+                        touchPosition = anchor?.center,
                         onDismiss = {
                             ui.widgetMenuTargetId = null
                             ui.widgetMenuSmartHubContainerToken = null
@@ -1584,6 +1610,7 @@ private fun LauncherInWindowOverlaysPart3(
                         title = "App Drawer Widget",
                         spanSubtitle = spanSub,
                         anchorRect = anchor,
+                        touchPosition = anchor?.center,
                         onDismiss = { ui.widgetMenuTargetId = null },
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
                         onWidgetSettings = { ui.openSettings(LauncherSettingsSection.APP_DRAWER) },
@@ -1672,6 +1699,7 @@ private fun LauncherInWindowOverlaysPart3(
                 title = label,
                 spanSubtitle = spanSub,
                 anchorRect = anchor,
+                touchPosition = target.touchPosition ?: anchor?.center,
                 isZeroPadding = effectivePad == 0,
                 onDismiss = { ui.canvasWidgetMenuTarget = null },
                 openAppLabel = openWidgetAppLabel,

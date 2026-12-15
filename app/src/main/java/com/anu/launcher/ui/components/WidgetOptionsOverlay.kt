@@ -14,6 +14,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +30,7 @@ fun WidgetOptionsOverlay(
     title: String,
     spanSubtitle: String,
     anchorRect: Rect?,
+    touchPosition: Offset? = null,
     isZeroPadding: Boolean? = null,
     onDismiss: () -> Unit,
     openAppLabel: String? = null,
@@ -52,12 +54,15 @@ fun WidgetOptionsOverlay(
 ) {
     val palette = LocalLauncherPalette.current
     val popupShape = RoundedCornerShape(22.dp)
+    val scrollState = rememberScrollState()
 
     AnchoredOverlayBox(
         anchorRect = anchorRect,
         isPointerStillDown = false,
+        centerOnTouch = true,
+        touchPosition = touchPosition,
         maxPopupWidth = 288.dp,
-        maxPopupHeightFraction = 0.64f,
+        maxPopupHeightFraction = 0.96f,
         onDismiss = onDismiss
     ) { popupModifier ->
         Surface(
@@ -76,7 +81,7 @@ fun WidgetOptionsOverlay(
                         borderWidth = 1.dp,
                         elevatedSheen = true
                     )
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
                     .padding(14.dp)
             ) {
                 Text(

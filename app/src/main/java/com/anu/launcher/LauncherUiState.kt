@@ -60,7 +60,8 @@ internal data class AppMenuTarget(
     val anchorRect: Rect? = null,
     val recentSearchItemId: String? = null,
     val canvasContainerId: String? = null,
-    val canvasIconId: String? = null
+    val canvasIconId: String? = null,
+    val touchPosition: Offset? = null
 )
 
 internal data class PinnedShortcutMenuTarget(
@@ -72,7 +73,8 @@ internal data class PinnedShortcutMenuTarget(
     val anchorRect: Rect? = null,
     val recentSearchItemId: String? = null,
     val canvasContainerId: String? = null,
-    val canvasIconId: String? = null
+    val canvasIconId: String? = null,
+    val touchPosition: Offset? = null
 )
 
 internal data class ContactMenuTarget(
@@ -84,13 +86,15 @@ internal data class ContactMenuTarget(
     val anchorRect: Rect? = null,
     val recentSearchItemId: String? = null,
     val canvasContainerId: String? = null,
-    val canvasIconId: String? = null
+    val canvasIconId: String? = null,
+    val touchPosition: Offset? = null
 )
 
 internal data class CanvasWidgetMenuTarget(
     val containerId: String,
     val slotId: String,
-    val anchorRect: Rect? = null
+    val anchorRect: Rect? = null,
+    val touchPosition: Offset? = null
 )
 
 internal class LauncherActivityCallbacks(
@@ -370,14 +374,26 @@ internal class LauncherUiState {
         touchPos: Offset? = null
     ) {
         val anchor = resolveAnchorRect(payload, touchPos)
+        val resolvedTouch = touchPos ?: lastTouchRootPos
         val recentIds = stateHolder.state.recentSearchItems
         when (payload) {
             is DragPayload.DrawerFolder -> {
                 val recentId = recentIds.firstOrNull { it is RecentSearchItem.Folder && it.folderId == payload.folderId }?.id
-                folderOptionsTarget = FolderContextTarget(payload.folderId, FolderLocation.DRAWER, anchor, recentId)
+                folderOptionsTarget = FolderContextTarget(
+                    folderId = payload.folderId,
+                    location = FolderLocation.DRAWER,
+                    anchorRect = anchor,
+                    recentSearchItemId = recentId,
+                    touchPosition = resolvedTouch
+                )
             }
             is DragPayload.HomeFolder -> {
-                folderOptionsTarget = FolderContextTarget(payload.folderId, FolderLocation.HOME, anchor)
+                folderOptionsTarget = FolderContextTarget(
+                    folderId = payload.folderId,
+                    location = FolderLocation.HOME,
+                    anchorRect = anchor,
+                    touchPosition = resolvedTouch
+                )
             }
             is DragPayload.DrawerApp -> {
                 val recentId = recentIds.firstOrNull { it is RecentSearchItem.App && it.appKey == payload.appKey }?.id
@@ -387,7 +403,8 @@ internal class LauncherUiState {
                         homeItemId = null,
                         isInDrawer = true,
                         anchorRect = anchor,
-                        recentSearchItemId = recentId
+                        recentSearchItemId = recentId,
+                        touchPosition = resolvedTouch
                     )
                 }
             }
@@ -401,12 +418,18 @@ internal class LauncherUiState {
                     isInDrawer = inDrawer,
                     isMostUsedOnly = !inDrawer,
                     anchorRect = anchor,
-                    recentSearchItemId = recentId
+                    recentSearchItemId = recentId,
+                    touchPosition = resolvedTouch
                 )
             }
             is DragPayload.HomeApp -> {
                 appsByKey[payload.appKey]?.let { app ->
-                    appMenuTarget = AppMenuTarget(app = app, homeItemId = payload.itemId, anchorRect = anchor)
+                    appMenuTarget = AppMenuTarget(
+                        app = app,
+                        homeItemId = payload.itemId,
+                        anchorRect = anchor,
+                        touchPosition = resolvedTouch
+                    )
                 }
             }
             is DragPayload.HomePinnedShortcut -> {
@@ -414,7 +437,8 @@ internal class LauncherUiState {
                     shortcutId = payload.shortcutId,
                     homeItemId = payload.itemId,
                     folderId = null,
-                    anchorRect = anchor
+                    anchorRect = anchor,
+                    touchPosition = resolvedTouch
                 )
             }
             is DragPayload.DrawerContact -> {
@@ -429,7 +453,8 @@ internal class LauncherUiState {
                         isInDrawer = inDrawer,
                         isMostUsedOnly = !inDrawer,
                         anchorRect = anchor,
-                        recentSearchItemId = recentId
+                        recentSearchItemId = recentId,
+                        touchPosition = resolvedTouch
                     )
                 }
             }
@@ -441,7 +466,8 @@ internal class LauncherUiState {
                         folderId = null,
                         isInDrawer = false,
                         isMostUsedOnly = false,
-                        anchorRect = anchor
+                        anchorRect = anchor,
+                        touchPosition = resolvedTouch
                     )
                 }
             }
@@ -451,7 +477,8 @@ internal class LauncherUiState {
                         app = app,
                         homeItemId = null,
                         folderId = if (payload.isSmartFolder) null else payload.folderId,
-                        anchorRect = anchor
+                        anchorRect = anchor,
+                        touchPosition = resolvedTouch
                     )
                 }
             }
@@ -462,7 +489,8 @@ internal class LauncherUiState {
                     folderId = if (payload.isSmartFolder) null else payload.folderId,
                     isInDrawer = false,
                     isMostUsedOnly = payload.isSmartFolder,
-                    anchorRect = anchor
+                    anchorRect = anchor,
+                    touchPosition = resolvedTouch
                 )
             }
             is DragPayload.FolderContact -> {
@@ -473,7 +501,8 @@ internal class LauncherUiState {
                         folderId = if (payload.isSmartFolder) null else payload.folderId,
                         isInDrawer = false,
                         isMostUsedOnly = payload.isSmartFolder,
-                        anchorRect = anchor
+                        anchorRect = anchor,
+                        touchPosition = resolvedTouch
                     )
                 }
             }
@@ -482,7 +511,8 @@ internal class LauncherUiState {
                     folderId = payload.childFolderId,
                     location = payload.fromLocation,
                     anchorRect = anchor,
-                    parentFolderId = payload.parentFolderId
+                    parentFolderId = payload.parentFolderId,
+                    touchPosition = resolvedTouch
                 )
             }
             is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard, is DragPayload.HomeAppDrawerWidget -> Unit

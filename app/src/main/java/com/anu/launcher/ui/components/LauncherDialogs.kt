@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -97,11 +98,14 @@ fun AppLongPressMenuOverlay(
     inUserFolderName: String?,
     isPointerStillDown: Boolean,
     anchorRect: Rect? = null,
+    touchPosition: Offset? = null,
+    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     folders: List<LauncherFolder>,
     currentPageIndex: Int = 0,
     defaultFolderLocation: FolderLocation = if (isOnHomeContext) FolderLocation.HOME else FolderLocation.DRAWER,
     onCreateFolder: ((name: String, location: FolderLocation) -> LauncherFolder)? = null,
     onDismiss: () -> Unit,
+    onLaunchApp: (() -> Unit)? = null,
     onLaunchShortcut: (AppShortcutItem) -> Unit,
     onPinShortcutToHome: (AppShortcutItem) -> Unit,
     onPinShortcutToDrawer: (AppShortcutItem) -> Unit,
@@ -130,17 +134,18 @@ fun AppLongPressMenuOverlay(
 
     val palette = LocalLauncherPalette.current
     val popupShape = RoundedCornerShape(22.dp)
+    val scrollState = rememberScrollState()
     AnchoredOverlayBox(
         anchorRect = anchorRect,
         isPointerStillDown = isPointerStillDown,
+        centerOnTouch = true,
+        touchPosition = touchPosition,
         maxPopupWidth = 304.dp,
-        maxPopupHeightFraction = 0.66f,
+        maxPopupHeightFraction = 0.96f,
         onDismiss = onDismiss
     ) { popupModifier ->
         Surface(
-            modifier = popupModifier
-                .fillMaxWidth()
-                .heightIn(max = 520.dp),
+            modifier = popupModifier.fillMaxWidth(),
             shape = popupShape,
             color = Color.Transparent,
             shadowElevation = 16.dp
@@ -155,14 +160,27 @@ fun AppLongPressMenuOverlay(
                         borderWidth = 1.dp,
                         elevatedSheen = true
                     )
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
                     .padding(14.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .then(
+                            if (onLaunchApp != null) {
+                                Modifier.clickable(enabled = !isPointerStillDown) {
+                                    onDismiss()
+                                    onLaunchApp()
+                                }
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AppIconImage(app = app, size = 40.dp)
+                    AppIconImage(app = app, size = 40.dp, iconShape = iconShape)
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -1188,6 +1206,7 @@ fun PinnedShortcutOptionsOverlay(
     isMostUsedOnly: Boolean = false,
     isPointerStillDown: Boolean,
     anchorRect: Rect? = null,
+    touchPosition: Offset? = null,
     folders: List<LauncherFolder>,
     currentPageIndex: Int = 0,
     defaultFolderLocation: FolderLocation = if (isOnHomeContext) FolderLocation.HOME else FolderLocation.DRAWER,
@@ -1213,11 +1232,14 @@ fun PinnedShortcutOptionsOverlay(
 
     val palette = LocalLauncherPalette.current
     val popupShape = RoundedCornerShape(22.dp)
+    val scrollState = rememberScrollState()
     AnchoredOverlayBox(
         anchorRect = anchorRect,
         isPointerStillDown = isPointerStillDown,
+        centerOnTouch = true,
+        touchPosition = touchPosition,
         maxPopupWidth = 290.dp,
-        maxPopupHeightFraction = 0.64f,
+        maxPopupHeightFraction = 0.96f,
         onDismiss = onDismiss
     ) { popupModifier ->
         Surface(
@@ -1236,11 +1258,18 @@ fun PinnedShortcutOptionsOverlay(
                         borderWidth = 1.dp,
                         elevatedSheen = true
                     )
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
                     .padding(16.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(enabled = !isPointerStillDown) {
+                            onDismiss()
+                            onOpen()
+                        }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     PinnedShortcutIcon(
@@ -1454,6 +1483,7 @@ fun ContactOptionsOverlay(
     isAlreadyInDrawer: Boolean = false,
     isPointerStillDown: Boolean = false,
     anchorRect: Rect? = null,
+    touchPosition: Offset? = null,
     folders: List<LauncherFolder> = emptyList(),
     currentPageIndex: Int = 0,
     defaultFolderLocation: FolderLocation = if (isOnHomeContext) FolderLocation.HOME else FolderLocation.DRAWER,
@@ -1476,11 +1506,14 @@ fun ContactOptionsOverlay(
     var pickingFolder by remember(contact.lookupKey) { mutableStateOf(false) }
 
     val popupShape = RoundedCornerShape(22.dp)
+    val scrollState = rememberScrollState()
     AnchoredOverlayBox(
         anchorRect = anchorRect,
         isPointerStillDown = isPointerStillDown,
+        centerOnTouch = true,
+        touchPosition = touchPosition,
         maxPopupWidth = 296.dp,
-        maxPopupHeightFraction = 0.66f,
+        maxPopupHeightFraction = 0.96f,
         onDismiss = onDismiss
     ) { popupModifier ->
         Surface(
@@ -1499,11 +1532,18 @@ fun ContactOptionsOverlay(
                         borderWidth = 1.dp,
                         elevatedSheen = true
                     )
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
                     .padding(16.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(enabled = !isPointerStillDown) {
+                            onDismiss()
+                            onOpenContact()
+                        }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ContactAvatarIcon(
