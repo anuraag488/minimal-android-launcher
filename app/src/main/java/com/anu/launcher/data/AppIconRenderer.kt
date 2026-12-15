@@ -638,6 +638,9 @@ private fun renderNormalizedFromRawBitmap(
         IconShapeOption.TEARDROP -> 0.83f
         IconShapeOption.SQUIRCLE, IconShapeOption.ROUNDED_SQUARE, IconShapeOption.SYSTEM -> 0.86f
         IconShapeOption.SQUARE -> 0.94f
+        IconShapeOption.COOKIE, IconShapeOption.SUNNY, IconShapeOption.SOFT_BURST -> 0.76f
+        IconShapeOption.CLOVER, IconShapeOption.PENTAGON -> 0.74f
+        IconShapeOption.ARCH -> 0.82f
     }
     val maxDim = maxOf(metrics.contentW, metrics.contentH).coerceAtLeast(1).toFloat()
     val actualAreaRatio = (metrics.bboxFillRatio * (metrics.contentW.toFloat() * metrics.contentH.toFloat()) / (maxDim * maxDim))

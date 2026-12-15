@@ -761,6 +761,36 @@ enum class ThemeSurfaceTintOption(
     }
 }
 
+enum class ThemeMotionStyleOption(
+    val storageKey: String,
+    val label: String
+) {
+    EXPRESSIVE("expressive", "Expressive"),
+    STANDARD("standard", "Standard");
+
+    companion object {
+        fun fromStorageKey(key: String?): ThemeMotionStyleOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: EXPRESSIVE
+        }
+    }
+}
+
+enum class ThemeFontStyleOption(
+    val storageKey: String,
+    val label: String
+) {
+    SYSTEM("system", "System"),
+    SANS("sans", "Sans"),
+    SERIF("serif", "Serif"),
+    MONO("mono", "Mono");
+
+    companion object {
+        fun fromStorageKey(key: String?): ThemeFontStyleOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SYSTEM
+        }
+    }
+}
+
 object ThemeAppearanceConfig {
     const val DEFAULT_SURFACE_OPACITY_PERCENT = 85
     const val MIN_SURFACE_OPACITY_PERCENT = 0
@@ -823,7 +853,13 @@ enum class IconShapeOption(
     SQUIRCLE("squircle", "Squircle"),
     ROUNDED_SQUARE("rounded_square", "Rounded"),
     TEARDROP("teardrop", "Teardrop"),
-    SQUARE("square", "Square");
+    SQUARE("square", "Square"),
+    COOKIE("cookie", "Cookie"),
+    CLOVER("clover", "Clover"),
+    SOFT_BURST("soft_burst", "Burst"),
+    SUNNY("sunny", "Sunny"),
+    ARCH("arch", "Arch"),
+    PENTAGON("pentagon", "Pentagon");
 
     companion object {
         fun fromStorageKey(key: String?): IconShapeOption {
@@ -2368,6 +2404,8 @@ data class LauncherSettings(
     val themeAccent: ThemeAccentOption = ThemeAccentOption.AUTO,
     val themeContrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
     val themeSurfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
+    val themeMotionStyle: ThemeMotionStyleOption = ThemeMotionStyleOption.EXPRESSIVE,
+    val themeFontStyle: ThemeFontStyleOption = ThemeFontStyleOption.SYSTEM,
     val surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
     val glassBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_GLASS_BLUR_RADIUS_DP,
     val widgetBlurEnabled: Boolean = false,

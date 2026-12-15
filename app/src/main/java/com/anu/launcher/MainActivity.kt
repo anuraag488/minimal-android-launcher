@@ -350,6 +350,8 @@ class MainActivity : ComponentActivity() {
                 themeAccent = currentSettings.themeAccent,
                 themeContrast = currentSettings.themeContrast,
                 themeSurfaceTint = currentSettings.themeSurfaceTint,
+                themeMotionStyle = currentSettings.themeMotionStyle,
+                themeFontStyle = currentSettings.themeFontStyle,
                 surfaceOpacityPercent = currentSettings.surfaceOpacityPercent,
                 widgetBlurEnabled = currentSettings.widgetBlurEnabled,
                 widgetBlurRadiusDp = currentSettings.widgetBlurRadiusDp,

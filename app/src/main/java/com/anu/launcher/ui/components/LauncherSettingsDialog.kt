@@ -59,6 +59,8 @@ import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeSurfaceTintOption
+import com.anu.launcher.model.ThemeMotionStyleOption
+import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
@@ -115,6 +117,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Vibrant wallpaper blur, vibrancy & frost grain", "widget blur smart hub app drawer folder menu vibrancy saturation frost grain wallpaper permission"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Wallpaper & System AMOLED dark variant", "material you direct dynamic colors amoled black dark mode"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Accent color, contrast & surface tint intensity", "cobalt teal sage amber terracotta rose violet mono contrast wcag surface tint neutral subtle tinted rich"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Motion style & font family", "material expressive springs standard reduced motion animations font sans serif mono typography"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface opacity / frost", "transparency card alpha"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Card & widget corner radius", "smart hub app drawer widget section header roundness corners"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Widget borders", "outline frame border"),
@@ -123,7 +126,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
 
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon size & label size", "font size sp scale"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon label background", "pill backdrop text shadow"),
-    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon shape", "circle squircle rounded square teardrop system"),
+    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon shape", "circle squircle rounded square teardrop system cookie clover burst sunny arch pentagon expressive"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Normalize & reshape legacy icons", "uniform adaptive plate"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Compact chip size & corner radius", "chips pill size scale roundness corners radius drawer recent"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Badges & pills (size, order, corner, shortcut owner)", "pin count link shortcut owner badge pill size scale order corner hide show"),
@@ -322,6 +325,12 @@ fun LauncherSettingsDialog(
         }
         if (settings.themeSurfaceTint != ThemeSurfaceTintOption.SUBTLE) {
             append(" • ${settings.themeSurfaceTint.label} tint")
+        }
+        if (settings.themeMotionStyle != ThemeMotionStyleOption.EXPRESSIVE) {
+            append(" • ${settings.themeMotionStyle.label} motion")
+        }
+        if (settings.themeFontStyle != ThemeFontStyleOption.SYSTEM) {
+            append(" • ${settings.themeFontStyle.label} font")
         }
         append(" • ${settings.surfaceOpacityPercent}% ${if (settings.themeMode == ThemeModeOption.TRANSPARENT) "frost" else "opacity"}")
         if (settings.widgetBlurEnabled) {

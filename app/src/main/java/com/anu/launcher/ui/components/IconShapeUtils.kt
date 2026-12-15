@@ -5,8 +5,12 @@ import android.graphics.Path as AndroidPath
 import android.graphics.RectF
 import android.graphics.drawable.AdaptiveIconDrawable
 import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.material3.toPath
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.asAndroidPath
 import com.anu.launcher.model.IconShapeOption
 import kotlin.math.PI
 import kotlin.math.abs
@@ -20,6 +24,25 @@ import kotlin.math.sin
  * Shared by both Bitmap icon rendering (adaptive & reshaped legacy icons)
  * and Compose [iconComposeShape] so folders, shortcuts, and app icons match cleanly.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun fitMaterialShapePath(composePath: androidx.compose.ui.graphics.Path, sizePx: Float): AndroidPath {
+    val copy = AndroidPath(composePath.asAndroidPath())
+    val bounds = RectF()
+    copy.computeBounds(bounds, true)
+    val scaleBase = maxOf(bounds.width(), bounds.height()).takeIf { it > 0.001f } ?: 1f
+    val scale = sizePx / scaleBase
+    val scaledW = bounds.width() * scale
+    val scaledH = bounds.height() * scale
+    val matrix = Matrix().apply {
+        postTranslate(-bounds.left, -bounds.top)
+        postScale(scale, scale)
+        postTranslate((sizePx - scaledW) / 2f, (sizePx - scaledH) / 2f)
+    }
+    copy.transform(matrix)
+    return copy
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun createIconMaskPath(shape: IconShapeOption, sizePx: Float): AndroidPath {
     val s = sizePx.coerceAtLeast(1f)
     val path = AndroidPath()
@@ -95,6 +118,13 @@ fun createIconMaskPath(shape: IconShapeOption, sizePx: Float): AndroidPath {
             val r = s * 0.08f
             path.addRoundRect(RectF(0f, 0f, s, s), r, r, AndroidPath.Direction.CW)
         }
+
+        IconShapeOption.COOKIE -> return fitMaterialShapePath(MaterialShapes.Cookie9Sided.toPath(), s)
+        IconShapeOption.CLOVER -> return fitMaterialShapePath(MaterialShapes.Clover4Leaf.toPath(), s)
+        IconShapeOption.SOFT_BURST -> return fitMaterialShapePath(MaterialShapes.SoftBurst.toPath(), s)
+        IconShapeOption.SUNNY -> return fitMaterialShapePath(MaterialShapes.Sunny.toPath(), s)
+        IconShapeOption.ARCH -> return fitMaterialShapePath(MaterialShapes.Arch.toPath(), s)
+        IconShapeOption.PENTAGON -> return fitMaterialShapePath(MaterialShapes.Pentagon.toPath(), s)
     }
 
     return path

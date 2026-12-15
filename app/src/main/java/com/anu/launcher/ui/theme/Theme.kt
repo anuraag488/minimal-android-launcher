@@ -6,12 +6,16 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.RippleConfiguration
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
@@ -42,6 +46,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +56,8 @@ import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeSurfaceTintOption
+import com.anu.launcher.model.ThemeMotionStyleOption
+import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
@@ -120,6 +127,7 @@ data class LauncherPalette(
     val glassRimBottom: Color = Color.Transparent
 )
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun buildLauncherShapes(cornerRadiusDp: Int): Shapes {
     val r = cornerRadiusDp.coerceIn(
         NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
@@ -130,79 +138,163 @@ private fun buildLauncherShapes(cornerRadiusDp: Int): Shapes {
         small = RoundedCornerShape((r * 0.55f).roundToInt().dp),
         medium = RoundedCornerShape((r * 0.78f).roundToInt().dp),
         large = RoundedCornerShape(r.dp),
-        extraLarge = RoundedCornerShape((r * 1.18f).roundToInt().coerceAtMost(32).dp)
+        extraLarge = RoundedCornerShape((r * 1.18f).roundToInt().coerceAtMost(32).dp),
+        largeIncreased = RoundedCornerShape((r * 1.10f).roundToInt().coerceAtMost(28).dp),
+        extraLargeIncreased = RoundedCornerShape((r * 1.35f).roundToInt().coerceAtMost(36).dp),
+        extraExtraLarge = RoundedCornerShape((r * 1.65f).roundToInt().coerceAtMost(44).dp)
     )
 }
 
-private val LauncherTypography = Typography(
-    displayLarge = TextStyle(
+internal fun fontFamilyForStyle(style: ThemeFontStyleOption): FontFamily = when (style) {
+    ThemeFontStyleOption.SYSTEM -> FontFamily.Default
+    ThemeFontStyleOption.SANS -> FontFamily.SansSerif
+    ThemeFontStyleOption.SERIF -> FontFamily.Serif
+    ThemeFontStyleOption.MONO -> FontFamily.Monospace
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun buildLauncherTypography(fontStyle: ThemeFontStyleOption): Typography {
+    val family = fontFamilyForStyle(fontStyle)
+    val displayLarge = TextStyle(
+        fontFamily = family,
         fontWeight = FontWeight.Light,
         fontSize = 56.sp,
         lineHeight = 62.sp,
         letterSpacing = (-1.4).sp,
         fontFeatureSettings = "tnum"
-    ),
-    headlineSmall = TextStyle(
+    )
+    val displayMedium = TextStyle(
+        fontFamily = family,
+        fontWeight = FontWeight.Normal,
+        fontSize = 44.sp,
+        lineHeight = 50.sp,
+        letterSpacing = (-0.8).sp,
+        fontFeatureSettings = "tnum"
+    )
+    val displaySmall = TextStyle(
+        fontFamily = family,
+        fontWeight = FontWeight.Normal,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.4).sp
+    )
+    val headlineLarge = TextStyle(
+        fontFamily = family,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.4).sp
+    )
+    val headlineMedium = TextStyle(
+        fontFamily = family,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.35).sp
+    )
+    val headlineSmall = TextStyle(
+        fontFamily = family,
         fontWeight = FontWeight.SemiBold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
         letterSpacing = (-0.35).sp
-    ),
-    titleLarge = TextStyle(
+    )
+    val titleLarge = TextStyle(
+        fontFamily = family,
         fontWeight = FontWeight.SemiBold,
         fontSize = 19.sp,
         lineHeight = 25.sp,
         letterSpacing = (-0.25).sp
-    ),
-    titleMedium = TextStyle(
+    )
+    val titleMedium = TextStyle(
+        fontFamily = family,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 22.sp,
         letterSpacing = (-0.15).sp
-    ),
-    titleSmall = TextStyle(
+    )
+    val titleSmall = TextStyle(
+        fontFamily = family,
         fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 19.sp,
         letterSpacing = 0.sp
-    ),
-    bodyLarge = TextStyle(
+    )
+    val bodyLarge = TextStyle(
+        fontFamily = family,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
         lineHeight = 21.sp,
         letterSpacing = 0.1.sp
-    ),
-    bodyMedium = TextStyle(
+    )
+    val bodyMedium = TextStyle(
+        fontFamily = family,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 19.5.sp,
         letterSpacing = 0.1.sp
-    ),
-    bodySmall = TextStyle(
+    )
+    val bodySmall = TextStyle(
+        fontFamily = family,
         fontWeight = FontWeight.Normal,
         fontSize = 12.5.sp,
         lineHeight = 17.sp,
         letterSpacing = 0.15.sp
-    ),
-    labelLarge = TextStyle(
+    )
+    val labelLarge = TextStyle(
+        fontFamily = family,
         fontWeight = FontWeight.Medium,
         fontSize = 13.5.sp,
         lineHeight = 18.sp,
         letterSpacing = 0.1.sp
-    ),
-    labelMedium = TextStyle(
+    )
+    val labelMedium = TextStyle(
+        fontFamily = family,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.2.sp
-    ),
-    labelSmall = TextStyle(
+    )
+    val labelSmall = TextStyle(
+        fontFamily = family,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 14.sp,
         letterSpacing = 0.25.sp
     )
-)
+    return Typography(
+        displayLarge = displayLarge,
+        displayMedium = displayMedium,
+        displaySmall = displaySmall,
+        headlineLarge = headlineLarge,
+        headlineMedium = headlineMedium,
+        headlineSmall = headlineSmall,
+        titleLarge = titleLarge,
+        titleMedium = titleMedium,
+        titleSmall = titleSmall,
+        bodyLarge = bodyLarge,
+        bodyMedium = bodyMedium,
+        bodySmall = bodySmall,
+        labelLarge = labelLarge,
+        labelMedium = labelMedium,
+        labelSmall = labelSmall,
+        displayLargeEmphasized = displayLarge.copy(fontWeight = FontWeight.Medium),
+        displayMediumEmphasized = displayMedium.copy(fontWeight = FontWeight.SemiBold),
+        displaySmallEmphasized = displaySmall.copy(fontWeight = FontWeight.SemiBold),
+        headlineLargeEmphasized = headlineLarge.copy(fontWeight = FontWeight.Bold),
+        headlineMediumEmphasized = headlineMedium.copy(fontWeight = FontWeight.Bold),
+        headlineSmallEmphasized = headlineSmall.copy(fontWeight = FontWeight.Bold),
+        titleLargeEmphasized = titleLarge.copy(fontWeight = FontWeight.Bold),
+        titleMediumEmphasized = titleMedium.copy(fontWeight = FontWeight.Bold),
+        titleSmallEmphasized = titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        bodyLargeEmphasized = bodyLarge.copy(fontWeight = FontWeight.Medium),
+        bodyMediumEmphasized = bodyMedium.copy(fontWeight = FontWeight.Medium),
+        bodySmallEmphasized = bodySmall.copy(fontWeight = FontWeight.Medium),
+        labelLargeEmphasized = labelLarge.copy(fontWeight = FontWeight.Bold),
+        labelMediumEmphasized = labelMedium.copy(fontWeight = FontWeight.Bold),
+        labelSmallEmphasized = labelSmall.copy(fontWeight = FontWeight.Bold)
+    )
+}
 
 private data class TonalSeeds(
     val primary: Color,
@@ -503,6 +595,19 @@ private fun buildTonalColorScheme(
         val errorContainer = errorRamp.tone(28)
         val onErrorContainer = ColorMath.ensureContrast(errorRamp.tone(92), errorContainer, minTextContrast, preferLighter = true)
 
+        val primaryFixed = primaryRamp.tone(90)
+        val primaryFixedDim = primaryRamp.tone(80)
+        val onPrimaryFixed = ColorMath.ensureContrast(primaryRamp.tone(10), primaryFixed, minTextContrast, preferLighter = false)
+        val onPrimaryFixedVariant = ColorMath.ensureContrast(primaryRamp.tone(30), primaryFixedDim, minTextContrast, preferLighter = false)
+        val secondaryFixed = secondaryRamp.tone(90)
+        val secondaryFixedDim = secondaryRamp.tone(80)
+        val onSecondaryFixed = ColorMath.ensureContrast(secondaryRamp.tone(10), secondaryFixed, minTextContrast, preferLighter = false)
+        val onSecondaryFixedVariant = ColorMath.ensureContrast(secondaryRamp.tone(30), secondaryFixedDim, minTextContrast, preferLighter = false)
+        val tertiaryFixed = tertiaryRamp.tone(90)
+        val tertiaryFixedDim = tertiaryRamp.tone(80)
+        val onTertiaryFixed = ColorMath.ensureContrast(tertiaryRamp.tone(10), tertiaryFixed, minTextContrast, preferLighter = false)
+        val onTertiaryFixedVariant = ColorMath.ensureContrast(tertiaryRamp.tone(30), tertiaryFixedDim, minTextContrast, preferLighter = false)
+
         darkColorScheme(
             primary = primary,
             onPrimary = onPrimary,
@@ -539,7 +644,19 @@ private fun buildTonalColorScheme(
             surfaceContainerLow = surfLow,
             surfaceContainer = surfContainer,
             surfaceContainerHigh = surfHigh,
-            surfaceContainerHighest = surfHighest
+            surfaceContainerHighest = surfHighest,
+            primaryFixed = primaryFixed,
+            primaryFixedDim = primaryFixedDim,
+            onPrimaryFixed = onPrimaryFixed,
+            onPrimaryFixedVariant = onPrimaryFixedVariant,
+            secondaryFixed = secondaryFixed,
+            secondaryFixedDim = secondaryFixedDim,
+            onSecondaryFixed = onSecondaryFixed,
+            onSecondaryFixedVariant = onSecondaryFixedVariant,
+            tertiaryFixed = tertiaryFixed,
+            tertiaryFixedDim = tertiaryFixedDim,
+            onTertiaryFixed = onTertiaryFixed,
+            onTertiaryFixedVariant = onTertiaryFixedVariant
         )
     } else {
         val bg = neutralRamp.tone(96)
@@ -624,6 +741,19 @@ private fun buildTonalColorScheme(
         val errorContainer = errorRamp.tone(92)
         val onErrorContainer = ColorMath.ensureContrast(errorRamp.tone(20), errorContainer, minTextContrast, preferLighter = false)
 
+        val primaryFixed = primaryRamp.tone(90)
+        val primaryFixedDim = primaryRamp.tone(80)
+        val onPrimaryFixed = ColorMath.ensureContrast(primaryRamp.tone(10), primaryFixed, minTextContrast, preferLighter = false)
+        val onPrimaryFixedVariant = ColorMath.ensureContrast(primaryRamp.tone(30), primaryFixedDim, minTextContrast, preferLighter = false)
+        val secondaryFixed = secondaryRamp.tone(90)
+        val secondaryFixedDim = secondaryRamp.tone(80)
+        val onSecondaryFixed = ColorMath.ensureContrast(secondaryRamp.tone(10), secondaryFixed, minTextContrast, preferLighter = false)
+        val onSecondaryFixedVariant = ColorMath.ensureContrast(secondaryRamp.tone(30), secondaryFixedDim, minTextContrast, preferLighter = false)
+        val tertiaryFixed = tertiaryRamp.tone(90)
+        val tertiaryFixedDim = tertiaryRamp.tone(80)
+        val onTertiaryFixed = ColorMath.ensureContrast(tertiaryRamp.tone(10), tertiaryFixed, minTextContrast, preferLighter = false)
+        val onTertiaryFixedVariant = ColorMath.ensureContrast(tertiaryRamp.tone(30), tertiaryFixedDim, minTextContrast, preferLighter = false)
+
         lightColorScheme(
             primary = primary,
             onPrimary = onPrimary,
@@ -660,7 +790,19 @@ private fun buildTonalColorScheme(
             surfaceContainerLow = surfLow,
             surfaceContainer = surfContainer,
             surfaceContainerHigh = surfHigh,
-            surfaceContainerHighest = surfHighest
+            surfaceContainerHighest = surfHighest,
+            primaryFixed = primaryFixed,
+            primaryFixedDim = primaryFixedDim,
+            onPrimaryFixed = onPrimaryFixed,
+            onPrimaryFixedVariant = onPrimaryFixedVariant,
+            secondaryFixed = secondaryFixed,
+            secondaryFixedDim = secondaryFixedDim,
+            onSecondaryFixed = onSecondaryFixed,
+            onSecondaryFixedVariant = onSecondaryFixedVariant,
+            tertiaryFixed = tertiaryFixed,
+            tertiaryFixedDim = tertiaryFixedDim,
+            onTertiaryFixed = onTertiaryFixed,
+            onTertiaryFixedVariant = onTertiaryFixedVariant
         )
     }
 }
@@ -1133,7 +1275,7 @@ val LocalLauncherPalette = staticCompositionLocalOf {
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MinimalLauncherTheme(
     themeMode: ThemeModeOption = ThemeModeOption.DARK,
@@ -1143,6 +1285,8 @@ fun MinimalLauncherTheme(
     themeAccent: ThemeAccentOption = ThemeAccentOption.AUTO,
     themeContrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
     themeSurfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
+    themeMotionStyle: ThemeMotionStyleOption = ThemeMotionStyleOption.EXPRESSIVE,
+    themeFontStyle: ThemeFontStyleOption = ThemeFontStyleOption.SYSTEM,
     surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
     widgetBlurEnabled: Boolean = false,
     widgetBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP,
@@ -1332,9 +1476,17 @@ fun MinimalLauncherTheme(
             previousBlurBackdrop = oldBackdrop
             widgetBlurBackdrop = loaded
             blurCrossfade.snapTo(0f)
+            val reduceMotionNow = runCatching {
+                Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+            }.getOrDefault(false)
+            val crossfadeMotion = if (reduceMotionNow || themeMotionStyle == ThemeMotionStyleOption.STANDARD) {
+                MotionScheme.standard()
+            } else {
+                MotionScheme.expressive()
+            }
             blurCrossfade.animateTo(
                 targetValue = 1f,
-                animationSpec = MotionScheme.expressive().slowEffectsSpec()
+                animationSpec = crossfadeMotion.slowEffectsSpec()
             )
             previousBlurBackdrop = null
         } else {
@@ -1357,6 +1509,27 @@ fun MinimalLauncherTheme(
         NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
     )
     val dynamicShapes = remember(safeCornerRadiusDp) { buildLauncherShapes(safeCornerRadiusDp) }
+    val dynamicTypography = remember(themeFontStyle) { buildLauncherTypography(themeFontStyle) }
+    val systemReducedMotion = remember(context, refreshTick) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
+    }
+    val activeMotionScheme = remember(themeMotionStyle, systemReducedMotion) {
+        if (systemReducedMotion || themeMotionStyle == ThemeMotionStyleOption.STANDARD) {
+            MotionScheme.standard()
+        } else {
+            MotionScheme.expressive()
+        }
+    }
+    val rippleConfiguration = remember(palette.primary, palette.isDark, palette.isTransparentTheme) {
+        val rippleColor = if (palette.isTransparentTheme && palette.isDark) {
+            ColorMath.mixOklab(Color.White, palette.primary, 0.35f)
+        } else {
+            palette.primary
+        }
+        RippleConfiguration(color = rippleColor)
+    }
     val resolvedColorScheme = remember(colorScheme, palette) {
         if (palette.isTransparentTheme) {
             colorScheme.copy(
@@ -1381,15 +1554,16 @@ fun MinimalLauncherTheme(
         LocalLauncherPalette provides palette,
         LocalLauncherCornerRadiusDp provides safeCornerRadiusDp,
         LocalLauncherIconShape provides iconShape,
+        LocalRippleConfiguration provides rippleConfiguration,
         LocalWallpaperBlurBackdrop provides widgetBlurBackdrop,
         LocalWallpaperBlurRenderState provides blurRenderState,
         LocalWallpaperBlurStatus provides widgetBlurStatus
     ) {
         MaterialExpressiveTheme(
             colorScheme = resolvedColorScheme,
-            motionScheme = MotionScheme.expressive(),
+            motionScheme = activeMotionScheme,
             shapes = dynamicShapes,
-            typography = LauncherTypography,
+            typography = dynamicTypography,
             content = content
         )
     }

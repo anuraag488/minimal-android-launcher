@@ -53,6 +53,8 @@ import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeSurfaceTintOption
+import com.anu.launcher.model.ThemeMotionStyleOption
+import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
@@ -1723,6 +1725,14 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(themeSurfaceTint = tint)) }
     }
 
+    fun setThemeMotionStyle(motionStyle: ThemeMotionStyleOption) {
+        update { it.copy(settings = it.settings.copy(themeMotionStyle = motionStyle)) }
+    }
+
+    fun setThemeFontStyle(fontStyle: ThemeFontStyleOption) {
+        update { it.copy(settings = it.settings.copy(themeFontStyle = fontStyle)) }
+    }
+
     fun setSurfaceOpacityPercent(percent: Int) {
         val clamped = percent.coerceIn(
             ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
@@ -2181,6 +2191,8 @@ class LauncherStateHolder(
                     themeAccent = defaults.themeAccent,
                     themeContrast = defaults.themeContrast,
                     themeSurfaceTint = defaults.themeSurfaceTint,
+                    themeMotionStyle = defaults.themeMotionStyle,
+                    themeFontStyle = defaults.themeFontStyle,
                     surfaceOpacityPercent = defaults.surfaceOpacityPercent,
                     glassBlurRadiusDp = defaults.glassBlurRadiusDp,
                     notificationCornerRadiusDp = defaults.notificationCornerRadiusDp,

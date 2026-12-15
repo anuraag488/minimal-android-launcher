@@ -32,16 +32,20 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +64,8 @@ import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeSurfaceTintOption
+import com.anu.launcher.model.ThemeMotionStyleOption
+import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.ui.theme.ColorMath
 import com.anu.launcher.ui.theme.LocalWallpaperBlurBackdrop
@@ -70,8 +76,10 @@ import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.model.WeatherProviderOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.fontFamilyForStyle
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import kotlin.math.roundToInt
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -383,6 +391,7 @@ internal fun GridStepperRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingSliderRow(
     title: String,
@@ -397,6 +406,28 @@ internal fun SettingSliderRow(
     val palette = LocalLauncherPalette.current
     val safeStep = step.coerceAtLeast(1)
     val totalSteps = (((max - min) / safeStep) - 1).coerceAtLeast(0)
+    val clampedInitial = value.coerceIn(min, max)
+    val sliderState = remember(min, max, totalSteps) {
+        SliderState(
+            value = clampedInitial.toFloat(),
+            steps = totalSteps,
+            valueRange = min.toFloat()..max.toFloat()
+        )
+    }
+    LaunchedEffect(clampedInitial) {
+        if (abs(sliderState.value - clampedInitial.toFloat()) >= safeStep * 0.5f) {
+            sliderState.value = clampedInitial.toFloat()
+        }
+    }
+    LaunchedEffect(sliderState, min, max, safeStep) {
+        snapshotFlow { sliderState.value }.collect { raw ->
+            val snapped = min + (((raw - min) / safeStep).roundToInt() * safeStep)
+            val clamped = snapped.coerceIn(min, max)
+            if (clamped != value) {
+                onValueChange(clamped)
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -436,16 +467,7 @@ internal fun SettingSliderRow(
             }
         }
         Slider(
-            value = value.coerceIn(min, max).toFloat(),
-            onValueChange = { raw ->
-                val snapped = min + (((raw - min) / safeStep).roundToInt() * safeStep)
-                val clamped = snapped.coerceIn(min, max)
-                if (clamped != value) {
-                    onValueChange(clamped)
-                }
-            },
-            valueRange = min.toFloat()..max.toFloat(),
-            steps = totalSteps,
+            state = sliderState,
             colors = SliderDefaults.colors(
                 thumbColor = palette.primary,
                 activeTrackColor = palette.primary,
@@ -498,11 +520,14 @@ internal fun SettingToggleRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun IconShapePickerGrid(
     selectedShape: IconShapeOption,
     onSelectShape: (IconShapeOption) -> Unit
 ) {
+    val palette = LocalLauncherPalette.current
+    val baseRadius = LocalLauncherCornerRadiusDp.current
     val rows = remember { IconShapeOption.entries.chunked(3) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         rows.forEach { rowShapes ->
@@ -513,15 +538,37 @@ internal fun IconShapePickerGrid(
                 rowShapes.forEach { option ->
                     val isSelected = option == selectedShape
                     val previewShape = remember(option) { iconComposeShape(option) }
+                    val tileRadius by animateDpAsState(
+                        targetValue = if (baseRadius == 0) {
+                            0.dp
+                        } else if (isSelected) {
+                            (baseRadius * 0.9f).roundToInt().coerceIn(8, 22).dp
+                        } else {
+                            (baseRadius * 0.55f).roundToInt().coerceIn(4, 14).dp
+                        },
+                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                        label = "icon_shape_tile_radius"
+                    )
+                    val tileBg by animateColorAsState(
+                        targetValue = if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle,
+                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        label = "icon_shape_tile_bg"
+                    )
+                    val tileBorder by animateColorAsState(
+                        targetValue = if (isSelected) palette.primary else palette.borderSubtle,
+                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        label = "icon_shape_tile_border"
+                    )
+                    val tileShape = RoundedCornerShape(tileRadius)
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isSelected) LocalLauncherPalette.current.primaryContainer else LocalLauncherPalette.current.cardSurfaceSubtle)
+                            .clip(tileShape)
+                            .background(tileBg)
                             .border(
                                 width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) LocalLauncherPalette.current.primary else LocalLauncherPalette.current.borderSubtle,
-                                shape = RoundedCornerShape(14.dp)
+                                color = tileBorder,
+                                shape = tileShape
                             )
                             .clickable { onSelectShape(option) }
                             .padding(vertical = 10.dp, horizontal = 6.dp),
@@ -719,6 +766,91 @@ internal fun ThemeSurfaceTintPickerRow(
                 horizontalPadding = 4.dp,
                 modifier = Modifier.weight(1f)
             )
+        }
+    }
+}
+
+@Composable
+internal fun ThemeMotionStylePickerRow(
+    selectedMotionStyle: ThemeMotionStyleOption,
+    onSelectMotionStyle: (ThemeMotionStyleOption) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ThemeMotionStyleOption.entries.forEach { option ->
+            ExpressiveOptionChip(
+                label = option.label,
+                selected = option == selectedMotionStyle,
+                onClick = { onSelectMotionStyle(option) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ThemeFontStylePickerRow(
+    selectedFontStyle: ThemeFontStyleOption,
+    onSelectFontStyle: (ThemeFontStyleOption) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val baseRadius = LocalLauncherCornerRadiusDp.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        ThemeFontStyleOption.entries.forEach { option ->
+            val isSelected = option == selectedFontStyle
+            val chipRadius by animateDpAsState(
+                targetValue = if (baseRadius == 0) {
+                    0.dp
+                } else if (isSelected) {
+                    (baseRadius * 0.9f).roundToInt().coerceIn(8, 22).dp
+                } else {
+                    (baseRadius * 0.52f).roundToInt().coerceIn(4, 13).dp
+                },
+                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                label = "font_chip_radius"
+            )
+            val chipBg by animateColorAsState(
+                targetValue = if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle,
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                label = "font_chip_bg"
+            )
+            val chipBorder by animateColorAsState(
+                targetValue = if (isSelected) palette.primary else palette.borderSubtle,
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                label = "font_chip_border"
+            )
+            val chipShape = RoundedCornerShape(chipRadius)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(chipShape)
+                    .background(chipBg)
+                    .border(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = chipBorder,
+                        shape = chipShape
+                    )
+                    .clickable { onSelectFontStyle(option) }
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = option.label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = fontFamilyForStyle(option)
+                    ),
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

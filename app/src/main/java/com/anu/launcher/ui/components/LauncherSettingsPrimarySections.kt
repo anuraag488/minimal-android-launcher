@@ -293,6 +293,42 @@ internal fun ThemeAndSystemBarsSettingsSection(
             onSelectTint = { stateHolder.setThemeSurfaceTint(it) }
         )
 
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "Motion style",
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.textPrimary
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Expressive uses spring physics; automatically switches to calm Standard when system animations are disabled",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textMuted
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        ThemeMotionStylePickerRow(
+            selectedMotionStyle = settings.themeMotionStyle,
+            onSelectMotionStyle = { stateHolder.setThemeMotionStyle(it) }
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "Font style",
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.textPrimary
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Applies across Home, App Drawer, Folders, Smart Hub & Dialogs with M3 Expressive emphasized headings",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textMuted
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        ThemeFontStylePickerRow(
+            selectedFontStyle = settings.themeFontStyle,
+            onSelectFontStyle = { stateHolder.setThemeFontStyle(it) }
+        )
+
         SettingsGroupSubheader("Surfaces & Corners")
         SettingSliderRow(
             title = if (settings.themeMode == ThemeModeOption.TRANSPARENT) "Glass frost density" else "Surface opacity",
