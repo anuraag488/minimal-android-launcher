@@ -100,8 +100,8 @@ internal fun BoxScope.LauncherDragChromeOverlay(
 
     if (drag.hasEnteredDragMode && (isHomeItemDrag || isFolderToHomeDrag || isDrawerToHomeDrag)) {
         val pageCount = launcherState.pages.size
-        val canAddLeft = pageCount < 8 && launcherState.pages.firstOrNull()?.items?.isNotEmpty() == true
-        val canAddRight = pageCount < 8 && launcherState.pages.lastOrNull()?.items?.isNotEmpty() == true
+        val canAddLeft = pageCount < HomeGridConfig.MAX_PAGES && launcherState.pages.firstOrNull()?.items?.isNotEmpty() == true
+        val canAddRight = pageCount < HomeGridConfig.MAX_PAGES && launcherState.pages.lastOrNull()?.items?.isNotEmpty() == true
 
         Column(
             modifier = Modifier

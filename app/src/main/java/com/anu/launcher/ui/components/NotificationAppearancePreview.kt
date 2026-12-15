@@ -88,6 +88,14 @@ private data class NotificationPreviewBitmaps(
     val checkActionIcon: ImageBitmap
 )
 
+@Volatile
+private var cachedNotificationPreviewBitmaps: NotificationPreviewBitmaps? = null
+
+private fun getOrBuildPreviewBitmaps(): NotificationPreviewBitmaps {
+    cachedNotificationPreviewBitmaps?.let { return it }
+    return buildPreviewBitmaps().also { cachedNotificationPreviewBitmaps = it }
+}
+
 private fun buildPreviewBitmaps(): NotificationPreviewBitmaps {
     fun makeAppIcon(topColor: Int, bottomColor: Int, drawAccent: (Canvas, Paint) -> Unit): ImageBitmap {
         val bmp = Bitmap.createBitmap(72, 72, Bitmap.Config.ARGB_8888)
@@ -309,7 +317,7 @@ internal fun NotificationAppearanceLivePreviewCard(
             PendingIntent.FLAG_IMMUTABLE
         )
     }
-    val bitmaps = remember { buildPreviewBitmaps() }
+    val bitmaps = remember { getOrBuildPreviewBitmaps() }
     val previewBaseTime = remember { System.currentTimeMillis() }
 
     val richSample = remember(bitmaps, previewBaseTime, previewDummyIntent) {

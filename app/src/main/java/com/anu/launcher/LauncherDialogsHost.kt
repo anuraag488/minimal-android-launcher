@@ -778,6 +778,18 @@ private fun LauncherNotificationDialogsHost(
 ) {
     val context = LocalContext.current
     val launcherState = stateHolder.state
+    val handleSnoozeNotification: (String, Int) -> Unit = { key, mins ->
+        val targetNotif = allActiveNotifications.firstOrNull { it.key == key }
+        val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
+        if (ok) {
+            if (targetNotif != null) {
+                NotificationSnoozeStore.recordSnooze(targetNotif, mins, context)
+            }
+            callbacks.onShowToast("Snoozed for ${NotificationWidgetConfig.formatSnoozeLabel(mins)}")
+        } else {
+            callbacks.onShowToast("Unable to snooze notification")
+        }
+    }
 
     ui.appNotificationDialogTarget?.let { targetApp ->
         val appNotifications = remember(visibleNotifications, targetApp.packageName) {
@@ -816,18 +828,7 @@ private fun LauncherNotificationDialogsHost(
             onTriggerAction = callbacks.onTriggerNotificationAction,
             onSendDirectReply = callbacks.onSendDirectReply,
             onDismissNotification = { key -> NotificationHub.dismiss(key) },
-            onSnoozeNotification = { key, mins ->
-                val targetNotif = allActiveNotifications.firstOrNull { it.key == key }
-                val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
-                if (ok) {
-                    if (targetNotif != null) {
-                        NotificationSnoozeStore.recordSnooze(targetNotif, mins, context)
-                    }
-                    callbacks.onShowToast("Snoozed for ${NotificationWidgetConfig.formatSnoozeLabel(mins)}")
-                } else {
-                    callbacks.onShowToast("Unable to snooze notification")
-                }
-            },
+            onSnoozeNotification = handleSnoozeNotification,
             onClearAllForApp = {
                 appNotifications
                     .filter { it.isClearable && !it.isMedia && !it.isOngoing }
@@ -859,6 +860,7 @@ private fun LauncherNotificationDialogsHost(
                 callbacks.onOpenNotificationAccessSettings()
             },
             onOpenNotification = { notif ->
+                NotificationUiRuntimeStore.markNotificationsSeen(listOf(notif))
                 ui.isAllNotificationsDialogOpen = false
                 ui.openFolderTarget = null
                 ui.isDrawerOpen = false
@@ -868,18 +870,7 @@ private fun LauncherNotificationDialogsHost(
             onTriggerAction = callbacks.onTriggerNotificationAction,
             onSendDirectReply = callbacks.onSendDirectReply,
             onDismissNotification = { key -> NotificationHub.dismiss(key) },
-            onSnoozeNotification = { key, mins ->
-                val targetNotif = allActiveNotifications.firstOrNull { it.key == key }
-                val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
-                if (ok) {
-                    if (targetNotif != null) {
-                        NotificationSnoozeStore.recordSnooze(targetNotif, mins, context)
-                    }
-                    callbacks.onShowToast("Snoozed for ${NotificationWidgetConfig.formatSnoozeLabel(mins)}")
-                } else {
-                    callbacks.onShowToast("Unable to snooze notification")
-                }
-            },
+            onSnoozeNotification = handleSnoozeNotification,
             onClearAllClearable = { NotificationHub.clearAllClearable() },
             onCreateRuleFromNotification = { notif ->
                 ui.isAllNotificationsDialogOpen = false

@@ -733,9 +733,9 @@ fun DrawerItemPickerDialog(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                if (!entry.subtitle.isNullOrBlank()) {
+                                entry.subtitle?.takeIf { it.isNotBlank() }?.let { sub ->
                                     Text(
-                                        text = entry.subtitle!!,
+                                        text = sub,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = palette.textMuted,
                                         maxLines = 1,
@@ -755,10 +755,10 @@ fun DrawerItemPickerDialog(
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
-                            if (!entry.alreadyPlacedLabel.isNullOrBlank()) {
+                            entry.alreadyPlacedLabel?.takeIf { it.isNotBlank() }?.let { placedLbl ->
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = entry.alreadyPlacedLabel!!,
+                                    text = placedLbl,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.textMuted,
                                     modifier = Modifier

@@ -1089,7 +1089,7 @@ private fun QuickHubCompactChipItem(
     val shortcutTile = tile as? QuickHubTileItem.ShortcutTile
     val hasShortcutOwner = shortcutTile != null && !LauncherBuiltinShortcuts.isBuiltin(shortcutTile.shortcut)
     val shortcutOwnerIcon = if (hasShortcutOwner) {
-        bridge.appIconByPackage[shortcutTile!!.shortcut.packageName]
+        shortcutTile?.let { bridge.appIconByPackage[it.shortcut.packageName] }
     } else {
         null
     }

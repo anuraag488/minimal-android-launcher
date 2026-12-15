@@ -22,6 +22,7 @@ object HomeGridConfig {
     const val MIN_DRAWER_COLUMNS = 3
     const val MAX_DRAWER_COLUMNS = 6
 
+    const val MAX_PAGES = 8
     const val MAX_SCROLLABLE_ROWS = 40
     const val MAX_SCROLLABLE_SUB_ROWS = MAX_SCROLLABLE_ROWS * SUBGRID_SCALE
 

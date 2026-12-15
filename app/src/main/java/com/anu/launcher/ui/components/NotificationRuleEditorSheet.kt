@@ -653,6 +653,25 @@ fun NotificationRuleEditorSheetDialog(
                     }
                 }
 
+                val titleRegexError = remember(titleMatchMode, titlePattern) {
+                    if (titleMatchMode == NotificationTextMatchMode.REGEX && titlePattern.trim().isNotEmpty()) {
+                        runCatching { Regex(titlePattern.trim(), RegexOption.IGNORE_CASE); null }
+                            .getOrElse { it.message?.substringBefore('
+') ?: "Invalid regular expression" }
+                    } else {
+                        null
+                    }
+                }
+                val textRegexError = remember(textMatchMode, textPattern) {
+                    if (textMatchMode == NotificationTextMatchMode.REGEX && textPattern.trim().isNotEmpty()) {
+                        runCatching { Regex(textPattern.trim(), RegexOption.IGNORE_CASE); null }
+                            .getOrElse { it.message?.substringBefore('
+') ?: "Invalid regular expression" }
+                    } else {
+                        null
+                    }
+                }
+
                 Text(
                     text = "Title filter",
                     style = MaterialTheme.typography.labelMedium,
@@ -669,6 +688,10 @@ fun NotificationRuleEditorSheetDialog(
                         value = titlePattern,
                         onValueChange = { titlePattern = it },
                         label = { Text("Title ${titleMatchMode.label.lowercase()}") },
+                        isError = titleRegexError != null,
+                        supportingText = titleRegexError?.let { err ->
+                            { Text(err, color = palette.danger, style = MaterialTheme.typography.labelSmall) }
+                        },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -690,6 +713,10 @@ fun NotificationRuleEditorSheetDialog(
                         value = textPattern,
                         onValueChange = { textPattern = it },
                         label = { Text("Body ${textMatchMode.label.lowercase()}") },
+                        isError = textRegexError != null,
+                        supportingText = textRegexError?.let { err ->
+                            { Text(err, color = palette.danger, style = MaterialTheme.typography.labelSmall) }
+                        },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -999,7 +1026,18 @@ fun NotificationRuleEditorSheetDialog(
                     Text(stringResource(R.string.cancel))
                 }
                 Spacer(modifier = Modifier.width(6.dp))
-                val canSaveRule = draftRule.hasAnyAction && !((actionAutoDismiss || actionSnooze) && !draftRule.hasAnyCondition)
+                val hasInvalidRegex = remember(titleMatchMode, titlePattern, textMatchMode, textPattern) {
+                    val badTitle = titleMatchMode == NotificationTextMatchMode.REGEX &&
+                        titlePattern.trim().isNotEmpty() &&
+                        runCatching { Regex(titlePattern.trim(), RegexOption.IGNORE_CASE) }.isFailure
+                    val badText = textMatchMode == NotificationTextMatchMode.REGEX &&
+                        textPattern.trim().isNotEmpty() &&
+                        runCatching { Regex(textPattern.trim(), RegexOption.IGNORE_CASE) }.isFailure
+                    badTitle || badText
+                }
+                val canSaveRule = draftRule.hasAnyAction &&
+                    !hasInvalidRegex &&
+                    !((actionAutoDismiss || actionSnooze) && !draftRule.hasAnyCondition)
                 TextButton(
                     enabled = canSaveRule,
                     onClick = { onSave(draftRule) }

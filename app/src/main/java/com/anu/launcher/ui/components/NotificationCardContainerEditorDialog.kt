@@ -131,7 +131,9 @@ fun NotificationCardContainerEditorDialog(
 
     val resolvedTitle = title.trim().ifEmpty {
         if (selectedSources == listOf(NotificationCardContainerSource.FOLDER_CONTENTS) && selectedSourceFolderIds.isNotEmpty()) {
-            val names = selectedSourceFolderIds.mapNotNull { launcherState.folders[it]?.name }
+            val names = selectedSourceFolderIds.mapNotNull { fid ->
+                launcherState.resolveFolder(fid, appsByKey.keys, notifiedAppKeys = notifiedAppKeys)?.name
+            }
             names.take(2).joinToString(" & ").ifEmpty { "Folder contents" }
         } else {
             selectedSources.joinToString(" & ") { it.label }.ifEmpty { "Quick Items" }
@@ -361,7 +363,7 @@ fun NotificationCardContainerEditorDialog(
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     selectedSourceFolderIds.forEachIndexed { idx, fid ->
-                                        val f = launcherState.folders[fid]
+                                        val f = launcherState.resolveFolder(fid, appsByKey.keys, notifiedAppKeys = notifiedAppKeys)
                                         val fname = f?.name ?: fid
                                         Row(
                                             modifier = Modifier
@@ -723,7 +725,7 @@ fun NotificationCardContainerEditorDialog(
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
                                         }
-                                        tok.startsWith("folder:") -> launcherState.folders[tok.removePrefix("folder:")]?.let { f ->
+                                        tok.startsWith("folder:") -> launcherState.resolveFolder(tok.removePrefix("folder:"), appsByKey.keys, notifiedAppKeys = notifiedAppKeys)?.let { f ->
                                             FolderPreviewIcon(
                                                 folder = f,
                                                 appsByKey = appsByKey,
@@ -1650,7 +1652,7 @@ private fun ContainerTokenSmallIcon(
             )
             Spacer(modifier = Modifier.width(8.dp))
         }
-        token.startsWith("folder:") -> launcherState.folders[token.removePrefix("folder:")]?.let { f ->
+        token.startsWith("folder:") -> launcherState.resolveFolder(token.removePrefix("folder:"), appsByKey.keys, notifiedAppKeys = LocalNotifiedAppKeys.current)?.let { f ->
             FolderPreviewIcon(
                 folder = f,
                 appsByKey = appsByKey,

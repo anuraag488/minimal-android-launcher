@@ -215,12 +215,13 @@ internal fun LauncherDataEffects(
             return@LaunchedEffect
         }
 
+        val existingDeferred = activeWeatherDeferred
         val reuseInFlight = !isManualRefresh &&
             !isConfigChanged &&
-            activeWeatherDeferred?.isActive == true &&
+            existingDeferred?.isActive == true &&
             activeWeatherKey == configKey
-        val weatherDeferred = if (reuseInFlight) {
-            activeWeatherDeferred!!
+        val weatherDeferred = if (reuseInFlight && existingDeferred != null) {
+            existingDeferred
         } else {
             activeWeatherDeferred?.cancel()
             val fetchToken = activeWeatherToken + 1L

@@ -999,7 +999,7 @@ fun HomeBackgroundMenuDialog(
                     onDismiss()
                     onAddFolder()
                 }
-                if (pageCount < 8) {
+                if (pageCount < com.anu.launcher.model.HomeGridConfig.MAX_PAGES) {
                     ActionMenuRow(R.drawable.ic_page_add, "Add page to left") {
                         onDismiss()
                         onAddPageLeft()

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.LauncherState
@@ -120,7 +121,7 @@ fun HomePagesOverviewOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (!isEditLocked && pages.size < 8) {
+                    if (!isEditLocked && pages.size < HomeGridConfig.MAX_PAGES) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
@@ -339,7 +340,12 @@ private fun PageOverviewCard(
                                 }
                             }
                             is HomeItem.FolderRef -> {
-                                val folder = state.folders[item.folderId]
+                                val notifiedAppKeys = LocalNotifiedAppKeys.current
+                                val folder = state.resolveFolder(
+                                    folderId = item.folderId,
+                                    availableAppKeys = appsByKey.keys,
+                                    notifiedAppKeys = notifiedAppKeys
+                                )
                                 val iconSz = minOf(w, h) * 0.76f
                                 if (folder != null) {
                                     FolderPreviewIcon(

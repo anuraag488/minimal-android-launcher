@@ -510,7 +510,7 @@ fun NotificationCardContainersSheetDialog(
                         }
 
                         SmartHubSectionKeys.containerIdFrom(token) != null -> {
-                            val cid = SmartHubSectionKeys.containerIdFrom(token)!!
+                            val cid = SmartHubSectionKeys.containerIdFrom(token).orEmpty()
                             val container = containersById[cid]
                             if (container != null) {
                                 Column(
@@ -676,7 +676,7 @@ fun NotificationCardContainersSheetDialog(
                         }
 
                         SmartHubSectionKeys.widgetIdFrom(token) != null -> {
-                            val wid = SmartHubSectionKeys.widgetIdFrom(token)!!
+                            val wid = SmartHubSectionKeys.widgetIdFrom(token).orEmpty()
                             val hw = widgetsById[wid]
                             if (hw != null) {
                                 Column(

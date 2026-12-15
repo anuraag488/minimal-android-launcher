@@ -1288,7 +1288,7 @@ internal fun DrawerAzPadOverlay(
                             Text(
                                 text = when {
                                     isAllHovered -> "All apps"
-                                    isLetterHovered -> hoveredLabel!!
+                                    isLetterHovered -> hoveredLabel.orEmpty()
                                     clampedWidthPct <= 75 -> "Slide letters • Outside = all"
                                     else -> "Slide over letters • Outside for all"
                                 },

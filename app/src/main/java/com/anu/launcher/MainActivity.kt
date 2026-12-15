@@ -136,15 +136,19 @@ class MainActivity : ComponentActivity() {
     private val createShortcutLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
+        val fallbackPackage = pendingCreateShortcutPackage
+        val destination = pendingCreateShortcutDestination
+        pendingCreateShortcutPackage = ""
+        pendingCreateShortcutDestination = PinDestination.DrawerTarget
         val data = result.data
         if (result.resultCode == RESULT_OK && data != null) {
             val pinned = AppRepository.buildPinnedShortcutFromCreateResult(
                 context = this,
                 resultData = data,
-                fallbackPackage = pendingCreateShortcutPackage
+                fallbackPackage = fallbackPackage
             )
             if (pinned != null) {
-                when (val dest = pendingCreateShortcutDestination) {
+                when (val dest = destination) {
                     is PinDestination.HomePageTarget -> {
                         stateHolder.addPinnedShortcutToHome(pinned, dest.pageIndex)
                         showToast("Shortcut '${pinned.label}' added to Home")
@@ -195,31 +199,27 @@ class MainActivity : ComponentActivity() {
         val includeApiKeys = pendingBackupIncludeApiKeys
         pendingBackupIncludeApiKeys = false
         if (uri == null) return@registerForActivityResult
-        val jsonResult = runCatching {
-            stateHolder.exportBackupJson(
-                resolveProvider = { widgetId ->
-                    appWidgetManager.getAppWidgetInfo(widgetId)?.provider?.flattenToString()
-                },
-                includeApiKeys = includeApiKeys
-            )
-        }
-        val json = jsonResult.getOrElse { err ->
-            LauncherLogger.e(ERROR_TAG, "Backup serialization failed", err)
-            showToast("Backup failed: ${err.localizedMessage ?: "unknown error"}")
-            return@registerForActivityResult
-        }
+        val stateSnapshot = stateHolder.state
         showToast("Saving backup…")
         Thread({
-            val writeResult = runCatching {
+            val exportResult = runCatching {
+                val json = stateHolder.exportBackupJsonSnapshot(
+                    snapshot = stateSnapshot,
+                    resolveProvider = { widgetId ->
+                        appWidgetManager.getAppWidgetInfo(widgetId)?.provider?.flattenToString()
+                    },
+                    includeApiKeys = includeApiKeys
+                )
                 contentResolver.openOutputStream(uri)?.use { out ->
                     out.write(json.toByteArray(Charsets.UTF_8))
                     out.flush()
                 } ?: error("Could not open destination file")
+                json.length
             }
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
-                writeResult.onSuccess {
-                    LauncherLogger.i(ERROR_TAG, "Backup exported (${json.length} chars, includeApiKeys=$includeApiKeys)")
+                exportResult.onSuccess { charCount ->
+                    LauncherLogger.i(ERROR_TAG, "Backup exported ($charCount chars, includeApiKeys=$includeApiKeys)")
                     showToast(
                         if (includeApiKeys) "Backup saved (API keys included)"
                         else "Backup saved (API keys excluded)"
@@ -236,46 +236,45 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@registerForActivityResult
+        val currentSnapshot = stateHolder.state
         showToast("Restoring backup…")
         Thread({
-            val readResult = runCatching {
-                contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            val prepareResult = runCatching {
+                val rawJson = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                     ?: error("Could not read selected file")
+                val installedProviders = runCatching {
+                    appWidgetManager.installedProviders
+                        .map { it.provider.flattenToString() }
+                        .toSet()
+                }.getOrDefault(emptySet())
+                stateHolder.prepareBackupRestore(
+                    rawJson = rawJson,
+                    currentSnapshot = currentSnapshot,
+                    isWidgetBound = { widgetId -> appWidgetManager.getAppWidgetInfo(widgetId) != null },
+                    isProviderInstalled = { comp -> comp in installedProviders }
+                ).getOrThrow()
             }
-            val installedProviders = runCatching {
-                appWidgetManager.installedProviders
-                    .map { it.provider.flattenToString() }
-                    .toSet()
-            }.getOrDefault(emptySet())
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
-                readResult.onSuccess { rawJson ->
-                    stateHolder.restoreFromBackupJson(
-                        rawJson = rawJson,
-                        isWidgetBound = { widgetId -> appWidgetManager.getAppWidgetInfo(widgetId) != null },
-                        isProviderInstalled = { comp -> comp in installedProviders }
-                    ).onSuccess { summary ->
-                        LauncherLogger.i(
-                            ERROR_TAG,
-                            "Backup restored: pages=${summary.pageCount} folders=${summary.folderCount} needRebind=${summary.widgetsNeedRebind} skipped=${summary.skippedUnavailableWidgets}"
-                        )
-                        val notes = buildList {
-                            if (summary.widgetsNeedRebind > 0) {
-                                add("${summary.widgetsNeedRebind} widget(s) ready to tap-to-restore")
-                            }
-                            if (summary.skippedUnavailableWidgets > 0) {
-                                add("${summary.skippedUnavailableWidgets} unavailable widget(s) skipped")
-                            }
+                prepareResult.onSuccess { prepared ->
+                    val summary = stateHolder.applyPreparedRestore(prepared)
+                    LauncherLogger.i(
+                        ERROR_TAG,
+                        "Backup restored: pages=${summary.pageCount} folders=${summary.folderCount} needRebind=${summary.widgetsNeedRebind} skipped=${summary.skippedUnavailableWidgets}"
+                    )
+                    val notes = buildList {
+                        if (summary.widgetsNeedRebind > 0) {
+                            add("${summary.widgetsNeedRebind} widget(s) ready to tap-to-restore")
                         }
-                        val suffix = if (notes.isEmpty()) "" else " (${notes.joinToString(", ")})"
-                        showToast("Restored ${summary.pageCount} page(s), ${summary.folderCount} folder(s)$suffix")
-                    }.onFailure { err ->
-                        LauncherLogger.e(ERROR_TAG, "Backup restore failed during parse/apply", err)
-                        showToast("Restore failed: ${err.localizedMessage ?: "invalid backup"}")
+                        if (summary.skippedUnavailableWidgets > 0) {
+                            add("${summary.skippedUnavailableWidgets} unavailable widget(s) skipped")
+                        }
                     }
+                    val suffix = if (notes.isEmpty()) "" else " (${notes.joinToString(", ")})"
+                    showToast("Restored ${summary.pageCount} page(s), ${summary.folderCount} folder(s)$suffix")
                 }.onFailure { err ->
-                    LauncherLogger.e(ERROR_TAG, "Backup restore failed reading selected document", err)
-                    showToast("Restore failed: ${err.localizedMessage ?: "unable to open file"}")
+                    LauncherLogger.e(ERROR_TAG, "Backup restore failed", err)
+                    showToast("Restore failed: ${err.localizedMessage ?: "invalid backup"}")
                 }
             }
         }, "BackupImport").start()
@@ -704,7 +703,7 @@ class MainActivity : ComponentActivity() {
                 appWidgetId,
                 0,
                 REQUEST_RECONFIGURE_WIDGET,
-                null
+                PendingIntentCompat.buildBackgroundStartOptions()
             )
         }.onFailure { err ->
             LauncherLogger.e(ERROR_TAG, "Failed to open widget settings for widgetId=$appWidgetId", err)
@@ -795,7 +794,7 @@ class MainActivity : ComponentActivity() {
                     widgetId,
                     0,
                     REQUEST_CONFIGURE_WIDGET,
-                    null
+                    PendingIntentCompat.buildBackgroundStartOptions()
                 )
             }.onFailure { err ->
                 LauncherLogger.w(ERROR_TAG, "Widget configure activity failed for $providerComp; committing widget anyway", err)

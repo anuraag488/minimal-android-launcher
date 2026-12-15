@@ -240,30 +240,54 @@ class LauncherStateHolder(
     // Backup & Restore (keeps unbound widgets as tap-to-restore placeholders if provider is installed)
     // -----------------------------------------------------------------------
 
+    fun exportBackupJsonSnapshot(
+        snapshot: LauncherState,
+        resolveProvider: (Int) -> String?,
+        includeApiKeys: Boolean = false
+    ): String = storage.exportBackupJson(snapshot, resolveProvider, includeApiKeys = includeApiKeys)
+
     fun exportBackupJson(
         resolveProvider: (Int) -> String?,
         includeApiKeys: Boolean = false
-    ): String = storage.exportBackupJson(state, resolveProvider, includeApiKeys = includeApiKeys)
+    ): String = exportBackupJsonSnapshot(state, resolveProvider, includeApiKeys = includeApiKeys)
+
+    internal fun prepareBackupRestore(
+        rawJson: String,
+        currentSnapshot: LauncherState,
+        isWidgetBound: (Int) -> Boolean,
+        isProviderInstalled: (String) -> Boolean
+    ): Result<PreparedRestoreResult> {
+        val restoredRaw = storage.parseBackupJson(rawJson).getOrElse { return Result.failure(it) }
+        return Result.success(
+            prepareRestoredState(
+                currentState = currentSnapshot,
+                restoredRaw = restoredRaw,
+                isWidgetBound = isWidgetBound,
+                isProviderInstalled = isProviderInstalled
+            )
+        )
+    }
+
+    internal fun applyPreparedRestore(prepared: PreparedRestoreResult): RestoreSummary {
+        prepared.widgetIdsToDelete.forEach { safeDeleteWidgetId(it) }
+        state = prepared.cleanedState
+        LauncherLogger.mirrorDebugToLogcat = prepared.cleanedState.settings.enableDebugLogging
+        enqueueSave(prepared.cleanedState)
+        return prepared.summary
+    }
 
     fun restoreFromBackupJson(
         rawJson: String,
         isWidgetBound: (Int) -> Boolean,
         isProviderInstalled: (String) -> Boolean
     ): Result<RestoreSummary> {
-        val restoredRaw = storage.parseBackupJson(rawJson).getOrElse { return Result.failure(it) }
-        val prepared = prepareRestoredState(
-            currentState = state,
-            restoredRaw = restoredRaw,
+        val prepared = prepareBackupRestore(
+            rawJson = rawJson,
+            currentSnapshot = state,
             isWidgetBound = isWidgetBound,
             isProviderInstalled = isProviderInstalled
-        )
-        prepared.widgetIdsToDelete.forEach { safeDeleteWidgetId(it) }
-        state = prepared.cleanedState
-        synchronized(saveWriteLock) {
-            pendingSaveState.set(null)
-            lastKnownDiskTimestamp = storage.save(prepared.cleanedState)
-        }
-        return Result.success(prepared.summary)
+        ).getOrElse { return Result.failure(it) }
+        return Result.success(applyPreparedRestore(prepared))
     }
     // -----------------------------------------------------------------------
     // Settings & Configurable Grid Size
@@ -2211,12 +2235,20 @@ class LauncherStateHolder(
     // -----------------------------------------------------------------------
 
     fun addHomePage(): Int {
+        if (state.pages.size >= HomeGridConfig.MAX_PAGES) {
+            return state.pages.lastIndex.coerceAtLeast(0)
+        }
         var newIndex = 0
         update { current ->
-            val newPage = HomePage(id = UUID.randomUUID().toString())
-            val nextPages = current.pages + newPage
-            newIndex = nextPages.lastIndex
-            current.copy(pages = nextPages)
+            if (current.pages.size >= HomeGridConfig.MAX_PAGES) {
+                newIndex = current.pages.lastIndex.coerceAtLeast(0)
+                current
+            } else {
+                val newPage = HomePage(id = UUID.randomUUID().toString())
+                val nextPages = current.pages + newPage
+                newIndex = nextPages.lastIndex
+                current.copy(pages = nextPages)
+            }
         }
         return newIndex
     }
@@ -2226,14 +2258,21 @@ class LauncherStateHolder(
      * by +1 so the user's main Home page stays primary.
      */
     fun addHomePageAtLeft(): Int {
+        if (state.pages.size >= HomeGridConfig.MAX_PAGES) {
+            return 0
+        }
         update { current ->
-            val newPage = HomePage(id = UUID.randomUUID().toString())
-            val nextPages = listOf(newPage) + current.pages
-            val nextPrimary = (current.safePrimaryPageIndex + 1).coerceIn(0, nextPages.lastIndex)
-            current.copy(
-                pages = nextPages,
-                primaryPageIndex = nextPrimary
-            )
+            if (current.pages.size >= HomeGridConfig.MAX_PAGES) {
+                current
+            } else {
+                val newPage = HomePage(id = UUID.randomUUID().toString())
+                val nextPages = listOf(newPage) + current.pages
+                val nextPrimary = (current.safePrimaryPageIndex + 1).coerceIn(0, nextPages.lastIndex)
+                current.copy(
+                    pages = nextPages,
+                    primaryPageIndex = nextPrimary
+                )
+            }
         }
         return 0
     }

@@ -59,6 +59,7 @@ internal fun handleLauncherDragEnd(
     ui.dismissImmediateOverlays()
 
     val liveState = stateHolder.state
+    fun folderName(folderId: String): String = liveState.folders[folderId]?.name ?: "folder"
     val currentPageIndex = pagerState.currentPage.coerceIn(0, (liveState.pages.size - 1).coerceAtLeast(0))
 
     val finalHover = computeHoverTarget(
@@ -146,7 +147,7 @@ internal fun handleLauncherDragEnd(
                     }
                     is HoverTarget.HomeFolder -> {
                         stateHolder.dropAppIntoFolder(finalHover.folderId, payload.appKey)
-                        val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                        val name = folderName(finalHover.folderId)
                         callbacks.onShowToast("Added to $name")
                     }
                     else -> {
@@ -170,7 +171,7 @@ internal fun handleLauncherDragEnd(
                     }
                     is HoverTarget.DrawerFolder -> {
                         stateHolder.dropAppIntoFolder(finalHover.folderId, payload.appKey)
-                        val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                        val name = folderName(finalHover.folderId)
                         callbacks.onShowToast("Added to $name")
                     }
                     else -> Unit
@@ -193,7 +194,7 @@ internal fun handleLauncherDragEnd(
                                 removeFromDrawer = false
                             )
                         ) {
-                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                            val name = folderName(finalHover.folderId)
                             callbacks.onShowToast("Added to $name")
                         }
                     }
@@ -224,7 +225,7 @@ internal fun handleLauncherDragEnd(
                                 removeFromDrawer = true
                             )
                         ) {
-                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                            val name = folderName(finalHover.folderId)
                             callbacks.onShowToast("Moved shortcut into $name")
                         }
                     }
@@ -258,7 +259,7 @@ internal fun handleLauncherDragEnd(
                         appKey = payload.appKey,
                         draggedHomeItemId = payload.itemId
                     )
-                    val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                    val name = folderName(finalHover.folderId)
                     callbacks.onShowToast("Added to $name")
                 }
                 is HoverTarget.HomeGridSlot -> {
@@ -334,7 +335,7 @@ internal fun handleLauncherDragEnd(
                 is HoverTarget.HomeFolder -> {
                     if (ui.resizingWidgetId == payload.itemId) ui.resizingWidgetId = null
                     if (stateHolder.moveHomeWidgetToFolder(payload.itemId, finalHover.folderId)) {
-                        val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                        val name = folderName(finalHover.folderId)
                         callbacks.onShowToast("Placed widget inside $name")
                     }
                 }
@@ -429,7 +430,7 @@ internal fun handleLauncherDragEnd(
                             draggedHomeItemId = payload.itemId
                         )
                     ) {
-                        val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                        val name = folderName(finalHover.folderId)
                         callbacks.onShowToast("Moved shortcut into $name")
                     }
                 }
@@ -470,7 +471,7 @@ internal fun handleLauncherDragEnd(
                                 removeFromDrawer = false
                             )
                         ) {
-                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                            val name = folderName(finalHover.folderId)
                             callbacks.onShowToast("Added to $name")
                         }
                     }
@@ -501,7 +502,7 @@ internal fun handleLauncherDragEnd(
                                 removeFromDrawer = liveState.isContactInDrawer(payload.lookupKey)
                             )
                         ) {
-                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                            val name = folderName(finalHover.folderId)
                             callbacks.onShowToast("Moved contact into $name")
                         }
                     }
@@ -523,7 +524,7 @@ internal fun handleLauncherDragEnd(
                             draggedHomeItemId = payload.itemId
                         )
                     ) {
-                        val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                        val name = folderName(finalHover.folderId)
                         callbacks.onShowToast("Moved contact into $name")
                     }
                 }
@@ -588,7 +589,7 @@ internal fun handleLauncherDragEnd(
                                 removeFromSourceFolder = removeFromSrc
                             )
                         ) {
-                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                            val name = folderName(finalHover.folderId)
                             callbacks.onShowToast("Moved to $name")
                         }
                     }
@@ -635,7 +636,7 @@ internal fun handleLauncherDragEnd(
                                 removeFromSourceFolder = removeFromSrc
                             )
                         ) {
-                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                            val name = folderName(finalHover.folderId)
                             callbacks.onShowToast("Moved to $name")
                         }
                     }
@@ -687,7 +688,7 @@ internal fun handleLauncherDragEnd(
                                 removeFromSourceFolder = removeFromSrc
                             )
                         ) {
-                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                            val name = folderName(finalHover.folderId)
                             callbacks.onShowToast("Moved shortcut into $name")
                         }
                     }
@@ -721,7 +722,7 @@ internal fun handleLauncherDragEnd(
                                 removeFromSourceFolder = removeFromSrc
                             )
                         ) {
-                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                            val name = folderName(finalHover.folderId)
                             callbacks.onShowToast("Moved shortcut into $name")
                         }
                     }
@@ -767,7 +768,7 @@ internal fun handleLauncherDragEnd(
                                 sourceFolderId = if (removeFromSrc) payload.folderId else null
                             )
                         ) {
-                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                            val name = folderName(finalHover.folderId)
                             callbacks.onShowToast("Moved contact into $name")
                         }
                     }
@@ -799,7 +800,7 @@ internal fun handleLauncherDragEnd(
                                 sourceFolderId = if (removeFromSrc) payload.folderId else null
                             )
                         ) {
-                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                            val name = folderName(finalHover.folderId)
                             callbacks.onShowToast("Moved contact into $name")
                         }
                     }
@@ -838,7 +839,7 @@ internal fun handleLauncherDragEnd(
                             sourceParentFolderId = payload.parentFolderId
                         )
                         if (moved) {
-                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                            val name = folderName(finalHover.folderId)
                             callbacks.onShowToast("Moved '${child?.name ?: "folder"}' into $name")
                         } else {
                             callbacks.onShowToast("Cannot nest a folder inside itself")
@@ -871,7 +872,7 @@ internal fun handleLauncherDragEnd(
                             sourceParentFolderId = payload.parentFolderId
                         )
                         if (moved) {
-                            val name = liveState.folders[finalHover.folderId]?.name ?: "folder"
+                            val name = folderName(finalHover.folderId)
                             callbacks.onShowToast("Moved '${child?.name ?: "folder"}' into $name")
                         } else {
                             callbacks.onShowToast("Cannot nest a folder inside itself")

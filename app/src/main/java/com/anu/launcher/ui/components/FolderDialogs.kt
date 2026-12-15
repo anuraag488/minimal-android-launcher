@@ -289,11 +289,7 @@ fun FolderSettingsDialog(
                 } else {
                     "Per-folder override • 0 = Auto (matches drawer columns)"
                 },
-                displayValue = if (gridCols == null) {
-                    FolderGridConfig.formatColumnsValue(defaultFolderColumns)
-                } else {
-                    FolderGridConfig.formatColumnsValue(gridCols!!)
-                },
+                displayValue = FolderGridConfig.formatColumnsValue(gridCols ?: defaultFolderColumns),
                 isOverridden = gridCols != null,
                 canDecrease = currentColsForStep > FolderGridConfig.AUTO_COLUMNS,
                 canIncrease = currentColsForStep < FolderGridConfig.MAX_COLUMNS,
@@ -324,11 +320,7 @@ fun FolderSettingsDialog(
                 } else {
                     "Per-folder override • 0 = Auto (fits screen height)"
                 },
-                displayValue = if (gridRows == null) {
-                    FolderGridConfig.formatRowsValue(defaultFolderRows)
-                } else {
-                    FolderGridConfig.formatRowsValue(gridRows!!)
-                },
+                displayValue = FolderGridConfig.formatRowsValue(gridRows ?: defaultFolderRows),
                 isOverridden = gridRows != null,
                 canDecrease = currentRowsForStep > FolderGridConfig.AUTO_ROWS,
                 canIncrease = currentRowsForStep < FolderGridConfig.MAX_ROWS,

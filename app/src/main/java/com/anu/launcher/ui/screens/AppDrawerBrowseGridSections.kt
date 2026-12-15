@@ -709,7 +709,7 @@ internal fun LazyGridScope.drawerRecentSearchesSection(
                         val recentLinked = (recent as? ResolvedRecentSearch.FolderItem)?.let { state.isFolderLinked(it.folder.id) } == true
                         val recentSc = (recent as? ResolvedRecentSearch.ShortcutItem)?.shortcut
                         val recentHasOwner = recentSc != null && !LauncherBuiltinShortcuts.isBuiltin(recentSc)
-                        val recentOwnerIcon = if (recentHasOwner) appIconByPackage[recentSc!!.packageName] else null
+                        val recentOwnerIcon = if (recentHasOwner) recentSc?.let { appIconByPackage[it.packageName] } else null
                         Row(
                             modifier = Modifier
                                 .onGloballyPositioned { rectHolder.rect = it.boundsInRoot() }

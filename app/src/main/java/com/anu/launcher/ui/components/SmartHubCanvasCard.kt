@@ -568,8 +568,9 @@ internal fun SmartHubCanvasCard(
                             null -> defaultPaddingDp
                         }.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP)
                         val isThisSelected = isCanvasEditing && selectedWidgetId == slot.id
-                        val isThisDragging = activeDrag?.isWidget == true && activeDrag?.itemId == slot.id
-                        val dragShift = if (isThisDragging) activeDrag!!.dragOffsetPx else Offset.Zero
+                        val dragNow = activeDrag
+                        val isThisDragging = dragNow?.isWidget == true && dragNow.itemId == slot.id
+                        val dragShift = if (isThisDragging && dragNow != null) dragNow.dragOffsetPx else Offset.Zero
                         val xPx = (slot.col * subCellWidthPx).roundToInt()
                         val yPx = (slot.row * subCellHeightPx).roundToInt()
                         val wDp = subCellWidthDp * slot.colSpan
@@ -779,8 +780,9 @@ internal fun SmartHubCanvasCard(
                         val resolvedTile = resolveQuickHubTileForToken(iconItem.token, bridge)
                         if (resolvedTile != null) {
                             val isThisSelected = isCanvasEditing && selectedIconId == iconItem.id
-                            val isThisDragging = activeDrag?.isWidget == false && activeDrag?.itemId == iconItem.id
-                            val dragShift = if (isThisDragging) activeDrag!!.dragOffsetPx else Offset.Zero
+                            val dragNow = activeDrag
+                            val isThisDragging = dragNow?.isWidget == false && dragNow.itemId == iconItem.id
+                            val dragShift = if (isThisDragging && dragNow != null) dragNow.dragOffsetPx else Offset.Zero
                             val xPx = (iconItem.col * subCellWidthPx).roundToInt()
                             val yPx = (iconItem.row * subCellHeightPx).roundToInt()
                             val wDp = subCellWidthDp * iconItem.colSpan
@@ -945,11 +947,11 @@ internal fun SmartHubCanvasCard(
         }
     }
 
-    if (canUseStickyWrapper) {
+    if (canUseStickyWrapper && stickyScrollPastTopPx != null) {
         val bodyVisible = expanded || isCanvasEditing
         StickyHeaderCard(
             stickyEnabled = expanded && !isCanvasEditing,
-            scrollPastTopPx = stickyScrollPastTopPx!!,
+            scrollPastTopPx = stickyScrollPastTopPx,
             cornerRadius = cardCornerRadius,
             surfaceModifier = cardSurfaceMod,
             horizontalPadding = if (isCanvasEditing) 8.dp else if (isContainerZeroPad) 0.dp else 8.dp,

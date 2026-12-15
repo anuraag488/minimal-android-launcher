@@ -244,10 +244,13 @@ fun FolderOpenOverlay(
 
     var editingWidgetId by remember(folder.id) { mutableStateOf<String?>(null) }
     var overflowMenuExpanded by remember(folder.id) { mutableStateOf(false) }
-    var isReordering by remember(folder.id, initialReorderMode) { mutableStateOf(initialReorderMode && !isSmart) }
+    var isReordering by remember(folder.id) { mutableStateOf(initialReorderMode && !isSmart) }
     var selectedReorderToken by remember(folder.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(folder.id, initialReorderMode) {
         if (initialReorderMode) {
+            if (!isSmart) {
+                isReordering = true
+            }
             onReorderModeConsumed()
         }
     }
@@ -1650,6 +1653,7 @@ private fun DraggableFolderTile(
                 if (enableDrag) {
                     Modifier.pointerInput(tileKey) {
                         var movedDistance = 0f
+                        var lastRootPos = Offset.Zero
                         detectDragGesturesAfterLongPress(
                             onDragStart = { localOffset ->
                                 movedDistance = 0f
@@ -1658,12 +1662,23 @@ private fun DraggableFolderTile(
                                     ?.takeIf { it.isAttached }
                                     ?.localToRoot(localOffset)
                                     ?: (posHolder.rootPosition + localOffset)
+                                lastRootPos = startRoot
                                 latestStart(latestPayload, startRoot)
                             },
                             onDrag = { change, dragAmount ->
                                 change.consume()
-                                movedDistance += dragAmount.getDistance()
-                                latestDelta(dragAmount)
+                                val curRoot = posHolder.tileCoords
+                                    ?.takeIf { it.isAttached }
+                                    ?.localToRoot(change.position)
+                                val rootDelta = if (curRoot != null) {
+                                    val d = curRoot - lastRootPos
+                                    lastRootPos = curRoot
+                                    d
+                                } else {
+                                    dragAmount
+                                }
+                                movedDistance += rootDelta.getDistance()
+                                latestDelta(rootDelta)
                             },
                             onDragEnd = {
                                 latestEnd(movedDistance < dragSlopPx)

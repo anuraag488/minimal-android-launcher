@@ -1366,8 +1366,8 @@ fun BuiltInNotificationCard(
                             )
                         }
                     }
-                    SmartHubSectionKeys.containerIdFrom(pinnedTok) != null -> {
-                        val cid = SmartHubSectionKeys.containerIdFrom(pinnedTok)!!
+                    else -> {
+                        SmartHubSectionKeys.containerIdFrom(pinnedTok)?.let { cid ->
                         visibleQuickContainersById[cid]?.let { container ->
                             Box(
                                 modifier = Modifier
@@ -1389,8 +1389,8 @@ fun BuiltInNotificationCard(
                             }
                         }
                     }
-                    SmartHubSectionKeys.widgetIdFrom(pinnedTok) != null -> {
-                        val wid = SmartHubSectionKeys.widgetIdFrom(pinnedTok)!!
+                        }
+                        SmartHubSectionKeys.widgetIdFrom(pinnedTok)?.let { wid ->
                         activeHubWidgetsById[wid]?.let { hubWidget ->
                             Box(
                                 modifier = Modifier
@@ -1453,6 +1453,7 @@ fun BuiltInNotificationCard(
                                         }
                                     )
                             }
+                        }
                         }
                     }
                 }
@@ -2023,8 +2024,8 @@ fun BuiltInNotificationCard(
                                 }
                             }
 
-                            SmartHubSectionKeys.containerIdFrom(token) != null -> {
-                                val cid = SmartHubSectionKeys.containerIdFrom(token)!!
+                            else -> {
+                                SmartHubSectionKeys.containerIdFrom(token)?.let { cid ->
                                 val container = visibleQuickContainersById[cid]
                                 if (container != null) {
                                     val quickKey = "quick_container_${container.id}"
@@ -2052,8 +2053,8 @@ fun BuiltInNotificationCard(
                                 }
                             }
 
-                            SmartHubSectionKeys.widgetIdFrom(token) != null -> {
-                                val wid = SmartHubSectionKeys.widgetIdFrom(token)!!
+                                }
+                                SmartHubSectionKeys.widgetIdFrom(token)?.let { wid ->
                                 val hubWidget = activeHubWidgetsById[wid]
                                 if (hubWidget != null) {
                                     val widgetKey = "hub_widget_${hubWidget.id}"
@@ -2122,6 +2123,7 @@ fun BuiltInNotificationCard(
                                                 stickyScrollPastTopPx = widgetStickyScroll
                                             )
                                     }
+                                }
                                 }
                             }
                         }

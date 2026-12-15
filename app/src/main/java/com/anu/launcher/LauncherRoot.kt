@@ -525,7 +525,7 @@ internal fun LauncherRoot(
                 if (liveCurrent > 0) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     pagerState.animateScrollToPage(liveCurrent - 1)
-                } else if (liveCount < 8 && livePages.getOrNull(0)?.items?.isNotEmpty() == true) {
+                } else if (liveCount < HomeGridConfig.MAX_PAGES && livePages.getOrNull(0)?.items?.isNotEmpty() == true) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     stateHolder.addHomePageAtLeft()
                     ui.activeDrag = ui.activeDrag?.let { active ->
@@ -543,7 +543,7 @@ internal fun LauncherRoot(
                 if (liveCurrent < liveCount - 1) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     pagerState.animateScrollToPage(liveCurrent + 1)
-                } else if (liveCount < 8 && livePages.getOrNull(liveCurrent)?.items?.isNotEmpty() == true) {
+                } else if (liveCount < HomeGridConfig.MAX_PAGES && livePages.getOrNull(liveCurrent)?.items?.isNotEmpty() == true) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     val newIdx = stateHolder.addHomePage()
                     pagerState.animateScrollToPage(newIdx)
@@ -1919,7 +1919,7 @@ internal fun LauncherRoot(
             val canHopExisting = (dragEdgeDirection < 0 && currentPageIndex > 0) ||
                 (dragEdgeDirection > 0 && currentPageIndex < launcherState.pages.lastIndex)
             val currentPageHasItems = launcherState.pages.getOrNull(currentPageIndex)?.items?.isNotEmpty() == true
-            val canCreateNew = !canHopExisting && launcherState.pages.size < 8 && currentPageHasItems
+            val canCreateNew = !canHopExisting && launcherState.pages.size < HomeGridConfig.MAX_PAGES && currentPageHasItems
             if (canHopExisting || canCreateNew) {
                 val edgeShape = if (dragEdgeDirection < 0) {
                     RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp)
