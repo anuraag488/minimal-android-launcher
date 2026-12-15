@@ -1388,7 +1388,6 @@ fun BuiltInNotificationCard(
                                 )
                             }
                         }
-                    }
                         }
                         SmartHubSectionKeys.widgetIdFrom(pinnedTok)?.let { wid ->
                         activeHubWidgetsById[wid]?.let { hubWidget ->
@@ -2051,8 +2050,6 @@ fun BuiltInNotificationCard(
                                         )
                                     }
                                 }
-                            }
-
                                 }
                                 SmartHubSectionKeys.widgetIdFrom(token)?.let { wid ->
                                 val hubWidget = activeHubWidgetsById[wid]

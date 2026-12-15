@@ -64,6 +64,7 @@ import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.HomeGestureAction
+import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherActionType

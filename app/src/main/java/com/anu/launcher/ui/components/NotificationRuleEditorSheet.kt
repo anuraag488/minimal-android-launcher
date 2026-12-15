@@ -656,8 +656,7 @@ fun NotificationRuleEditorSheetDialog(
                 val titleRegexError = remember(titleMatchMode, titlePattern) {
                     if (titleMatchMode == NotificationTextMatchMode.REGEX && titlePattern.trim().isNotEmpty()) {
                         runCatching { Regex(titlePattern.trim(), RegexOption.IGNORE_CASE); null }
-                            .getOrElse { it.message?.substringBefore('
-') ?: "Invalid regular expression" }
+                            .getOrElse { it.message?.substringBefore('\n') ?: "Invalid regular expression" }
                     } else {
                         null
                     }
@@ -665,8 +664,7 @@ fun NotificationRuleEditorSheetDialog(
                 val textRegexError = remember(textMatchMode, textPattern) {
                     if (textMatchMode == NotificationTextMatchMode.REGEX && textPattern.trim().isNotEmpty()) {
                         runCatching { Regex(textPattern.trim(), RegexOption.IGNORE_CASE); null }
-                            .getOrElse { it.message?.substringBefore('
-') ?: "Invalid regular expression" }
+                            .getOrElse { it.message?.substringBefore('\n') ?: "Invalid regular expression" }
                     } else {
                         null
                     }
