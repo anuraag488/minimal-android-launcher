@@ -234,7 +234,7 @@ internal fun <T> ExpressiveConnectedButtonGroup(
             val isSelected = option == selected
             val shapes = when {
                 baseRadius == 0 -> sharpShapes
-                options.size == 1 -> ToggleButtonDefaults.shapes()
+                options.size == 1 -> ToggleButtonDefaults.shapesFor(ButtonDefaults.MinHeight)
                 index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                 index == options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                 else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
@@ -246,7 +246,7 @@ internal fun <T> ExpressiveConnectedButtonGroup(
                     .weight(1f)
                     .semantics { role = Role.RadioButton },
                 shapes = shapes,
-                colors = ToggleButtonDefaults.toggleButtonColors(
+                colors = ToggleButtonDefaults.colors(
                     containerColor = unselectedSurface,
                     contentColor = palette.textPrimary,
                     checkedContainerColor = palette.primaryContainer,

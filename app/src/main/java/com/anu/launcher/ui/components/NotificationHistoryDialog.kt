@@ -88,9 +88,9 @@ fun NotificationHistoryDialog(
     val palette = LocalLauncherPalette.current
     val searchState = rememberTextFieldState()
     val search = searchState.text.toString()
-    LaunchedEffect(search) { confirmClear = false }
     var filter by remember { mutableStateOf(NotificationHistoryFilter.ALL) }
     var confirmClear by remember { mutableStateOf(false) }
+    LaunchedEffect(search) { confirmClear = false }
     var menuEntry by remember { mutableStateOf<NotificationHistoryEntry?>(null) }
 
     val filterCounts = remember(entries) {
