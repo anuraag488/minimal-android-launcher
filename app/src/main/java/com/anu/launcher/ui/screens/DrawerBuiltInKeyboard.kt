@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.sp
 import com.anu.launcher.R
 import com.anu.launcher.model.DrawerKeyboardMode
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import kotlin.math.roundToInt
+import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 
 private val QWERTY_ROW_1 = listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P")
 private val QWERTY_ROW_2 = listOf("A", "S", "D", "F", "G", "H", "J", "K", "L")
@@ -75,7 +77,8 @@ internal fun DrawerBuiltInKeyboard(
     val haptic = LocalHapticFeedback.current
     var symbolsMode by remember(mode) { mutableStateOf(false) }
 
-    val panelShape = RoundedCornerShape(16.dp)
+    val cornerRadiusDp = LocalLauncherCornerRadiusDp.current
+    val panelShape = RoundedCornerShape((cornerRadiusDp * 0.85f).roundToInt().coerceIn(0, 22).dp)
     val keyHeight = if (compact) 36.dp else 44.dp
     val t9KeyHeight = if (compact) 40.dp else 48.dp
     val rowGap = if (compact) 4.dp else 6.dp
@@ -365,8 +368,9 @@ private fun QwertyCharKey(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val kbCornerRadiusDp = LocalLauncherCornerRadiusDp.current
     val palette = LocalLauncherPalette.current
-    val shape = RoundedCornerShape(9.dp)
+    val shape = RoundedCornerShape((kbCornerRadiusDp * 0.45f).roundToInt().coerceIn(0, 9).dp)
     Box(
         modifier = modifier
             .height(height)
@@ -397,8 +401,9 @@ private fun T9DigitKey(
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val kbCornerRadiusDp = LocalLauncherCornerRadiusDp.current
     val palette = LocalLauncherPalette.current
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape((kbCornerRadiusDp * 0.5f).roundToInt().coerceIn(0, 10).dp)
     Box(
         modifier = modifier
             .height(height)
@@ -452,8 +457,9 @@ private fun KeyboardUtilityKey(
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val kbCornerRadiusDp = LocalLauncherCornerRadiusDp.current
     val palette = LocalLauncherPalette.current
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape((kbCornerRadiusDp * 0.5f).roundToInt().coerceIn(0, 10).dp)
     val bg = if (highlighted) palette.primaryContainer else palette.cardSurfaceElevated.copy(alpha = 0.72f)
     val border = if (highlighted) palette.primary else palette.borderSubtle
     val fg = textColor ?: if (highlighted) palette.onPrimaryContainer else palette.textPrimary
@@ -491,8 +497,9 @@ private fun KeyboardIconKey(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val kbCornerRadiusDp = LocalLauncherCornerRadiusDp.current
     val palette = LocalLauncherPalette.current
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape((kbCornerRadiusDp * 0.5f).roundToInt().coerceIn(0, 10).dp)
     Box(
         modifier = modifier
             .height(height)

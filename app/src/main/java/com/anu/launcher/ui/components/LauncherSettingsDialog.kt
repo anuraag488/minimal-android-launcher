@@ -19,6 +19,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -227,7 +230,8 @@ fun LauncherSettingsDialog(
     val settings = launcherState.settings
     val notificationRuleCount = launcherState.notificationRules.count { it.enabled }
 
-    var searchQuery by remember { mutableStateOf("") }
+    val searchState = rememberTextFieldState()
+    val searchQuery = searchState.text.toString()
     var debouncedSettingsSearchQuery by remember { mutableStateOf("") }
     LaunchedEffect(searchQuery) {
         if (searchQuery.isBlank()) {
@@ -273,7 +277,7 @@ fun LauncherSettingsDialog(
     }
 
     fun jumpToSection(target: LauncherSettingsSection) {
-        searchQuery = ""
+        searchState.clearText()
         expandedSections = expandedSections + target
         scope.launch {
             delay(50L)
@@ -544,9 +548,8 @@ fun LauncherSettingsDialog(
                         )
                     }
                     BasicTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        singleLine = true,
+                        state = searchState,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),
                         cursorBrush = SolidColor(palette.primary),
                         modifier = Modifier.fillMaxWidth()
@@ -554,7 +557,7 @@ fun LauncherSettingsDialog(
                 }
                 if (searchQuery.isNotEmpty()) {
                     IconButton(
-                        onClick = { searchQuery = "" },
+                        onClick = { searchState.clearText() },
                         modifier = Modifier.size(30.dp)
                     ) {
                         Box(
@@ -630,7 +633,7 @@ fun LauncherSettingsDialog(
                             color = palette.textMuted
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        TextButton(onClick = { searchQuery = "" }) {
+                        TextButton(onClick = { searchState.clearText() }) {
                             Text("Clear search", color = palette.primary)
                         }
                     }

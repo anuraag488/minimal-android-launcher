@@ -2,12 +2,14 @@ package com.anu.launcher.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +35,15 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ToggleButtonShapes
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.SplitButtonLayout
+import androidx.compose.material3.SplitButtonDefaults
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -47,9 +59,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -128,8 +143,7 @@ internal fun CollapsibleSettingsSection(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmallEmphasized,
                     color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -194,6 +208,207 @@ internal fun LauncherSwitch(
             null
         }
     )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun <T> ExpressiveConnectedButtonGroup(
+    options: List<T>,
+    selected: T,
+    labelOf: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    unselectedSurface: Color = LocalLauncherPalette.current.cardSurfaceSubtle
+) {
+    val palette = LocalLauncherPalette.current
+    val baseRadius = LocalLauncherCornerRadiusDp.current
+    val sharpShapes = remember {
+        val sq = RoundedCornerShape(0.dp)
+        ToggleButtonShapes(shape = sq, pressedShape = sq, checkedShape = sq)
+    }
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+    ) {
+        options.forEachIndexed { index, option ->
+            val isSelected = option == selected
+            val shapes = when {
+                baseRadius == 0 -> sharpShapes
+                options.size == 1 -> ToggleButtonDefaults.shapes()
+                index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                index == options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+            }
+            ToggleButton(
+                checked = isSelected,
+                onCheckedChange = { onSelect(option) },
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { role = Role.RadioButton },
+                shapes = shapes,
+                colors = ToggleButtonDefaults.toggleButtonColors(
+                    containerColor = unselectedSurface,
+                    contentColor = palette.textPrimary,
+                    checkedContainerColor = palette.primaryContainer,
+                    checkedContentColor = palette.onPrimaryContainer
+                ),
+                border = BorderStroke(
+                    width = if (isSelected) 1.5.dp else 1.dp,
+                    color = if (isSelected) palette.primary else palette.borderSubtle
+                ),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = labelOf(option),
+                    style = if (isSelected) MaterialTheme.typography.labelMediumEmphasized else MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+internal data class SplitButtonMenuOption(
+    val label: String,
+    val iconRes: Int,
+    val onClick: () -> Unit
+)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun LauncherSplitActionButton(
+    primaryLabel: String,
+    primaryIconRes: Int,
+    onPrimaryClick: () -> Unit,
+    menuOptions: List<SplitButtonMenuOption>,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    var expanded by remember { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "split_btn_chevron"
+    )
+    val tonalColors = ButtonDefaults.filledTonalButtonColors(
+        containerColor = palette.primaryContainer,
+        contentColor = palette.onPrimaryContainer
+    )
+    Box(modifier = modifier) {
+        SplitButtonLayout(
+            leadingButton = {
+                SplitButtonDefaults.TonalLeadingButton(
+                    onClick = onPrimaryClick,
+                    colors = tonalColors
+                ) {
+                    Icon(
+                        painter = painterResource(primaryIconRes),
+                        contentDescription = null,
+                        modifier = Modifier.size(SplitButtonDefaults.LeadingIconSize)
+                    )
+                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                    Text(
+                        text = primaryLabel,
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            },
+            trailingButton = {
+                SplitButtonDefaults.TonalTrailingButton(
+                    checked = expanded,
+                    onCheckedChange = { expanded = it },
+                    colors = tonalColors
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_down),
+                        contentDescription = "More $primaryLabel options",
+                        modifier = Modifier
+                            .size(SplitButtonDefaults.TrailingIconSize)
+                            .graphicsLayer { rotationZ = chevronRotation }
+                    )
+                }
+            }
+        )
+        LauncherPopupMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            alignment = Alignment.BottomEnd
+        ) {
+            menuOptions.forEach { opt ->
+                LauncherPopupMenuItem(
+                    text = opt.label,
+                    iconRes = opt.iconRes,
+                    onClick = {
+                        expanded = false
+                        opt.onClick()
+                    }
+                )
+            }
+        }
+    }
+}
+
+internal data class SegmentedActionRowSpec(
+    val title: String,
+    val subtitle: String? = null,
+    val iconRes: Int,
+    val tint: Color? = null,
+    val onClick: () -> Unit
+)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ExpressiveSegmentedActionList(
+    items: List<SegmentedActionRowSpec>,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+    ) {
+        items.forEachIndexed { index, spec ->
+            val iconTint = spec.tint ?: palette.primary
+            SegmentedListItem(
+                onClick = spec.onClick,
+                shapes = ListItemDefaults.segmentedShapes(index = index, count = items.size),
+                colors = ListItemDefaults.segmentedColors(
+                    containerColor = palette.cardSurfaceSubtle
+                ),
+                leadingContent = {
+                    Icon(
+                        painter = painterResource(spec.iconRes),
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                supportingContent = spec.subtitle?.let { sub ->
+                    {
+                        Text(
+                            text = sub,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                },
+                content = {
+                    Text(
+                        text = spec.title,
+                        style = MaterialTheme.typography.titleSmallEmphasized,
+                        color = spec.tint ?: palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -390,7 +605,7 @@ internal fun GridStepperRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SettingSliderRow(
     title: String,
@@ -450,8 +665,7 @@ internal fun SettingSliderRow(
             ) {
                 Text(
                     text = "$value$valueSuffix",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelMediumEmphasized,
                     color = palette.primary
                 )
             }
@@ -732,19 +946,12 @@ internal fun ThemeContrastPickerRow(
     selectedContrast: ThemeContrastOption,
     onSelectContrast: (ThemeContrastOption) -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        ThemeContrastOption.entries.forEach { option ->
-            ExpressiveOptionChip(
-                label = option.label,
-                selected = option == selectedContrast,
-                onClick = { onSelectContrast(option) },
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
+    ExpressiveConnectedButtonGroup(
+        options = ThemeContrastOption.entries,
+        selected = selectedContrast,
+        labelOf = { it.label },
+        onSelect = onSelectContrast
+    )
 }
 
 @Composable
@@ -752,20 +959,12 @@ internal fun ThemeSurfaceTintPickerRow(
     selectedTint: ThemeSurfaceTintOption,
     onSelectTint: (ThemeSurfaceTintOption) -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        ThemeSurfaceTintOption.entries.forEach { option ->
-            ExpressiveOptionChip(
-                label = option.label,
-                selected = option == selectedTint,
-                onClick = { onSelectTint(option) },
-                horizontalPadding = 4.dp,
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
+    ExpressiveConnectedButtonGroup(
+        options = ThemeSurfaceTintOption.entries,
+        selected = selectedTint,
+        labelOf = { it.label },
+        onSelect = onSelectTint
+    )
 }
 
 @Composable
@@ -773,19 +972,12 @@ internal fun ThemeMotionStylePickerRow(
     selectedMotionStyle: ThemeMotionStyleOption,
     onSelectMotionStyle: (ThemeMotionStyleOption) -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        ThemeMotionStyleOption.entries.forEach { option ->
-            ExpressiveOptionChip(
-                label = option.label,
-                selected = option == selectedMotionStyle,
-                onClick = { onSelectMotionStyle(option) },
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
+    ExpressiveConnectedButtonGroup(
+        options = ThemeMotionStyleOption.entries,
+        selected = selectedMotionStyle,
+        labelOf = { it.label },
+        onSelect = onSelectMotionStyle
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -853,6 +1045,7 @@ internal fun ThemeFontStylePickerRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ThemeLivePreviewCard(
     cornerRadiusDp: Int,
@@ -1005,20 +1198,12 @@ internal fun WallpaperVariantPickerRow(
     } else {
         selectedVariant
     }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        options.forEach { variant ->
-            ExpressiveOptionChip(
-                label = if (variant == WallpaperThemeVariant.SYSTEM) systemLabel else variant.label,
-                selected = variant == effectiveSelected,
-                onClick = { onSelectVariant(variant) },
-                horizontalPadding = 4.dp,
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
+    ExpressiveConnectedButtonGroup(
+        options = options,
+        selected = effectiveSelected,
+        labelOf = { if (it == WallpaperThemeVariant.SYSTEM) systemLabel else it.label },
+        onSelect = onSelectVariant
+    )
 }
 
 @Composable
@@ -1032,21 +1217,13 @@ internal fun WallpaperColorSourcePickerRow(
     } else {
         listOf(WallpaperColorSource.DIRECT)
     }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        options.forEach { source ->
-            val isSelected = source == selectedSource || (!supportsMaterialYou && source == WallpaperColorSource.DIRECT)
-            ExpressiveOptionChip(
-                label = source.label,
-                selected = isSelected,
-                onClick = { onSelectSource(source) },
-                horizontalPadding = 8.dp,
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
+    val effectiveSelected = if (supportsMaterialYou) selectedSource else WallpaperColorSource.DIRECT
+    ExpressiveConnectedButtonGroup(
+        options = options,
+        selected = effectiveSelected,
+        labelOf = { it.label },
+        onSelect = onSelectSource
+    )
 }
 
 @Composable
@@ -1089,6 +1266,7 @@ internal fun ExtractedWallpaperColorsStrip(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WeatherConfigDialog(
     currentProvider: WeatherProviderOption = WeatherProviderOption.GOOGLE,
@@ -1157,7 +1335,7 @@ fun WeatherConfigDialog(
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "Weather Settings",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLargeEmphasized,
                         color = palette.textPrimary
                     )
                 }
@@ -1488,18 +1666,11 @@ internal fun NotificationSwipeActionRow(
     onSelect: (NotificationSwipeAction) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        NotificationSwipeAction.entries.forEach { action ->
-            ExpressiveOptionChip(
-                label = action.label,
-                selected = action == selected,
-                onClick = { onSelect(action) },
-                unselectedSurface = palette.cardSurfaceElevated,
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
+    ExpressiveConnectedButtonGroup(
+        options = NotificationSwipeAction.entries,
+        selected = selected,
+        labelOf = { it.label },
+        onSelect = onSelect,
+        unselectedSurface = palette.cardSurfaceElevated
+    )
 }

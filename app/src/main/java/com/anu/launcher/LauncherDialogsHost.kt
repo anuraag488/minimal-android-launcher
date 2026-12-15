@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -67,6 +68,8 @@ import com.anu.launcher.service.LegacyShortcutRequest
 import com.anu.launcher.ui.components.LauncherBuiltinShortcutOption
 import com.anu.launcher.ui.components.LauncherBuiltinWidgetOption
 import com.anu.launcher.ui.components.LauncherBottomSheetDialog
+import com.anu.launcher.ui.components.SplitButtonMenuOption
+import com.anu.launcher.ui.components.LauncherSplitActionButton
 import com.anu.launcher.ui.components.LauncherSettingsDialog
 import com.anu.launcher.ui.components.LauncherSettingsSection
 import com.anu.launcher.ui.components.LauncherSettingsUiCallbacks
@@ -673,10 +676,10 @@ private fun LauncherHomeAndSettingsDialogsHost(
             androidx.compose.foundation.layout.Column(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)
             ) {
+                @OptIn(ExperimentalMaterial3ExpressiveApi::class)
                 androidx.compose.material3.Text(
                     text = "Backup layout",
-                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMediumEmphasized,
                     color = palette.textPrimary
                 )
                 androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(8.dp))
@@ -698,10 +701,11 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 )
                 androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(10.dp))
                 androidx.compose.material3.HorizontalDivider(color = palette.divider)
-                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(6.dp))
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(8.dp))
                 androidx.compose.foundation.layout.Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                 ) {
                     androidx.compose.material3.TextButton(
                         onClick = { ui.isBackupExportConfirmOpen = false }
@@ -711,19 +715,33 @@ private fun LauncherHomeAndSettingsDialogsHost(
                             color = palette.textSecondary
                         )
                     }
-                    androidx.compose.material3.TextButton(
-                        onClick = {
+                    LauncherSplitActionButton(
+                        primaryLabel = "Export backup",
+                        primaryIconRes = R.drawable.ic_backup,
+                        onPrimaryClick = {
                             val exportWithKeys = includeApiKeys
                             ui.isBackupExportConfirmOpen = false
                             callbacks.onBackupLayout(exportWithKeys)
-                        }
-                    ) {
-                        androidx.compose.material3.Text(
-                            text = "Export backup",
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                            color = palette.primary
+                        },
+                        menuOptions = listOf(
+                            SplitButtonMenuOption(
+                                label = "Export without API keys",
+                                iconRes = R.drawable.ic_backup,
+                                onClick = {
+                                    ui.isBackupExportConfirmOpen = false
+                                    callbacks.onBackupLayout(false)
+                                }
+                            ),
+                            SplitButtonMenuOption(
+                                label = "Export with API keys",
+                                iconRes = R.drawable.ic_settings,
+                                onClick = {
+                                    ui.isBackupExportConfirmOpen = false
+                                    callbacks.onBackupLayout(true)
+                                }
+                            )
                         )
-                    }
+                    )
                 }
             }
         }

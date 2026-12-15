@@ -34,6 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -83,9 +84,11 @@ import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.WidgetProviderItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppLongPressMenuOverlay(
     app: AppInfo,
@@ -133,6 +136,7 @@ fun AppLongPressMenuOverlay(
 
     val palette = LocalLauncherPalette.current
     val popupShape = MaterialTheme.shapes.large
+    val itemIconShape = remember(iconShape) { iconComposeShape(iconShape) }
     val scrollState = rememberScrollState()
     AnchoredOverlayBox(
         anchorRect = anchorRect,
@@ -184,8 +188,7 @@ fun AppLongPressMenuOverlay(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = app.label,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleMediumEmphasized,
                             color = LocalLauncherPalette.current.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -309,14 +312,14 @@ fun AppLongPressMenuOverlay(
                                         contentDescription = wItem.label,
                                         modifier = Modifier
                                             .size(38.dp)
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(itemIconShape)
                                             .background(palette.divider)
                                     )
                                 } else {
                                     Box(
                                         modifier = Modifier
                                             .size(38.dp)
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(itemIconShape)
                                             .background(palette.borderSubtle),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -468,7 +471,7 @@ fun AppLongPressMenuOverlay(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(MaterialTheme.shapes.medium)
                             .background(palette.cardSurfaceSubtle)
                             .padding(vertical = 8.dp, horizontal = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -557,13 +560,13 @@ fun AppLongPressMenuOverlay(
                                             contentDescription = item.label,
                                             modifier = Modifier
                                                 .size(28.dp)
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .clip(itemIconShape)
                                         )
                                     } else {
                                         Box(
                                             modifier = Modifier
                                                 .size(28.dp)
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .clip(itemIconShape)
                                                 .background(LocalLauncherPalette.current.borderSubtle),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -648,13 +651,13 @@ fun AppLongPressMenuOverlay(
                                             contentDescription = createItem.label,
                                             modifier = Modifier
                                                 .size(28.dp)
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .clip(itemIconShape)
                                         )
                                     } else {
                                         Box(
                                             modifier = Modifier
                                                 .size(28.dp)
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .clip(itemIconShape)
                                                 .background(LocalLauncherPalette.current.borderSubtle),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -768,6 +771,8 @@ internal fun QuickIconAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val launcherIconShape = LocalLauncherIconShape.current
+    val quickIconShape = remember(launcherIconShape) { iconComposeShape(launcherIconShape) }
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
     var armed by remember(label, requireDoubleConfirm) { mutableStateOf(false) }
@@ -817,12 +822,20 @@ internal fun QuickIconAction(
             .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = if (armed) confirmLabel else label,
-            tint = effectiveTint,
-            modifier = Modifier.size(20.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(quickIconShape)
+                .background(LocalLauncherPalette.current.cardSurfaceElevated),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = if (armed) confirmLabel else label,
+                tint = effectiveTint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = if (armed) confirmLabel else label,
@@ -1191,6 +1204,7 @@ internal fun ActionMenuRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PinnedShortcutOptionsOverlay(
     shortcut: PinnedShortcut,
@@ -1282,9 +1296,8 @@ fun PinnedShortcutOptionsOverlay(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = shortcut.label,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMediumEmphasized,
                             color = LocalLauncherPalette.current.textPrimary,
-                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1471,6 +1484,7 @@ fun PinnedShortcutOptionsOverlay(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ContactOptionsOverlay(
     contact: CachedContact,
@@ -1556,9 +1570,8 @@ fun ContactOptionsOverlay(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = contact.displayName,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMediumEmphasized,
                             color = palette.textPrimary,
-                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

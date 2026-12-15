@@ -24,6 +24,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -83,7 +86,9 @@ fun NotificationHistoryDialog(
     onCopiedToast: (String) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    var search by remember { mutableStateOf("") }
+    val searchState = rememberTextFieldState()
+    val search = searchState.text.toString()
+    LaunchedEffect(search) { confirmClear = false }
     var filter by remember { mutableStateOf(NotificationHistoryFilter.ALL) }
     var confirmClear by remember { mutableStateOf(false) }
     var menuEntry by remember { mutableStateOf<NotificationHistoryEntry?>(null) }
@@ -201,13 +206,10 @@ fun NotificationHistoryDialog(
             Spacer(modifier = Modifier.height(10.dp))
 
             OutlinedTextField(
-                value = search,
-                onValueChange = {
-                    search = it
-                    confirmClear = false
-                },
+                state = searchState,
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                shape = MaterialTheme.shapes.medium,
                 placeholder = { Text("Search app, title, or message…") },
                 leadingIcon = {
                     Icon(
@@ -218,7 +220,7 @@ fun NotificationHistoryDialog(
                 },
                 trailingIcon = if (search.isNotEmpty()) {
                     {
-                        IconButton(onClick = { search = "" }, modifier = Modifier.size(28.dp)) {
+                        IconButton(onClick = { searchState.clearText() }, modifier = Modifier.size(28.dp)) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_close),
                                 contentDescription = "Clear search",

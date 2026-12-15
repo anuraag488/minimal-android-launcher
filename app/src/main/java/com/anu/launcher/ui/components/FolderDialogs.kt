@@ -24,6 +24,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,6 +60,7 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PickFolderForWidgetDialog(
     folders: List<LauncherFolder>,
@@ -75,7 +77,7 @@ fun PickFolderForWidgetDialog(
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Text(
                 text = stringResource(R.string.move_to_folder),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLargeEmphasized,
                 color = palette.textPrimary
             )
             Spacer(modifier = Modifier.height(10.dp))
@@ -746,6 +748,7 @@ fun RenameFolderDialog(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FolderOptionsOverlay(
     folder: LauncherFolder,
@@ -852,9 +855,8 @@ fun FolderOptionsOverlay(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = folder.name,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMediumEmphasized,
                             color = palette.textPrimary,
-                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -875,7 +877,7 @@ fun FolderOptionsOverlay(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(MaterialTheme.shapes.medium)
                             .background(palette.cardSurfaceSubtle)
                             .padding(vertical = 8.dp, horizontal = 4.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly
