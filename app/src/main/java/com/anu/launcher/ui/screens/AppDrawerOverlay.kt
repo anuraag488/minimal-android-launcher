@@ -40,8 +40,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import android.content.Context
-import android.view.inputmethod.InputMethodManager
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,7 +67,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -233,7 +230,6 @@ fun AppDrawerOverlay(
     val isBottomAzPadMode = state.settings.drawerAzRailPosition == DrawerAzRailPosition.PAD
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    val hostView = LocalView.current
     LaunchedEffect(state.settings.drawerKeyboardMode) {
         chrome.activeKeyboardModeOverride = null
         chrome.isPendingSystemKeyboardFocus = false
@@ -299,14 +295,13 @@ fun AppDrawerOverlay(
     LaunchedEffect(chrome.systemKeyboardRequestTick) {
         if (chrome.systemKeyboardRequestTick <= 0 || useBuiltInKeyboard) return@LaunchedEffect
         try {
-            // Let DrawerBuiltInKeyboard collapse and BasicTextField attach its FocusRequester
+            // Let DrawerBuiltInKeyboard collapse and BasicTextField attach its FocusRequester.
+            // Request focus directly on searchFocusRequester (avoiding root-view focus search
+            // across HomeScreen's HorizontalPager) and show IME cleanly once.
             withFrameNanos { }
             withFrameNanos { }
             var focused = false
             repeat(6) { attempt ->
-                if (!hostView.hasFocus()) {
-                    hostView.requestFocus()
-                }
                 val requested = runCatching {
                     chrome.searchFocusRequester.requestFocus()
                     true
@@ -320,18 +315,6 @@ fun AppDrawerOverlay(
             }
             if (focused || chrome.isSearchFocused) {
                 keyboardController?.show()
-                val imm = hostView.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                hostView.post {
-                    if (!hostView.hasFocus()) {
-                        hostView.requestFocus()
-                    }
-                    imm?.showSoftInput(hostView, InputMethodManager.SHOW_IMPLICIT)
-                }
-                delay(90L)
-                if (chrome.isSearchFocused && !useBuiltInKeyboard) {
-                    keyboardController?.show()
-                    imm?.showSoftInput(hostView, InputMethodManager.SHOW_IMPLICIT)
-                }
             }
         } finally {
             chrome.isPendingSystemKeyboardFocus = false
@@ -1504,7 +1487,7 @@ private fun DrawerTopHeaderSection(
                 onSelectSortMode = onSelectSortMode,
                 isAtTop = true,
                 compact = isEmbeddedWidget,
-                onOverflowExpandedChange = { chrome.overflowMenuExpanded = it },
+                onOverflowExpandedChange = { expanded -> if (expanded) keyboardController?.hide(); chrome.overflowMenuExpanded = expanded },
                 onCreateDrawerFolder = onCreateDrawerFolder,
                 isEditLocked = state.settings.lockLayoutEditing,
                 hasReorderablePinnedItems = hasReorderablePinnedItems,
@@ -1679,7 +1662,7 @@ private fun DrawerAzPadControlCluster(
             onSelectSortMode = onSelectSortMode,
             isAtTop = isAtTop,
             compact = isEmbeddedWidget,
-            onOverflowExpandedChange = { chrome.overflowMenuExpanded = it },
+            onOverflowExpandedChange = { expanded -> if (expanded) keyboardController?.hide(); chrome.overflowMenuExpanded = expanded },
             onCreateDrawerFolder = onCreateDrawerFolder,
             isEditLocked = state.settings.lockLayoutEditing,
             hasReorderablePinnedItems = hasReorderablePinnedItems,
@@ -1784,7 +1767,7 @@ private fun DrawerAzPadControlCluster(
                 chrome.azPadAnchorRect = null
                 chrome.hasEnteredAzPadInGesture = false
             },
-            onOverflowExpandedChange = { chrome.overflowMenuExpanded = it },
+            onOverflowExpandedChange = { expanded -> if (expanded) keyboardController?.hide(); chrome.overflowMenuExpanded = expanded },
             onCreateDrawerFolder = onCreateDrawerFolder,
             isEditLocked = state.settings.lockLayoutEditing,
             hasReorderablePinnedItems = hasReorderablePinnedItems,
@@ -1959,7 +1942,7 @@ private fun DrawerBottomControlsSection(
                     onSelectSortMode = onSelectSortMode,
                     isAtTop = false,
                     compact = isEmbeddedWidget,
-                    onOverflowExpandedChange = { chrome.overflowMenuExpanded = it },
+                    onOverflowExpandedChange = { expanded -> if (expanded) keyboardController?.hide(); chrome.overflowMenuExpanded = expanded },
                     onCreateDrawerFolder = onCreateDrawerFolder,
                     isEditLocked = state.settings.lockLayoutEditing,
                     hasReorderablePinnedItems = hasReorderablePinnedItems,

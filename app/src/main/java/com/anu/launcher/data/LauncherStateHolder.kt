@@ -2159,6 +2159,9 @@ class LauncherStateHolder(
     fun setEnableDebugLogging(enabled: Boolean) {
         LauncherLogger.mirrorDebugToLogcat = enabled
         update { it.copy(settings = it.settings.copy(enableDebugLogging = enabled)) }
+        if (enabled) {
+            LauncherLogger.i("LauncherSettings", "Verbose debug logging enabled")
+        }
     }
 
     fun resetThemeAndSurfacesToDefaults() {

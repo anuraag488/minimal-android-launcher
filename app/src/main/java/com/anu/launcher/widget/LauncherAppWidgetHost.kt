@@ -45,6 +45,12 @@ class LauncherAppWidgetHost(
  */
 class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
 
+    init {
+        isFocusable = false
+        isFocusableInTouchMode = false
+        descendantFocusability = FOCUS_BLOCK_DESCENDANTS
+    }
+
     var onWidgetLongPress: (() -> Unit)? = null
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
