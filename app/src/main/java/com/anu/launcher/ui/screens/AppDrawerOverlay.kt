@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,7 +102,7 @@ import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.components.iconComposeShape
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
-import com.anu.launcher.ui.theme.LocalWallpaperBlurBackdrop
+import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.CoroutineScope
@@ -744,7 +745,7 @@ fun AppDrawerOverlay(
                     )
             ) {
                 val sheetHasWallpaperBlur = LocalParentHasWallpaperBlur.current ||
-                    (!isEmbeddedWidget && LocalWallpaperBlurBackdrop.current != null)
+                    (!isEmbeddedWidget && LocalWallpaperBlurRenderState.current.current != null)
                 CompositionLocalProvider(LocalParentHasWallpaperBlur provides sheetHasWallpaperBlur) {
                 DrawerTopHeaderSection(
                     state = state,
@@ -1030,70 +1031,80 @@ private fun rememberDrawerBoundarySwipeConnection(
     onSheetFractionSettle: (targetFraction: Float, initialVelocityFracPerSec: Float) -> Unit = { _, _ -> },
     getViewportHeightPx: () -> Float = { 0f }
 ): NestedScrollConnection {
-    val swipeDownToCloseConnection = remember(
-        swipeDownActionAtTop,
-        swipeDownAtTopEnabled,
-        swipeUpActionAtBottom,
-        swipeUpAtBottomEnabled,
-        isAnyDragActive,
-        isEmbeddedWidget,
-        isBottomAzPadMode,
-        isOverlaySearchBarOpen,
-        searchQuery,
-        isSearchFocused,
+    val latestSwipeDownAction by rememberUpdatedState(swipeDownActionAtTop)
+    val latestSwipeDownEnabled by rememberUpdatedState(swipeDownAtTopEnabled)
+    val latestSwipeUpAction by rememberUpdatedState(swipeUpActionAtBottom)
+    val latestSwipeUpEnabled by rememberUpdatedState(swipeUpAtBottomEnabled)
+    val latestAnyDragActive by rememberUpdatedState(isAnyDragActive)
+    val latestEmbedded by rememberUpdatedState(isEmbeddedWidget)
+    val latestBottomAzPad by rememberUpdatedState(isBottomAzPadMode)
+    val latestOverlaySearchOpen by rememberUpdatedState(isOverlaySearchBarOpen)
+    val latestSearchQuery by rememberUpdatedState(searchQuery)
+    val latestSearchFocused by rememberUpdatedState(isSearchFocused)
+    val latestClearSearchFocus by rememberUpdatedState(clearSearchFocus)
+    val latestKeyboardController by rememberUpdatedState(keyboardController)
+    val latestCanExpandSheet by rememberUpdatedState(canExpandSheetOnScroll)
+    val latestBaseSheetFraction by rememberUpdatedState(baseSheetFraction)
+    val latestGetSheetFraction by rememberUpdatedState(getSheetFraction)
+    val latestOnSheetSnap by rememberUpdatedState(onSheetFractionSnap)
+    val latestOnSheetSettle by rememberUpdatedState(onSheetFractionSettle)
+    val latestGetViewportHeight by rememberUpdatedState(getViewportHeightPx)
+
+    return remember(
         gridState,
+        swipeCloseTracker,
+        swipeUpTracker,
         closeGridDragThresholdPx,
-        closeGridFlingThresholdPx,
-        canExpandSheetOnScroll,
-        baseSheetFraction
+        closeGridFlingThresholdPx
     ) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput && abs(available.y) > 4f) {
-                    if (isEmbeddedWidget && isSearchFocused) {
-                        clearSearchFocus()
-                    } else if (isBottomAzPadMode && isOverlaySearchBarOpen && searchQuery.isEmpty()) {
-                        clearSearchFocus()
+                    if (latestEmbedded && latestSearchFocused) {
+                        latestClearSearchFocus()
+                    } else if (latestBottomAzPad && latestOverlaySearchOpen && latestSearchQuery.isEmpty()) {
+                        latestClearSearchFocus()
                     }
                 }
-                if (isAnyDragActive) {
+                if (latestAnyDragActive) {
                     swipeCloseTracker.invalidate()
                     swipeUpTracker.invalidate()
                     return Offset.Zero
                 }
-                if (source == NestedScrollSource.UserInput && canExpandSheetOnScroll) {
-                    val vpH = getViewportHeightPx()
+                if (source == NestedScrollSource.UserInput && latestCanExpandSheet) {
+                    val vpH = latestGetViewportHeight()
                     if (vpH > 1f) {
-                        val curFrac = getSheetFraction()
+                        val baseFrac = latestBaseSheetFraction
+                        val curFrac = latestGetSheetFraction()
                         if (available.y < 0f && curFrac < 0.999f) {
                             val neededPx = (1f - curFrac) * vpH
                             val consumeUp = minOf(-available.y, neededPx)
-                            val nextFrac = (curFrac + consumeUp / vpH).coerceIn(baseSheetFraction, 1f)
-                            onSheetFractionSnap(nextFrac)
+                            val nextFrac = (curFrac + consumeUp / vpH).coerceIn(baseFrac, 1f)
+                            latestOnSheetSnap(nextFrac)
                             swipeCloseTracker.gestureMovedUp = true
                             swipeCloseTracker.accumulatedDownPx = 0f
                             return Offset(0f, -consumeUp)
                         } else if (
                             available.y > 0f &&
-                            curFrac > baseSheetFraction + 0.001f &&
+                            curFrac > baseFrac + 0.001f &&
                             gridState.firstVisibleItemIndex == 0 &&
                             gridState.firstVisibleItemScrollOffset == 0
                         ) {
-                            val shrinkablePx = (curFrac - baseSheetFraction) * vpH
+                            val shrinkablePx = (curFrac - baseFrac) * vpH
                             val consumeDown = minOf(available.y, shrinkablePx)
-                            val nextFrac = (curFrac - consumeDown / vpH).coerceIn(baseSheetFraction, 1f)
-                            onSheetFractionSnap(nextFrac)
+                            val nextFrac = (curFrac - consumeDown / vpH).coerceIn(baseFrac, 1f)
+                            latestOnSheetSnap(nextFrac)
                             swipeCloseTracker.invalidate()
                             return Offset(0f, consumeDown)
                         }
                     }
                 }
                 if (source == NestedScrollSource.UserInput) {
-                    if (swipeDownAtTopEnabled && available.y < -2f) {
+                    if (latestSwipeDownEnabled && available.y < -2f) {
                         swipeCloseTracker.gestureMovedUp = true
                         swipeCloseTracker.accumulatedDownPx = 0f
                     }
-                    if (swipeUpAtBottomEnabled && available.y > 2f) {
+                    if (latestSwipeUpEnabled && available.y > 2f) {
                         swipeUpTracker.gestureMovedDown = true
                         swipeUpTracker.accumulatedUpPx = 0f
                     }
@@ -1106,7 +1117,7 @@ private fun rememberDrawerBoundarySwipeConnection(
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                if (isAnyDragActive) {
+                if (latestAnyDragActive) {
                     swipeCloseTracker.invalidate()
                     swipeUpTracker.invalidate()
                     return Offset.Zero
@@ -1118,7 +1129,7 @@ private fun rememberDrawerBoundarySwipeConnection(
                         swipeUpTracker.gestureScrolledGrid = true
                         swipeUpTracker.accumulatedUpPx = 0f
                     } else {
-                        if (swipeDownAtTopEnabled) {
+                        if (latestSwipeDownEnabled) {
                             if (available.y < 0f) {
                                 swipeCloseTracker.gestureMovedUp = true
                                 swipeCloseTracker.accumulatedDownPx = 0f
@@ -1132,12 +1143,12 @@ private fun rememberDrawerBoundarySwipeConnection(
                                 if (swipeCloseTracker.accumulatedDownPx >= closeGridDragThresholdPx) {
                                     swipeCloseTracker.invalidate()
                                     swipeUpTracker.invalidate()
-                                    keyboardController?.hide()
-                                    swipeDownActionAtTop?.invoke()
+                                    latestKeyboardController?.hide()
+                                    latestSwipeDownAction?.invoke()
                                 }
                             }
                         }
-                        if (swipeUpAtBottomEnabled) {
+                        if (latestSwipeUpEnabled) {
                             if (available.y > 0f) {
                                 swipeUpTracker.gestureMovedDown = true
                                 swipeUpTracker.accumulatedUpPx = 0f
@@ -1150,8 +1161,8 @@ private fun rememberDrawerBoundarySwipeConnection(
                                 if (swipeUpTracker.accumulatedUpPx >= closeGridDragThresholdPx) {
                                     swipeUpTracker.invalidate()
                                     swipeCloseTracker.invalidate()
-                                    keyboardController?.hide()
-                                    swipeUpActionAtBottom?.invoke()
+                                    latestKeyboardController?.hide()
+                                    latestSwipeUpAction?.invoke()
                                 }
                             }
                         }
@@ -1161,24 +1172,25 @@ private fun rememberDrawerBoundarySwipeConnection(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (canExpandSheetOnScroll && !isAnyDragActive) {
-                    val vpH = getViewportHeightPx()
-                    val curFrac = getSheetFraction()
-                    if (vpH > 1f && curFrac > baseSheetFraction + 0.002f && curFrac < 0.998f) {
-                        val midFrac = baseSheetFraction + (1f - baseSheetFraction) * 0.35f
+                if (latestCanExpandSheet && !latestAnyDragActive) {
+                    val vpH = latestGetViewportHeight()
+                    val baseFrac = latestBaseSheetFraction
+                    val curFrac = latestGetSheetFraction()
+                    if (vpH > 1f && curFrac > baseFrac + 0.002f && curFrac < 0.998f) {
+                        val midFrac = baseFrac + (1f - baseFrac) * 0.35f
                         val expand = when {
                             available.y < -180f -> true
                             available.y > 180f -> false
                             else -> curFrac >= midFrac
                         }
-                        val target = if (expand) 1f else baseSheetFraction
+                        val target = if (expand) 1f else baseFrac
                         val velFrac = (-available.y / vpH).coerceIn(-6f, 6f)
-                        onSheetFractionSettle(target, velFrac)
+                        latestOnSheetSettle(target, velFrac)
                         swipeCloseTracker.invalidate()
                         return Velocity(0f, available.y)
-                    } else if (vpH > 1f && curFrac <= baseSheetFraction + 0.002f && available.y < -600f) {
+                    } else if (vpH > 1f && curFrac <= baseFrac + 0.002f && available.y < -600f) {
                         val velFrac = (-available.y / vpH).coerceIn(-6f, 6f)
-                        onSheetFractionSettle(1f, velFrac)
+                        latestOnSheetSettle(1f, velFrac)
                         swipeCloseTracker.gestureMovedUp = true
                         swipeCloseTracker.accumulatedDownPx = 0f
                         return Velocity(0f, available.y * 0.5f)
@@ -1196,16 +1208,16 @@ private fun rememberDrawerBoundarySwipeConnection(
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                val shouldTriggerDown = swipeDownAtTopEnabled &&
-                    !isAnyDragActive &&
+                val shouldTriggerDown = latestSwipeDownEnabled &&
+                    !latestAnyDragActive &&
                     swipeCloseTracker.canTrigger() &&
                     consumed.y == 0f &&
                     gridState.firstVisibleItemIndex == 0 &&
                     gridState.firstVisibleItemScrollOffset == 0 &&
                     available.y > closeGridFlingThresholdPx
                 val shouldTriggerUp = !shouldTriggerDown &&
-                    swipeUpAtBottomEnabled &&
-                    !isAnyDragActive &&
+                    latestSwipeUpEnabled &&
+                    !latestAnyDragActive &&
                     swipeUpTracker.canTrigger() &&
                     consumed.y == 0f &&
                     !gridState.canScrollForward &&
@@ -1213,17 +1225,16 @@ private fun rememberDrawerBoundarySwipeConnection(
                 swipeCloseTracker.invalidate()
                 swipeUpTracker.invalidate()
                 if (shouldTriggerDown) {
-                    keyboardController?.hide()
-                    swipeDownActionAtTop?.invoke()
+                    latestKeyboardController?.hide()
+                    latestSwipeDownAction?.invoke()
                 } else if (shouldTriggerUp) {
-                    keyboardController?.hide()
-                    swipeUpActionAtBottom?.invoke()
+                    latestKeyboardController?.hide()
+                    latestSwipeUpAction?.invoke()
                 }
                 return Velocity.Zero
             }
         }
     }
-    return swipeDownToCloseConnection
 }
 
 private fun submitTopDrawerSearchResult(

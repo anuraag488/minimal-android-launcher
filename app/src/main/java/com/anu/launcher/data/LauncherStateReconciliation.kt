@@ -422,7 +422,7 @@ internal fun prepareRestoredState(
         folder.copy(widgets = keptWidgets)
     }
 
-    val cleanedSmartHubWidgets = restoredRaw.smartHubWidgets.mapNotNull { hw ->
+    val cleanedSmartHubWidgets = restoredRaw.smartHubWidgets.map { hw ->
         val keptSlots = hw.slots.mapNotNull { slot ->
             when {
                 slot.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && isWidgetBound(slot.appWidgetId) -> slot
@@ -576,10 +576,14 @@ internal fun reconcileInstalledAppsState(
     var pagesChanged = false
     val updatedPages = current.pages.map { page ->
         var pageModified = false
-        val nextItems = page.items.map { item ->
+        val seenPageAppKeys = HashSet<String>()
+        val nextItems = page.items.mapNotNull { item ->
             if (item is HomeItem.AppShortcut) {
                 val mapped = remapAppKey(item.appKey)
-                if (mapped != item.appKey) {
+                if (!seenPageAppKeys.add(mapped)) {
+                    pageModified = true
+                    null
+                } else if (mapped != item.appKey) {
                     pageModified = true
                     item.copy(appKey = mapped)
                 } else {

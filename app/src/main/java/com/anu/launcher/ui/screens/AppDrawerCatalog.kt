@@ -1165,60 +1165,8 @@ internal fun rememberAppDrawerAzData(
     }
 
     val azPadGridRows = remember(azPadLabels, isBottomAzPadMode, isSearching) {
-        if (!isBottomAzPadMode || isSearching || azPadLabels.isEmpty()) {
-            emptyList()
-        } else {
-            val presentLetters = BooleanArray(26)
-            val leadingDigits = BooleanArray(10)
-            var hasLeadingSymbol = false
-            azPadLabels.forEach { rawLabel ->
-                val trimmed = rawLabel.trimStart()
-                val first = trimmed.firstOrNull()
-                if (first != null) {
-                    when {
-                        first in '0'..'9' -> leadingDigits[first - '0'] = true
-                        !first.isLetter() -> hasLeadingSymbol = true
-                    }
-                }
-                for (ch in trimmed) {
-                    val up = ch.uppercaseChar()
-                    if (up in 'A'..'Z') {
-                        presentLetters[up - 'A'] = true
-                    }
-                }
-            }
-            fun letterRow(chars: CharRange): List<DrawerAzPadCell> = chars.map { c ->
-                DrawerAzPadCell(
-                    label = c.toString(),
-                    hasMatches = presentLetters[c - 'A']
-                )
-            }
-            buildList {
-                val activeLeadingDigits = ('0'..'9').filter { d -> leadingDigits[d - '0'] }
-                if (activeLeadingDigits.isNotEmpty()) {
-                    add(
-                        activeLeadingDigits.map { d ->
-                            DrawerAzPadCell(
-                                label = d.toString(),
-                                hasMatches = true
-                            )
-                        }
-                    )
-                }
-                add(letterRow('A'..'G'))
-                add(letterRow('H'..'N'))
-                add(letterRow('O'..'U'))
-                val row4 = buildList {
-                    for (c in 'V'..'Z') {
-                        add(DrawerAzPadCell(label = c.toString(), hasMatches = presentLetters[c - 'A']))
-                    }
-                    if (hasLeadingSymbol) {
-                        add(DrawerAzPadCell(label = "#", hasMatches = true))
-                    }
-                }
-                add(row4)
-            }
-        }
+        if (!isBottomAzPadMode || isSearching) emptyList()
+        else buildAzPadGridRowsFromLabels(azPadLabels)
     }
 
     return AppDrawerAzData(
@@ -1228,4 +1176,48 @@ internal fun rememberAppDrawerAzData(
         showAzRail = showAzRail,
         azPadGridRows = azPadGridRows
     )
+}
+
+internal fun buildAzPadGridRowsFromLabels(labels: List<String>): List<List<DrawerAzPadCell>> {
+    if (labels.isEmpty()) return emptyList()
+    val presentLetters = BooleanArray(26)
+    val leadingDigits = BooleanArray(10)
+    var hasLeadingSymbol = false
+    labels.forEach { rawLabel ->
+        val trimmed = rawLabel.trimStart()
+        val first = trimmed.firstOrNull()
+        if (first != null) {
+            when {
+                first in '0'..'9' -> leadingDigits[first - '0'] = true
+                !first.isLetter() -> hasLeadingSymbol = true
+            }
+        }
+        for (ch in trimmed) {
+            val up = ch.uppercaseChar()
+            if (up in 'A'..'Z') {
+                presentLetters[up - 'A'] = true
+            }
+        }
+    }
+    fun letterRow(chars: CharRange): List<DrawerAzPadCell> = chars.map { c ->
+        DrawerAzPadCell(label = c.toString(), hasMatches = presentLetters[c - 'A'])
+    }
+    return buildList {
+        val activeDigits = ('0'..'9').filter { d -> leadingDigits[d - '0'] }
+        if (activeDigits.isNotEmpty()) {
+            add(activeDigits.map { d -> DrawerAzPadCell(label = d.toString(), hasMatches = true) })
+        }
+        add(letterRow('A'..'G'))
+        add(letterRow('H'..'N'))
+        add(letterRow('O'..'U'))
+        val row4 = buildList {
+            for (c in 'V'..'Z') {
+                add(DrawerAzPadCell(label = c.toString(), hasMatches = presentLetters[c - 'A']))
+            }
+            if (hasLeadingSymbol) {
+                add(DrawerAzPadCell(label = "#", hasMatches = true))
+            }
+        }
+        add(row4)
+    }
 }

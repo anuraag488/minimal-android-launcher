@@ -75,7 +75,6 @@ enum class WallpaperBlurStatus {
     UNAVAILABLE
 }
 
-val LocalWallpaperBlurBackdrop = staticCompositionLocalOf<WallpaperBlurBackdrop?> { null }
 val LocalWallpaperBlurRenderState = staticCompositionLocalOf { WallpaperBlurRenderState() }
 val LocalWallpaperBlurStatus = staticCompositionLocalOf { WallpaperBlurStatus.DISABLED }
 val LocalParentHasWallpaperBlur = compositionLocalOf { false }

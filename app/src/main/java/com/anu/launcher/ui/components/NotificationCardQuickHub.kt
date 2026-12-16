@@ -91,6 +91,7 @@ import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.ui.screens.AzPadHitResult
 import com.anu.launcher.ui.screens.DrawerAzPadBoundsHolder
 import com.anu.launcher.ui.screens.DrawerAzPadCell
+import com.anu.launcher.ui.screens.buildAzPadGridRowsFromLabels
 import com.anu.launcher.ui.screens.DrawerFilterButton
 import com.anu.launcher.ui.screens.DrawerOverflowMenuButton
 import com.anu.launcher.ui.screens.DrawerSortButton
@@ -717,47 +718,7 @@ internal fun buildNotificationCardAzPadRows(
             }
         }
     }
-    if (labels.isEmpty()) return emptyList()
-    val presentLetters = BooleanArray(26)
-    val leadingDigits = BooleanArray(10)
-    var hasLeadingSymbol = false
-    labels.forEach { rawLabel ->
-        val trimmed = rawLabel.trimStart()
-        val first = trimmed.firstOrNull()
-        if (first != null) {
-            when {
-                first in '0'..'9' -> leadingDigits[first - '0'] = true
-                !first.isLetter() -> hasLeadingSymbol = true
-            }
-        }
-        for (ch in trimmed) {
-            val up = ch.uppercaseChar()
-            if (up in 'A'..'Z') {
-                presentLetters[up - 'A'] = true
-            }
-        }
-    }
-    fun letterRow(chars: CharRange): List<DrawerAzPadCell> = chars.map { c ->
-        DrawerAzPadCell(label = c.toString(), hasMatches = presentLetters[c - 'A'])
-    }
-    return buildList {
-        val activeDigits = ('0'..'9').filter { d -> leadingDigits[d - '0'] }
-        if (activeDigits.isNotEmpty()) {
-            add(activeDigits.map { d -> DrawerAzPadCell(label = d.toString(), hasMatches = true) })
-        }
-        add(letterRow('A'..'G'))
-        add(letterRow('H'..'N'))
-        add(letterRow('O'..'U'))
-        val row4 = buildList {
-            for (c in 'V'..'Z') {
-                add(DrawerAzPadCell(label = c.toString(), hasMatches = presentLetters[c - 'A']))
-            }
-            if (hasLeadingSymbol) {
-                add(DrawerAzPadCell(label = "#", hasMatches = true))
-            }
-        }
-        add(row4)
-    }
+    return buildAzPadGridRowsFromLabels(labels)
 }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)

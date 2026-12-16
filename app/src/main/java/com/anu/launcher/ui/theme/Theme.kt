@@ -1551,7 +1551,6 @@ fun MinimalLauncherTheme(
         LocalLauncherCornerRadiusDp provides safeCornerRadiusDp,
         LocalLauncherIconShape provides iconShape,
         LocalRippleConfiguration provides rippleConfiguration,
-        LocalWallpaperBlurBackdrop provides widgetBlurBackdrop,
         LocalWallpaperBlurRenderState provides blurRenderState,
         LocalWallpaperBlurStatus provides widgetBlurStatus
     ) {

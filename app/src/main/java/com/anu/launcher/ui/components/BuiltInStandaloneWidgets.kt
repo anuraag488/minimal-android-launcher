@@ -54,7 +54,7 @@ import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
-import com.anu.launcher.ui.theme.LocalWallpaperBlurBackdrop
+import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.launch
@@ -435,7 +435,7 @@ fun BuiltInNotificationsWidgetCard(
         ).dp
     }
     val highlightCollapsedNotifCard = hasNotificationAccess && unseenContainerCount > 0 && !notificationsExpanded
-    val notifCardProvidesBlur = !effectiveHideOuterBackground && LocalWallpaperBlurBackdrop.current != null
+    val notifCardProvidesBlur = !effectiveHideOuterBackground && LocalWallpaperBlurRenderState.current.current != null
 
     val hubSwipeDragThresholdPx = with(baseDensity) { 44.dp.toPx() }
     val hubSwipeFlingThresholdPx = with(baseDensity) { 520.dp.toPx() }
@@ -659,7 +659,7 @@ internal fun SmartHubEmbeddedAppDrawerSection(
         NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
     ).dp
     val sectionShape = RoundedCornerShape(cardCornerRadius)
-    val sectionProvidesBlur = LocalParentHasWallpaperBlur.current || LocalWallpaperBlurBackdrop.current != null
+    val sectionProvidesBlur = LocalParentHasWallpaperBlur.current || LocalWallpaperBlurRenderState.current.current != null
 
     Box(
         modifier = Modifier

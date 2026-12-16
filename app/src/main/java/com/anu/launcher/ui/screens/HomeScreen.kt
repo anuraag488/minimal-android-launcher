@@ -178,9 +178,8 @@ fun HomeScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val palette = LocalLauncherPalette.current
     val notifiedAppKeys = LocalNotifiedAppKeys.current
-    val appIconByPackage = remember(appsByKey) {
-        appsByKey.values.associate { it.packageName to it.icon }
-    }
+    val quickHubBridge = LocalNotificationCardQuickHubBridge.current
+    val appIconByPackage = quickHubBridge.appIconByPackage
     val isDoubleTapEnabled = state.settings.doubleTapHomeAction != HomeGestureAction.NONE
     val isSwipeUpEnabled = state.settings.swipeUpHomeAction != HomeGestureAction.NONE
     val isSwipeDownEnabled = state.settings.swipeDownHomeAction != HomeGestureAction.NONE
@@ -1179,11 +1178,10 @@ fun HomeScreen(
 
                         // Viewport-pinned Floating Search cluster: always stays fixed at bottom of screen
                         if (!isDragActive && resizingWidgetId == null && !isEditingSmartHubCanvas && smartHubCardsOnPage.isNotEmpty()) {
-                            val quickHub = LocalNotificationCardQuickHubBridge.current
-                            val pinnedSearchCards = remember(smartHubCardsOnPage, quickHub.searchPosition) {
+                            val pinnedSearchCards = remember(smartHubCardsOnPage, quickHubBridge.searchPosition) {
                                 val seenPos = LinkedHashSet<NotificationCardSearchPosition>()
                                 smartHubCardsOnPage.mapNotNull { card ->
-                                    val pos = card.searchPositionOverride ?: quickHub.searchPosition
+                                    val pos = card.searchPositionOverride ?: quickHubBridge.searchPosition
                                     if (pos != NotificationCardSearchPosition.OFF && seenPos.add(pos)) {
                                         card to pos
                                     } else {
@@ -1199,7 +1197,7 @@ fun HomeScreen(
                                     NotificationCardSearchPosition.OFF -> Alignment.BottomEnd
                                 }
                                 NotificationCardFloatingSearchCluster(
-                                    bridge = quickHub,
+                                    bridge = quickHubBridge,
                                     position = pos,
                                     onWidgetOptionsClick = { guardedOnLongPressWidget(card.id) },
                                     isCurrentPage = pagerState.currentPage == pageIndex,

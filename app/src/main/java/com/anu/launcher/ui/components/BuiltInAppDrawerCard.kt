@@ -54,7 +54,7 @@ import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.ui.screens.AppDrawerOverlay
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
-import com.anu.launcher.ui.theme.LocalWallpaperBlurBackdrop
+import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.delay
@@ -485,7 +485,7 @@ fun BuiltInAppDrawerCard(
     )
     val outerShape = RoundedCornerShape(safeRadiusDp.dp)
 
-    val drawerCardHasWallpaperBlur = !isResizing && !isClearWidgetBg && LocalWallpaperBlurBackdrop.current != null
+    val drawerCardHasWallpaperBlur = !isResizing && !isClearWidgetBg && LocalWallpaperBlurRenderState.current.current != null
     Box(modifier = modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalParentHasWallpaperBlur provides drawerCardHasWallpaperBlur) {
         Column(

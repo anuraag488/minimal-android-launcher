@@ -890,6 +890,10 @@ private fun CalendarSidePane(
     val todayDateLabel = remember(todayDate) {
         CalendarRepository.formatDayMonthDay(todayDate)
     }
+    val minuteBucket = nowMillis / 60_000L
+    val activeEvents = remember(events, minuteBucket) {
+        events.filter { it.allDay || it.endMillis > nowMillis }
+    }
 
     Column(
         modifier = modifier.padding(vertical = 2.dp)
@@ -960,7 +964,7 @@ private fun CalendarSidePane(
                 }
             }
 
-            events.isEmpty() -> {
+            activeEvents.isEmpty() -> {
                 Text(
                     text = "No upcoming events",
                     style = MaterialTheme.typography.labelSmall,
@@ -975,9 +979,8 @@ private fun CalendarSidePane(
             else -> {
                 val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    events.forEach { event ->
+                    activeEvents.forEach { event ->
                         key("${event.eventId}_${event.beginMillis}") {
-                            val minuteBucket = nowMillis / 60_000L
                             val scheduleText = remember(event, compact, is24Hour, todayDate, minuteBucket) {
                                 if (compact) {
                                     CalendarRepository.formatCompactEventSchedule(

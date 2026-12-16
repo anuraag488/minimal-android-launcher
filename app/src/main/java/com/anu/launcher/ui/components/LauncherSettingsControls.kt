@@ -83,7 +83,7 @@ import com.anu.launcher.model.ThemeMotionStyleOption
 import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.ui.theme.ColorMath
-import com.anu.launcher.ui.theme.LocalWallpaperBlurBackdrop
+import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import com.anu.launcher.model.WallpaperColorSource
@@ -1017,7 +1017,7 @@ internal fun ThemeLivePreviewCard(
             .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(16.dp))
             .padding(10.dp)
     ) {
-        val hasLiveBlurPreview = LocalWallpaperBlurBackdrop.current != null
+        val hasLiveBlurPreview = LocalWallpaperBlurRenderState.current.current != null
         Column(
             modifier = Modifier
                 .fillMaxWidth()

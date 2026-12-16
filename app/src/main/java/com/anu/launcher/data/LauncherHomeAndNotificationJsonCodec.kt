@@ -36,13 +36,16 @@ import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.model.SmartHubWidgetSlot
 
 
-private fun JSONObject.optBooleanOrNull(key: String): Boolean? =
+internal fun JSONObject.optBooleanOrNull(key: String): Boolean? =
     if (has(key) && !isNull(key)) optBoolean(key) else null
 
-private fun JSONObject.optStringOrNull(key: String): String? =
+internal fun JSONObject.optIntOrNull(key: String): Int? =
+    if (has(key) && !isNull(key)) optInt(key) else null
+
+internal fun JSONObject.optStringOrNull(key: String): String? =
     if (has(key) && !isNull(key)) optString(key).takeIf { it.isNotBlank() } else null
 
-private fun JSONObject.optStringListOrNull(key: String): List<String>? {
+internal fun JSONObject.optStringListOrNull(key: String): List<String>? {
     if (!has(key) || isNull(key)) return null
     val arr = optJSONArray(key) ?: return emptyList()
     return buildList {

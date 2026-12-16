@@ -191,12 +191,8 @@ class LauncherStorage(context: Context) {
                     val wId = wObj.optString("id").ifBlank { UUID.randomUUID().toString() }
                     val appWidgetId = wObj.optInt("appWidgetId", AppWidgetManager.INVALID_APPWIDGET_ID)
                     val heightDp = wObj.optInt("heightDp", 160).coerceIn(90, 480)
-                    val providerComponent = wObj.optString("providerComponent").takeIf { it.isNotBlank() }
-                    val removePadding = if (wObj.has("removePadding") && !wObj.isNull("removePadding")) {
-                        wObj.optBoolean("removePadding")
-                    } else {
-                        null
-                    }
+                    val providerComponent = wObj.optStringOrNull("providerComponent")
+                    val removePadding = wObj.optBooleanOrNull("removePadding")
                     if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID || providerComponent != null) {
                         add(
                             FolderWidget(
@@ -234,43 +230,17 @@ class LauncherStorage(context: Context) {
             if (childIds.isNotEmpty()) {
                 rawChildFolderIds[id] = childIds
             }
-            val folderSortMode = if (obj.has("sortMode") && !obj.isNull("sortMode")) {
-                FolderSortMode.fromStorageKeyOrNull(obj.optString("sortMode"))
-            } else {
-                null
-            }
-            val folderGridCols = if (obj.has("gridColumns") && !obj.isNull("gridColumns")) {
-                FolderGridConfig.sanitizeColumns(obj.optInt("gridColumns", FolderGridConfig.DEFAULT_COLUMNS))
-            } else {
-                null
-            }
-            val folderGridRows = if (obj.has("gridRows") && !obj.isNull("gridRows")) {
-                FolderGridConfig.sanitizeRows(obj.optInt("gridRows", FolderGridConfig.DEFAULT_ROWS))
-            } else {
-                null
-            }
-            val folderShowSections = if (obj.has("showSections") && !obj.isNull("showSections")) {
-                obj.optBoolean("showSections")
-            } else {
-                null
-            }
-            val customOrder = buildList {
-                val ordArr = obj.optJSONArray("customItemOrder") ?: JSONArray()
-                for (j in 0 until ordArr.length()) {
-                    val token = ordArr.optString(j)
-                    if (token.isNotBlank()) add(token)
-                }
-            }.distinct()
-            val folderIconCategory = if (obj.has("iconCategory") && !obj.isNull("iconCategory")) {
-                FolderIconCategory.fromStorageKeyOrNull(obj.optString("iconCategory"))?.storageKey
-            } else {
-                null
-            }
-            val folderIconColor = if (obj.has("iconColorArgb") && !obj.isNull("iconColorArgb")) {
-                obj.optInt("iconColorArgb")
-            } else {
-                null
-            }
+            val folderSortMode = obj.optStringOrNull("sortMode")
+                ?.let { FolderSortMode.fromStorageKeyOrNull(it) }
+            val folderGridCols = obj.optIntOrNull("gridColumns")
+                ?.let { FolderGridConfig.sanitizeColumns(it) }
+            val folderGridRows = obj.optIntOrNull("gridRows")
+                ?.let { FolderGridConfig.sanitizeRows(it) }
+            val folderShowSections = obj.optBooleanOrNull("showSections")
+            val customOrder = obj.optStringListOrNull("customItemOrder").orEmpty()
+            val folderIconCategory = obj.optStringOrNull("iconCategory")
+                ?.let { FolderIconCategory.fromStorageKeyOrNull(it)?.storageKey }
+            val folderIconColor = obj.optIntOrNull("iconColorArgb")
             foldersMap[id] = LauncherFolder(
                 id = id,
                 name = name.ifBlank { "Folder" },

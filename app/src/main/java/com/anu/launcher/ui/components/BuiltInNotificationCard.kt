@@ -57,7 +57,7 @@ import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
-import com.anu.launcher.ui.theme.LocalWallpaperBlurBackdrop
+import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.launch
@@ -337,7 +337,7 @@ fun BuiltInNotificationCard(
         showFrostedFrame || (!palette.isTransparentTheme && palette.cardSurface.alpha > 0.02f)
     )
     val showOuterFrameBox = isResizing || outerCardHasFrame
-    val outerCardBlurred = outerCardHasFrame && LocalWallpaperBlurBackdrop.current != null
+    val outerCardBlurred = outerCardHasFrame && LocalWallpaperBlurRenderState.current.current != null
     var cardInnerHeightPx by remember(item.id) { mutableIntStateOf(0) }
     var pinnedBlockHeightPx by remember(item.id) { mutableIntStateOf(0) }
     val latestPageScrollOffsetFromCardTopPx by rememberUpdatedState(pageScrollOffsetFromCardTopPx)
@@ -789,7 +789,7 @@ fun BuiltInNotificationCard(
             // Unified Notifications container card styling (matches Quick Containers & Weather/Calendar)
             val notifCardShape = RoundedCornerShape(innerRadius)
             val highlightCollapsedNotifCard = hasNotificationAccess && unseenContainerCount > 0 && !effectiveExpanded
-            val notifCardProvidesBlur = LocalParentHasWallpaperBlur.current || LocalWallpaperBlurBackdrop.current != null
+            val notifCardProvidesBlur = LocalParentHasWallpaperBlur.current || LocalWallpaperBlurRenderState.current.current != null
 
             val notifPadVPx = with(baseDensity) { notifContainerPadV.toPx() }.roundToInt()
             val computeHeaderStickyOffsetPx: () -> Int = {

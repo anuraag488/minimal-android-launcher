@@ -472,7 +472,8 @@ object WeatherRepository {
                 }.getOrNull()?.takeIf { it.isNotBlank() }
                 return@withContext WeatherUiState.Error(
                     message = apiMsg ?: "Google Weather API error (HTTP $code)",
-                    previous = previous
+                    previous = previous,
+                    isTransientNetworkError = code == 429 || code in 500..599
                 )
             }
 
@@ -699,7 +700,8 @@ object WeatherRepository {
                 }.getOrNull()?.takeIf { it.isNotBlank() }
                 return WeatherUiState.Error(
                     message = apiMsg ?: "OpenWeatherMap One Call 4.0 error (HTTP $code)",
-                    previous = previous
+                    previous = previous,
+                    isTransientNetworkError = code == 429 || code in 500..599
                 )
             }
 

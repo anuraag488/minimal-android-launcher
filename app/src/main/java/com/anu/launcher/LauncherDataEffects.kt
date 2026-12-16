@@ -5,12 +5,17 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.provider.CalendarContract
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -379,10 +384,11 @@ internal fun LauncherDataEffects(
             activeWeatherDeferred?.cancel()
             val fetchToken = activeWeatherToken + 1L
             activeWeatherToken = fetchToken
+            val previousFetchKey = ui.lastWeatherFetchKey
+            val isCoreConfigChanged = !isInitialBootFetch && !previousFetchKey.startsWith("$coreConfigKey|")
+            val effectivePrevious = if (isCoreConfigChanged) null else effectiveSnapshot
             activeWeatherKey = configKey
             ui.lastWeatherFetchKey = configKey
-            val isCoreConfigChanged = !isInitialBootFetch && !ui.lastWeatherFetchKey.startsWith("$coreConfigKey|")
-            val effectivePrevious = if (isCoreConfigChanged) null else effectiveSnapshot
             LauncherLogger.d(
                 "WeatherSync",
                 "Fetching weather provider=${settings.weatherProvider.storageKey} manual=$isManualRefresh cfgChanged=$isConfigChanged stale=$isStale sunBoundary=$crossedSunBoundary hasManualLoc=${settings.weatherManualLocation.isNotBlank()} hydratedCache=${hydratedSnapshot != null}"
@@ -430,12 +436,72 @@ internal fun LauncherDataEffects(
         weatherDeferred.await()
     }
 
+    var calendarScheduleTick by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(context, isActivityStarted, anyHomeWidgetNeedsCalendar, hasCalendarPermission) {
+        if (!isActivityStarted || !anyHomeWidgetNeedsCalendar || !hasCalendarPermission) {
+            return@DisposableEffect onDispose {}
+        }
+        val mainHandler = Handler(Looper.getMainLooper())
+        val bumpRunnable = Runnable { calendarScheduleTick++ }
+        val observer = object : ContentObserver(mainHandler) {
+            override fun onChange(selfChange: Boolean) {
+                mainHandler.removeCallbacks(bumpRunnable)
+                mainHandler.postDelayed(bumpRunnable, 400L)
+            }
+        }
+        val registered = runCatching {
+            context.contentResolver.registerContentObserver(
+                CalendarContract.Events.CONTENT_URI,
+                true,
+                observer
+            )
+            true
+        }.getOrDefault(false)
+        onDispose {
+            mainHandler.removeCallbacks(bumpRunnable)
+            if (registered) {
+                runCatching { context.contentResolver.unregisterContentObserver(observer) }
+            }
+        }
+    }
+
+    LaunchedEffect(
+        isActivityStarted,
+        anyHomeWidgetNeedsCalendar,
+        hasCalendarPermission,
+        ui.upcomingCalendarEvents
+    ) {
+        if (!isActivityStarted || !isScreenInteractive() || !anyHomeWidgetNeedsCalendar || !hasCalendarPermission) {
+            return@LaunchedEffect
+        }
+        val nowMs = System.currentTimeMillis()
+        val earliestTimedEnd = ui.upcomingCalendarEvents
+            .asSequence()
+            .filterNot { it.allDay }
+            .map { it.endMillis }
+            .filter { it > nowMs }
+            .minOrNull()
+        val nowLdt = LocalDateTime.now()
+        val untilMidnightMs = Duration.between(
+            nowLdt,
+            LocalDate.now().plusDays(1).atStartOfDay()
+        ).toMillis().coerceAtLeast(1_000L)
+        val untilEndMs = earliestTimedEnd?.let { (it - nowMs).coerceAtLeast(1_000L) }
+        val waitMs = if (untilEndMs != null) minOf(untilEndMs, untilMidnightMs) else untilMidnightMs
+        delay(waitMs + 500L)
+        if (isActivityStarted && isScreenInteractive()) {
+            calendarScheduleTick++
+        }
+    }
+
     LaunchedEffect(
         anyHomeWidgetNeedsCalendar,
         launcherState.settings.calendarEventCount,
         hasCalendarPermission,
         resumeTick,
-        permissionTick
+        permissionTick,
+        calendarScheduleTick
     ) {
         if (!anyHomeWidgetNeedsCalendar || !hasCalendarPermission) {
             ui.upcomingCalendarEvents = emptyList()
