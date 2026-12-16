@@ -1388,7 +1388,7 @@ internal fun LauncherRoot(
             onAddDrawerShortcut = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
             onAddDrawerContact = { ui.contactPickerDestination = PinDestination.DrawerTarget },
             onCreateContact = { callbacks.onRequestCreateContact(null) },
-            onOpenSettings = { ui.openSettings(LauncherSettingsSection.NOTIFICATIONS) },
+            onOpenSettings = { ui.openSettings(LauncherSettingsSection.SMART_HUB) },
             onBackupLayout = requestBackupLayout,
             onRestoreLayout = callbacks.onRestoreLayout,
             onSetEditingSmartHubWidgetId = { tok -> ui.editingSmartHubWidgetId = tok },

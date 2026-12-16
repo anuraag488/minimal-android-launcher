@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -286,8 +285,6 @@ fun BuiltInNotificationsWidgetCard(
     hasNotificationAccess: Boolean,
     isResizing: Boolean,
     isOnScrollableHomePage: Boolean = false,
-    dynamicHeight: Boolean,
-    maxHeightDp: Dp,
     showCloseButton: Boolean = true,
     closeButtonOnLeft: Boolean,
     cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
@@ -354,7 +351,6 @@ fun BuiltInNotificationsWidgetCard(
         containerNotifications.count { it.isClearable && !it.isMedia && !it.isOngoing }
     }
     val unseenContainerCount = containerNotifications.count { !NotificationUiRuntimeStore.isNotificationSeen(it) }
-    val useDynamicSizing = dynamicHeight && !isResizing
     val safeRadiusDp = cornerRadiusDp.coerceIn(
         NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
         NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
@@ -484,13 +480,7 @@ fun BuiltInNotificationsWidgetCard(
     val latestEndDrag by rememberUpdatedState(onEndDrag)
     val latestCancelDrag by rememberUpdatedState(onCancelDrag)
 
-    val outerSizeModifier = if (useDynamicSizing) {
-        modifier
-            .fillMaxWidth()
-            .heightIn(max = maxHeightDp)
-    } else {
-        modifier.fillMaxSize()
-    }
+    val outerSizeModifier = modifier.fillMaxSize()
     val outerPadDpVal = if (isResizing) {
         9.dp
     } else {
@@ -533,7 +523,7 @@ fun BuiltInNotificationsWidgetCard(
             LocalNotificationCardBehavior provides effectiveBehavior
         ) {
             Column(
-                modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
+                modifier = Modifier.fillMaxSize()
                     .padding(outerPadDpVal)
                     .then(
                         when {
@@ -592,7 +582,9 @@ fun BuiltInNotificationsWidgetCard(
                     }
                     LazyColumn(
                         state = listState,
-                        modifier = (if (useDynamicSizing) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().weight(1f))
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
                             .pointerInput(listState, swipeEnabled) {
                                 awaitEachGesture {
                                     awaitFirstDown(

@@ -391,19 +391,6 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(hideOngoingNotifications = hide)) }
     }
 
-    fun setNotificationDynamicHeight(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(notificationDynamicHeight = enabled)) }
-    }
-
-    fun setNotificationPushContentBelow(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(notificationPushContentBelow = enabled)) }
-    }
-
-    fun setNotificationMaxHeightDp(maxHeightDp: Int) {
-        val sanitized = NotificationWidgetConfig.sanitizeMaxHeightDp(maxHeightDp)
-        update { it.copy(settings = it.settings.copy(notificationMaxHeightDp = sanitized)) }
-    }
-
     fun setShowNotificationsInNotificationCard(show: Boolean) {
         update { it.copy(settings = it.settings.copy(showNotificationsInNotificationCard = show)) }
     }

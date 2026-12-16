@@ -82,7 +82,8 @@ enum class LauncherSettingsSection(val title: String) {
     HOME("Home Screen"),
     APP_DRAWER("App Drawer"),
     FOLDERS("Folders & Smart Lists"),
-    NOTIFICATIONS("Smart Hub & Notifications"),
+    SMART_HUB("Smart Hub"),
+    NOTIFICATIONS("Notifications & Weather"),
     SYSTEM("Gestures & System")
 }
 
@@ -164,15 +165,17 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Include in Most Used & limits", "apps shortcuts contacts drawer rows folder count auto reset history"),
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Recently used items, types & layout", "recently used recent searches chips grid limit clear"),
 
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Smart Hub sections, containers, Free-Grid Canvas & widgets", "smart hub reorder sections weather calendar notifications third party widgets free grid canvas mix icons resize move auto collapse pinned most used recently used folders folder contents horizontal strip chips manual split include item types apps shortcuts contacts"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notifications container settings (include/exclude apps, pin)", "smart hub notifications include exclude filter apps pin swipe snooze preview rules history"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Weather & Calendar container settings", "google weather openweathermap owm api key temperature forecast location upcoming calendar events pin"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Dynamic height, auto max height & push content below", "auto size max height"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Auto-collapse containers on Back press", "smart hub back button collapse fold"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Stick container headers while scrolling", "smart hub sticky header pin scroll container notification group"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Smart Hub container spacing, padding & hide background", "0dp gap space between containers transparent background"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Floating Search button, gestures & button order", "bottom left center right az pad tap long press swipe up slide scrub sort filter menu order lock screen"),
+    SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Smart Hub sections, built-in widgets, containers & canvases", "smart hub reorder sections weather calendar notifications app drawer third party widgets free grid canvas mix icons resize move auto collapse pinned most used recently used newly installed folders folder contents horizontal strip chips manual split include item types apps shortcuts contacts"),
+    SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Auto-collapse containers on Back press", "smart hub back button collapse fold"),
+    SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Stick container headers while scrolling", "smart hub sticky header pin scroll container notification group"),
+    SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Smart Hub container spacing, padding & hide background", "0dp gap space between containers transparent background"),
+    SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Floating Search button, gestures & button order", "bottom left center right az pad tap long press swipe up slide scrub sort filter menu order lock screen"),
+
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification widget, filters, swipe & snooze settings", "notifications include exclude filter apps pin swipe snooze preview text scale group"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification rules & auto-OTP", "rules filter highlight pin auto copy otp dismiss snooze"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification history log", "history past dismissed alerts log"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification count badges & app tap dialog", "unread dots app icon preview alerts"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Weather & Calendar settings", "google weather openweathermap owm api key temperature forecast location upcoming calendar events pin"),
 
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Double-tap empty area", "lock screen gesture"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Swipe up & swipe down on Home", "open drawer search settings lock"),
@@ -401,24 +404,27 @@ fun LauncherSettingsDialog(
         add("Recent ${settings.recentSearchLimit}")
     }.joinToString(" • ")
 
-    val notifSummary = buildList {
+    val smartHubSummary = buildList {
         val activeContainers = launcherState.notificationCardContainers.count { it.enabled }
         val activeWidgets = launcherState.smartHubWidgets.count { it.enabled }
         if (activeContainers > 0) add("$activeContainers container${if (activeContainers == 1) "" else "s"}")
-        if (activeWidgets > 0) add("$activeWidgets widget${if (activeWidgets == 1) "" else "s"}")
+        if (activeWidgets > 0) add("$activeWidgets canvas${if (activeWidgets == 1) "" else "es"}")
+        if (settings.showAppDrawerInSmartHub) add("App Drawer")
+        if (settings.hideNotificationCardBackground) add("No bg")
+    }.joinToString(" • ").ifEmpty { "Built-in widgets, containers & Floating Search" }
+
+    val notifSummary = buildList {
         if (notificationRuleCount > 0) {
             add("$notificationRuleCount rule${if (notificationRuleCount == 1) "" else "s"}")
         }
+        if (settings.showNotificationBadges) add("Badges")
         if (settings.showWeatherInNotificationCard) {
             add(if (settings.weatherUseFahrenheit) "Weather (°F)" else "Weather (°C)")
         }
         if (settings.showCalendarInNotificationCard) {
             add("Calendar (${settings.calendarEventCount})")
         }
-        if (settings.hideNotificationCardBackground) {
-            add("No bg")
-        }
-    }.joinToString(" • ").ifEmpty { "Notifications, Weather, Calendar & Widgets" }
+    }.joinToString(" • ").ifEmpty { "Filters, rules, badges, Weather & Calendar" }
 
     val enabledPermissionsCount = listOf(
         hasNotificationAccess,
@@ -721,16 +727,33 @@ fun LauncherSettingsDialog(
                 }
             }
 
+            if (isSectionVisible(LauncherSettingsSection.SMART_HUB)) {
+                Box(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        sectionOffsetsY[LauncherSettingsSection.SMART_HUB] = coords.positionInParent().y.roundToInt()
+                    }
+                ) {
+                    SmartHubSettingsSection(
+                        stateHolder = stateHolder,
+                        uiCallbacks = uiCallbacks,
+                        hasLockAccessibility = hasLockAccessibility,
+                        summary = effectiveSummary(LauncherSettingsSection.SMART_HUB, smartHubSummary),
+                        expanded = isSectionExpanded(LauncherSettingsSection.SMART_HUB),
+                        onToggle = { toggleSection(LauncherSettingsSection.SMART_HUB) },
+                        onDismiss = onDismiss
+                    )
+                }
+            }
+
             if (isSectionVisible(LauncherSettingsSection.NOTIFICATIONS)) {
                 Box(
                     modifier = Modifier.onGloballyPositioned { coords ->
                         sectionOffsetsY[LauncherSettingsSection.NOTIFICATIONS] = coords.positionInParent().y.roundToInt()
                     }
                 ) {
-                    NotificationsWeatherCalendarSettingsSection(
+                    NotificationsSettingsSection(
                         stateHolder = stateHolder,
                         uiCallbacks = uiCallbacks,
-                        hasLockAccessibility = hasLockAccessibility,
                         summary = effectiveSummary(LauncherSettingsSection.NOTIFICATIONS, notifSummary),
                         expanded = isSectionExpanded(LauncherSettingsSection.NOTIFICATIONS),
                         onToggle = { toggleSection(LauncherSettingsSection.NOTIFICATIONS) },

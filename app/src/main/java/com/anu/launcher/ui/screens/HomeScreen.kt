@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,8 +36,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableLongStateOf
 import android.os.SystemClock
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.DisposableEffect
@@ -67,7 +64,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -110,7 +106,6 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.ui.components.LocalNotificationCardQuickHubBridge
 import com.anu.launcher.ui.components.NotificationCardFloatingSearchCluster
@@ -528,81 +523,11 @@ fun HomeScreen(
                         val baseCanvasHeightDp = subCellHeightDp * canvasSubRows
                         val subCellWidthPx = with(density) { subCellWidthDp.toPx() }
                         val subCellHeightPx = with(density) { subCellHeightDp.toPx() }
-                        val measuredNotifHeightsPx = remember(page.id) { mutableStateMapOf<String, Int>() }
-                        val pushBelowActive = state.settings.notificationDynamicHeight &&
-                            state.settings.notificationPushContentBelow &&
-                            !isDragActive &&
-                            resizingWidgetId == null
-                        val notifCardsOnPage = remember(page.items) {
-                            page.items.filter { it is HomeItem.NotificationCard || it is HomeItem.NotificationsWidget }
+                        val smartHubCardsOnPage = remember(page.items) {
+                            page.items.filterIsInstance<HomeItem.NotificationCard>()
                         }
-                        fun computePushOffsetDp(target: HomeItem): Dp {
-                            if (!pushBelowActive || notifCardsOnPage.isEmpty()) return 0.dp
-                            var maxPushDownPx = 0f
-                            var pullUpPx = 0f
-                            var closestPullCardBottomRow = -1
-                            notifCardsOnPage.forEach { card ->
-                                if (card.id == target.id) return@forEach
-                                val cardBottomRow = card.row + card.rowSpan
-                                val horizOverlaps = target.col < (card.col + card.colSpan) &&
-                                    (target.col + target.colSpan) > card.col
-                                if (target.row >= cardBottomRow && horizOverlaps) {
-                                    val measuredPx = measuredNotifHeightsPx[card.id]?.toFloat() ?: 0f
-                                    if (measuredPx <= 0f) return@forEach
-                                    // Find the closest item below this card in overlapping columns so an intentional
-                                    // empty grid gap absorbs small expansion without pushing, while shrinking below
-                                    // the card's nominal grid height pulls content below up to eliminate dead gaps.
-                                    val firstRowBelow = page.items
-                                        .asSequence()
-                                        .filter { other ->
-                                            other.id != card.id &&
-                                                other.row >= cardBottomRow &&
-                                                other.col < (card.col + card.colSpan) &&
-                                                (other.col + other.colSpan) > card.col
-                                        }
-                                        .minOfOrNull { it.row }
-                                        ?: cardBottomRow
-                                    val nominalPx = subCellHeightPx * card.rowSpan
-                                    val availableBeforePushPx = subCellHeightPx * (firstRowBelow - card.row)
-                                    if (measuredPx > availableBeforePushPx) {
-                                        val extra = measuredPx - availableBeforePushPx
-                                        if (extra > maxPushDownPx) maxPushDownPx = extra
-                                    } else if (measuredPx < nominalPx && cardBottomRow >= closestPullCardBottomRow) {
-                                        closestPullCardBottomRow = cardBottomRow
-                                        pullUpPx = measuredPx - nominalPx // negative: pulls below-content flush up
-                                    }
-                                }
-                            }
-                            val resolvedPx = if (maxPushDownPx > 0f) maxPushDownPx else pullUpPx
-                            return with(density) { resolvedPx.toDp() }
-                        }
-                        val expandCanvasForDynamicNotif = state.settings.notificationDynamicHeight &&
-                            !isDragActive &&
-                            resizingWidgetId == null &&
-                            (state.settings.notificationPushContentBelow || page.verticalScrollEnabled)
-                        val extraCanvasPushDp = if (!expandCanvasForDynamicNotif || notifCardsOnPage.isEmpty()) {
-                            0.dp
-                        } else {
-                            var maxBottomDp = baseCanvasHeightDp
-                            page.items.forEach { itItem ->
-                                val itemBottom = if (itItem is HomeItem.NotificationCard || itItem is HomeItem.NotificationsWidget) {
-                                    val mPx = measuredNotifHeightsPx[itItem.id]?.toFloat() ?: 0f
-                                    val hDp = if (mPx > 0f) with(density) { mPx.toDp() } else subCellHeightDp * itItem.rowSpan
-                                    subCellHeightDp * itItem.row + hDp
-                                } else {
-                                    subCellHeightDp * (itItem.row + itItem.rowSpan) + computePushOffsetDp(itItem).coerceAtLeast(0.dp)
-                                }
-                                if (itemBottom > maxBottomDp) maxBottomDp = itemBottom
-                            }
-                            (maxBottomDp - baseCanvasHeightDp).coerceAtLeast(0.dp)
-                        }
-                        val animatedExtraCanvasDp by animateDpAsState(
-                            targetValue = extraCanvasPushDp,
-                            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                            label = "home_push_canvas"
-                        )
-                        val canvasHeightDp = baseCanvasHeightDp + animatedExtraCanvasDp
-                        val effectiveVerticalScroll = page.verticalScrollEnabled || animatedExtraCanvasDp > 2.dp
+                        val canvasHeightDp = baseCanvasHeightDp
+                        val effectiveVerticalScroll = page.verticalScrollEnabled
                         LaunchedEffect(effectiveVerticalScroll) {
                             if (!effectiveVerticalScroll && pageScrollState.value > 0) {
                                 pageScrollState.scrollTo(0)
@@ -758,17 +683,11 @@ fun HomeScreen(
                             }
                         }
 
-                        // Render all placed items at their exact (col, row, colSpan, rowSpan) plus any dynamic push offset
+                        // Render all placed items at their exact (col, row, colSpan, rowSpan)
                         page.items.forEach { item ->
                             key(item.id) {
-                                val targetPushDp = computePushOffsetDp(item)
-                                val animatedPushDp by animateDpAsState(
-                                    targetValue = targetPushDp,
-                                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                                    label = "item_push_${item.id}"
-                                )
                                 val itemModifier = Modifier
-                                    .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row + animatedPushDp)
+                                    .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row)
                                     .width(subCellWidthDp * item.colSpan)
                                     .height(subCellHeightDp * item.rowSpan)
 
@@ -927,49 +846,14 @@ fun HomeScreen(
 
                                     is HomeItem.NotificationCard -> {
                                         val isCardResizing = resizingWidgetId == item.id
-                                        val useDynamic = state.settings.notificationDynamicHeight && !isCardResizing
-                                        val isAutoMaxHeight = state.settings.notificationMaxHeightDp <= NotificationWidgetConfig.MAX_HEIGHT_AUTO
-                                        val canExpandVertically = page.verticalScrollEnabled || state.settings.notificationPushContentBelow
-                                        val pageMaxHeightDp = subCellHeightDp * state.pageMaxSubRows(page)
-                                        val availableBelowDp = if (canExpandVertically) {
-                                            if (isAutoMaxHeight) {
-                                                maxOf(baseCanvasHeightDp, pageMaxHeightDp, 2400.dp)
-                                            } else {
-                                                state.settings.notificationMaxHeightDp.dp
-                                            }
-                                        } else {
-                                            (baseCanvasHeightDp - (subCellHeightDp * item.row)).coerceAtLeast(120.dp)
-                                        }
-                                        val effectiveMaxHeightDp = if (isAutoMaxHeight) {
-                                            availableBelowDp
-                                        } else {
-                                            minOf(state.settings.notificationMaxHeightDp.dp, availableBelowDp)
-                                        }
-                                        val allowUnboundedDynamic = useDynamic && canExpandVertically
-                                        val cardTopPx = with(density) { (subCellHeightDp * item.row + animatedPushDp).toPx() }
-                                        val cardContainerModifier = if (useDynamic) {
-                                            Modifier
-                                                .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row + animatedPushDp)
-                                                .width(subCellWidthDp * item.colSpan)
-                                                .wrapContentHeight(
-                                                    align = Alignment.Top,
-                                                    unbounded = allowUnboundedDynamic
-                                                )
-                                        } else {
-                                            itemModifier
-                                        }
-                                        DisposableEffect(item.id) {
-                                            onDispose {
-                                                measuredNotifHeightsPx.remove(item.id)
-                                            }
-                                        }
+                                        val cardTopPx = with(density) { (subCellHeightDp * item.row).toPx() }
                                         DisposableEffect(pageIndex, item.id) {
                                             onDispose {
                                                 onUnregisterTileBounds(pageIndex, item.id)
                                             }
                                         }
                                         Box(
-                                            modifier = cardContainerModifier
+                                            modifier = itemModifier
                                                 .zIndex(if (isCardResizing) 10f else 0f)
                                                 .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
                                                 .onGloballyPositioned { coords ->
@@ -995,8 +879,6 @@ fun HomeScreen(
                                                     }
                                                 },
                                                 showFloatingSearchInsideCard = false,
-                                                dynamicHeight = state.settings.notificationDynamicHeight,
-                                                maxHeightDp = effectiveMaxHeightDp,
                                                 showCloseButton = state.settings.showNotificationCloseButton,
                                                 closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
                                                 cornerRadiusDp = state.settings.notificationCornerRadiusDp,
@@ -1034,19 +916,7 @@ fun HomeScreen(
                                                 },
                                                 onDragDelta = onHomeDragDelta,
                                                 onEndDrag = { onEndHomeDrag(false) },
-                                                onCancelDrag = onCancelHomeDrag,
-                                                modifier = Modifier
-                                                    .onSizeChanged { sz ->
-                                                        if (useDynamic && sz.height > 0 && measuredNotifHeightsPx[item.id] != sz.height) {
-                                                            measuredNotifHeightsPx[item.id] = sz.height
-                                                        }
-                                                    }
-                                                    .onPlaced { coords ->
-                                                        val h = coords.size.height
-                                                        if (useDynamic && h > 0 && measuredNotifHeightsPx[item.id] != h) {
-                                                            measuredNotifHeightsPx[item.id] = h
-                                                        }
-                                                    }
+                                                onCancelDrag = onCancelHomeDrag
                                             )
                                         }
                                     }
@@ -1103,44 +973,11 @@ fun HomeScreen(
 
                                     is HomeItem.NotificationsWidget -> {
                                         val isCardResizing = resizingWidgetId == item.id
-                                        val useDynamic = state.settings.notificationDynamicHeight && !isCardResizing
-                                        val isAutoMaxHeight = state.settings.notificationMaxHeightDp <= NotificationWidgetConfig.MAX_HEIGHT_AUTO
-                                        val canExpandVertically = page.verticalScrollEnabled || state.settings.notificationPushContentBelow
-                                        val pageMaxHeightDp = subCellHeightDp * state.pageMaxSubRows(page)
-                                        val availableBelowDp = if (canExpandVertically) {
-                                            if (isAutoMaxHeight) {
-                                                maxOf(baseCanvasHeightDp, pageMaxHeightDp, 2400.dp)
-                                            } else {
-                                                state.settings.notificationMaxHeightDp.dp
-                                            }
-                                        } else {
-                                            (baseCanvasHeightDp - (subCellHeightDp * item.row)).coerceAtLeast(120.dp)
-                                        }
-                                        val effectiveMaxHeightDp = if (isAutoMaxHeight) {
-                                            availableBelowDp
-                                        } else {
-                                            minOf(state.settings.notificationMaxHeightDp.dp, availableBelowDp)
-                                        }
-                                        val allowUnboundedDynamic = useDynamic && canExpandVertically
-                                        val cardContainerModifier = if (useDynamic) {
-                                            Modifier
-                                                .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row + animatedPushDp)
-                                                .width(subCellWidthDp * item.colSpan)
-                                                .wrapContentHeight(
-                                                    align = Alignment.Top,
-                                                    unbounded = allowUnboundedDynamic
-                                                )
-                                        } else {
-                                            itemModifier
-                                        }
-                                        DisposableEffect(item.id) {
-                                            onDispose { measuredNotifHeightsPx.remove(item.id) }
-                                        }
                                         DisposableEffect(pageIndex, item.id) {
                                             onDispose { onUnregisterTileBounds(pageIndex, item.id) }
                                         }
                                         Box(
-                                            modifier = cardContainerModifier
+                                            modifier = itemModifier
                                                 .zIndex(if (isCardResizing) 10f else 0f)
                                                 .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
                                                 .onGloballyPositioned { coords ->
@@ -1155,8 +992,6 @@ fun HomeScreen(
                                                 hasNotificationAccess = hasNotificationAccess,
                                                 isResizing = isCardResizing,
                                                 isOnScrollableHomePage = effectiveVerticalScroll,
-                                                dynamicHeight = state.settings.notificationDynamicHeight,
-                                                maxHeightDp = effectiveMaxHeightDp,
                                                 showCloseButton = state.settings.showNotificationCloseButton,
                                                 closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
                                                 cornerRadiusDp = state.settings.notificationCornerRadiusDp,
@@ -1182,47 +1017,18 @@ fun HomeScreen(
                                                 },
                                                 onDragDelta = onHomeDragDelta,
                                                 onEndDrag = { onEndHomeDrag(false) },
-                                                onCancelDrag = onCancelHomeDrag,
-                                                modifier = Modifier
-                                                    .onSizeChanged { sz ->
-                                                        if (useDynamic && sz.height > 0 && measuredNotifHeightsPx[item.id] != sz.height) {
-                                                            measuredNotifHeightsPx[item.id] = sz.height
-                                                        }
-                                                    }
-                                                    .onPlaced { coords ->
-                                                        val h = coords.size.height
-                                                        if (useDynamic && h > 0 && measuredNotifHeightsPx[item.id] != h) {
-                                                            measuredNotifHeightsPx[item.id] = h
-                                                        }
-                                                    }
+                                                onCancelDrag = onCancelHomeDrag
                                             )
                                         }
                                     }
 
                                     is HomeItem.AppDrawerWidget -> {
                                         val isDrawerCardResizing = resizingWidgetId == item.id
-                                        val canExpandIntoPulledGap = remember(page.items, item.id, item.row, item.rowSpan, item.col, item.colSpan) {
-                                            page.items.none { other ->
-                                                other.id != item.id &&
-                                                    other.row >= (item.row + item.rowSpan) &&
-                                                    other.col < (item.col + item.colSpan) &&
-                                                    (other.col + other.colSpan) > item.col
-                                            }
-                                        }
-                                        val drawerExtraHeightDp = if (canExpandIntoPulledGap && animatedPushDp < 0.dp) {
-                                            -animatedPushDp
-                                        } else {
-                                            0.dp
-                                        }
-                                        val drawerWidgetModifier = Modifier
-                                            .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row + animatedPushDp)
-                                            .width(subCellWidthDp * item.colSpan)
-                                            .height(subCellHeightDp * item.rowSpan + drawerExtraHeightDp)
                                         DisposableEffect(pageIndex, item.id) {
                                             onDispose { onUnregisterTileBounds(pageIndex, item.id) }
                                         }
                                         Box(
-                                            modifier = drawerWidgetModifier
+                                            modifier = itemModifier
                                                 .zIndex(if (isDrawerCardResizing) 10f else 0f)
                                                 .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
                                                 .onGloballyPositioned { coords ->
@@ -1374,11 +1180,11 @@ fun HomeScreen(
                         }
 
                         // Viewport-pinned Floating Search cluster: always stays fixed at bottom of screen
-                        if (!isDragActive && resizingWidgetId == null && notifCardsOnPage.isNotEmpty()) {
+                        if (!isDragActive && resizingWidgetId == null && smartHubCardsOnPage.isNotEmpty()) {
                             val quickHub = LocalNotificationCardQuickHubBridge.current
-                            val pinnedSearchCards = remember(notifCardsOnPage, quickHub.searchPosition) {
+                            val pinnedSearchCards = remember(smartHubCardsOnPage, quickHub.searchPosition) {
                                 val seenPos = LinkedHashSet<NotificationCardSearchPosition>()
-                                notifCardsOnPage.filterIsInstance<HomeItem.NotificationCard>().mapNotNull { card ->
+                                smartHubCardsOnPage.mapNotNull { card ->
                                     val pos = card.searchPositionOverride ?: quickHub.searchPosition
                                     if (pos != NotificationCardSearchPosition.OFF && seenPos.add(pos)) {
                                         card to pos

@@ -306,7 +306,7 @@ internal fun IconsAppearanceSettingsSection(
 }
 
 @Composable
-internal fun NotificationsWeatherCalendarSettingsSection(
+internal fun SmartHubSettingsSection(
     stateHolder: LauncherStateHolder,
     uiCallbacks: LauncherSettingsUiCallbacks,
     hasLockAccessibility: Boolean,
@@ -321,23 +321,23 @@ internal fun NotificationsWeatherCalendarSettingsSection(
     val notificationCardContainerCount = launcherState.notificationCardContainers.count { it.enabled }
     val smartHubWidgetCount = launcherState.smartHubWidgets.count { it.enabled }
     CollapsibleSettingsSection(
-        iconRes = R.drawable.ic_notifications,
-        title = "Smart Hub & Notifications",
+        iconRes = R.drawable.ic_widgets,
+        title = "Smart Hub",
         summary = summary,
         expanded = expanded,
         onToggle = onToggle
     ) {
-        SettingsGroupSubheader("Containers & Sections", addTopDivider = false)
+        SettingsGroupSubheader("Sections, Built-in Widgets & Containers", addTopDivider = false)
         val hubCustomCounts = buildList {
             if (notificationCardContainerCount > 0) add("$notificationCardContainerCount container${if (notificationCardContainerCount == 1) "" else "s"}")
-            if (smartHubWidgetCount > 0) add("$smartHubWidgetCount widget${if (smartHubWidgetCount == 1) "" else "s"}")
+            if (smartHubWidgetCount > 0) add("$smartHubWidgetCount canvas${if (smartHubWidgetCount == 1) "" else "es"}")
         }.joinToString(", ")
         ActionMenuRow(
             iconRes = R.drawable.ic_apps,
             label = if (hubCustomCounts.isNotEmpty()) {
-                "Smart Hub sections, containers & widgets ($hubCustomCounts)"
+                "Smart Hub sections, built-in widgets & containers ($hubCustomCounts)"
             } else {
-                "Smart Hub sections, containers & 3rd-party widgets"
+                "Smart Hub sections, built-in widgets & containers"
             },
             tint = palette.primary
         ) {
@@ -345,129 +345,7 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             uiCallbacks.onOpenNotificationCardContainers()
         }
 
-        val notifContainerLabel = buildString {
-            append("Notifications container settings")
-            val tags = buildList {
-                if (settings.notificationIncludePackages.isNotEmpty()) add("only ${settings.notificationIncludePackages.size}")
-                if (settings.notificationExcludePackages.isNotEmpty()) add("${settings.notificationExcludePackages.size} hidden")
-                if (settings.pinNotificationsInSmartHub) add("pinned")
-            }
-            if (tags.isNotEmpty()) append(" (${tags.joinToString(", ")})")
-        }
-        ActionMenuRow(
-            iconRes = R.drawable.ic_notifications,
-            label = notifContainerLabel,
-            tint = palette.primary
-        ) {
-            onDismiss()
-            uiCallbacks.onOpenNotificationsContainerSettings()
-        }
-
-        val wcContainerLabel = buildString {
-            append("Weather & Calendar container settings")
-            val tags = buildList {
-                if (settings.showWeatherInNotificationCard) add(if (settings.weatherUseFahrenheit) "°F" else "°C")
-                if (settings.showCalendarInNotificationCard) add("${settings.calendarEventCount} events")
-                if (settings.pinWeatherCalendarInNotificationCard) add("pinned")
-            }
-            if (tags.isNotEmpty()) append(" (${tags.joinToString(", ")})")
-        }
-        ActionMenuRow(
-            iconRes = R.drawable.ic_weather,
-            label = wcContainerLabel,
-            tint = palette.primary
-        ) {
-            onDismiss()
-            uiCallbacks.onOpenWeatherCalendarContainerSettings()
-        }
-
         SettingsGroupSubheader("Smart Hub Layout & Behavior")
-        SettingToggleRow(
-            title = "Dynamic Smart Hub height",
-            subtitle = "Auto-size Smart Hub to fit active sections up to the max height below",
-            checked = settings.notificationDynamicHeight,
-            onCheckedChange = { stateHolder.setNotificationDynamicHeight(it) }
-        )
-
-        if (settings.notificationDynamicHeight) {
-            val isAutoMaxHeight = settings.notificationMaxHeightDp <= NotificationWidgetConfig.MAX_HEIGHT_AUTO
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Smart Hub max height",
-                style = MaterialTheme.typography.titleSmall,
-                color = palette.textPrimary
-            )
-            Text(
-                text = if (isAutoMaxHeight) {
-                    "Auto — expands to fit available space (or full content when Push content below is on)"
-                } else {
-                    "Custom cap (${settings.notificationMaxHeightDp}dp) before internal scrolling kicks in"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textMuted
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    true to "Auto",
-                    false to "Custom"
-                ).forEach { (selectAuto, lbl) ->
-                    val isSel = selectAuto == isAutoMaxHeight
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSel) palette.primaryContainer else palette.cardSurfaceElevated)
-                            .border(
-                                width = if (isSel) 1.5.dp else 1.dp,
-                                color = if (isSel) palette.primary else palette.borderSubtle,
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            .clickable {
-                                if (selectAuto) {
-                                    stateHolder.setNotificationMaxHeightDp(NotificationWidgetConfig.MAX_HEIGHT_AUTO)
-                                } else if (isAutoMaxHeight) {
-                                    stateHolder.setNotificationMaxHeightDp(NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP)
-                                }
-                            }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = lbl,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSel) palette.onPrimaryContainer else palette.textPrimary
-                        )
-                    }
-                }
-            }
-            if (!isAutoMaxHeight) {
-                Spacer(modifier = Modifier.height(4.dp))
-                SettingSliderRow(
-                    title = "Custom max height",
-                    subtitle = "Maximum auto-expanding height before internal scrolling kicks in",
-                    value = settings.notificationMaxHeightDp,
-                    min = NotificationWidgetConfig.MIN_MAX_HEIGHT_DP,
-                    max = NotificationWidgetConfig.MAX_MAX_HEIGHT_DP,
-                    step = NotificationWidgetConfig.HEIGHT_STEP_DP,
-                    valueSuffix = "dp",
-                    onValueChange = { stateHolder.setNotificationMaxHeightDp(it) }
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            SettingToggleRow(
-                title = "Push content below down",
-                subtitle = "Dynamically shift icons and widgets below Smart Hub downward as it expands",
-                checked = settings.notificationPushContentBelow,
-                onCheckedChange = { stateHolder.setNotificationPushContentBelow(it) }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
 
         SettingToggleRow(
             title = "Auto-collapse containers on Back press",
@@ -732,6 +610,69 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             }
         }
 
+    }
+}
+
+@Composable
+internal fun NotificationsSettingsSection(
+    stateHolder: LauncherStateHolder,
+    uiCallbacks: LauncherSettingsUiCallbacks,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val launcherState = stateHolder.state
+    val settings = launcherState.settings
+    val enabledRulesCount = launcherState.notificationRules.count { it.enabled }
+
+    CollapsibleSettingsSection(
+        iconRes = R.drawable.ic_notifications,
+        title = "Notifications & Weather",
+        summary = summary,
+        expanded = expanded,
+        onToggle = onToggle
+    ) {
+        SettingsGroupSubheader("Notifications", addTopDivider = false)
+        val notifSettingsLabel = buildString {
+            append("Notifications widget & filter settings")
+            val tags = buildList {
+                if (settings.notificationIncludePackages.isNotEmpty()) add("only ${settings.notificationIncludePackages.size}")
+                if (settings.notificationExcludePackages.isNotEmpty()) add("${settings.notificationExcludePackages.size} hidden")
+                if (settings.pinNotificationsInSmartHub) add("pinned")
+            }
+            if (tags.isNotEmpty()) append(" (${tags.joinToString(", ")})")
+        }
+        ActionMenuRow(
+            iconRes = R.drawable.ic_notifications,
+            label = notifSettingsLabel,
+            tint = palette.primary
+        ) {
+            onDismiss()
+            uiCallbacks.onOpenNotificationsContainerSettings()
+        }
+
+        ActionMenuRow(
+            iconRes = R.drawable.ic_filter_list,
+            label = if (enabledRulesCount > 0) {
+                "Notification rules ($enabledRulesCount active)"
+            } else {
+                "Notification rules & auto-OTP"
+            }
+        ) {
+            onDismiss()
+            uiCallbacks.onOpenNotificationRules()
+        }
+
+        ActionMenuRow(
+            iconRes = R.drawable.ic_history,
+            label = "Notification history"
+        ) {
+            onDismiss()
+            uiCallbacks.onOpenNotificationHistory()
+        }
+
         SettingsGroupSubheader("App Badges & Tap")
         SettingToggleRow(
             title = "Show notification count badges",
@@ -748,6 +689,33 @@ internal fun NotificationsWeatherCalendarSettingsSection(
             checked = settings.openNotificationDialogOnAppTap,
             onCheckedChange = { stateHolder.setOpenNotificationDialogOnAppTap(it) }
         )
+
+        SettingsGroupSubheader("Weather & Calendar")
+        val wcLabel = buildString {
+            append("Weather & Calendar settings")
+            val tags = buildList {
+                if (settings.showWeatherInNotificationCard) add(if (settings.weatherUseFahrenheit) "°F" else "°C")
+                if (settings.showCalendarInNotificationCard) add("${settings.calendarEventCount} events")
+                if (settings.pinWeatherCalendarInNotificationCard) add("pinned")
+            }
+            if (tags.isNotEmpty()) append(" (${tags.joinToString(", ")})")
+        }
+        ActionMenuRow(
+            iconRes = R.drawable.ic_weather,
+            label = wcLabel,
+            tint = palette.primary
+        ) {
+            onDismiss()
+            uiCallbacks.onOpenWeatherCalendarContainerSettings()
+        }
+
+        ActionMenuRow(
+            iconRes = R.drawable.ic_settings,
+            label = "Weather provider, API key & forecast"
+        ) {
+            onDismiss()
+            uiCallbacks.onConfigureWeatherClick()
+        }
     }
 }
 

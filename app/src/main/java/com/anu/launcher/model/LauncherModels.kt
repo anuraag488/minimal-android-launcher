@@ -976,16 +976,6 @@ enum class NotificationSwipeAction(
 }
 
 object NotificationWidgetConfig {
-    const val MAX_HEIGHT_AUTO = 0
-    const val DEFAULT_MAX_HEIGHT_DP = 360
-    const val MIN_MAX_HEIGHT_DP = 160
-    const val MAX_MAX_HEIGHT_DP = 2000
-    const val HEIGHT_STEP_DP = 40
-
-    fun sanitizeMaxHeightDp(heightDp: Int): Int =
-        if (heightDp <= MAX_HEIGHT_AUTO) MAX_HEIGHT_AUTO
-        else heightDp.coerceIn(MIN_MAX_HEIGHT_DP, MAX_MAX_HEIGHT_DP)
-
     const val DEFAULT_CORNER_RADIUS_DP = 20
     const val MIN_CORNER_RADIUS_DP = 0
     const val MAX_CORNER_RADIUS_DP = 32
@@ -2365,9 +2355,6 @@ data class LauncherSettings(
     val showNotificationBadges: Boolean = true,
     val openNotificationDialogOnAppTap: Boolean = false,
     val hideOngoingNotifications: Boolean = false,
-    val notificationDynamicHeight: Boolean = false,
-    val notificationPushContentBelow: Boolean = false,
-    val notificationMaxHeightDp: Int = NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP,
     val notificationSwipeLeftAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
     val notificationSwipeRightAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
     val notificationSnoozeMinutes: Int = NotificationWidgetConfig.DEFAULT_SNOOZE_MINUTES,

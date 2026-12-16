@@ -180,12 +180,6 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         showNotificationBadges = settingsObj?.optBoolean("showNotificationBadges", true) ?: true,
         openNotificationDialogOnAppTap = settingsObj?.optBoolean("openNotificationDialogOnAppTap", false) ?: false,
         hideOngoingNotifications = settingsObj?.optBoolean("hideOngoingNotifications", false) ?: false,
-        notificationDynamicHeight = settingsObj?.optBoolean("notificationDynamicHeight", false) ?: false,
-        notificationPushContentBelow = settingsObj?.optBoolean("notificationPushContentBelow", false) ?: false,
-        notificationMaxHeightDp = NotificationWidgetConfig.sanitizeMaxHeightDp(
-            settingsObj?.optInt("notificationMaxHeightDp", NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP)
-                ?: NotificationWidgetConfig.DEFAULT_MAX_HEIGHT_DP
-        ),
         notificationSwipeLeftAction = NotificationSwipeAction.fromStorageKey(
             settingsObj?.optString("notificationSwipeLeftAction"),
             NotificationSwipeAction.DISMISS
@@ -580,9 +574,6 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("showNotificationBadges", settings.showNotificationBadges)
         put("openNotificationDialogOnAppTap", settings.openNotificationDialogOnAppTap)
         put("hideOngoingNotifications", settings.hideOngoingNotifications)
-        put("notificationDynamicHeight", settings.notificationDynamicHeight)
-        put("notificationPushContentBelow", settings.notificationPushContentBelow)
-        put("notificationMaxHeightDp", settings.notificationMaxHeightDp)
         put("notificationSwipeLeftAction", settings.notificationSwipeLeftAction.storageKey)
         put("notificationSwipeRightAction", settings.notificationSwipeRightAction.storageKey)
         put("notificationSnoozeMinutes", settings.notificationSnoozeMinutes)
