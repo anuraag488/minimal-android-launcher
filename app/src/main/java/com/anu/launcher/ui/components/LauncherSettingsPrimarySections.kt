@@ -34,13 +34,18 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -1131,137 +1136,173 @@ internal fun AppDrawerSettingsSection(
         }
         Spacer(modifier = Modifier.height(6.dp))
         val haptic = LocalHapticFeedback.current
-        val sectionRowGapPx = with(LocalDensity.current) { 6.dp.toPx() }
-        var localOrder by remember(orderedDrawerSections) { mutableStateOf(orderedDrawerSections) }
+        val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
+        val sectionRowGapPx = with(density) { 6.dp.toPx() }
+        val handleHitWidthPx = with(density) { 48.dp.toPx() }
+        var localOrder by remember { mutableStateOf(orderedDrawerSections) }
         var draggingSection by remember { mutableStateOf<DrawerSectionOption?>(null) }
         var dragOffsetY by remember { mutableFloatStateOf(0f) }
         var sectionRowHeightPx by remember { mutableIntStateOf(0) }
+        val latestOrderedSections by rememberUpdatedState(orderedDrawerSections)
         val latestOnReorderSections by rememberUpdatedState<(List<DrawerSectionOption>) -> Unit>({ stateHolder.setDrawerSectionOrder(it) })
 
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            localOrder.forEachIndexed { idx, section ->
-                val isHidden = !settings.isDrawerSectionVisible(section)
-                val isDragging = draggingSection == section
-                val iconRes = when (section) {
-                    DrawerSectionOption.PINNED -> R.drawable.ic_pin
-                    DrawerSectionOption.NEWLY_INSTALLED -> R.drawable.ic_add
-                    DrawerSectionOption.FOLDERS -> R.drawable.ic_folder
-                    DrawerSectionOption.NOTIFICATIONS -> R.drawable.ic_notifications
-                    DrawerSectionOption.MOST_USED -> R.drawable.ic_star
-                    DrawerSectionOption.RECENT_SEARCHES -> R.drawable.ic_history
-                    DrawerSectionOption.OTHER_APPS -> R.drawable.ic_apps
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .zIndex(if (isDragging) 2f else 0f)
-                        .graphicsLayer {
-                            translationY = if (isDragging) dragOffsetY else 0f
-                            scaleX = if (isDragging) 1.02f else 1f
-                            scaleY = if (isDragging) 1.02f else 1f
+        LaunchedEffect(orderedDrawerSections) {
+            if (draggingSection == null) {
+                localOrder = orderedDrawerSections
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .pointerInput(sectionRowGapPx, handleHitWidthPx, layoutDirection) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val fromStartX = if (layoutDirection == LayoutDirection.Rtl) {
+                            size.width - down.position.x
+                        } else {
+                            down.position.x
                         }
-                        .onSizeChanged { if (it.height > 0) sectionRowHeightPx = it.height }
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            when {
-                                isDragging -> palette.primaryContainer.copy(alpha = 0.45f)
-                                isHidden -> palette.cardSurfaceSubtle
-                                else -> palette.cardSurfaceElevated
+                        if (fromStartX > handleHitWidthPx || localOrder.size < 2) {
+                            return@awaitEachGesture
+                        }
+                        val stepPx = (sectionRowHeightPx + sectionRowGapPx).coerceAtLeast(44f)
+                        val startIdx = (down.position.y / stepPx).toInt().coerceIn(0, localOrder.lastIndex)
+                        val targetSection = localOrder[startIdx]
+                        down.consume()
+
+                        var curIdx = startIdx
+                        val startY = down.position.y
+                        draggingSection = targetSection
+                        dragOffsetY = 0f
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    change.consume()
+                                    break
+                                }
+                                change.consume()
+                                val totalDeltaY = change.position.y - startY
+                                var visualY = totalDeltaY - (curIdx - startIdx) * stepPx
+                                while (visualY > stepPx * 0.5f && curIdx < localOrder.lastIndex) {
+                                    val mutable = localOrder.toMutableList()
+                                    mutable.add(curIdx + 1, mutable.removeAt(curIdx))
+                                    localOrder = mutable
+                                    curIdx++
+                                    visualY = totalDeltaY - (curIdx - startIdx) * stepPx
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                while (visualY < -stepPx * 0.5f && curIdx > 0) {
+                                    val mutable = localOrder.toMutableList()
+                                    mutable.add(curIdx - 1, mutable.removeAt(curIdx))
+                                    localOrder = mutable
+                                    curIdx--
+                                    visualY = totalDeltaY - (curIdx - startIdx) * stepPx
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                val minVisual = -(curIdx * stepPx) - stepPx * 0.2f
+                                val maxVisual = ((localOrder.lastIndex - curIdx) * stepPx) + stepPx * 0.2f
+                                dragOffsetY = visualY.coerceIn(minVisual, maxVisual)
                             }
-                        )
-                        .border(
-                            width = if (isDragging) 1.5.dp else 0.75.dp,
-                            color = if (isDragging) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .pointerInput(section) {
-                                detectDragGestures(
-                                    onDragStart = {
-                                        draggingSection = section
-                                        dragOffsetY = 0f
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    },
-                                    onDrag = { change, dragAmount ->
-                                        change.consume()
-                                        dragOffsetY += dragAmount.y
-                                        val stepPx = (sectionRowHeightPx + sectionRowGapPx).coerceAtLeast(44f)
-                                        val curIdx = localOrder.indexOf(section)
-                                        if (curIdx >= 0) {
-                                            if (dragOffsetY > stepPx * 0.52f && curIdx < localOrder.lastIndex) {
-                                                val mutable = localOrder.toMutableList()
-                                                mutable.add(curIdx + 1, mutable.removeAt(curIdx))
-                                                localOrder = mutable
-                                                dragOffsetY -= stepPx
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            } else if (dragOffsetY < -stepPx * 0.52f && curIdx > 0) {
-                                                val mutable = localOrder.toMutableList()
-                                                mutable.add(curIdx - 1, mutable.removeAt(curIdx))
-                                                localOrder = mutable
-                                                dragOffsetY += stepPx
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            }
-                                        }
-                                    },
-                                    onDragEnd = {
-                                        draggingSection = null
-                                        dragOffsetY = 0f
-                                        latestOnReorderSections(localOrder)
-                                    },
-                                    onDragCancel = {
-                                        draggingSection = null
-                                        dragOffsetY = 0f
-                                        latestOnReorderSections(localOrder)
-                                    }
-                                )
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_drag_handle),
-                            contentDescription = "Drag ${section.label} to reorder",
-                            tint = if (isDragging) palette.primary else palette.textMuted,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        } finally {
+                            draggingSection = null
+                            dragOffsetY = 0f
+                            if (localOrder != latestOrderedSections) {
+                                latestOnReorderSections(localOrder)
+                            }
+                        }
                     }
-                    Text(
-                        text = "${idx + 1}.",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isHidden) palette.textHint else palette.primary,
-                        modifier = Modifier.width(20.dp)
-                    )
-                    Icon(
-                        painter = painterResource(iconRes),
-                        contentDescription = null,
-                        tint = if (isHidden) palette.textHint else palette.textSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (isHidden) "${section.label} (Hidden)" else section.label,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = if (isHidden) palette.textHint else palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = { stateHolder.toggleDrawerSectionVisibility(section) },
-                        modifier = Modifier.size(32.dp)
+                },
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            localOrder.forEachIndexed { idx, section ->
+                key(section) {
+                    val isHidden = !settings.isDrawerSectionVisible(section)
+                    val isDragging = draggingSection == section
+                    val iconRes = when (section) {
+                        DrawerSectionOption.PINNED -> R.drawable.ic_pin
+                        DrawerSectionOption.NEWLY_INSTALLED -> R.drawable.ic_add
+                        DrawerSectionOption.FOLDERS -> R.drawable.ic_folder
+                        DrawerSectionOption.NOTIFICATIONS -> R.drawable.ic_notifications
+                        DrawerSectionOption.MOST_USED -> R.drawable.ic_star
+                        DrawerSectionOption.RECENT_SEARCHES -> R.drawable.ic_history
+                        DrawerSectionOption.OTHER_APPS -> R.drawable.ic_apps
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .zIndex(if (isDragging) 2f else 0f)
+                            .graphicsLayer {
+                                translationY = if (isDragging) dragOffsetY else 0f
+                                scaleX = if (isDragging) 1.02f else 1f
+                                scaleY = if (isDragging) 1.02f else 1f
+                            }
+                            .onSizeChanged { if (it.height > 0) sectionRowHeightPx = it.height }
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                when {
+                                    isDragging -> palette.primaryContainer.copy(alpha = 0.45f)
+                                    isHidden -> palette.cardSurfaceSubtle
+                                    else -> palette.cardSurfaceElevated
+                                }
+                            )
+                            .border(
+                                width = if (isDragging) 1.5.dp else 0.75.dp,
+                                color = if (isDragging) palette.primary else palette.borderSubtle,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            painter = painterResource(if (isHidden) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
-                            contentDescription = if (isHidden) "Show ${section.label}" else "Hide ${section.label}",
-                            tint = if (isHidden) palette.textHint else palette.primary,
-                            modifier = Modifier.size(17.dp)
+                        Box(
+                            modifier = Modifier.size(36.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_drag_handle),
+                                contentDescription = "Drag ${section.label} to reorder",
+                                tint = if (isDragging) palette.primary else palette.textMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Text(
+                            text = "${idx + 1}.",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isHidden) palette.textHint else palette.primary,
+                            modifier = Modifier.width(20.dp)
                         )
+                        Icon(
+                            painter = painterResource(iconRes),
+                            contentDescription = null,
+                            tint = if (isHidden) palette.textHint else palette.textSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isHidden) "${section.label} (Hidden)" else section.label,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = if (isHidden) palette.textHint else palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { stateHolder.toggleDrawerSectionVisibility(section) },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(if (isHidden) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
+                                contentDescription = if (isHidden) "Show ${section.label}" else "Hide ${section.label}",
+                                tint = if (isHidden) palette.textHint else palette.primary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                     }
                 }
             }

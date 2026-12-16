@@ -24,6 +24,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
@@ -43,16 +44,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import androidx.compose.ui.zIndex
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1998,7 +2002,11 @@ fun ReorderPinnedDrawerItemsDialog(
 ) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
-    val rowGapPx = with(LocalDensity.current) { 6.dp.toPx() }
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val rowGapPx = with(density) { 6.dp.toPx() }
+    val handleHitWidthPx = with(density) { 48.dp.toPx() }
+    val listState = rememberLazyListState()
     val resolvedRows = remember(orderedTokens, appsByKey, pinnedShortcuts) {
         orderedTokens.mapNotNull { token ->
             val appKey = DrawerPinnedItemKeys.appKeyFrom(token)
@@ -2010,13 +2018,21 @@ fun ReorderPinnedDrawerItemsDialog(
             }
         }
     }
+    val resolvedTokenIds = remember(resolvedRows) { resolvedRows.map { it.first } }
 
-    var localTokens by remember(orderedTokens) { mutableStateOf(resolvedRows.map { it.first }) }
+    var localTokens by remember { mutableStateOf(resolvedTokenIds) }
     val rowsByToken = remember(resolvedRows) { resolvedRows.associateBy { it.first } }
     var draggingToken by remember { mutableStateOf<String?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var rowHeightPx by remember { mutableIntStateOf(0) }
+    val latestResolvedTokens by rememberUpdatedState(resolvedTokenIds)
     val latestOnReorder by rememberUpdatedState(onReorderTokens)
+
+    LaunchedEffect(resolvedTokenIds) {
+        if (draggingToken == null) {
+            localTokens = resolvedTokenIds
+        }
+    }
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
@@ -2090,10 +2106,78 @@ fun ReorderPinnedDrawerItemsDialog(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
-                        .heightIn(max = 380.dp),
+                        .heightIn(max = 380.dp)
+                        .pointerInput(listState, rowGapPx, handleHitWidthPx, layoutDirection) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val fromStartX = if (layoutDirection == LayoutDirection.Rtl) {
+                                    size.width - down.position.x
+                                } else {
+                                    down.position.x
+                                }
+                                if (fromStartX > handleHitWidthPx || localTokens.size < 2) {
+                                    return@awaitEachGesture
+                                }
+                                val hitItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
+                                    down.position.y >= info.offset && down.position.y <= info.offset + info.size
+                                } ?: return@awaitEachGesture
+                                val targetToken = hitItem.key as? String ?: return@awaitEachGesture
+                                val startIdx = localTokens.indexOf(targetToken)
+                                if (startIdx < 0) return@awaitEachGesture
+                                down.consume()
+
+                                val stepPx = (hitItem.size.takeIf { it > 0 }?.toFloat() ?: rowHeightPx.toFloat())
+                                    .plus(rowGapPx)
+                                    .coerceAtLeast(48f)
+                                var curIdx = startIdx
+                                val startY = down.position.y
+                                draggingToken = targetToken
+                                dragOffsetY = 0f
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) {
+                                            change.consume()
+                                            break
+                                        }
+                                        change.consume()
+                                        val totalDeltaY = change.position.y - startY
+                                        var visualY = totalDeltaY - (curIdx - startIdx) * stepPx
+                                        while (visualY > stepPx * 0.5f && curIdx < localTokens.lastIndex) {
+                                            val mutable = localTokens.toMutableList()
+                                            mutable.add(curIdx + 1, mutable.removeAt(curIdx))
+                                            localTokens = mutable
+                                            curIdx++
+                                            visualY = totalDeltaY - (curIdx - startIdx) * stepPx
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        while (visualY < -stepPx * 0.5f && curIdx > 0) {
+                                            val mutable = localTokens.toMutableList()
+                                            mutable.add(curIdx - 1, mutable.removeAt(curIdx))
+                                            localTokens = mutable
+                                            curIdx--
+                                            visualY = totalDeltaY - (curIdx - startIdx) * stepPx
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        val minVisual = -(curIdx * stepPx) - stepPx * 0.2f
+                                        val maxVisual = ((localTokens.lastIndex - curIdx) * stepPx) + stepPx * 0.2f
+                                        dragOffsetY = visualY.coerceIn(minVisual, maxVisual)
+                                    }
+                                } finally {
+                                    draggingToken = null
+                                    dragOffsetY = 0f
+                                    if (localTokens != latestResolvedTokens) {
+                                        latestOnReorder(localTokens)
+                                    }
+                                }
+                            }
+                        },
                     userScrollEnabled = draggingToken == null,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -2124,48 +2208,7 @@ fun ReorderPinnedDrawerItemsDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .pointerInput(token) {
-                                        detectDragGestures(
-                                            onDragStart = {
-                                                draggingToken = token
-                                                dragOffsetY = 0f
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            },
-                                            onDrag = { change, dragAmount ->
-                                                change.consume()
-                                                dragOffsetY += dragAmount.y
-                                                val stepPx = (rowHeightPx + rowGapPx).coerceAtLeast(48f)
-                                                val curIdx = localTokens.indexOf(token)
-                                                if (curIdx >= 0) {
-                                                    if (dragOffsetY > stepPx * 0.55f && curIdx < localTokens.lastIndex) {
-                                                        val mutable = localTokens.toMutableList()
-                                                        mutable.add(curIdx + 1, mutable.removeAt(curIdx))
-                                                        localTokens = mutable
-                                                        dragOffsetY -= stepPx
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    } else if (dragOffsetY < -stepPx * 0.55f && curIdx > 0) {
-                                                        val mutable = localTokens.toMutableList()
-                                                        mutable.add(curIdx - 1, mutable.removeAt(curIdx))
-                                                        localTokens = mutable
-                                                        dragOffsetY += stepPx
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    }
-                                                }
-                                            },
-                                            onDragEnd = {
-                                                draggingToken = null
-                                                dragOffsetY = 0f
-                                                latestOnReorder(localTokens)
-                                            },
-                                            onDragCancel = {
-                                                draggingToken = null
-                                                dragOffsetY = 0f
-                                                latestOnReorder(localTokens)
-                                            }
-                                        )
-                                    },
+                                modifier = Modifier.size(36.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
