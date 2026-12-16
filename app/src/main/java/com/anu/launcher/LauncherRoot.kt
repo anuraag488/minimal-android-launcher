@@ -474,7 +474,7 @@ internal fun LauncherRoot(
             activeFilteredWidgetId != null -> {
                 ui.widgetFilterModes.remove(activeFilteredWidgetId)
             }
-            currentPageDrawerWidgets.isNotEmpty() &&
+            currentPageDrawerWidgetIds.isNotEmpty() &&
                 launcherState.settings.resetDrawerSortOnBack &&
                 launcherState.settings.drawerSortMode != DrawerSortMode.SMART -> {
                 stateHolder.setDrawerSortMode(DrawerSortMode.SMART)

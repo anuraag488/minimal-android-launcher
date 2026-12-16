@@ -3404,7 +3404,7 @@ private fun GroupedAppNotificationCard(
     }
 }
 
-private class NotifHubBoundarySwipeTracker {
+internal class NotifHubBoundarySwipeTracker {
     var startedAtTop: Boolean = false
     var startedAtBottom: Boolean = false
     var consumedScroll: Boolean = false

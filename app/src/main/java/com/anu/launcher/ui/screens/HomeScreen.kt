@@ -1378,7 +1378,7 @@ fun HomeScreen(
                             val quickHub = LocalNotificationCardQuickHubBridge.current
                             val pinnedSearchCards = remember(notifCardsOnPage, quickHub.searchPosition) {
                                 val seenPos = LinkedHashSet<NotificationCardSearchPosition>()
-                                notifCardsOnPage.mapNotNull { card ->
+                                notifCardsOnPage.filterIsInstance<HomeItem.NotificationCard>().mapNotNull { card ->
                                     val pos = card.searchPositionOverride ?: quickHub.searchPosition
                                     if (pos != NotificationCardSearchPosition.OFF && seenPos.add(pos)) {
                                         card to pos
