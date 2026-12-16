@@ -378,7 +378,7 @@ internal fun parseHomeItemsJson(
                 } else null
                 val hiddenSectionsOv = if (obj.has("hiddenSectionsOverride") && !obj.isNull("hiddenSectionsOverride")) {
                     val secArr = obj.optJSONArray("hiddenSectionsOverride")
-                    buildSet {
+                    buildSet<DrawerSectionOption> {
                         if (secArr != null) {
                             for (k in 0 until secArr.length()) {
                                 DrawerSectionOption.fromStorageKeyOrNull(secArr.optString(k))?.let { add(it) }

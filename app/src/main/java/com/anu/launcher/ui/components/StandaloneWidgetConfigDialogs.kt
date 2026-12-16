@@ -213,7 +213,7 @@ fun NotificationsWidgetConfigDialog(
                         min = NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
                         max = NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT,
                         step = 1,
-                        valueFormatter = { if (it <= 0) "All" else "$it" },
+                        valueSuffix = "",
                         onValueChange = { customMaxVisible = it }
                     )
                 }
