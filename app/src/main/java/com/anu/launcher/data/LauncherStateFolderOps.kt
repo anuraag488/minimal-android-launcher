@@ -18,7 +18,7 @@ import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.model.SmartFolders
 import java.util.UUID
 
-private fun pruneOrphanShortcutStats(
+internal fun pruneOrphanShortcutStats(
     cleaned: LauncherState,
     candidateShortcutIds: Collection<String>
 ): LauncherState {
@@ -114,15 +114,29 @@ internal fun LauncherStateHolder.removeHomePageImpl(pageIndex: Int, removeConten
                 primaryPageIndex = nextPrimary
             )
             val destinationIndex = if (fallbackIndex > pageIndex) fallbackIndex - 1 else fallbackIndex
+            val destItems = mergedState.pages.getOrNull(destinationIndex)?.items.orEmpty()
+            val existingAppKeys = destItems.filterIsInstance<HomeItem.AppShortcut>().mapTo(HashSet()) { it.appKey }
+            val existingFolderIds = destItems.filterIsInstance<HomeItem.FolderRef>().mapTo(HashSet()) { it.folderId }
+            val existingShortcutIds = destItems.filterIsInstance<HomeItem.PinnedShortcutRef>().mapTo(HashSet()) { it.shortcutId }
+            val existingContactKeys = destItems.filterIsInstance<HomeItem.ContactRef>().mapTo(HashSet()) { it.lookupKey }
             targetPage.items.forEach { item ->
-                mergedState = placeItemWithOverflowPage(
-                    current = mergedState,
-                    targetPageIndex = destinationIndex,
-                    colSpan = item.colSpan,
-                    rowSpan = item.rowSpan,
-                    preferred = GridCell(item.col, item.row)
-                ) { rect ->
-                    withPosition(item, rect)
+                val isDuplicate = when (item) {
+                    is HomeItem.AppShortcut -> !existingAppKeys.add(item.appKey)
+                    is HomeItem.FolderRef -> !existingFolderIds.add(item.folderId)
+                    is HomeItem.PinnedShortcutRef -> !existingShortcutIds.add(item.shortcutId)
+                    is HomeItem.ContactRef -> !existingContactKeys.add(item.lookupKey)
+                    else -> false
+                }
+                if (!isDuplicate) {
+                    mergedState = placeItemWithOverflowPage(
+                        current = mergedState,
+                        targetPageIndex = destinationIndex,
+                        colSpan = item.colSpan,
+                        rowSpan = item.rowSpan,
+                        preferred = GridCell(item.col, item.row)
+                    ) { rect ->
+                        withPosition(item, rect)
+                    }
                 }
             }
             mergedState

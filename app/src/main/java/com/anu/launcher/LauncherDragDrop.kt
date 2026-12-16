@@ -24,6 +24,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.floor
 
+private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
 internal fun shiftHomePayloadPageIndex(payload: DragPayload, delta: Int): DragPayload = when (payload) {
     is DragPayload.HomeApp -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
     is DragPayload.HomeFolder -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
@@ -106,15 +108,26 @@ internal fun handleLauncherDragEnd(
         is HoverTarget.TopNewPageDropZone -> {
             droppedOnPageBar = true
             if (finalHover.atLeft) {
-                stateHolder.addHomePageAtLeft()
-                livePageIndex = 0
-                effectivePayload = shiftHomePayloadPageIndex(drag.payload, +1)
-                scrollToPageAfterDrop = 0
-                scrollToPageIdAfterDrop = stateHolder.state.pages.getOrNull(0)?.id
+                if (stateHolder.addHomePageAtLeft()) {
+                    livePageIndex = 0
+                    effectivePayload = shiftHomePayloadPageIndex(drag.payload, +1)
+                    scrollToPageAfterDrop = 0
+                    scrollToPageIdAfterDrop = stateHolder.state.pages.getOrNull(0)?.id
+                } else {
+                    droppedOnPageBar = false
+                    callbacks.onShowToast("Maximum ${HomeGridConfig.MAX_PAGES} pages reached")
+                }
             } else {
-                livePageIndex = stateHolder.addHomePage()
-                scrollToPageAfterDrop = livePageIndex
-                scrollToPageIdAfterDrop = stateHolder.state.pages.getOrNull(livePageIndex)?.id
+                val prevCount = stateHolder.state.pages.size
+                val addedIdx = stateHolder.addHomePage()
+                if (stateHolder.state.pages.size > prevCount) {
+                    livePageIndex = addedIdx
+                    scrollToPageAfterDrop = livePageIndex
+                    scrollToPageIdAfterDrop = stateHolder.state.pages.getOrNull(livePageIndex)?.id
+                } else {
+                    droppedOnPageBar = false
+                    callbacks.onShowToast("Maximum ${HomeGridConfig.MAX_PAGES} pages reached")
+                }
             }
         }
         else -> Unit
@@ -123,17 +136,32 @@ internal fun handleLauncherDragEnd(
     when (val payload = effectivePayload) {
         is DragPayload.DrawerFolder -> {
             val folder = liveState.resolveFolder(payload.folderId, appsByKey.keys)
-            val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
-                GridCell(it.rect.col, it.rect.row)
-            }
-            val linked = stateHolder.linkFolderToHome(payload.folderId, livePageIndex, preferredCell)
-            ui.isDrawerOpen = false
-            ui.drawerAutoFocusSearch = false
-            ui.drawerSearchQuery = ""
-            if (linked && folder != null) {
-                callbacks.onShowToast("Linked '${folder.name}' to Home Screen")
-            } else if (folder != null) {
-                callbacks.onShowToast("'${folder.name}' is already linked on Home")
+            if (drag.promotedToHome || finalHover == HoverTarget.TopHomeDropZone) {
+                val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
+                    GridCell(it.rect.col, it.rect.row)
+                }
+                val linked = stateHolder.linkFolderToHome(payload.folderId, livePageIndex, preferredCell)
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                ui.drawerSearchQuery = ""
+                if (linked && folder != null) {
+                    callbacks.onShowToast("Linked '${folder.name}' to Home Screen")
+                } else if (folder != null) {
+                    callbacks.onShowToast("'${folder.name}' is already linked on Home")
+                }
+            } else if (finalHover is HoverTarget.DrawerFolder && !SmartFolders.isSmartFolder(payload.folderId)) {
+                val moved = stateHolder.addExistingFolderToFolder(
+                    parentFolderId = finalHover.folderId,
+                    childFolderId = payload.folderId,
+                    sourceParentFolderId = null,
+                    removeFromDrawer = true
+                )
+                if (moved) {
+                    val name = folderName(finalHover.folderId)
+                    callbacks.onShowToast("Moved '${folder?.name ?: "folder"}' into $name")
+                } else {
+                    callbacks.onShowToast("Cannot nest a folder inside itself")
+                }
             }
         }
 
@@ -339,51 +367,37 @@ internal fun handleLauncherDragEnd(
             }
         }
 
-        is DragPayload.HomeWidget -> {
+        is DragPayload.HomeWidget,
+        is DragPayload.HomeNotificationCard,
+        is DragPayload.HomeWeatherCalendarWidget,
+        is DragPayload.HomeNotificationsWidget,
+        is DragPayload.HomeAppDrawerWidget -> {
+            val (itemId, sourcePageIndex, removedToast, clearNotifRuntime) = when (payload) {
+                is DragPayload.HomeWidget -> Quad(payload.itemId, payload.sourcePageIndex, "Widget removed", false)
+                is DragPayload.HomeNotificationCard -> Quad(payload.itemId, payload.sourcePageIndex, "Notification widget removed", true)
+                is DragPayload.HomeWeatherCalendarWidget -> Quad(payload.itemId, payload.sourcePageIndex, "Weather & Calendar widget removed", false)
+                is DragPayload.HomeNotificationsWidget -> Quad(payload.itemId, payload.sourcePageIndex, "Notifications widget removed", true)
+                is DragPayload.HomeAppDrawerWidget -> Quad(payload.itemId, payload.sourcePageIndex, "App Drawer widget removed", false)
+            }
             when (finalHover) {
                 HoverTarget.TopRemoveZone -> {
-                    if (ui.resizingWidgetId == payload.itemId) ui.resizingWidgetId = null
-                    stateHolder.removeHomeItem(payload.itemId)
-                    callbacks.onShowToast("Widget removed")
+                    if (ui.resizingWidgetId == itemId) ui.resizingWidgetId = null
+                    if (clearNotifRuntime) NotificationUiRuntimeStore.clearCard(context, itemId)
+                    stateHolder.removeHomeItem(itemId)
+                    callbacks.onShowToast(removedToast)
                 }
                 is HoverTarget.HomeFolder -> {
-                    if (ui.resizingWidgetId == payload.itemId) ui.resizingWidgetId = null
-                    if (stateHolder.moveHomeWidgetToFolder(payload.itemId, finalHover.folderId)) {
-                        val name = folderName(finalHover.folderId)
-                        callbacks.onShowToast("Placed widget inside $name")
-                    }
-                }
-                is HoverTarget.HomeGridSlot -> {
-                    val moved = stateHolder.moveHomeItemToCell(
-                        itemId = payload.itemId,
-                        targetPageIndex = livePageIndex,
-                        targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
-                    )
-                    if (!moved) {
-                        callbacks.onShowToast("Not enough space there")
-                    }
-                }
-                else -> {
-                    if (payload.sourcePageIndex != livePageIndex) {
-                        if (!stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)) {
-                            callbacks.onShowToast("Not enough space on Page ${livePageIndex + 1}")
+                    if (payload is DragPayload.HomeWidget) {
+                        if (ui.resizingWidgetId == itemId) ui.resizingWidgetId = null
+                        if (stateHolder.moveHomeWidgetToFolder(itemId, finalHover.folderId)) {
+                            val name = folderName(finalHover.folderId)
+                            callbacks.onShowToast("Placed widget inside $name")
                         }
                     }
                 }
-            }
-        }
-
-        is DragPayload.HomeNotificationCard -> {
-            when (finalHover) {
-                HoverTarget.TopRemoveZone -> {
-                    if (ui.resizingWidgetId == payload.itemId) ui.resizingWidgetId = null
-                    NotificationUiRuntimeStore.clearCard(context, payload.itemId)
-                    stateHolder.removeHomeItem(payload.itemId)
-                    callbacks.onShowToast("Notification widget removed")
-                }
                 is HoverTarget.HomeGridSlot -> {
                     val moved = stateHolder.moveHomeItemToCell(
-                        itemId = payload.itemId,
+                        itemId = itemId,
                         targetPageIndex = livePageIndex,
                         targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
                     )
@@ -392,90 +406,8 @@ internal fun handleLauncherDragEnd(
                     }
                 }
                 else -> {
-                    if (payload.sourcePageIndex != livePageIndex) {
-                        if (!stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)) {
-                            callbacks.onShowToast("Not enough space on Page ${livePageIndex + 1}")
-                        }
-                    }
-                }
-            }
-        }
-
-        is DragPayload.HomeWeatherCalendarWidget -> {
-            when (finalHover) {
-                HoverTarget.TopRemoveZone -> {
-                    if (ui.resizingWidgetId == payload.itemId) ui.resizingWidgetId = null
-                    stateHolder.removeHomeItem(payload.itemId)
-                    callbacks.onShowToast("Weather & Calendar widget removed")
-                }
-                is HoverTarget.HomeGridSlot -> {
-                    val moved = stateHolder.moveHomeItemToCell(
-                        itemId = payload.itemId,
-                        targetPageIndex = livePageIndex,
-                        targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
-                    )
-                    if (!moved) {
-                        callbacks.onShowToast("Not enough space there")
-                    }
-                }
-                else -> {
-                    if (payload.sourcePageIndex != livePageIndex) {
-                        if (!stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)) {
-                            callbacks.onShowToast("Not enough space on Page ${livePageIndex + 1}")
-                        }
-                    }
-                }
-            }
-        }
-
-        is DragPayload.HomeNotificationsWidget -> {
-            when (finalHover) {
-                HoverTarget.TopRemoveZone -> {
-                    if (ui.resizingWidgetId == payload.itemId) ui.resizingWidgetId = null
-                    NotificationUiRuntimeStore.clearCard(context, payload.itemId)
-                    stateHolder.removeHomeItem(payload.itemId)
-                    callbacks.onShowToast("Notifications widget removed")
-                }
-                is HoverTarget.HomeGridSlot -> {
-                    val moved = stateHolder.moveHomeItemToCell(
-                        itemId = payload.itemId,
-                        targetPageIndex = livePageIndex,
-                        targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
-                    )
-                    if (!moved) {
-                        callbacks.onShowToast("Not enough space there")
-                    }
-                }
-                else -> {
-                    if (payload.sourcePageIndex != livePageIndex) {
-                        if (!stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)) {
-                            callbacks.onShowToast("Not enough space on Page ${livePageIndex + 1}")
-                        }
-                    }
-                }
-            }
-        }
-
-        is DragPayload.HomeAppDrawerWidget -> {
-            when (finalHover) {
-                HoverTarget.TopRemoveZone -> {
-                    if (ui.resizingWidgetId == payload.itemId) ui.resizingWidgetId = null
-                    stateHolder.removeHomeItem(payload.itemId)
-                    callbacks.onShowToast("App Drawer widget removed")
-                }
-                is HoverTarget.HomeGridSlot -> {
-                    val moved = stateHolder.moveHomeItemToCell(
-                        itemId = payload.itemId,
-                        targetPageIndex = livePageIndex,
-                        targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
-                    )
-                    if (!moved) {
-                        callbacks.onShowToast("Not enough space there")
-                    }
-                }
-                else -> {
-                    if (payload.sourcePageIndex != livePageIndex) {
-                        if (!stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)) {
+                    if (sourcePageIndex != livePageIndex) {
+                        if (!stateHolder.moveHomeItemToPage(itemId, livePageIndex)) {
                             callbacks.onShowToast("Not enough space on Page ${livePageIndex + 1}")
                         }
                     }
@@ -1005,8 +937,10 @@ internal fun computeHoverTarget(
         else -> null
     }
     val draggedSubfolderId = (p as? DragPayload.FolderSubfolder)?.childFolderId
+        ?: (p as? DragPayload.DrawerFolder)?.folderId
     val isDrawerSideDrag = !drag.promotedToHome && (
-        p is DragPayload.DrawerApp ||
+        p is DragPayload.DrawerFolder ||
+            p is DragPayload.DrawerApp ||
             p is DragPayload.DrawerShortcut ||
             p is DragPayload.DrawerContact ||
             (p is DragPayload.FolderApp && p.fromLocation == FolderLocation.DRAWER) ||
@@ -1015,17 +949,20 @@ internal fun computeHoverTarget(
             (p is DragPayload.FolderSubfolder && p.fromLocation == FolderLocation.DRAWER)
         )
 
-    // 1. Drawer app/shortcut/contact (or item dragged from a Drawer folder) staying inside Drawer
+    // 1. Drawer folder/app/shortcut/contact (or item dragged from a Drawer folder) staying inside Drawer
     if (isDrawerSideDrag) {
         if (pos.y < drawerHomeDropY) {
             return HoverTarget.TopHomeDropZone
         }
-        for (folderId in state.drawerFolderIds) {
-            if (folderId == sourceFolderId || folderId == draggedSubfolderId) continue
-            val mainRect = drawerTileBounds["folder:$folderId"]
-            val recentRect = drawerTileBounds["recent_folder:$folderId"]
-            if ((mainRect != null && mainRect.contains(pos)) || (recentRect != null && recentRect.contains(pos))) {
-                return HoverTarget.DrawerFolder(folderId)
+        val canDropIntoDrawerFolder = !(p is DragPayload.DrawerFolder && SmartFolders.isSmartFolder(p.folderId))
+        if (canDropIntoDrawerFolder) {
+            for (folderId in state.drawerFolderIds) {
+                if (folderId == sourceFolderId || folderId == draggedSubfolderId) continue
+                val mainRect = drawerTileBounds["folder:$folderId"]
+                val recentRect = drawerTileBounds["recent_folder:$folderId"]
+                if ((mainRect != null && mainRect.contains(pos)) || (recentRect != null && recentRect.contains(pos))) {
+                    return HoverTarget.DrawerFolder(folderId)
+                }
             }
         }
         val draggedAppKey = when (p) {

@@ -186,6 +186,9 @@ internal fun LauncherRoot(
     LaunchedEffect(legacyPersistVersion) {
         if (legacyPersistVersion > 0) {
             stateHolder.reloadFromStorage()
+            LegacyPinShortcutHub.drainBackgroundPersistedShortcuts().forEach { sc ->
+                stateHolder.ensureBackgroundPersistedShortcut(sc)
+            }
         }
     }
     val activeNotifications by NotificationHub.notifications.collectAsState()
@@ -932,7 +935,8 @@ internal fun LauncherRoot(
     val isDraggingDrawerAppInDrawerGlobal = ui.activeDrag?.let {
         val p = it.payload
         it.hasEnteredDragMode && !it.promotedToHome && (
-            p is DragPayload.DrawerApp ||
+            p is DragPayload.DrawerFolder ||
+                p is DragPayload.DrawerApp ||
                 p is DragPayload.DrawerShortcut ||
                 p is DragPayload.DrawerContact ||
                 (p is DragPayload.FolderApp && p.fromLocation == FolderLocation.DRAWER) ||
@@ -1146,7 +1150,8 @@ internal fun LauncherRoot(
                     val nextPos = current.currentPosition + delta
                     val nextDist = current.totalDistancePx + delta.getDistance()
                     val isPromotableDrawerItem =
-                        current.payload is DragPayload.DrawerApp ||
+                        current.payload is DragPayload.DrawerFolder ||
+                            current.payload is DragPayload.DrawerApp ||
                             current.payload is DragPayload.DrawerShortcut ||
                             current.payload is DragPayload.DrawerContact
                     val shouldPromote = current.promotedToHome ||
@@ -1954,7 +1959,8 @@ internal fun LauncherRoot(
                         val nextPos = current.currentPosition + delta
                         val nextDist = current.totalDistancePx + delta.getDistance()
                         val isPromotableDrawerItem =
-                            current.payload is DragPayload.DrawerApp ||
+                            current.payload is DragPayload.DrawerFolder ||
+                                current.payload is DragPayload.DrawerApp ||
                                 current.payload is DragPayload.DrawerShortcut ||
                                 current.payload is DragPayload.DrawerContact
                         val shouldPromote = current.promotedToHome ||
@@ -2098,9 +2104,10 @@ internal fun LauncherRoot(
                     }
                 },
                 onAddPageLeft = {
-                    stateHolder.addHomePageAtLeft()
-                    scope.launch { pagerState.scrollToPage(0) }
-                    callbacks.onShowToast("Added page on left")
+                    if (stateHolder.addHomePageAtLeft()) {
+                        scope.launch { pagerState.scrollToPage(0) }
+                        callbacks.onShowToast("Added page on left")
+                    }
                 },
                 onAddPageRight = {
                     val newIdx = stateHolder.addHomePage()

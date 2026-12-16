@@ -222,6 +222,56 @@ class LauncherStateHolder(
         lastKnownDiskTimestamp = storage.lastModifiedMillis()
     }
 
+    fun ensureBackgroundPersistedShortcut(shortcut: PinnedShortcut) {
+        update { current ->
+            val existing = findExistingMatchingShortcut(current, shortcut)
+            val resolvedId = existing?.id ?: shortcut.id
+            val merged = if (existing != null) {
+                existing.copy(
+                    label = shortcut.label.ifBlank { existing.label },
+                    iconBase64 = shortcut.iconBase64 ?: existing.iconBase64
+                )
+            } else {
+                shortcut
+            }
+            val primaryIdx = current.safePrimaryPageIndex
+            val alreadyOnPage = current.pages.getOrNull(primaryIdx)?.items?.any {
+                it is HomeItem.PinnedShortcutRef && it.shortcutId == resolvedId
+            } == true
+            val alreadyInDrawer = resolvedId in current.drawerShortcutIds
+            if (existing == merged && alreadyOnPage && alreadyInDrawer) {
+                return@update current
+            }
+            val iconSpan = HomeGridConfig.SUBGRID_SCALE
+            val placed = if (alreadyOnPage) {
+                current
+            } else {
+                placeItemWithOverflowPage(
+                    current = current,
+                    targetPageIndex = primaryIdx,
+                    colSpan = iconSpan,
+                    rowSpan = iconSpan
+                ) { rect ->
+                    HomeItem.PinnedShortcutRef(
+                        id = UUID.randomUUID().toString(),
+                        shortcutId = resolvedId,
+                        col = rect.col,
+                        row = rect.row
+                    )
+                }
+            }
+            val nextDrawerShortcuts = if (alreadyInDrawer) {
+                placed.drawerShortcutIds
+            } else {
+                placed.drawerShortcutIds + resolvedId
+            }
+            placed.copy(
+                pinnedShortcuts = placed.pinnedShortcuts + (resolvedId to merged),
+                drawerShortcutIds = nextDrawerShortcuts
+            )
+        }
+    }
+
     fun referencedLauncherShortcutIdsForPackage(packageName: String): List<String> {
         if (packageName.isBlank()) return emptyList()
         return state.pinnedShortcuts.values
@@ -973,11 +1023,17 @@ class LauncherStateHolder(
                     )
                 }
             }
-            current.copy(
+            val removedShortcutIds = current.notificationCardContainers
+                .firstOrNull { it.id == containerId }
+                ?.manualItemTokens
+                ?.mapNotNull { tok -> tok.takeIf { it.startsWith("shortcut:") }?.removePrefix("shortcut:") }
+                .orEmpty()
+            val updated = current.copy(
                 pages = nextPages,
                 notificationCardContainers = nextContainers,
                 settings = current.settings.copy(smartHubSectionOrder = nextOrder)
             )
+            pruneOrphanShortcutStats(updated, removedShortcutIds)
         }
     }
 
@@ -1373,7 +1429,16 @@ class LauncherStateHolder(
 
     fun deleteSmartHubCanvasIcon(containerId: String, iconId: String) {
         update { current ->
-            current.copy(
+            val removedShortcutIds = current.smartHubWidgets
+                .firstOrNull { it.id == containerId }
+                ?.canvasIcons
+                ?.firstOrNull { it.id == iconId }
+                ?.token
+                ?.takeIf { it.startsWith("shortcut:") }
+                ?.removePrefix("shortcut:")
+                ?.let(::listOf)
+                .orEmpty()
+            val updated = current.copy(
                 smartHubWidgets = current.smartHubWidgets.map { hw ->
                     if (hw.id == containerId) {
                         val nextIcons = hw.canvasIcons.filterNot { it.id == iconId }
@@ -1391,6 +1456,7 @@ class LauncherStateHolder(
                     }
                 }
             )
+            pruneOrphanShortcutStats(updated, removedShortcutIds)
         }
     }
 
@@ -1641,11 +1707,17 @@ class LauncherStateHolder(
                     )
                 }
             }
-            current.copy(
+            val removedShortcutIds = current.smartHubWidgets
+                .firstOrNull { it.id == hubWidgetId }
+                ?.canvasIcons
+                ?.mapNotNull { ic -> ic.token.takeIf { it.startsWith("shortcut:") }?.removePrefix("shortcut:") }
+                .orEmpty()
+            val updated = current.copy(
                 pages = nextPages,
                 smartHubWidgets = nextWidgets,
                 settings = current.settings.copy(smartHubSectionOrder = nextOrder)
             )
+            pruneOrphanShortcutStats(updated, removedShortcutIds)
         }
     }
 
@@ -2466,14 +2538,16 @@ class LauncherStateHolder(
      * Prepends a new Home page on the far left (index 0) and shifts [LauncherState.primaryPageIndex]
      * by +1 so the user's main Home page stays primary.
      */
-    fun addHomePageAtLeft(): Int {
+    fun addHomePageAtLeft(): Boolean {
         if (state.pages.size >= HomeGridConfig.MAX_PAGES) {
-            return 0
+            return false
         }
+        var added = false
         update { current ->
             if (current.pages.size >= HomeGridConfig.MAX_PAGES) {
                 current
             } else {
+                added = true
                 val newPage = HomePage(id = UUID.randomUUID().toString())
                 val nextPages = listOf(newPage) + current.pages
                 val nextPrimary = (current.safePrimaryPageIndex + 1).coerceIn(0, nextPages.lastIndex)
@@ -2483,7 +2557,7 @@ class LauncherStateHolder(
                 )
             }
         }
-        return 0
+        return added
     }
 
     fun setPrimaryHomePage(pageIndex: Int) {

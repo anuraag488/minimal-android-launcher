@@ -56,6 +56,7 @@ internal fun LauncherStateHolder.moveHomeItemToCellImpl(
     val targetIdx = safePageIndex(state, targetPageIndex)
     val subCols = state.subColumns
     val subRows = state.pageMaxSubRows(state.pages[targetIdx])
+    if (item.colSpan > subCols || item.rowSpan > subRows) return false
 
     val clampedCol = targetCell.col.coerceIn(0, subCols - item.colSpan)
     val clampedRow = targetCell.row.coerceIn(0, subRows - item.rowSpan)

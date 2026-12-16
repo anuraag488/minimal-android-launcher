@@ -3,9 +3,9 @@ package com.anu.launcher.service
 import com.anu.launcher.model.NotificationFlagFilter
 import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationTextMatchMode
+import android.util.LruCache
 import java.time.Instant
 import java.time.ZoneId
-import java.util.concurrent.ConcurrentHashMap
 
 data class NotificationRuleDisplayResult(
     val forceIncludeInCard: Boolean = false,
@@ -20,7 +20,7 @@ object NotificationRuleEngine {
     )
     private val OTP_DIGITS_REGEX = Regex("\\b(\\d{4,8})\\b")
     private const val MAX_CACHED_REGEX = 64
-    private val regexCache = ConcurrentHashMap<String, Regex>()
+    private val regexCache = LruCache<String, Regex>(MAX_CACHED_REGEX)
 
     fun matches(
         rule: NotificationRule,
@@ -157,9 +157,8 @@ object NotificationRuleEngine {
             NotificationTextMatchMode.CONTAINS -> target.contains(trimmed, ignoreCase = true)
             NotificationTextMatchMode.STARTS_WITH -> target.trimStart().startsWith(trimmed, ignoreCase = true)
             NotificationTextMatchMode.REGEX -> runCatching {
-                val compiled = regexCache[trimmed] ?: Regex(trimmed, RegexOption.IGNORE_CASE).also { r ->
-                    if (regexCache.size >= MAX_CACHED_REGEX) regexCache.clear()
-                    regexCache[trimmed] = r
+                val compiled = regexCache.get(trimmed) ?: Regex(trimmed, RegexOption.IGNORE_CASE).also { r ->
+                    regexCache.put(trimmed, r)
                 }
                 compiled.containsMatchIn(target)
             }.getOrDefault(false)

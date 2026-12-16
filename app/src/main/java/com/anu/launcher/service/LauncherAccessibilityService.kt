@@ -18,7 +18,7 @@ class LauncherAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Not needed — this service only performs GLOBAL_ACTION_LOCK_SCREEN on user tap.
+        // Not needed — this service only performs user-triggered global actions (Lock Screen, Notifications, Quick Settings, Recents).
     }
 
     override fun onInterrupt() {

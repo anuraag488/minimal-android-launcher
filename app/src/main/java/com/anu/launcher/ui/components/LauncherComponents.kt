@@ -1305,7 +1305,11 @@ fun DragFloatingPreview(
         is HoverTarget.TopPageDropZone -> "Drop to move to Page ${hoverTarget.pageIndex + 1}"
         is HoverTarget.TopNewPageDropZone -> if (hoverTarget.atLeft) "Drop to place on new left page" else "Drop to place on new page"
         null -> when (payload) {
-            is DragPayload.DrawerFolder -> "Drop anywhere on Home to link"
+            is DragPayload.DrawerFolder -> if (SmartFolders.isSmartFolder(payload.folderId)) {
+                "Drag up to link on Home"
+            } else {
+                "Drop on folder to nest, or drag up for Home"
+            }
             is DragPayload.DrawerApp -> "Drop on app to fold, or drag up for Home"
             is DragPayload.DrawerShortcut -> "Drop on folder, or drag up for Home"
             is DragPayload.HomeApp -> "Drop anywhere on grid, on app to fold, or top to remove"

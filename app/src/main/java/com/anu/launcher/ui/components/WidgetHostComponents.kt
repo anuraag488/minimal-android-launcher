@@ -851,16 +851,18 @@ private fun ResizeHandleGrip(
                         var newBottom = startBottom
 
                         if (handle.affectsLeft) {
-                            newLeft = (startLeft + stepsX).coerceIn(0, startRight - latestMinCol)
+                            newLeft = (startLeft + stepsX).coerceIn(0, (startRight - latestMinCol).coerceAtLeast(0))
                         }
                         if (handle.affectsRight) {
-                            newRight = (startRight + stepsX).coerceIn(startLeft + latestMinCol, latestMaxCols)
+                            val minRight = (startLeft + latestMinCol).coerceAtMost(latestMaxCols)
+                            newRight = (startRight + stepsX).coerceIn(minRight, latestMaxCols)
                         }
                         if (handle.affectsTop) {
-                            newTop = (startTop + stepsY).coerceIn(0, startBottom - latestMinRow)
+                            newTop = (startTop + stepsY).coerceIn(0, (startBottom - latestMinRow).coerceAtLeast(0))
                         }
                         if (handle.affectsBottom) {
-                            newBottom = (startBottom + stepsY).coerceIn(startTop + latestMinRow, latestMaxRows)
+                            val minBottom = (startTop + latestMinRow).coerceAtMost(latestMaxRows)
+                            newBottom = (startBottom + stepsY).coerceIn(minBottom, latestMaxRows)
                         }
 
                         val desired = GridRect(

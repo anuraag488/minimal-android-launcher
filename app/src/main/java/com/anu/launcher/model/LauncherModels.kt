@@ -3045,7 +3045,7 @@ data class ActiveDrag(
             is DragPayload.HomeAppDrawerWidget,
             is DragPayload.HomePinnedShortcut,
             is DragPayload.HomeContact -> hasEnteredDragMode
-            is DragPayload.DrawerFolder -> hasEnteredDragMode
+            is DragPayload.DrawerFolder,
             is DragPayload.DrawerApp,
             is DragPayload.DrawerShortcut,
             is DragPayload.DrawerContact -> hasEnteredDragMode && promotedToHome

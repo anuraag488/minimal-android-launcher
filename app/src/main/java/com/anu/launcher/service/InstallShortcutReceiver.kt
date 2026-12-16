@@ -27,6 +27,9 @@ object LegacyPinShortcutHub {
     private val _backgroundPersistVersion = MutableStateFlow(0)
     val backgroundPersistVersion: StateFlow<Int> = _backgroundPersistVersion.asStateFlow()
 
+    private val backgroundShortcutsLock = Any()
+    private val pendingBackgroundShortcuts = ArrayList<PinnedShortcut>()
+
     @Volatile
     var isActivityActive: Boolean = false
 
@@ -38,8 +41,18 @@ object LegacyPinShortcutHub {
         _pendingRequest.value = null
     }
 
-    internal fun notifyBackgroundPersisted() {
+    internal fun recordBackgroundPersisted(shortcut: PinnedShortcut) {
+        synchronized(backgroundShortcutsLock) {
+            pendingBackgroundShortcuts.add(shortcut)
+        }
         _backgroundPersistVersion.value = _backgroundPersistVersion.value + 1
+    }
+
+    fun drainBackgroundPersistedShortcuts(): List<PinnedShortcut> = synchronized(backgroundShortcutsLock) {
+        if (pendingBackgroundShortcuts.isEmpty()) return emptyList()
+        val copy = pendingBackgroundShortcuts.toList()
+        pendingBackgroundShortcuts.clear()
+        copy
     }
 }
 
@@ -114,7 +127,7 @@ class InstallShortcutReceiver : BroadcastReceiver() {
                         drawerShortcutIds = nextDrawerShortcuts
                     )
                 )
-                LegacyPinShortcutHub.notifyBackgroundPersisted()
+                LegacyPinShortcutHub.recordBackgroundPersisted(merged)
             } catch (t: Throwable) {
                 LauncherLogger.e("InstallShortcutReceiver", "Failed to persist legacy shortcut", t)
             } finally {

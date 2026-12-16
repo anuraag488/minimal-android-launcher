@@ -463,11 +463,12 @@ private fun LauncherHomeAndSettingsDialogsHost(
             onAddWidget = { ui.widgetPickerDestination = WidgetDestination.HomePageTarget(currentPageIndex) },
             onAddFolder = { ui.creatingFolderLocation = FolderLocation.HOME },
             onAddPageLeft = {
-                stateHolder.addHomePageAtLeft()
-                if (pagerState.currentPage != 0) {
-                    scope.launch { pagerState.animateScrollToPage(0) }
+                if (stateHolder.addHomePageAtLeft()) {
+                    if (pagerState.currentPage != 0) {
+                        scope.launch { pagerState.animateScrollToPage(0) }
+                    }
+                    callbacks.onShowToast("Added page on left")
                 }
-                callbacks.onShowToast("Added page on left")
             },
             onAddPageRight = {
                 val newIdx = stateHolder.addHomePage()
