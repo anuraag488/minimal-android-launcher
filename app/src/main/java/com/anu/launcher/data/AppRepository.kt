@@ -181,13 +181,16 @@ object AppRepository {
                             fresh
                         }
 
+                        val appFlags = info.activityInfo.applicationInfo?.flags ?: 0
+                        val isSystemApp = (appFlags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
                         AppInfo(
                             label = label,
                             packageName = pkg,
                             activityName = act,
                             icon = iconBitmap,
                             firstInstallTime = firstInstallTime,
-                            lastUpdateTime = lastUpdateTime
+                            lastUpdateTime = lastUpdateTime,
+                            isSystemApp = isSystemApp
                         )
                     }
                 }

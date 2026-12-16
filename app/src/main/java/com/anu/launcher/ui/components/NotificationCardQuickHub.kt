@@ -74,6 +74,7 @@ import com.anu.launcher.model.MostUsedEntry
 import com.anu.launcher.model.NotificationCardContainerConfig
 import com.anu.launcher.model.NotificationCardContainerSource
 import com.anu.launcher.model.MostUsedKeys
+import com.anu.launcher.model.NewlyInstalledConfig
 import com.anu.launcher.model.NotificationCardContainerSortMode
 import com.anu.launcher.model.NotificationCardContainerStyle
 import com.anu.launcher.model.NotificationCardItemContainer
@@ -434,6 +435,17 @@ internal fun resolveQuickHubItems(
             NotificationCardContainerSource.NOTIFICATIONS -> {
                 for (appKey in notifiedAppKeys) {
                     val app = appsByKey[appKey] ?: continue
+                    addCandidate(QuickHubTileItem.AppTile(app, isPinned = state.isAppPinnedInDrawer(app.key)))
+                }
+            }
+
+            NotificationCardContainerSource.NEWLY_INSTALLED -> {
+                val newlyInstalled = NewlyInstalledConfig.resolveNewlyInstalledApps(
+                    allApps = bridge.allApps,
+                    state = state,
+                    nowMillis = System.currentTimeMillis()
+                )
+                for (app in newlyInstalled) {
                     addCandidate(QuickHubTileItem.AppTile(app, isPinned = state.isAppPinnedInDrawer(app.key)))
                 }
             }

@@ -11,6 +11,8 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -34,8 +36,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InterruptedIOException
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.NoRouteToHostException
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -72,7 +80,11 @@ sealed interface WeatherUiState {
     data object NeedsLocation : WeatherUiState
     data class Loading(val previous: WeatherSnapshot? = null) : WeatherUiState
     data class Loaded(val snapshot: WeatherSnapshot) : WeatherUiState
-    data class Error(val message: String, val previous: WeatherSnapshot? = null) : WeatherUiState
+    data class Error(
+        val message: String,
+        val previous: WeatherSnapshot? = null,
+        val isTransientNetworkError: Boolean = false
+    ) : WeatherUiState
 }
 
 private data class ResolvedCoordinates(
@@ -338,6 +350,33 @@ object WeatherRepository {
         }
     }
 
+    fun isNetworkAvailable(context: Context): Boolean {
+        val cm = context.applicationContext.getSystemService(ConnectivityManager::class.java) ?: return true
+        return runCatching {
+            val network = cm.activeNetwork ?: return@runCatching false
+            val caps = cm.getNetworkCapabilities(network) ?: return@runCatching false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }.getOrDefault(true)
+    }
+
+    private fun isTransientNetworkThrowable(t: Throwable): Boolean {
+        var cur: Throwable? = t
+        repeat(4) {
+            when (cur) {
+                is UnknownHostException,
+                is ConnectException,
+                is SocketTimeoutException,
+                is NoRouteToHostException,
+                is SocketException,
+                is InterruptedIOException -> return true
+                null -> return false
+            }
+            cur = cur?.cause
+        }
+        return false
+    }
+
     fun hasLocationPermission(context: Context): Boolean {
         val coarse = ContextCompat.checkSelfPermission(
             context,
@@ -364,6 +403,14 @@ object WeatherRepository {
         val trimmedKey = apiKey.trim()
         if (trimmedKey.isEmpty()) {
             return@withContext WeatherUiState.MissingApiKey
+        }
+
+        if (!isNetworkAvailable(context)) {
+            return@withContext WeatherUiState.Error(
+                message = "No internet connection",
+                previous = previous,
+                isTransientNetworkError = true
+            )
         }
 
         val coords = resolveLocation(
@@ -533,9 +580,15 @@ object WeatherRepository {
             WeatherUiState.Loaded(snapshot)
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
+            val isTransient = isTransientNetworkThrowable(t)
             WeatherUiState.Error(
-                message = t.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to fetch weather",
-                previous = previous
+                message = if (isTransient) {
+                    "No internet connection"
+                } else {
+                    t.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to fetch weather"
+                },
+                previous = previous,
+                isTransientNetworkError = isTransient
             )
         }
     }
@@ -741,9 +794,15 @@ object WeatherRepository {
             return WeatherUiState.Loaded(snapshot)
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
+            val isTransient = isTransientNetworkThrowable(t)
             return WeatherUiState.Error(
-                message = t.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to fetch OpenWeatherMap One Call 4.0 weather",
-                previous = previous
+                message = if (isTransient) {
+                    "No internet connection"
+                } else {
+                    t.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to fetch OpenWeatherMap One Call 4.0 weather"
+                },
+                previous = previous,
+                isTransientNetworkError = isTransient
             )
         }
     }

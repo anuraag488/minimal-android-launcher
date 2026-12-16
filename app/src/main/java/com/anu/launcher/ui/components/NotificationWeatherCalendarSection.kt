@@ -257,7 +257,13 @@ private fun WeatherSidePane(
                         is WeatherUiState.MissingApiKey -> onConfigure()
                         is WeatherUiState.NeedsLocation -> onRequestLocation()
                         is WeatherUiState.Loaded -> onOpenDetails()
-                        is WeatherUiState.Error -> onRefresh()
+                        is WeatherUiState.Error -> {
+                            if (weatherState.previous != null && weatherState.isTransientNetworkError) {
+                                onOpenDetails()
+                            } else {
+                                onRefresh()
+                            }
+                        }
                         is WeatherUiState.Loading -> if (weatherState.previous != null) onOpenDetails()
                     }
                 },
@@ -501,14 +507,16 @@ private fun WeatherSidePane(
                         onRefresh = onRefresh,
                         onConfigure = onConfigure
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = weatherState.message,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.danger,
-                        maxLines = if (compact) 2 else 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (!weatherState.isTransientNetworkError) {
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = weatherState.message,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.danger,
+                            maxLines = if (compact) 2 else 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 } else {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

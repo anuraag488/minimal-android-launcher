@@ -235,6 +235,19 @@ fun NotificationCardContainersSheetDialog(
                         )
                     )
                 }
+                QuickContainerPresetChip("+ Newly Installed") {
+                    onCreatePreset(
+                        NotificationCardItemContainer(
+                            id = UUID.randomUUID().toString(),
+                            title = "Newly Installed",
+                            sources = listOf(NotificationCardContainerSource.NEWLY_INSTALLED),
+                            style = NotificationCardContainerStyle.HORIZONTAL_ROW,
+                            columns = 5,
+                            maxItems = 0,
+                            showHeader = true
+                        )
+                    )
+                }
                 QuickContainerPresetChip("+ Free-Grid Canvas", highlighted = true) {
                     onDismiss()
                     onCreateSmartHubCanvas()

@@ -981,6 +981,7 @@ internal fun computeHoverTarget(
                 val appKey = when {
                     key.startsWith("app:") -> key.removePrefix("app:")
                     key.startsWith("pinned_app:") -> key.removePrefix("pinned_app:")
+                    key.startsWith("new_app:") -> key.removePrefix("new_app:")
                     key.startsWith("notified_app:") -> key.removePrefix("notified_app:")
                     key.startsWith("most_used_app:") -> key.removePrefix("most_used_app:")
                     key.startsWith("recent_app:") -> key.removePrefix("recent_app:")

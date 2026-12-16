@@ -261,6 +261,83 @@ internal fun LazyGridScope.drawerFoldersSection(
     }
 }
 
+internal fun LazyGridScope.drawerNewlyInstalledSection(
+    env: DrawerGridRenderEnv,
+    catalog: AppDrawerCatalogData,
+    hasNextSection: Boolean
+) {
+    val newlyInstalledApps = catalog.newlyInstalledDrawerApps
+    with(env) {
+        if (showSections) {
+            item(span = { GridItemSpan(drawerCols) }, key = "header_newly_installed", contentType = "section_header") {
+                DrawerSectionHeader(
+                    cornerRadius = sectionHeaderCornerRadius,
+                    title = "Newly Installed",
+                    titleColor = palette.secondary
+                )
+            }
+        }
+
+        if (isCompactChipsMode) {
+            drawerNotifiedAppChipRows(
+                env = env,
+                apps = newlyInstalledApps,
+                rowKeyPrefix = "new_app_chip_row",
+                boundsPrefix = "new_app:"
+            )
+        } else {
+            items(
+                items = newlyInstalledApps,
+                key = { "new_app_${it.key}" },
+                contentType = { "app" }
+            ) { app ->
+                val isHighlighted =
+                    hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key
+                DraggableDrawerTile(
+                    payload = DragPayload.DrawerApp(app.key),
+                    isBeingDragged = draggedAppKey == app.key,
+                    isMergeHighlighted = isHighlighted,
+                    tilePadding = drawerTilePadding,
+                    tileHeight = drawerTileHeight,
+                    boundsKey = "new_app:${app.key}",
+                    onBoundsChanged = { rect ->
+                        onRegisterDrawerBounds("new_app:${app.key}", rect)
+                    },
+                    onDisposeBounds = {
+                        onUnregisterDrawerBounds("new_app:${app.key}")
+                    },
+                    onClick = {
+                        keyboardController?.hide()
+                        onLaunchApp(app)
+                    },
+                    onStartDrag = onStartDrag,
+                    onDragDelta = onDragDelta,
+                    onEndDrag = onEndDrag,
+                    onCancelDrag = onCancelDrag
+                ) {
+                    AppIconImage(
+                        app = app,
+                        size = drawerIconSize,
+                        iconShape = iconShape,
+                        showNotificationBadge = true
+                    )
+                    Spacer(modifier = Modifier.height(drawerLabelGap))
+                    GridTileLabel(app.label, onWallpaper = isTransparentDrawerSurface)
+                }
+            }
+        }
+
+        if (showSections && hasNextSection) {
+            item(span = { GridItemSpan(drawerCols) }, key = "divider_newly_installed", contentType = "divider") {
+                HorizontalDivider(
+                    color = palette.divider,
+                    modifier = Modifier.padding(vertical = 2.dp)
+                )
+            }
+        }
+    }
+}
+
 internal fun LazyGridScope.drawerNotificationsSection(
     env: DrawerGridRenderEnv,
     catalog: AppDrawerCatalogData,
@@ -826,6 +903,7 @@ internal fun LazyGridScope.drawerOtherAppsSection(
     hasNextSection: Boolean
 ) {
     val pinnedDrawerTiles = catalog.pinnedDrawerTiles
+    val newlyInstalledDrawerApps = catalog.newlyInstalledDrawerApps
     val notifiedDrawerApps = catalog.notifiedDrawerApps
     val mostUsedTiles = catalog.mostUsedTiles
     val resolvedRecentSearches = catalog.resolvedRecentSearches
@@ -835,7 +913,7 @@ internal fun LazyGridScope.drawerOtherAppsSection(
             item(span = { GridItemSpan(drawerCols) }, key = "header_all_apps", contentType = "section_header") {
                 DrawerSectionHeader(
                     cornerRadius = sectionHeaderCornerRadius,
-                    title = if (pinnedDrawerTiles.isNotEmpty() || notifiedDrawerApps.isNotEmpty() || mostUsedTiles.isNotEmpty() || resolvedRecentSearches.isNotEmpty()) "Other Apps" else "All Apps",
+                    title = if (pinnedDrawerTiles.isNotEmpty() || newlyInstalledDrawerApps.isNotEmpty() || notifiedDrawerApps.isNotEmpty() || mostUsedTiles.isNotEmpty() || resolvedRecentSearches.isNotEmpty()) "Other Apps" else "All Apps",
                     titleColor = palette.textSecondary
                 )
             }

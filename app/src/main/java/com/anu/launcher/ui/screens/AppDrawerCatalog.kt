@@ -23,6 +23,7 @@ import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedConfig
 import com.anu.launcher.model.RecentSearchConfig
 import com.anu.launcher.model.MostUsedEntry
+import com.anu.launcher.model.NewlyInstalledConfig
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.model.SmartFolders
@@ -140,6 +141,7 @@ internal class AppDrawerCatalogData(
     val hasReorderablePinnedItems: Boolean,
     val showOtherAppsSection: Boolean,
     val pinnedDrawerTiles: List<ResolvedPinnedDrawerTile>,
+    val newlyInstalledDrawerApps: List<AppInfo>,
     val notifiedDrawerApps: List<AppInfo>,
     val mostUsedTiles: List<ResolvedMostUsedTile>,
     val drawerFolders: List<LauncherFolder>,
@@ -363,6 +365,7 @@ internal fun rememberAppDrawerCatalogData(
     val hasReorderablePinnedItems = orderedPinnedTokens.size >= 2
 
     val showPinnedSection = state.settings.isDrawerSectionVisible(DrawerSectionOption.PINNED)
+    val showNewlyInstalledSection = state.settings.isDrawerSectionVisible(DrawerSectionOption.NEWLY_INSTALLED)
     val showFoldersSection = state.settings.isDrawerSectionVisible(DrawerSectionOption.FOLDERS)
     val showNotificationsSection = state.settings.isDrawerSectionVisible(DrawerSectionOption.NOTIFICATIONS)
     val showMostUsedSection = state.settings.isDrawerSectionVisible(DrawerSectionOption.MOST_USED)
@@ -509,6 +512,27 @@ internal fun rememberAppDrawerCatalogData(
         }
     }
 
+    // Newly installed apps (shown until either 3 days elapse or the user opens the app).
+    val newlyInstalledDrawerApps = remember(
+        allApps,
+        state.appUsageStats,
+        showNewlyInstalledSection,
+        manuallyHiddenAppKeys,
+        pinnedDrawerAppKeySet,
+        searchQuery,
+        nowMillis
+    ) {
+        if (!showNewlyInstalledSection || searchQuery.isNotBlank()) {
+            emptyList()
+        } else {
+            NewlyInstalledConfig.resolveNewlyInstalledApps(allApps, state, nowMillis)
+                .filter { it.key !in manuallyHiddenAppKeys && it.key !in pinnedDrawerAppKeySet }
+        }
+    }
+    val newlyInstalledDrawerAppKeys = remember(newlyInstalledDrawerApps) {
+        newlyInstalledDrawerApps.mapTo(HashSet()) { it.key }
+    }
+
     // Apps with active notifications (shown right after Folders and before Most Used when badges are enabled).
     // Includes apps placed inside folders or on Home so active notifications are always immediately reachable.
     val notifiedDrawerApps = remember(
@@ -518,13 +542,14 @@ internal fun rememberAppDrawerCatalogData(
         appsByKey,
         manuallyHiddenAppKeys,
         pinnedDrawerAppKeySet,
+        newlyInstalledDrawerAppKeys,
         searchQuery
     ) {
         if (!showNotificationsSection || !state.settings.showNotificationBadges || searchQuery.isNotBlank() || allNotifiedAppKeys.isEmpty()) {
             emptyList()
         } else {
             allNotifiedAppKeys
-                .filter { it !in manuallyHiddenAppKeys && it !in pinnedDrawerAppKeySet }
+                .filter { it !in manuallyHiddenAppKeys && it !in pinnedDrawerAppKeySet && it !in newlyInstalledDrawerAppKeys }
                 .mapNotNull { appsByKey[it] }
         }
     }
@@ -799,12 +824,13 @@ internal fun rememberAppDrawerCatalogData(
 
     // Exclude items already shown in Most Used or Recently Searched so
     // Folders -> Most Used -> Recently Searched -> Rest of Apps has zero duplicates
-    val restUnifiedTiles = remember(unifiedTiles, pinnedDrawerAppKeySet, pinnedDrawerShortcutIdSet, notifiedDrawerAppKeys, mostUsedTiles, resolvedRecentSearches, isSearching) {
-        if (isSearching || (pinnedDrawerAppKeySet.isEmpty() && pinnedDrawerShortcutIdSet.isEmpty() && notifiedDrawerAppKeys.isEmpty() && mostUsedTiles.isEmpty() && resolvedRecentSearches.isEmpty())) {
+    val restUnifiedTiles = remember(unifiedTiles, pinnedDrawerAppKeySet, pinnedDrawerShortcutIdSet, newlyInstalledDrawerAppKeys, notifiedDrawerAppKeys, mostUsedTiles, resolvedRecentSearches, isSearching) {
+        if (isSearching || (pinnedDrawerAppKeySet.isEmpty() && pinnedDrawerShortcutIdSet.isEmpty() && newlyInstalledDrawerAppKeys.isEmpty() && notifiedDrawerAppKeys.isEmpty() && mostUsedTiles.isEmpty() && resolvedRecentSearches.isEmpty())) {
             unifiedTiles
         } else {
             val shownApps = HashSet<String>().apply {
                 addAll(pinnedDrawerAppKeySet)
+                addAll(newlyInstalledDrawerAppKeys)
                 addAll(notifiedDrawerAppKeys)
                 mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.AppTile>().forEach { add(it.app.key) }
                 resolvedRecentSearches.filterIsInstance<ResolvedRecentSearch.AppItem>().forEach { add(it.app.key) }
@@ -881,6 +907,7 @@ internal fun rememberAppDrawerCatalogData(
         hasReorderablePinnedItems = hasReorderablePinnedItems,
         showOtherAppsSection = showOtherAppsSection,
         pinnedDrawerTiles = pinnedDrawerTiles,
+        newlyInstalledDrawerApps = newlyInstalledDrawerApps,
         notifiedDrawerApps = notifiedDrawerApps,
         mostUsedTiles = mostUsedTiles,
         drawerFolders = drawerFolders,
@@ -908,6 +935,7 @@ internal fun rememberAppDrawerAzData(
     val isSearching = catalog.isSearching
     val showOtherAppsSection = catalog.showOtherAppsSection
     val pinnedDrawerTiles = catalog.pinnedDrawerTiles
+    val newlyInstalledDrawerApps = catalog.newlyInstalledDrawerApps
     val drawerFolders = catalog.drawerFolders
     val notifiedDrawerApps = catalog.notifiedDrawerApps
     val mostUsedTiles = catalog.mostUsedTiles
@@ -929,6 +957,7 @@ internal fun rememberAppDrawerAzData(
         isSearching,
         showOtherAppsSection,
         pinnedDrawerTiles.size,
+        newlyInstalledDrawerApps.size,
         drawerFolders.size,
         notifiedDrawerApps.size,
         mostUsedTiles.size,
@@ -938,6 +967,7 @@ internal fun rememberAppDrawerAzData(
         effectiveSectionOrder.filter { sec ->
             when (sec) {
                 DrawerSectionOption.PINNED -> pinnedDrawerTiles.isNotEmpty()
+                DrawerSectionOption.NEWLY_INSTALLED -> newlyInstalledDrawerApps.isNotEmpty()
                 DrawerSectionOption.FOLDERS -> drawerFolders.isNotEmpty()
                 DrawerSectionOption.NOTIFICATIONS -> notifiedDrawerApps.isNotEmpty()
                 DrawerSectionOption.MOST_USED -> mostUsedTiles.isNotEmpty()

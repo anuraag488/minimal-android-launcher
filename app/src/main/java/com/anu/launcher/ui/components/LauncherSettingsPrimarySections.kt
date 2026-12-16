@@ -1144,6 +1144,7 @@ internal fun AppDrawerSettingsSection(
                 val isDragging = draggingSection == section
                 val iconRes = when (section) {
                     DrawerSectionOption.PINNED -> R.drawable.ic_pin
+                    DrawerSectionOption.NEWLY_INSTALLED -> R.drawable.ic_add
                     DrawerSectionOption.FOLDERS -> R.drawable.ic_folder
                     DrawerSectionOption.NOTIFICATIONS -> R.drawable.ic_notifications
                     DrawerSectionOption.MOST_USED -> R.drawable.ic_star

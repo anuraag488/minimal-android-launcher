@@ -440,6 +440,7 @@ internal fun AppDrawerGridViewport(
                                 val hasNextSection = sectionIndex < azData.activeOrderedSections.lastIndex
                                 when (section) {
                                     DrawerSectionOption.PINNED -> drawerPinnedSection(renderEnv, catalog, hasNextSection)
+                                    DrawerSectionOption.NEWLY_INSTALLED -> drawerNewlyInstalledSection(renderEnv, catalog, hasNextSection)
                                     DrawerSectionOption.FOLDERS -> drawerFoldersSection(renderEnv, catalog, hasNextSection)
                                     DrawerSectionOption.NOTIFICATIONS -> drawerNotificationsSection(renderEnv, catalog, hasNextSection)
                                     DrawerSectionOption.MOST_USED -> drawerMostUsedSection(renderEnv, catalog, hasNextSection)

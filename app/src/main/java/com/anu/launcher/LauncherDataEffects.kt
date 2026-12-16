@@ -5,6 +5,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -159,6 +164,9 @@ internal fun LauncherDataEffects(
                 }
             }
             is WeatherUiState.Error -> {
+                if (!WeatherRepository.isNetworkAvailable(context)) {
+                    return@LaunchedEffect
+                }
                 val retryDelaysMs = longArrayOf(15_000L, 35_000L, 75_000L, 180_000L)
                 val attempt = weatherErrorRetryCount
                 if (attempt >= retryDelaysMs.size) return@LaunchedEffect
@@ -169,6 +177,50 @@ internal fun LauncherDataEffects(
                 }
             }
             else -> return@LaunchedEffect
+        }
+    }
+
+    // Automatically retry weather once internet connectivity becomes validated after an offline error
+    DisposableEffect(
+        context,
+        isActivityStarted,
+        hasNotificationCardOnHome,
+        anyNotificationCardShowsWeatherCalendar,
+        launcherState.settings.showWeatherInNotificationCard
+    ) {
+        if (
+            !isActivityStarted ||
+            !hasNotificationCardOnHome ||
+            !anyNotificationCardShowsWeatherCalendar ||
+            !launcherState.settings.showWeatherInNotificationCard
+        ) {
+            return@DisposableEffect onDispose {}
+        }
+        val cm = context.applicationContext.getSystemService(ConnectivityManager::class.java)
+            ?: return@DisposableEffect onDispose {}
+        val mainHandler = Handler(Looper.getMainLooper())
+        val networkCallback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                val online = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                if (!online) return
+                mainHandler.post {
+                    if (isActivityStarted && isScreenInteractive() && ui.weatherState is WeatherUiState.Error) {
+                        weatherErrorRetryCount = 0
+                        ui.weatherScheduleTick++
+                    }
+                }
+            }
+        }
+        val registered = runCatching {
+            cm.registerDefaultNetworkCallback(networkCallback)
+            true
+        }.getOrDefault(false)
+        onDispose {
+            mainHandler.removeCallbacksAndMessages(null)
+            if (registered) {
+                runCatching { cm.unregisterNetworkCallback(networkCallback) }
+            }
         }
     }
 
@@ -219,18 +271,70 @@ internal fun LauncherDataEffects(
             weatherErrorRetryCount = 0
             cachedLocationRecheckCount = 0
         }
-        val crossedSunBoundary = prevSnapshot != null && listOfNotNull(
-            prevSnapshot.sunriseEpochMillis,
-            prevSnapshot.sunsetEpochMillis
+
+        if (activeKey.isBlank()) {
+            ui.lastHandledWeatherRefreshTick = ui.weatherRefreshTick
+            lastHandledWeatherScheduleTick = ui.weatherScheduleTick
+            activeWeatherDeferred?.cancel()
+            activeWeatherDeferred = null
+            activeWeatherToken++
+            ui.lastWeatherFetchKey = configKey
+            ui.weatherState = WeatherUiState.MissingApiKey
+            return@LaunchedEffect
+        }
+
+        if (settings.weatherManualLocation.isBlank() && !hasLocationPermission) {
+            ui.lastHandledWeatherRefreshTick = ui.weatherRefreshTick
+            lastHandledWeatherScheduleTick = ui.weatherScheduleTick
+            activeWeatherDeferred?.cancel()
+            activeWeatherDeferred = null
+            activeWeatherToken++
+            ui.lastWeatherFetchKey = configKey
+            ui.weatherState = WeatherUiState.NeedsLocation
+            return@LaunchedEffect
+        }
+
+        val hydratedSnapshot = if (prevSnapshot == null && isInitialBootFetch) {
+            WeatherRepository.loadCachedSnapshot(
+                context = context,
+                provider = settings.weatherProvider,
+                useFahrenheit = settings.weatherUseFahrenheit,
+                manualLocation = settings.weatherManualLocation
+            )
+        } else {
+            null
+        }
+        val effectiveSnapshot = prevSnapshot ?: hydratedSnapshot
+        val crossedSunBoundary = effectiveSnapshot != null && listOfNotNull(
+            effectiveSnapshot.sunriseEpochMillis,
+            effectiveSnapshot.sunsetEpochMillis
         ).any { sunMs ->
             val triggerAt = sunMs + sunEventBufferMs
-            prevSnapshot.fetchedAtMillis < triggerAt && nowMs >= triggerAt
+            effectiveSnapshot.fetchedAtMillis < triggerAt && nowMs >= triggerAt
         }
-        val isCachedFallbackRecheck = isScheduledRefresh && prevSnapshot?.usedCachedLocationFallback == true
-        val isStale = prevSnapshot == null ||
-            (nowMs - prevSnapshot.fetchedAtMillis) >= weatherRefreshIntervalMs ||
+        val isCachedFallbackRecheck = isScheduledRefresh && effectiveSnapshot?.usedCachedLocationFallback == true
+        val isStale = effectiveSnapshot == null ||
+            (nowMs - effectiveSnapshot.fetchedAtMillis) >= weatherRefreshIntervalMs ||
             crossedSunBoundary ||
             isCachedFallbackRecheck
+
+        if (
+            hydratedSnapshot != null &&
+            !isManualRefresh &&
+            !isStale &&
+            !hydratedSnapshot.usedCachedLocationFallback
+        ) {
+            ui.lastHandledWeatherRefreshTick = ui.weatherRefreshTick
+            lastHandledWeatherScheduleTick = ui.weatherScheduleTick
+            ui.lastWeatherFetchKey = configKey
+            ui.weatherState = WeatherUiState.Loaded(hydratedSnapshot)
+            val ageMins = ((nowMs - hydratedSnapshot.fetchedAtMillis) / 60_000L).coerceAtLeast(0L)
+            LauncherLogger.d(
+                "WeatherSync",
+                "Using fresh cached weather snapshot (age=${ageMins}m), skipping reboot fetch"
+            )
+            return@LaunchedEffect
+        }
 
         if (
             !isManualRefresh &&
@@ -245,24 +349,6 @@ internal fun LauncherDataEffects(
         ui.lastHandledWeatherRefreshTick = ui.weatherRefreshTick
         lastHandledWeatherScheduleTick = ui.weatherScheduleTick
 
-        if (activeKey.isBlank()) {
-            activeWeatherDeferred?.cancel()
-            activeWeatherDeferred = null
-            activeWeatherToken++
-            ui.lastWeatherFetchKey = configKey
-            ui.weatherState = WeatherUiState.MissingApiKey
-            return@LaunchedEffect
-        }
-
-        if (settings.weatherManualLocation.isBlank() && !hasLocationPermission) {
-            activeWeatherDeferred?.cancel()
-            activeWeatherDeferred = null
-            activeWeatherToken++
-            ui.lastWeatherFetchKey = configKey
-            ui.weatherState = WeatherUiState.NeedsLocation
-            return@LaunchedEffect
-        }
-
         val existingDeferred = activeWeatherDeferred
         val reuseInFlight = !isManualRefresh &&
             !isConfigChanged &&
@@ -276,24 +362,14 @@ internal fun LauncherDataEffects(
             activeWeatherToken = fetchToken
             activeWeatherKey = configKey
             ui.lastWeatherFetchKey = configKey
-            val hydratedSnapshot = if (prevSnapshot == null && isInitialBootFetch) {
-                WeatherRepository.loadCachedSnapshot(
-                    context = context,
-                    provider = settings.weatherProvider,
-                    useFahrenheit = settings.weatherUseFahrenheit,
-                    manualLocation = settings.weatherManualLocation
-                )
-            } else {
-                null
-            }
-            val effectivePrevious = if (isConfigChanged && !isInitialBootFetch) null else (prevSnapshot ?: hydratedSnapshot)
+            val effectivePrevious = if (isConfigChanged && !isInitialBootFetch) null else effectiveSnapshot
             LauncherLogger.d(
                 "WeatherSync",
                 "Fetching weather provider=${settings.weatherProvider.storageKey} manual=$isManualRefresh cfgChanged=$isConfigChanged stale=$isStale sunBoundary=$crossedSunBoundary hasManualLoc=${settings.weatherManualLocation.isNotBlank()} hydratedCache=${hydratedSnapshot != null}"
             )
             ui.weatherState = WeatherUiState.Loading(previous = effectivePrevious)
             val created = weatherFetchScope.async {
-                val fetched = WeatherRepository.fetchCurrentWeather(
+                val rawFetched = WeatherRepository.fetchCurrentWeather(
                     context = context,
                     apiKey = activeKey,
                     useFahrenheit = settings.weatherUseFahrenheit,
@@ -304,6 +380,11 @@ internal fun LauncherDataEffects(
                     provider = settings.weatherProvider,
                     includeForecastDetails = includeOwmForecast
                 )
+                val fetched = if (isManualRefresh && rawFetched is WeatherUiState.Error && rawFetched.isTransientNetworkError) {
+                    rawFetched.copy(isTransientNetworkError = false)
+                } else {
+                    rawFetched
+                }
                 if (isActive && activeWeatherToken == fetchToken) {
                     if (fetched is WeatherUiState.Loaded) {
                         weatherErrorRetryCount = 0

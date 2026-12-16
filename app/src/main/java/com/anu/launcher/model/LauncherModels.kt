@@ -638,6 +638,7 @@ enum class DrawerSectionOption(
     val label: String
 ) {
     PINNED("pinned", "Pinned"),
+    NEWLY_INSTALLED("newly_installed", "Newly Installed"),
     FOLDERS("folders", "Folders"),
     NOTIFICATIONS("notifications", "Notifications"),
     MOST_USED("most_used", "Most Used"),
@@ -647,6 +648,7 @@ enum class DrawerSectionOption(
     companion object {
         val DEFAULT_ORDER: List<DrawerSectionOption> = listOf(
             PINNED,
+            NEWLY_INSTALLED,
             FOLDERS,
             NOTIFICATIONS,
             MOST_USED,
@@ -1168,6 +1170,7 @@ enum class NotificationCardContainerSource(
     FOLDERS("folders", "Folders"),
     FOLDER_CONTENTS("folder_contents", "Folder contents"),
     NOTIFICATIONS("notifications", "Notified Apps"),
+    NEWLY_INSTALLED("newly_installed", "Newly Installed"),
     MANUAL("manual", "Manual picks");
 
     companion object {
@@ -1898,9 +1901,40 @@ data class AppInfo(
     val activityName: String,
     val icon: ImageBitmap?,
     val firstInstallTime: Long = 0L,
-    val lastUpdateTime: Long = 0L
+    val lastUpdateTime: Long = 0L,
+    val isSystemApp: Boolean = false
 ) {
     val key: String get() = "$packageName/$activityName"
+}
+
+object NewlyInstalledConfig {
+    const val WINDOW_DAYS = 3L
+    const val WINDOW_MS = WINDOW_DAYS * 24L * 60L * 60L * 1000L
+
+    fun isNewlyInstalled(
+        app: AppInfo,
+        state: LauncherState,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (app.isSystemApp) return false
+        val installedAt = app.firstInstallTime
+        if (installedAt <= 0L) return false
+        val ageMs = nowMillis - installedAt
+        if (ageMs !in 0L until WINDOW_MS) return false
+        val lastLaunch = state.appUsageStats[app.key]?.lastLaunchMillis ?: 0L
+        return lastLaunch < installedAt
+    }
+
+    fun resolveNewlyInstalledApps(
+        allApps: List<AppInfo>,
+        state: LauncherState,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<AppInfo> = allApps
+        .filter { isNewlyInstalled(it, state, nowMillis) }
+        .sortedWith(
+            compareByDescending<AppInfo> { it.firstInstallTime }
+                .thenBy { it.label.lowercase() }
+        )
 }
 
 data class AppShortcutItem(

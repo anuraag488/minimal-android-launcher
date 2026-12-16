@@ -534,7 +534,8 @@ internal fun LazyGridScope.drawerFolderChipRows(
 internal fun LazyGridScope.drawerNotifiedAppChipRows(
     env: DrawerGridRenderEnv,
     apps: List<AppInfo>,
-    rowKeyPrefix: String
+    rowKeyPrefix: String,
+    boundsPrefix: String = "notified_app:"
 ) {
     val rows = packDrawerChipsIntoRows(
         items = apps,
@@ -570,7 +571,7 @@ internal fun LazyGridScope.drawerNotifiedAppChipRows(
                         label = app.label,
                         isBeingDragged = draggedAppKey == app.key,
                         isMergeHighlighted = hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key,
-                        boundsKey = "notified_app:${app.key}",
+                        boundsKey = "$boundsPrefix${app.key}",
                         chipMetrics = chipMetrics,
                         textStyle = chipTextStyle,
                         maxChipWidth = maxChipWidth,
@@ -578,8 +579,8 @@ internal fun LazyGridScope.drawerNotifiedAppChipRows(
                         notificationBadge = notificationBadgesByPackage[app.packageName],
                         fillLabelWeight = isFixedCols,
                         modifier = cellModifier,
-                        onBoundsChanged = { rect -> onRegisterDrawerBounds("notified_app:${app.key}", rect) },
-                        onDisposeBounds = { onUnregisterDrawerBounds("notified_app:${app.key}") },
+                        onBoundsChanged = { rect -> onRegisterDrawerBounds("$boundsPrefix${app.key}", rect) },
+                        onDisposeBounds = { onUnregisterDrawerBounds("$boundsPrefix${app.key}") },
                         onClick = {
                             keyboardController?.hide()
                             onLaunchApp(app)
