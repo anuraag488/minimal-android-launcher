@@ -673,26 +673,46 @@ internal fun LauncherRoot(
         )
     }
 
-    val triggerHomeGestureAction: (HomeGestureAction) -> Unit = { action ->
+    val executeLauncherAction: (LauncherActionType) -> Unit = { action ->
         when (action) {
-            HomeGestureAction.NONE -> Unit
-            HomeGestureAction.LOCK_SCREEN -> callbacks.onLockScreen()
-            HomeGestureAction.OPEN_DRAWER -> {
+            LauncherActionType.LOCK_SCREEN -> callbacks.onLockScreen()
+            LauncherActionType.PULL_NOTIFICATIONS -> callbacks.onPullNotifications()
+            LauncherActionType.PULL_STATUS_BAR -> callbacks.onPullStatusBar()
+            LauncherActionType.RECENTS -> callbacks.onOpenRecents()
+            LauncherActionType.APP_DRAWER -> {
+                ui.openFolderTarget = null
                 ui.resizingWidgetId = null
+                ui.editingSmartHubWidgetId = null
                 ui.drawerAutoFocusSearch = false
                 ui.isDrawerOpen = true
             }
-            HomeGestureAction.OPEN_SEARCH -> {
+            LauncherActionType.SEARCH -> {
+                ui.openFolderTarget = null
                 ui.resizingWidgetId = null
+                ui.editingSmartHubWidgetId = null
                 ui.drawerSearchQuery = ""
                 ui.drawerAutoFocusSearch = true
                 ui.isDrawerOpen = true
             }
-            HomeGestureAction.OPEN_SETTINGS -> {
+            LauncherActionType.NOTIFICATIONS -> {
+                ui.openFolderTarget = null
                 ui.resizingWidgetId = null
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                ui.isAllNotificationsDialogOpen = true
+            }
+            LauncherActionType.SETTINGS -> {
+                ui.openFolderTarget = null
+                ui.resizingWidgetId = null
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
                 ui.isSettingsOpen = true
             }
         }
+    }
+
+    val triggerHomeGestureAction: (HomeGestureAction) -> Unit = { gestureAction ->
+        gestureAction.launcherAction?.let(executeLauncherAction)
     }
 
     val homeSwipeUpCallback: (() -> Unit)? =
@@ -899,24 +919,7 @@ internal fun LauncherRoot(
                 ui.drawerAutoFocusSearch = false
                 ui.activePopupWidgetShortcutId = sc.id
             }
-            action == LauncherActionType.LOCK_SCREEN -> callbacks.onLockScreen()
-            action == LauncherActionType.PULL_NOTIFICATIONS -> callbacks.onPullNotifications()
-            action == LauncherActionType.PULL_STATUS_BAR -> callbacks.onPullStatusBar()
-            action == LauncherActionType.RECENTS -> callbacks.onOpenRecents()
-            action == LauncherActionType.SEARCH -> {
-                ui.openFolderTarget = null
-                ui.resizingWidgetId = null
-                ui.editingSmartHubWidgetId = null
-                ui.drawerSearchQuery = ""
-                ui.drawerAutoFocusSearch = true
-                ui.isDrawerOpen = true
-            }
-            action == LauncherActionType.NOTIFICATIONS -> {
-                ui.openFolderTarget = null
-                ui.isDrawerOpen = false
-                ui.drawerAutoFocusSearch = false
-                ui.isAllNotificationsDialogOpen = true
-            }
+            action != null -> executeLauncherAction(action)
             LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
                 ui.openFolderTarget = null
                 ui.isDrawerOpen = false
@@ -1167,6 +1170,8 @@ internal fun LauncherRoot(
         ui.editingNotificationContainer != null ||
         ui.isCreatingNotificationContainer ||
         ui.configuringNotificationCardId != null ||
+        ui.configuringNotificationsWidgetId != null ||
+        ui.configuringAppDrawerWidgetId != null ||
         ui.isSnoozedQueueOpen ||
         ui.appNotificationDialogTarget != null ||
         ui.isAllNotificationsDialogOpen ||

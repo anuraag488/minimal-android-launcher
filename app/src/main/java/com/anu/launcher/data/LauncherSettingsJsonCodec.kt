@@ -10,6 +10,7 @@ import com.anu.launcher.model.DrawerScrollMode
 import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerKeyboardMode
+import com.anu.launcher.model.DrawerControlBarButton
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.FolderGridConfig
@@ -140,6 +141,24 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         drawerSearchBarPosition = DrawerSearchBarPosition.fromStorageKey(
             settingsObj?.optString("drawerSearchBarPosition")
         ),
+        showDrawerBottomBar = settingsObj?.optBoolean("showDrawerBottomBar", true) ?: true,
+        drawerBottomBarOrder = DrawerControlBarButton.sanitizeOrder(
+            settingsObj?.optJSONArray("drawerBottomBarOrder")?.let { arr ->
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        DrawerControlBarButton.fromStorageKeyOrNull(arr.optString(i))?.let { add(it) }
+                    }
+                }
+            }
+        ),
+        hiddenDrawerBottomBarButtons = buildSet {
+            val arr = settingsObj?.optJSONArray("hiddenDrawerBottomBarButtons")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    DrawerControlBarButton.fromStorageKeyOrNull(arr.optString(i))?.let { add(it) }
+                }
+            }
+        },
         drawerKeyboardMode = DrawerKeyboardMode.fromStorageKey(
             settingsObj?.optString("drawerKeyboardMode")
         ),
@@ -556,6 +575,15 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("drawerScrollToExpandHeight", settings.drawerScrollToExpandHeight)
         put("drawerScrollMode", settings.drawerScrollMode.storageKey)
         put("drawerSearchBarPosition", settings.drawerSearchBarPosition.storageKey)
+        put("showDrawerBottomBar", settings.showDrawerBottomBar)
+        put(
+            "drawerBottomBarOrder",
+            JSONArray(DrawerControlBarButton.sanitizeOrder(settings.drawerBottomBarOrder).map { it.storageKey })
+        )
+        put(
+            "hiddenDrawerBottomBarButtons",
+            JSONArray(settings.hiddenDrawerBottomBarButtons.map { it.storageKey })
+        )
         put("drawerKeyboardMode", settings.drawerKeyboardMode.storageKey)
         put("drawerAzRailPosition", settings.drawerAzRailPosition.storageKey)
         put("drawerAzPadPosition", settings.drawerAzPadPosition.storageKey)

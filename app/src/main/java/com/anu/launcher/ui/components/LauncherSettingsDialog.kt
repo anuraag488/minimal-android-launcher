@@ -84,7 +84,8 @@ enum class LauncherSettingsSection(val title: String) {
     FOLDERS("Folders & Smart Lists"),
     SMART_HUB("Smart Hub"),
     NOTIFICATIONS("Notifications & Weather"),
-    SYSTEM("Gestures & System")
+    GESTURES("Gestures"),
+    SYSTEM("Permissions, Backup & System")
 }
 
 class LauncherSettingsUiCallbacks(
@@ -149,6 +150,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Scroll to expand drawer height", "full screen expand"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer scroll behavior", "continuous snap row paged page scrolling"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer search bar position", "top bottom search"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Show App Drawer bottom bar, button order & visibility", "hide bottom bar rearrange reorder search sort filter menu buttons"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Search keyboard (System, Built-in QWERTY, T9)", "keyboard qwerty t9 dialer keypad built in search"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "A–Z fast-scroll rail & pad", "alphabet index pad width dim background"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Controls & Go-to-Top button position", "left center right scroll top"),
@@ -177,9 +179,9 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification count badges & app tap dialog", "unread dots app icon preview alerts"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Weather & Calendar settings", "google weather openweathermap owm api key temperature forecast location upcoming calendar events pin"),
 
-    SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Double-tap empty area", "lock screen gesture"),
-    SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Swipe up & swipe down on Home", "open drawer search settings lock"),
-    SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Swipe down to close App Drawer", "pull down dismiss"),
+    SettingsSearchEntry(LauncherSettingsSection.GESTURES, "Double-tap empty area", "lock screen gesture launcher action pull notification status bar recents drawer search settings"),
+    SettingsSearchEntry(LauncherSettingsSection.GESTURES, "Swipe up & swipe down on Home", "open drawer search settings lock pull notification status bar recents notifications launcher action"),
+    SettingsSearchEntry(LauncherSettingsSection.GESTURES, "Swipe down to close App Drawer", "pull down dismiss"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Permissions (Notification, Accessibility, Contacts)", "access grant"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Backup & restore layout", "export import json"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Enable verbose debug logging & export logs", "logcat logging diagnostics crash log clear"),
@@ -382,7 +384,8 @@ fun LauncherSettingsDialog(
             append(" • ${settings.drawerScrollMode.label}")
         }
         if (settings.drawerHeightPercent < 100) append(" • ${settings.drawerHeightPercent}% height")
-        if (settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM) append(" • Bottom search")
+        if (!settings.showDrawerBottomBar) append(" • Bar hidden")
+        else if (settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM) append(" • Bottom bar")
         if (settings.drawerKeyboardMode != DrawerKeyboardMode.SYSTEM) append(" • ${settings.drawerKeyboardMode.label} keypad")
         if (settings.drawerAzRailPosition == DrawerAzRailPosition.PAD) append(" • A–Z Pad (${settings.drawerAzPadPosition.label})") else if (settings.drawerAzRailPosition != DrawerAzRailPosition.OFF) append(" • A–Z ${settings.drawerAzRailPosition.label}")
         if (settings.showDrawerSections) append(" • Sections")
@@ -436,7 +439,8 @@ fun LauncherSettingsDialog(
     var hasSavedErrorLog by remember { mutableStateOf(DebugLogExporter.hasSavedErrorLog(context)) }
     var showResetAllSettingsConfirm by remember { mutableStateOf(false) }
     var keepWeatherKeysOnReset by remember { mutableStateOf(true) }
-    val systemSummary = "2×tap ${settings.doubleTapHomeAction.label} • $enabledPermissionsCount/3 permissions • Backup & Logs"
+    val gesturesSummary = "2×tap ${settings.doubleTapHomeAction.label} • ↑ ${settings.swipeUpHomeAction.label} • ↓ ${settings.swipeDownHomeAction.label}"
+    val systemSummary = "$enabledPermissionsCount/3 permissions • Backup & Logs"
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
@@ -757,6 +761,25 @@ fun LauncherSettingsDialog(
                         summary = effectiveSummary(LauncherSettingsSection.NOTIFICATIONS, notifSummary),
                         expanded = isSectionExpanded(LauncherSettingsSection.NOTIFICATIONS),
                         onToggle = { toggleSection(LauncherSettingsSection.NOTIFICATIONS) },
+                        onDismiss = onDismiss
+                    )
+                }
+            }
+
+            if (isSectionVisible(LauncherSettingsSection.GESTURES)) {
+                Box(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        sectionOffsetsY[LauncherSettingsSection.GESTURES] = coords.positionInParent().y.roundToInt()
+                    }
+                ) {
+                    GesturesSettingsSection(
+                        stateHolder = stateHolder,
+                        uiCallbacks = uiCallbacks,
+                        hasLockAccessibility = hasLockAccessibility,
+                        hasNotificationAccess = hasNotificationAccess,
+                        summary = effectiveSummary(LauncherSettingsSection.GESTURES, gesturesSummary),
+                        expanded = isSectionExpanded(LauncherSettingsSection.GESTURES),
+                        onToggle = { toggleSection(LauncherSettingsSection.GESTURES) },
                         onDismiss = onDismiss
                     )
                 }

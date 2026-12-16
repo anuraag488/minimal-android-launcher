@@ -990,8 +990,10 @@ internal fun launcherActionIconRes(action: LauncherActionType): Int = when (acti
     LauncherActionType.PULL_NOTIFICATIONS -> R.drawable.ic_arrow_down
     LauncherActionType.PULL_STATUS_BAR -> R.drawable.ic_settings
     LauncherActionType.RECENTS -> R.drawable.ic_apps
+    LauncherActionType.APP_DRAWER -> R.drawable.ic_apps
     LauncherActionType.SEARCH -> R.drawable.ic_search
     LauncherActionType.NOTIFICATIONS -> R.drawable.ic_notifications
+    LauncherActionType.SETTINGS -> R.drawable.ic_settings
 }
 
 @Composable

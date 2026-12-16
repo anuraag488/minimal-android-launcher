@@ -2,6 +2,11 @@ package com.anu.launcher.data
 
 import android.appwidget.AppWidgetManager
 import com.anu.launcher.model.CachedContact
+import com.anu.launcher.model.DrawerAzRailPosition
+import com.anu.launcher.model.DrawerLayoutStyle
+import com.anu.launcher.model.DrawerSearchBarPosition
+import com.anu.launcher.model.DrawerSectionOption
+import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
@@ -328,6 +333,13 @@ internal fun parseHomeItemsJson(
                         }
                     }.distinct()
                 } else null
+                val groupOv = if (obj.has("groupNotificationsOverride") && !obj.isNull("groupNotificationsOverride")) {
+                    obj.optBoolean("groupNotificationsOverride")
+                } else null
+                val maxVisOv = if (obj.has("maxVisibleCountOverride") && !obj.isNull("maxVisibleCountOverride")) {
+                    obj.optInt("maxVisibleCountOverride", NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT)
+                        .coerceIn(NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT, NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT)
+                } else null
                 placed.add(
                     HomeItem.NotificationsWidget(
                         id = id,
@@ -338,7 +350,9 @@ internal fun parseHomeItemsJson(
                         showCardHeaderOverride = showHeaderOv,
                         hideCardBackgroundOverride = hideBgOv,
                         notificationIncludePackagesOverride = includePkgsOv,
-                        notificationExcludePackagesOverride = excludePkgsOv
+                        notificationExcludePackagesOverride = excludePkgsOv,
+                        groupNotificationsOverride = groupOv,
+                        maxVisibleCountOverride = maxVisOv
                     )
                 )
             }
@@ -346,13 +360,53 @@ internal fun parseHomeItemsJson(
                 val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
                 val rowSpan = obj.optInt("rowSpan", 3 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, subRows)
                 val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
+                val layoutStyleOv = if (obj.has("layoutStyleOverride") && !obj.isNull("layoutStyleOverride")) {
+                    DrawerLayoutStyle.fromStorageKey(obj.optString("layoutStyleOverride"))
+                } else null
+                val columnsOv = if (obj.has("columnsOverride") && !obj.isNull("columnsOverride")) {
+                    obj.optInt("columnsOverride", HomeGridConfig.DEFAULT_DRAWER_COLUMNS)
+                        .coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS)
+                } else null
+                val searchPosOv = if (obj.has("searchBarPositionOverride") && !obj.isNull("searchBarPositionOverride")) {
+                    DrawerSearchBarPosition.fromStorageKey(obj.optString("searchBarPositionOverride"))
+                } else null
+                val showBottomBarOv = if (obj.has("showBottomBarOverride") && !obj.isNull("showBottomBarOverride")) {
+                    obj.optBoolean("showBottomBarOverride")
+                } else null
+                val showSectionsOv = if (obj.has("showSectionsOverride") && !obj.isNull("showSectionsOverride")) {
+                    obj.optBoolean("showSectionsOverride")
+                } else null
+                val hiddenSectionsOv = if (obj.has("hiddenSectionsOverride") && !obj.isNull("hiddenSectionsOverride")) {
+                    val secArr = obj.optJSONArray("hiddenSectionsOverride")
+                    buildSet {
+                        if (secArr != null) {
+                            for (k in 0 until secArr.length()) {
+                                DrawerSectionOption.fromStorageKeyOrNull(secArr.optString(k))?.let { add(it) }
+                            }
+                        }
+                    }
+                } else null
+                val hideHomeAppsOv = if (obj.has("hideHomeAppsOverride") && !obj.isNull("hideHomeAppsOverride")) {
+                    obj.optBoolean("hideHomeAppsOverride")
+                } else null
+                val azRailOv = if (obj.has("azRailPositionOverride") && !obj.isNull("azRailPositionOverride")) {
+                    DrawerAzRailPosition.fromStorageKey(obj.optString("azRailPositionOverride"))
+                } else null
                 placed.add(
                     HomeItem.AppDrawerWidget(
                         id = id,
                         col = rect.col,
                         row = rect.row,
                         colSpan = rect.colSpan,
-                        rowSpan = rect.rowSpan
+                        rowSpan = rect.rowSpan,
+                        layoutStyleOverride = layoutStyleOv,
+                        columnsOverride = columnsOv,
+                        searchBarPositionOverride = searchPosOv,
+                        showBottomBarOverride = showBottomBarOv,
+                        showSectionsOverride = showSectionsOv,
+                        hiddenSectionsOverride = hiddenSectionsOv,
+                        hideHomeAppsOverride = hideHomeAppsOv,
+                        azRailPositionOverride = azRailOv
                     )
                 )
             }
@@ -462,11 +516,21 @@ internal fun homePagesToJson(
                     if (item.hideCardBackgroundOverride != null) obj.put("hideCardBackgroundOverride", item.hideCardBackgroundOverride)
                     if (item.notificationIncludePackagesOverride != null) obj.put("notificationIncludePackagesOverride", JSONArray(item.notificationIncludePackagesOverride))
                     if (item.notificationExcludePackagesOverride != null) obj.put("notificationExcludePackagesOverride", JSONArray(item.notificationExcludePackagesOverride))
+                    if (item.groupNotificationsOverride != null) obj.put("groupNotificationsOverride", item.groupNotificationsOverride)
+                    if (item.maxVisibleCountOverride != null) obj.put("maxVisibleCountOverride", item.maxVisibleCountOverride)
                 }
                 is HomeItem.AppDrawerWidget -> {
                     obj.put("type", "app_drawer_widget")
                     obj.put("colSpan", item.colSpan)
                     obj.put("rowSpan", item.rowSpan)
+                    if (item.layoutStyleOverride != null) obj.put("layoutStyleOverride", item.layoutStyleOverride.storageKey)
+                    if (item.columnsOverride != null) obj.put("columnsOverride", item.columnsOverride)
+                    if (item.searchBarPositionOverride != null) obj.put("searchBarPositionOverride", item.searchBarPositionOverride.storageKey)
+                    if (item.showBottomBarOverride != null) obj.put("showBottomBarOverride", item.showBottomBarOverride)
+                    if (item.showSectionsOverride != null) obj.put("showSectionsOverride", item.showSectionsOverride)
+                    if (item.hiddenSectionsOverride != null) obj.put("hiddenSectionsOverride", JSONArray(item.hiddenSectionsOverride.map { it.storageKey }))
+                    if (item.hideHomeAppsOverride != null) obj.put("hideHomeAppsOverride", item.hideHomeAppsOverride)
+                    if (item.azRailPositionOverride != null) obj.put("azRailPositionOverride", item.azRailPositionOverride.storageKey)
                 }
                 is HomeItem.PinnedShortcutRef -> {
                     obj.put("type", "shortcut")

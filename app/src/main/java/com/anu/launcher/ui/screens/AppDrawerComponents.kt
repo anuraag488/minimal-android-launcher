@@ -89,6 +89,7 @@ import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerAzPadPosition
+import com.anu.launcher.model.DrawerControlBarButton
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerKeyboardMode
 import com.anu.launcher.model.DrawerSortMode
@@ -325,12 +326,22 @@ internal fun DrawerSearchAndOverflowRow(
     onOpenSettings: () -> Unit,
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
+    controlBarOrder: List<DrawerControlBarButton> = DrawerControlBarButton.DEFAULT_ORDER,
+    hiddenControlBarButtons: Set<DrawerControlBarButton> = emptySet(),
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
     val searchBarShape = RoundedCornerShape(LocalLauncherCornerRadiusDp.current.coerceIn(0, 22).dp)
     val barHeight = 44.dp
     val iconSize = 20.dp
+    val forceShowSearch = searchQuery.isNotEmpty() || isSearchFocused || alwaysShowClearWhenEmpty || isBuiltInKeyboardOpen
+    val visibleButtons = remember(controlBarOrder, hiddenControlBarButtons, forceShowSearch) {
+        DrawerControlBarButton.sanitizeOrder(controlBarOrder).filter { btn ->
+            btn !in hiddenControlBarButtons || (btn == DrawerControlBarButton.SEARCH && forceShowSearch)
+        }
+    }
+    if (visibleButtons.isEmpty()) return
+    val hasSearchField = DrawerControlBarButton.SEARCH in visibleButtons
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -345,22 +356,25 @@ internal fun DrawerSearchAndOverflowRow(
                 }
             ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = if (hasSearchField) Arrangement.spacedBy(6.dp) else Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
     ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .height(barHeight)
-                .clip(searchBarShape)
-                .background(if (isSearchFocused) palette.cardSurfaceElevated else palette.cardSurfaceSubtle)
-                .border(
-                    width = if (isSearchFocused) 1.5.dp else 1.dp,
-                    color = if (isSearchFocused) palette.primary else palette.borderSubtle,
-                    shape = searchBarShape
-                )
-                .padding(start = 12.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        visibleButtons.forEach { btn ->
+            when (btn) {
+                DrawerControlBarButton.SEARCH -> {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(barHeight)
+                            .clip(searchBarShape)
+                            .background(if (isSearchFocused) palette.cardSurfaceElevated else palette.cardSurfaceSubtle)
+                            .border(
+                                width = if (isSearchFocused) 1.5.dp else 1.dp,
+                                color = if (isSearchFocused) palette.primary else palette.borderSubtle,
+                                shape = searchBarShape
+                            )
+                            .padding(start = 12.dp, end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
             Icon(
                 painter = painterResource(R.drawable.ic_search),
                 contentDescription = null,
@@ -518,39 +532,45 @@ internal fun DrawerSearchAndOverflowRow(
                     }
                 }
             }
+                    }
+                }
+                DrawerControlBarButton.SORT -> {
+                    DrawerSortButton(
+                        sortMode = sortMode,
+                        isAtTop = isAtTop,
+                        onSelectSortMode = onSelectSortMode
+                    )
+                }
+                DrawerControlBarButton.FILTER -> {
+                    DrawerFilterButton(
+                        filterMode = filterMode,
+                        foldersCount = foldersCount,
+                        addedItemsCount = addedItemsCount,
+                        hiddenItemsCount = hiddenItemsCount,
+                        isAtTop = isAtTop,
+                        onSelectFilterMode = onSelectFilterMode
+                    )
+                }
+                DrawerControlBarButton.MENU -> {
+                    DrawerOverflowMenuButton(
+                        overflowMenuExpanded = overflowMenuExpanded,
+                        onOverflowExpandedChange = onOverflowExpandedChange,
+                        onCreateDrawerFolder = onCreateDrawerFolder,
+                        isEditLocked = isEditLocked,
+                        hasReorderablePinnedItems = hasReorderablePinnedItems,
+                        onReorderPinnedItems = onReorderPinnedItems,
+                        onAddDrawerShortcut = onAddDrawerShortcut,
+                        onAddDrawerContact = onAddDrawerContact,
+                        onCreateContact = onCreateContact,
+                        onOpenSettings = onOpenSettings,
+                        onBackupLayout = onBackupLayout,
+                        onRestoreLayout = onRestoreLayout,
+                        onWidgetOptionsClick = onWidgetOptionsClick,
+                        isAtTop = isAtTop
+                    )
+                }
+            }
         }
-
-        DrawerSortButton(
-            sortMode = sortMode,
-            isAtTop = isAtTop,
-            onSelectSortMode = onSelectSortMode
-        )
-
-        DrawerFilterButton(
-            filterMode = filterMode,
-            foldersCount = foldersCount,
-            addedItemsCount = addedItemsCount,
-            hiddenItemsCount = hiddenItemsCount,
-            isAtTop = isAtTop,
-            onSelectFilterMode = onSelectFilterMode
-        )
-
-        DrawerOverflowMenuButton(
-            overflowMenuExpanded = overflowMenuExpanded,
-            onOverflowExpandedChange = onOverflowExpandedChange,
-            onCreateDrawerFolder = onCreateDrawerFolder,
-            isEditLocked = isEditLocked,
-            hasReorderablePinnedItems = hasReorderablePinnedItems,
-            onReorderPinnedItems = onReorderPinnedItems,
-            onAddDrawerShortcut = onAddDrawerShortcut,
-            onAddDrawerContact = onAddDrawerContact,
-            onCreateContact = onCreateContact,
-            onOpenSettings = onOpenSettings,
-            onBackupLayout = onBackupLayout,
-            onRestoreLayout = onRestoreLayout,
-            onWidgetOptionsClick = onWidgetOptionsClick,
-            isAtTop = isAtTop
-        )
     }
 }
 
@@ -1017,6 +1037,8 @@ internal fun DrawerBottomSearchPadBar(
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
     onWidgetOptionsClick: (() -> Unit)? = null,
+    controlBarOrder: List<DrawerControlBarButton> = DrawerControlBarButton.DEFAULT_ORDER,
+    hiddenControlBarButtons: Set<DrawerControlBarButton> = emptySet(),
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
@@ -1172,6 +1194,12 @@ internal fun DrawerBottomSearchPadBar(
         }
     }
 
+    val visibleButtons = remember(controlBarOrder, hiddenControlBarButtons) {
+        DrawerControlBarButton.sanitizeOrder(controlBarOrder).filterNot { it in hiddenControlBarButtons }
+    }
+    val hasClearPill = activeAzLetter != null && !isPadOpen
+    if (visibleButtons.isEmpty() && !hasClearPill) return
+
     val groupAlignment = when (padPosition) {
         DrawerAzPadPosition.BOTTOM_LEFT -> Alignment.CenterStart
         DrawerAzPadPosition.BOTTOM_CENTER -> Alignment.Center
@@ -1201,40 +1229,44 @@ internal fun DrawerBottomSearchPadBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (padPosition == DrawerAzPadPosition.BOTTOM_RIGHT && activeAzLetter != null && !isPadOpen) {
+            if (padPosition == DrawerAzPadPosition.BOTTOM_RIGHT && hasClearPill) {
                 ClearFilterPill()
             }
-            SearchPadCircleButton()
-            DrawerSortButton(
-                sortMode = sortMode,
-                isAtTop = isAtTop,
-                onSelectSortMode = onSelectSortMode
-            )
-            DrawerFilterButton(
-                filterMode = filterMode,
-                foldersCount = foldersCount,
-                addedItemsCount = addedItemsCount,
-                hiddenItemsCount = hiddenItemsCount,
-                isAtTop = isAtTop,
-                onSelectFilterMode = onSelectFilterMode
-            )
-            DrawerOverflowMenuButton(
-                overflowMenuExpanded = overflowMenuExpanded,
-                onOverflowExpandedChange = onOverflowExpandedChange,
-                onCreateDrawerFolder = onCreateDrawerFolder,
-                isEditLocked = isEditLocked,
-                hasReorderablePinnedItems = hasReorderablePinnedItems,
-                onReorderPinnedItems = onReorderPinnedItems,
-                onAddDrawerShortcut = onAddDrawerShortcut,
-                onAddDrawerContact = onAddDrawerContact,
-                onCreateContact = onCreateContact,
-                onOpenSettings = onOpenSettings,
-                onBackupLayout = onBackupLayout,
-                onRestoreLayout = onRestoreLayout,
-                onWidgetOptionsClick = onWidgetOptionsClick,
-                isAtTop = isAtTop
-            )
-            if (padPosition != DrawerAzPadPosition.BOTTOM_RIGHT && activeAzLetter != null && !isPadOpen) {
+            visibleButtons.forEach { btn ->
+                when (btn) {
+                    DrawerControlBarButton.SEARCH -> SearchPadCircleButton()
+                    DrawerControlBarButton.SORT -> DrawerSortButton(
+                        sortMode = sortMode,
+                        isAtTop = isAtTop,
+                        onSelectSortMode = onSelectSortMode
+                    )
+                    DrawerControlBarButton.FILTER -> DrawerFilterButton(
+                        filterMode = filterMode,
+                        foldersCount = foldersCount,
+                        addedItemsCount = addedItemsCount,
+                        hiddenItemsCount = hiddenItemsCount,
+                        isAtTop = isAtTop,
+                        onSelectFilterMode = onSelectFilterMode
+                    )
+                    DrawerControlBarButton.MENU -> DrawerOverflowMenuButton(
+                        overflowMenuExpanded = overflowMenuExpanded,
+                        onOverflowExpandedChange = onOverflowExpandedChange,
+                        onCreateDrawerFolder = onCreateDrawerFolder,
+                        isEditLocked = isEditLocked,
+                        hasReorderablePinnedItems = hasReorderablePinnedItems,
+                        onReorderPinnedItems = onReorderPinnedItems,
+                        onAddDrawerShortcut = onAddDrawerShortcut,
+                        onAddDrawerContact = onAddDrawerContact,
+                        onCreateContact = onCreateContact,
+                        onOpenSettings = onOpenSettings,
+                        onBackupLayout = onBackupLayout,
+                        onRestoreLayout = onRestoreLayout,
+                        onWidgetOptionsClick = onWidgetOptionsClick,
+                        isAtTop = isAtTop
+                    )
+                }
+            }
+            if (padPosition != DrawerAzPadPosition.BOTTOM_RIGHT && hasClearPill) {
                 ClearFilterPill()
             }
         }

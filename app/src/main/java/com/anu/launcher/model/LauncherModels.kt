@@ -174,15 +174,57 @@ enum class DrawerKeyboardMode(
     }
 }
 
-enum class HomeGestureAction(
+enum class DrawerControlBarButton(
     val storageKey: String,
     val label: String
 ) {
-    NONE("none", "Off"),
-    LOCK_SCREEN("lock_screen", "Lock screen"),
-    OPEN_DRAWER("open_drawer", "App Drawer"),
-    OPEN_SEARCH("open_search", "Search"),
-    OPEN_SETTINGS("open_settings", "Settings");
+    SEARCH("search", "Search / A–Z Pad"),
+    SORT("sort", "Sort"),
+    FILTER("filter", "Filter"),
+    MENU("menu", "3-Dot Menu");
+
+    companion object {
+        val DEFAULT_ORDER: List<DrawerControlBarButton> = listOf(
+            SEARCH,
+            SORT,
+            FILTER,
+            MENU
+        )
+
+        fun fromStorageKeyOrNull(key: String?): DrawerControlBarButton? {
+            if (key.isNullOrBlank()) return null
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
+        }
+
+        fun sanitizeOrder(raw: List<DrawerControlBarButton>?): List<DrawerControlBarButton> {
+            val result = LinkedHashSet<DrawerControlBarButton>()
+            raw?.forEach { result.add(it) }
+            DEFAULT_ORDER.forEach { result.add(it) }
+            return result.toList()
+        }
+    }
+}
+
+enum class HomeGestureAction(
+    val storageKey: String,
+    val label: String,
+    val launcherAction: LauncherActionType? = null
+) {
+    NONE("none", "Off", null),
+    LOCK_SCREEN("lock_screen", "Lock Screen", LauncherActionType.LOCK_SCREEN),
+    OPEN_DRAWER("open_drawer", "App Drawer", LauncherActionType.APP_DRAWER),
+    OPEN_SEARCH("open_search", "Search", LauncherActionType.SEARCH),
+    OPEN_SETTINGS("open_settings", "Settings", LauncherActionType.SETTINGS),
+    PULL_NOTIFICATIONS("pull_notifications", "Pull Notification", LauncherActionType.PULL_NOTIFICATIONS),
+    PULL_STATUS_BAR("pull_status_bar", "Pull Status Bar", LauncherActionType.PULL_STATUS_BAR),
+    RECENTS("recents", "Recents", LauncherActionType.RECENTS),
+    NOTIFICATIONS("notifications", "Notifications", LauncherActionType.NOTIFICATIONS);
+
+    val needsAccessibility: Boolean
+        get() = launcherAction?.needsAccessibility == true
+
+    val needsNotificationAccess: Boolean
+        get() = launcherAction?.needsNotificationAccess == true
 
     companion object {
         fun fromStorageKey(key: String?, default: HomeGestureAction): HomeGestureAction {
@@ -1998,6 +2040,12 @@ enum class LauncherActionType(
         subtitle = "Open the recent apps switcher",
         needsAccessibility = true
     ),
+    APP_DRAWER(
+        id = "builtin_app_drawer",
+        uri = "launcher://builtin/app_drawer",
+        label = "App Drawer",
+        subtitle = "Open the App Drawer"
+    ),
     SEARCH(
         id = "builtin_search",
         uri = "launcher://builtin/search",
@@ -2010,6 +2058,12 @@ enum class LauncherActionType(
         label = "Notifications",
         subtitle = "Preview all active notifications in dialog",
         needsNotificationAccess = true
+    ),
+    SETTINGS(
+        id = "builtin_settings",
+        uri = "launcher://builtin/settings",
+        label = "Settings",
+        subtitle = "Open Launcher Settings"
     )
 }
 
@@ -2273,16 +2327,44 @@ sealed interface HomeItem {
         val showCardHeaderOverride: Boolean? = null,
         val hideCardBackgroundOverride: Boolean? = null,
         val notificationIncludePackagesOverride: List<String>? = null,
-        val notificationExcludePackagesOverride: List<String>? = null
-    ) : HomeItem
+        val notificationExcludePackagesOverride: List<String>? = null,
+        val groupNotificationsOverride: Boolean? = null,
+        val maxVisibleCountOverride: Int? = null
+    ) : HomeItem {
+        val hasCustomOverrides: Boolean
+            get() = showCardHeaderOverride != null ||
+                hideCardBackgroundOverride != null ||
+                notificationIncludePackagesOverride != null ||
+                notificationExcludePackagesOverride != null ||
+                groupNotificationsOverride != null ||
+                maxVisibleCountOverride != null
+    }
 
     data class AppDrawerWidget(
         override val id: String,
         override val col: Int = 0,
         override val row: Int = 0,
         override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
-        override val rowSpan: Int = 3 * HomeGridConfig.SUBGRID_SCALE
-    ) : HomeItem
+        override val rowSpan: Int = 3 * HomeGridConfig.SUBGRID_SCALE,
+        val layoutStyleOverride: DrawerLayoutStyle? = null,
+        val columnsOverride: Int? = null,
+        val searchBarPositionOverride: DrawerSearchBarPosition? = null,
+        val showBottomBarOverride: Boolean? = null,
+        val showSectionsOverride: Boolean? = null,
+        val hiddenSectionsOverride: Set<DrawerSectionOption>? = null,
+        val hideHomeAppsOverride: Boolean? = null,
+        val azRailPositionOverride: DrawerAzRailPosition? = null
+    ) : HomeItem {
+        val hasCustomOverrides: Boolean
+            get() = layoutStyleOverride != null ||
+                columnsOverride != null ||
+                searchBarPositionOverride != null ||
+                showBottomBarOverride != null ||
+                showSectionsOverride != null ||
+                hiddenSectionsOverride != null ||
+                hideHomeAppsOverride != null ||
+                azRailPositionOverride != null
+    }
 
 
     data class PinnedShortcutRef(
@@ -2337,6 +2419,9 @@ data class LauncherSettings(
     val drawerScrollToExpandHeight: Boolean = true,
     val drawerScrollMode: DrawerScrollMode = DrawerScrollMode.CONTINUOUS,
     val drawerSearchBarPosition: DrawerSearchBarPosition = DrawerSearchBarPosition.TOP,
+    val showDrawerBottomBar: Boolean = true,
+    val drawerBottomBarOrder: List<DrawerControlBarButton> = DrawerControlBarButton.DEFAULT_ORDER,
+    val hiddenDrawerBottomBarButtons: Set<DrawerControlBarButton> = emptySet(),
     val drawerKeyboardMode: DrawerKeyboardMode = DrawerKeyboardMode.SYSTEM,
     val drawerAzRailPosition: DrawerAzRailPosition = DrawerAzRailPosition.OFF,
     val drawerAzPadPosition: DrawerAzPadPosition = DrawerAzPadPosition.BOTTOM_CENTER,
@@ -2482,6 +2567,9 @@ data class LauncherSettings(
 
     fun isDrawerSectionVisible(section: DrawerSectionOption): Boolean =
         section !in hiddenDrawerSections
+
+    fun isDrawerBottomBarButtonVisible(button: DrawerControlBarButton): Boolean =
+        button !in hiddenDrawerBottomBarButtons
 }
 
 data class LauncherState(

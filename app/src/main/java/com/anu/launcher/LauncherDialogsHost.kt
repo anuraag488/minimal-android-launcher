@@ -25,7 +25,9 @@ import com.anu.launcher.ui.components.NotificationCardContainersSheetDialog
 import com.anu.launcher.ui.components.SnoozedNotificationsSheetDialog
 import com.anu.launcher.ui.components.LocalNotifiedAppKeys
 import com.anu.launcher.ui.components.NotificationSnoozeStore
+import com.anu.launcher.ui.components.AppDrawerWidgetConfigDialog
 import com.anu.launcher.ui.components.NotificationCardHubConfigDialog
+import com.anu.launcher.ui.components.NotificationsWidgetConfigDialog
 import com.anu.launcher.ui.components.NotificationCardContainerEditorDialog
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -1146,6 +1148,82 @@ private fun LauncherNotificationDialogsHost(
         }
     }
 
+    ui.configuringNotificationsWidgetId?.let { widgetId ->
+        val notifWidget = launcherState.pages
+            .asSequence()
+            .flatMap { it.items.asSequence() }
+            .filterIsInstance<HomeItem.NotificationsWidget>()
+            .firstOrNull { it.id == widgetId }
+        if (notifWidget == null) {
+            ui.configuringNotificationsWidgetId = null
+        } else {
+            NotificationsWidgetConfigDialog(
+                widget = notifWidget,
+                allApps = ui.allApps,
+                iconShape = launcherState.settings.iconShape,
+                globalShowCardHeader = launcherState.settings.showNotificationCardHeader,
+                globalHideCardBackground = launcherState.settings.hideNotificationCardBackground,
+                globalGroupByApp = launcherState.settings.groupNotificationsByApp,
+                globalMaxVisibleCount = launcherState.settings.notificationMaxVisibleCount,
+                globalIncludePackages = launcherState.settings.notificationIncludePackages,
+                globalExcludePackages = launcherState.settings.notificationExcludePackages,
+                onDismiss = { ui.configuringNotificationsWidgetId = null },
+                onSave = { showHeaderOv, hideBgOv, groupOv, maxVisOv, includePkgsOv, excludePkgsOv ->
+                    stateHolder.updateNotificationsWidgetOverrides(
+                        itemId = notifWidget.id,
+                        showCardHeaderOverride = showHeaderOv,
+                        hideCardBackgroundOverride = hideBgOv,
+                        notificationIncludePackagesOverride = includePkgsOv,
+                        notificationExcludePackagesOverride = excludePkgsOv,
+                        groupNotificationsOverride = groupOv,
+                        maxVisibleCountOverride = maxVisOv
+                    )
+                    ui.configuringNotificationsWidgetId = null
+                    callbacks.onShowToast("Updated Notifications widget")
+                }
+            )
+        }
+    }
+
+    ui.configuringAppDrawerWidgetId?.let { widgetId ->
+        val drawerWidget = launcherState.pages
+            .asSequence()
+            .flatMap { it.items.asSequence() }
+            .filterIsInstance<HomeItem.AppDrawerWidget>()
+            .firstOrNull { it.id == widgetId }
+        if (drawerWidget == null) {
+            ui.configuringAppDrawerWidgetId = null
+        } else {
+            AppDrawerWidgetConfigDialog(
+                widget = drawerWidget,
+                globalLayoutStyle = launcherState.settings.drawerLayoutStyle,
+                globalColumns = launcherState.settings.drawerColumns,
+                globalSearchBarPosition = launcherState.settings.drawerSearchBarPosition,
+                globalShowBottomBar = launcherState.settings.showDrawerBottomBar,
+                globalShowSections = launcherState.settings.showDrawerSections,
+                globalHiddenSections = launcherState.settings.hiddenDrawerSections,
+                globalHideHomeApps = launcherState.settings.hideHomeAppsInDrawer,
+                globalAzRailPosition = launcherState.settings.drawerAzRailPosition,
+                onDismiss = { ui.configuringAppDrawerWidgetId = null },
+                onSave = { layoutStyleOv, columnsOv, searchPosOv, showBottomBarOv, showSectionsOv, hiddenSectionsOv, hideHomeAppsOv, azRailOv ->
+                    stateHolder.updateAppDrawerWidgetOverrides(
+                        itemId = drawerWidget.id,
+                        layoutStyleOverride = layoutStyleOv,
+                        columnsOverride = columnsOv,
+                        searchBarPositionOverride = searchPosOv,
+                        showBottomBarOverride = showBottomBarOv,
+                        showSectionsOverride = showSectionsOv,
+                        hiddenSectionsOverride = hiddenSectionsOv,
+                        hideHomeAppsOverride = hideHomeAppsOv,
+                        azRailPositionOverride = azRailOv
+                    )
+                    ui.configuringAppDrawerWidgetId = null
+                    callbacks.onShowToast("Updated App Drawer widget")
+                }
+            )
+        }
+    }
+
     ui.pickingCanvasIconsContainerId?.let { canvasId ->
         val canvasWidget = launcherState.smartHubWidgets.firstOrNull { it.id == canvasId }
         if (canvasWidget == null) {
@@ -1693,9 +1771,9 @@ private fun LauncherItemPickerDialogsHost(
             LauncherBuiltinShortcutOption(
                 id = "launcher_action_picker",
                 label = "Launcher Action",
-                subtitle = "Lock Screen, Pull Notification, Pull Status Bar, Recents, Search, Notifications",
+                subtitle = "Lock Screen, App Drawer, Settings, Search, Notifications, Recents & more",
                 iconRes = R.drawable.ic_star,
-                searchKeywords = "launcher action lock screen pull notification status bar quick settings recents search notifications",
+                searchKeywords = "launcher action lock screen app drawer settings pull notification status bar quick settings recents search notifications",
                 onSelect = {
                     ui.shortcutPickerDestination = null
                     ui.launcherActionPickerDestination = dest

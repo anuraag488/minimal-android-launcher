@@ -1626,12 +1626,13 @@ private fun LauncherInWindowOverlaysPart3(
                     val hideBg = item.hideCardBackgroundOverride ?: launcherState.settings.hideNotificationCardBackground
                     WidgetOptionsOverlay(
                         title = "Notifications",
-                        spanSubtitle = spanSub,
+                        spanSubtitle = if (item.hasCustomOverrides) "$spanSub • Custom" else spanSub,
                         anchorRect = anchor,
                         touchPosition = anchor?.center,
                         headerIconRes = R.drawable.ic_notifications,
                         onDismiss = { ui.widgetMenuTargetId = null },
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
+                        onCustomizeHubWidget = { ui.configuringNotificationsWidgetId = item.id },
                         editContainerLabel = if (showHeader) "Hide header bar" else "Show header bar",
                         onEditContainer = {
                             stateHolder.updateNotificationsWidgetOverrides(
@@ -1639,7 +1640,9 @@ private fun LauncherInWindowOverlaysPart3(
                                 showCardHeaderOverride = !showHeader,
                                 hideCardBackgroundOverride = item.hideCardBackgroundOverride,
                                 notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
-                                notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
+                                notificationExcludePackagesOverride = item.notificationExcludePackagesOverride,
+                                groupNotificationsOverride = item.groupNotificationsOverride,
+                                maxVisibleCountOverride = item.maxVisibleCountOverride
                             )
                         },
                         isWeatherCalendarVisible = !hideBg,
@@ -1651,7 +1654,9 @@ private fun LauncherInWindowOverlaysPart3(
                                 showCardHeaderOverride = item.showCardHeaderOverride,
                                 hideCardBackgroundOverride = !hideBg,
                                 notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
-                                notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
+                                notificationExcludePackagesOverride = item.notificationExcludePackagesOverride,
+                                groupNotificationsOverride = item.groupNotificationsOverride,
+                                maxVisibleCountOverride = item.maxVisibleCountOverride
                             )
                         },
                         onWidgetSettings = { ui.isEditingNotificationsContainer = true },
@@ -1669,12 +1674,13 @@ private fun LauncherInWindowOverlaysPart3(
                 is HomeItem.AppDrawerWidget -> {
                     WidgetOptionsOverlay(
                         title = "App Drawer Widget",
-                        spanSubtitle = spanSub,
+                        spanSubtitle = if (item.hasCustomOverrides) "$spanSub • Custom" else spanSub,
                         anchorRect = anchor,
                         touchPosition = anchor?.center,
                         headerIconRes = R.drawable.ic_apps,
                         onDismiss = { ui.widgetMenuTargetId = null },
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
+                        onCustomizeHubWidget = { ui.configuringAppDrawerWidgetId = item.id },
                         onWidgetSettings = { ui.openSettings(LauncherSettingsSection.APP_DRAWER) },
                         widgetSettingsLabel = "App Drawer settings",
                         onRemove = {

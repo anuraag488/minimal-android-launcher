@@ -768,55 +768,80 @@ private fun FloatingSearchGestureRow(
 }
 
 @Composable
-internal fun SystemPermissionsSettingsSection(
+internal fun GesturesSettingsSection(
     stateHolder: LauncherStateHolder,
     uiCallbacks: LauncherSettingsUiCallbacks,
-    hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
-    hasContactsPermission: Boolean,
-    hasSavedCrashLog: Boolean,
-    hasSavedErrorLog: Boolean,
+    hasNotificationAccess: Boolean,
     summary: String,
     expanded: Boolean,
     onToggle: () -> Unit,
-    onDismiss: () -> Unit,
-    onClearSavedLogs: () -> Unit,
-    onRequestResetAllSettings: () -> Unit = {}
+    onDismiss: () -> Unit
 ) {
     val settings = stateHolder.state.settings
     val palette = LocalLauncherPalette.current
-    val usesLockGesture = settings.doubleTapHomeAction == HomeGestureAction.LOCK_SCREEN ||
-        settings.swipeUpHomeAction == HomeGestureAction.LOCK_SCREEN ||
-        settings.swipeDownHomeAction == HomeGestureAction.LOCK_SCREEN
+    val allGestureActions = remember {
+        listOf(
+            HomeGestureAction.LOCK_SCREEN,
+            HomeGestureAction.OPEN_DRAWER,
+            HomeGestureAction.OPEN_SEARCH,
+            HomeGestureAction.OPEN_SETTINGS,
+            HomeGestureAction.PULL_NOTIFICATIONS,
+            HomeGestureAction.PULL_STATUS_BAR,
+            HomeGestureAction.RECENTS,
+            HomeGestureAction.NOTIFICATIONS,
+            HomeGestureAction.NONE
+        )
+    }
+    val usesAccessibilityGesture = settings.doubleTapHomeAction.needsAccessibility ||
+        settings.swipeUpHomeAction.needsAccessibility ||
+        settings.swipeDownHomeAction.needsAccessibility
+    val usesNotificationGesture = settings.doubleTapHomeAction.needsNotificationAccess ||
+        settings.swipeUpHomeAction.needsNotificationAccess ||
+        settings.swipeDownHomeAction.needsNotificationAccess
     val isCustomGestures = settings.doubleTapHomeAction != HomeGestureAction.LOCK_SCREEN ||
         settings.swipeUpHomeAction != HomeGestureAction.OPEN_DRAWER ||
         settings.swipeDownHomeAction != HomeGestureAction.OPEN_SEARCH ||
         !settings.drawerSwipeDownToClose
 
     CollapsibleSettingsSection(
-        iconRes = R.drawable.ic_settings,
-        title = "Gestures & System",
+        iconRes = R.drawable.ic_arrow_up,
+        title = "Gestures",
         summary = summary,
         expanded = expanded,
         onToggle = onToggle
     ) {
-        SettingsGroupSubheader("Gestures", addTopDivider = false)
+        SettingsGroupSubheader("Home Screen Gestures", addTopDivider = false)
         GestureActionPickerSection(
             title = "Double-tap empty area",
             subtitle = "Action when double-tapping empty wallpaper on any Home page",
             selectedAction = settings.doubleTapHomeAction,
-            options = listOf(
-                HomeGestureAction.LOCK_SCREEN,
-                HomeGestureAction.OPEN_DRAWER,
-                HomeGestureAction.OPEN_SEARCH,
-                HomeGestureAction.OPEN_SETTINGS,
-                HomeGestureAction.NONE
-            ),
+            options = allGestureActions,
             onSelectAction = { stateHolder.setDoubleTapHomeAction(it) }
         )
 
-        if (usesLockGesture) {
-            Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        GestureActionPickerSection(
+            title = "Swipe up on Home",
+            subtitle = "Action when swiping upward on the Home Screen",
+            selectedAction = settings.swipeUpHomeAction,
+            options = allGestureActions,
+            onSelectAction = { stateHolder.setSwipeUpHomeAction(it) }
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        GestureActionPickerSection(
+            title = "Swipe down on Home",
+            subtitle = "Action when swiping downward on the Home Screen",
+            selectedAction = settings.swipeDownHomeAction,
+            options = allGestureActions,
+            onSelectAction = { stateHolder.setSwipeDownHomeAction(it) }
+        )
+
+        if (usesAccessibilityGesture) {
+            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -843,9 +868,9 @@ internal fun SystemPermissionsSettingsSection(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (hasLockAccessibility) {
-                        "Lock screen Accessibility service is enabled"
+                        "Accessibility service is enabled for Lock / Shade / Recents gestures"
                     } else {
-                        "Tap to enable Lock Screen Accessibility service"
+                        "Tap to enable Accessibility service (required for Lock, Shade & Recents)"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (hasLockAccessibility) palette.textSecondary else palette.warning,
@@ -854,40 +879,38 @@ internal fun SystemPermissionsSettingsSection(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        if (usesNotificationGesture && !hasNotificationAccess) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.warningContainer)
+                    .border(0.75.dp, palette.warning.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                    .clickable {
+                        onDismiss()
+                        uiCallbacks.onOpenNotificationAccessSettings()
+                    }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_notifications),
+                    contentDescription = null,
+                    tint = palette.warning,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Tap to enable Notification Access for the Notifications gesture",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.warning,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
 
-        GestureActionPickerSection(
-            title = "Swipe up on Home",
-            subtitle = "Action when swiping upward on the Home Screen",
-            selectedAction = settings.swipeUpHomeAction,
-            options = listOf(
-                HomeGestureAction.OPEN_DRAWER,
-                HomeGestureAction.OPEN_SEARCH,
-                HomeGestureAction.LOCK_SCREEN,
-                HomeGestureAction.OPEN_SETTINGS,
-                HomeGestureAction.NONE
-            ),
-            onSelectAction = { stateHolder.setSwipeUpHomeAction(it) }
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        GestureActionPickerSection(
-            title = "Swipe down on Home",
-            subtitle = "Action when swiping downward on the Home Screen",
-            selectedAction = settings.swipeDownHomeAction,
-            options = listOf(
-                HomeGestureAction.OPEN_SEARCH,
-                HomeGestureAction.OPEN_DRAWER,
-                HomeGestureAction.LOCK_SCREEN,
-                HomeGestureAction.OPEN_SETTINGS,
-                HomeGestureAction.NONE
-            ),
-            onSelectAction = { stateHolder.setSwipeDownHomeAction(it) }
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
+        SettingsGroupSubheader("App Drawer Gesture")
         SettingToggleRow(
             title = "Swipe down to close App Drawer",
             subtitle = "Pull down from the top handle or top of the app grid to close the App Drawer",
@@ -909,8 +932,36 @@ internal fun SystemPermissionsSettingsSection(
                 }
             }
         }
+    }
+}
 
-        SettingsGroupSubheader("Permissions")
+@Composable
+internal fun SystemPermissionsSettingsSection(
+    stateHolder: LauncherStateHolder,
+    uiCallbacks: LauncherSettingsUiCallbacks,
+    hasNotificationAccess: Boolean,
+    hasLockAccessibility: Boolean,
+    hasContactsPermission: Boolean,
+    hasSavedCrashLog: Boolean,
+    hasSavedErrorLog: Boolean,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onDismiss: () -> Unit,
+    onClearSavedLogs: () -> Unit,
+    onRequestResetAllSettings: () -> Unit = {}
+) {
+    val settings = stateHolder.state.settings
+    val palette = LocalLauncherPalette.current
+
+    CollapsibleSettingsSection(
+        iconRes = R.drawable.ic_settings,
+        title = "Permissions, Backup & System",
+        summary = summary,
+        expanded = expanded,
+        onToggle = onToggle
+    ) {
+        SettingsGroupSubheader("Permissions", addTopDivider = false)
         ActionMenuRow(
             iconRes = R.drawable.ic_notifications,
             label = if (hasNotificationAccess) {

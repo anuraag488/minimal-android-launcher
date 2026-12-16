@@ -164,6 +164,25 @@ fun BuiltInAppDrawerCard(
 ) {
     val context = LocalContext.current
     val palette = LocalLauncherPalette.current
+    val effectiveState = remember(state, item) {
+        if (!item.hasCustomOverrides) {
+            state
+        } else {
+            val s = state.settings
+            state.copy(
+                settings = s.copy(
+                    drawerLayoutStyle = item.layoutStyleOverride ?: s.drawerLayoutStyle,
+                    drawerColumns = item.columnsOverride ?: s.drawerColumns,
+                    drawerSearchBarPosition = item.searchBarPositionOverride ?: s.drawerSearchBarPosition,
+                    showDrawerBottomBar = item.showBottomBarOverride ?: s.showDrawerBottomBar,
+                    showDrawerSections = item.showSectionsOverride ?: s.showDrawerSections,
+                    hiddenDrawerSections = item.hiddenSectionsOverride ?: s.hiddenDrawerSections,
+                    hideHomeAppsInDrawer = item.hideHomeAppsOverride ?: s.hideHomeAppsInDrawer,
+                    drawerAzRailPosition = item.azRailPositionOverride ?: s.drawerAzRailPosition
+                )
+            )
+        }
+    }
     val showFrostedFrame = palette.isTransparentTheme && state.settings.showWidgetBorders
     val isClearWidgetBg = (palette.isTransparentTheme && !showFrostedFrame) || state.settings.surfaceOpacityPercent == 0
     val showWidgetBorder = state.settings.showWidgetBorders && !palette.isTransparentTheme && state.settings.surfaceOpacityPercent > 0
@@ -315,7 +334,7 @@ fun BuiltInAppDrawerCard(
             ) {
                 val canRegisterBounds = bridge != null && !bridge.isFullDrawerOpen && !isResizing
                 AppDrawerOverlay(
-                    state = state,
+                    state = effectiveState,
                     allApps = allApps,
                     appsByKey = appsByKey,
                     shortcutIcons = shortcutIcons,

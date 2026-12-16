@@ -5,9 +5,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -85,6 +87,7 @@ import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerKeyboardMode
 import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerLayoutConfig
+import com.anu.launcher.model.DrawerControlBarButton
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.HoverTarget
@@ -718,12 +721,27 @@ fun AppDrawerOverlay(
                         }
                     )
                     .then(
-                        if (isEmbeddedWidget) Modifier
-                        else Modifier.clickable(
-                            enabled = !isDraggingOverHome,
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {}
+                        if (isEmbeddedWidget) {
+                            if (onEmbeddedWidgetOptionsClick != null &&
+                                (!state.settings.showDrawerBottomBar || DrawerControlBarButton.MENU in state.settings.hiddenDrawerBottomBarButtons)
+                            ) {
+                                @OptIn(ExperimentalFoundationApi::class)
+                                Modifier.combinedClickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {},
+                                    onLongClick = onEmbeddedWidgetOptionsClick
+                                )
+                            } else {
+                                Modifier
+                            }
+                        } else {
+                            Modifier.clickable(
+                                enabled = !isDraggingOverHome,
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {}
+                        }
                     )
             ) {
                 val sheetHasWallpaperBlur = LocalParentHasWallpaperBlur.current ||
@@ -1408,6 +1426,15 @@ private fun DrawerTopHeaderSection(
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
+        } else if (!isBottomSearch && !(state.settings.showDrawerBottomBar || isSearching || chrome.isOverlaySearchBarOpen || chrome.isBuiltInKeyboardVisible)) {
+            if (isSearching && topResultLabel != null) {
+                Text(
+                    text = hintText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.primary,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
         } else if (!isBottomSearch && isBottomAzPadMode) {
             DrawerAzPadControlCluster(
                 state = state,
@@ -1502,7 +1529,9 @@ private fun DrawerTopHeaderSection(
                 onOpenSettings = onOpenSettings,
                 onBackupLayout = onBackupLayout,
                 onRestoreLayout = onRestoreLayout,
-                onWidgetOptionsClick = onWidgetOptionsClick
+                onWidgetOptionsClick = onWidgetOptionsClick,
+                controlBarOrder = state.settings.drawerBottomBarOrder,
+                hiddenControlBarButtons = state.settings.hiddenDrawerBottomBarButtons
             )
 
             if (!isEmbeddedWidget || (isSearching && topResultLabel != null) || azFilterResult != null) {
@@ -1677,6 +1706,8 @@ private fun DrawerAzPadControlCluster(
             onBackupLayout = onBackupLayout,
             onRestoreLayout = onRestoreLayout,
             onWidgetOptionsClick = onWidgetOptionsClick,
+            controlBarOrder = state.settings.drawerBottomBarOrder,
+            hiddenControlBarButtons = state.settings.hiddenDrawerBottomBarButtons,
             modifier = Modifier.padding(
                 bottom = if (isEmbeddedWidget) 2.dp else if (isAtTop) 4.dp else 10.dp
             )
@@ -1781,7 +1812,9 @@ private fun DrawerAzPadControlCluster(
             onOpenSettings = onOpenSettings,
             onBackupLayout = onBackupLayout,
             onRestoreLayout = onRestoreLayout,
-            onWidgetOptionsClick = onWidgetOptionsClick
+            onWidgetOptionsClick = onWidgetOptionsClick,
+            controlBarOrder = state.settings.drawerBottomBarOrder,
+            hiddenControlBarButtons = state.settings.hiddenDrawerBottomBarButtons
         )
     }
 }
@@ -1836,7 +1869,11 @@ private fun DrawerBottomControlsSection(
     onRestoreLayout: () -> Unit,
     onWidgetOptionsClick: (() -> Unit)? = null
 ) {
-    if (!isDraggingDrawerAppInDrawer && isBottomSearch) {
+    val showBottomBar = state.settings.showDrawerBottomBar ||
+        isSearching ||
+        chrome.isOverlaySearchBarOpen ||
+        chrome.isBuiltInKeyboardVisible
+    if (!isDraggingDrawerAppInDrawer && isBottomSearch && showBottomBar) {
         if (isBottomAzPadMode) {
             HorizontalDivider(
                 color = palette.divider,
@@ -1956,6 +1993,8 @@ private fun DrawerBottomControlsSection(
                     onBackupLayout = onBackupLayout,
                     onRestoreLayout = onRestoreLayout,
                     onWidgetOptionsClick = onWidgetOptionsClick,
+                    controlBarOrder = state.settings.drawerBottomBarOrder,
+                    hiddenControlBarButtons = state.settings.hiddenDrawerBottomBarButtons,
                     modifier = Modifier.padding(bottom = if (isEmbeddedWidget) 2.dp else 10.dp)
                 )
             }

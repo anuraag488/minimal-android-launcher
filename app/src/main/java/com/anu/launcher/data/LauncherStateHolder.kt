@@ -19,6 +19,7 @@ import com.anu.launcher.model.DrawerScrollMode
 import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerKeyboardMode
+import com.anu.launcher.model.DrawerControlBarButton
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.FolderGridConfig
@@ -830,8 +831,14 @@ class LauncherStateHolder(
         showCardHeaderOverride: Boolean?,
         hideCardBackgroundOverride: Boolean?,
         notificationIncludePackagesOverride: List<String>? = null,
-        notificationExcludePackagesOverride: List<String>? = null
+        notificationExcludePackagesOverride: List<String>? = null,
+        groupNotificationsOverride: Boolean? = null,
+        maxVisibleCountOverride: Int? = null
     ) {
+        val clampedMax = maxVisibleCountOverride?.coerceIn(
+            NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
+            NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
+        )
         update { current ->
             val nextPages = current.pages.map { page ->
                 page.copy(
@@ -841,7 +848,49 @@ class LauncherStateHolder(
                                 showCardHeaderOverride = showCardHeaderOverride,
                                 hideCardBackgroundOverride = hideCardBackgroundOverride,
                                 notificationIncludePackagesOverride = notificationIncludePackagesOverride?.distinct(),
-                                notificationExcludePackagesOverride = notificationExcludePackagesOverride?.distinct()
+                                notificationExcludePackagesOverride = notificationExcludePackagesOverride?.distinct(),
+                                groupNotificationsOverride = groupNotificationsOverride,
+                                maxVisibleCountOverride = clampedMax
+                            )
+                        } else {
+                            item
+                        }
+                    }
+                )
+            }
+            current.copy(pages = nextPages)
+        }
+    }
+
+    fun updateAppDrawerWidgetOverrides(
+        itemId: String,
+        layoutStyleOverride: DrawerLayoutStyle?,
+        columnsOverride: Int?,
+        searchBarPositionOverride: DrawerSearchBarPosition?,
+        showBottomBarOverride: Boolean?,
+        showSectionsOverride: Boolean?,
+        hiddenSectionsOverride: Set<DrawerSectionOption>?,
+        hideHomeAppsOverride: Boolean?,
+        azRailPositionOverride: DrawerAzRailPosition?
+    ) {
+        val clampedCols = columnsOverride?.coerceIn(
+            HomeGridConfig.MIN_DRAWER_COLUMNS,
+            HomeGridConfig.MAX_DRAWER_COLUMNS
+        )
+        update { current ->
+            val nextPages = current.pages.map { page ->
+                page.copy(
+                    items = page.items.map { item ->
+                        if (item is HomeItem.AppDrawerWidget && item.id == itemId) {
+                            item.copy(
+                                layoutStyleOverride = layoutStyleOverride,
+                                columnsOverride = clampedCols,
+                                searchBarPositionOverride = searchBarPositionOverride,
+                                showBottomBarOverride = showBottomBarOverride,
+                                showSectionsOverride = showSectionsOverride,
+                                hiddenSectionsOverride = hiddenSectionsOverride,
+                                hideHomeAppsOverride = hideHomeAppsOverride,
+                                azRailPositionOverride = azRailPositionOverride
                             )
                         } else {
                             item
@@ -2106,6 +2155,37 @@ class LauncherStateHolder(
 
     fun setDrawerSearchBarPosition(position: DrawerSearchBarPosition) {
         update { it.copy(settings = it.settings.copy(drawerSearchBarPosition = position)) }
+    }
+
+    fun setShowDrawerBottomBar(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showDrawerBottomBar = show)) }
+    }
+
+    fun setDrawerBottomBarOrder(order: List<DrawerControlBarButton>) {
+        val sanitized = DrawerControlBarButton.sanitizeOrder(order)
+        update { it.copy(settings = it.settings.copy(drawerBottomBarOrder = sanitized)) }
+    }
+
+    fun toggleDrawerBottomBarButtonVisibility(button: DrawerControlBarButton) {
+        update { current ->
+            val nextHidden = if (button in current.settings.hiddenDrawerBottomBarButtons) {
+                current.settings.hiddenDrawerBottomBarButtons - button
+            } else {
+                current.settings.hiddenDrawerBottomBarButtons + button
+            }
+            current.copy(settings = current.settings.copy(hiddenDrawerBottomBarButtons = nextHidden))
+        }
+    }
+
+    fun resetDrawerBottomBarButtons() {
+        update { current ->
+            current.copy(
+                settings = current.settings.copy(
+                    drawerBottomBarOrder = DrawerControlBarButton.DEFAULT_ORDER,
+                    hiddenDrawerBottomBarButtons = emptySet()
+                )
+            )
+        }
     }
 
     fun setDrawerKeyboardMode(mode: DrawerKeyboardMode) {

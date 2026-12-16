@@ -61,6 +61,7 @@ import com.anu.launcher.model.DrawerLayoutStyle
 import com.anu.launcher.model.DrawerScrollMode
 import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerKeyboardMode
+import com.anu.launcher.model.DrawerControlBarButton
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.FolderGridConfig
@@ -828,6 +829,224 @@ internal fun AppDrawerSettingsSection(
         }
 
         SettingsGroupSubheader("Controls & Navigation")
+        SettingToggleRow(
+            title = "Show App Drawer bottom bar",
+            subtitle = "Display the Search, Sort, Filter & Menu control bar in App Drawer (Search still opens temporarily from gestures)",
+            checked = settings.showDrawerBottomBar,
+            onCheckedChange = { stateHolder.setShowDrawerBottomBar(it) }
+        )
+
+        if (settings.showDrawerBottomBar) {
+            Spacer(modifier = Modifier.height(10.dp))
+            val orderedBarButtons = remember(settings.drawerBottomBarOrder) {
+                DrawerControlBarButton.sanitizeOrder(settings.drawerBottomBarOrder)
+            }
+            val isCustomBarConfig = orderedBarButtons != DrawerControlBarButton.DEFAULT_ORDER ||
+                settings.hiddenDrawerBottomBarButtons.isNotEmpty()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Bottom bar buttons",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = "Drag handles to rearrange buttons left → right, or tap the eye icon to hide",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted
+                    )
+                }
+                if (isCustomBarConfig) {
+                    TextButton(
+                        onClick = {
+                            stateHolder.resetDrawerBottomBarButtons()
+                            uiCallbacks.onShowToast("Bottom bar buttons reset to default")
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text("Reset", style = MaterialTheme.typography.labelMedium, color = palette.primary)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            val barHaptic = LocalHapticFeedback.current
+            val barDensity = LocalDensity.current
+            val barLayoutDir = LocalLayoutDirection.current
+            val barRowGapPx = with(barDensity) { 6.dp.toPx() }
+            val barHandleWidthPx = with(barDensity) { 48.dp.toPx() }
+            var localBarOrder by remember { mutableStateOf(orderedBarButtons) }
+            var draggingBarBtn by remember { mutableStateOf<DrawerControlBarButton?>(null) }
+            var barDragOffsetY by remember { mutableFloatStateOf(0f) }
+            var barRowHeightPx by remember { mutableIntStateOf(0) }
+            val latestOrderedBarButtons by rememberUpdatedState(orderedBarButtons)
+            val latestOnReorderBar by rememberUpdatedState<(List<DrawerControlBarButton>) -> Unit>({ stateHolder.setDrawerBottomBarOrder(it) })
+
+            LaunchedEffect(orderedBarButtons) {
+                if (draggingBarBtn == null) {
+                    localBarOrder = orderedBarButtons
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(barRowGapPx, barHandleWidthPx, barLayoutDir) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val fromStartX = if (barLayoutDir == LayoutDirection.Rtl) {
+                                size.width - down.position.x
+                            } else {
+                                down.position.x
+                            }
+                            if (fromStartX > barHandleWidthPx || localBarOrder.size < 2) {
+                                return@awaitEachGesture
+                            }
+                            val stepPx = (barRowHeightPx + barRowGapPx).coerceAtLeast(44f)
+                            val startIdx = (down.position.y / stepPx).toInt().coerceIn(0, localBarOrder.lastIndex)
+                            val targetBtn = localBarOrder[startIdx]
+                            down.consume()
+
+                            var curIdx = startIdx
+                            val startY = down.position.y
+                            draggingBarBtn = targetBtn
+                            barDragOffsetY = 0f
+                            barHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) {
+                                        change.consume()
+                                        break
+                                    }
+                                    change.consume()
+                                    val totalDeltaY = change.position.y - startY
+                                    var visualY = totalDeltaY - (curIdx - startIdx) * stepPx
+                                    while (visualY > stepPx * 0.5f && curIdx < localBarOrder.lastIndex) {
+                                        val mutable = localBarOrder.toMutableList()
+                                        mutable.add(curIdx + 1, mutable.removeAt(curIdx))
+                                        localBarOrder = mutable
+                                        curIdx++
+                                        visualY = totalDeltaY - (curIdx - startIdx) * stepPx
+                                        barHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    while (visualY < -stepPx * 0.5f && curIdx > 0) {
+                                        val mutable = localBarOrder.toMutableList()
+                                        mutable.add(curIdx - 1, mutable.removeAt(curIdx))
+                                        localBarOrder = mutable
+                                        curIdx--
+                                        visualY = totalDeltaY - (curIdx - startIdx) * stepPx
+                                        barHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    val minVisual = -(curIdx * stepPx) - stepPx * 0.2f
+                                    val maxVisual = ((localBarOrder.lastIndex - curIdx) * stepPx) + stepPx * 0.2f
+                                    barDragOffsetY = visualY.coerceIn(minVisual, maxVisual)
+                                }
+                            } finally {
+                                draggingBarBtn = null
+                                barDragOffsetY = 0f
+                                if (localBarOrder != latestOrderedBarButtons) {
+                                    latestOnReorderBar(localBarOrder)
+                                }
+                            }
+                        }
+                    },
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                localBarOrder.forEachIndexed { idx, btn ->
+                    key(btn) {
+                        val isHidden = !settings.isDrawerBottomBarButtonVisible(btn)
+                        val isDragging = draggingBarBtn == btn
+                        val btnIconRes = when (btn) {
+                            DrawerControlBarButton.SEARCH -> R.drawable.ic_search
+                            DrawerControlBarButton.SORT -> R.drawable.ic_sort
+                            DrawerControlBarButton.FILTER -> R.drawable.ic_filter_list
+                            DrawerControlBarButton.MENU -> R.drawable.ic_more_vert
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .zIndex(if (isDragging) 2f else 0f)
+                                .graphicsLayer {
+                                    translationY = if (isDragging) barDragOffsetY else 0f
+                                    scaleX = if (isDragging) 1.02f else 1f
+                                    scaleY = if (isDragging) 1.02f else 1f
+                                }
+                                .onSizeChanged { if (it.height > 0) barRowHeightPx = it.height }
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    when {
+                                        isDragging -> palette.primaryContainer.copy(alpha = 0.45f)
+                                        isHidden -> palette.cardSurfaceSubtle
+                                        else -> palette.cardSurfaceElevated
+                                    }
+                                )
+                                .border(
+                                    width = if (isDragging) 1.5.dp else 0.75.dp,
+                                    color = if (isDragging) palette.primary else palette.borderSubtle,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier.size(36.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_drag_handle),
+                                    contentDescription = "Drag ${btn.label} to reorder",
+                                    tint = if (isDragging) palette.primary else palette.textMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Text(
+                                text = "${idx + 1}.",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isHidden) palette.textHint else palette.primary,
+                                modifier = Modifier.width(20.dp)
+                            )
+                            Icon(
+                                painter = painterResource(btnIconRes),
+                                contentDescription = null,
+                                tint = if (isHidden) palette.textHint else palette.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isHidden) "${btn.label} (Hidden)" else btn.label,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = if (isHidden) palette.textHint else palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { stateHolder.toggleDrawerBottomBarButtonVisibility(btn) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(if (isHidden) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
+                                    contentDescription = if (isHidden) "Show ${btn.label}" else "Hide ${btn.label}",
+                                    tint = if (isHidden) palette.textHint else palette.primary,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+        } else {
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+
         Text(
             text = "Drawer search bar position",
             style = MaterialTheme.typography.titleSmall,

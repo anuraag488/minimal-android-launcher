@@ -318,19 +318,25 @@ fun BuiltInNotificationsWidgetCard(
     val effectiveHideOuterBackground = item.hideCardBackgroundOverride ?: behavior.hideCardBackground
     val effectiveIncludePackages = item.notificationIncludePackagesOverride ?: behavior.includePackages
     val effectiveExcludePackages = item.notificationExcludePackagesOverride ?: behavior.excludePackages
+    val effectiveGroupByApp = item.groupNotificationsOverride ?: behavior.groupNotificationsByApp
+    val effectiveMaxVisibleCount = item.maxVisibleCountOverride ?: behavior.maxVisibleCount
     val effectiveBehavior = remember(
         behavior,
         effectiveShowCardHeader,
         effectiveHideOuterBackground,
         effectiveIncludePackages,
-        effectiveExcludePackages
+        effectiveExcludePackages,
+        effectiveGroupByApp,
+        effectiveMaxVisibleCount
     ) {
         behavior.copy(
             showNotifications = true,
             showCardHeader = effectiveShowCardHeader,
             hideCardBackground = effectiveHideOuterBackground,
             includePackages = effectiveIncludePackages,
-            excludePackages = effectiveExcludePackages
+            excludePackages = effectiveExcludePackages,
+            groupNotificationsByApp = effectiveGroupByApp,
+            maxVisibleCount = effectiveMaxVisibleCount
         )
     }
 
@@ -362,7 +368,7 @@ fun BuiltInNotificationsWidgetCard(
         NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
         NotificationWidgetConfig.MAX_ITEM_SPACING_DP
     ).dp
-    val maxVisibleCap = behavior.maxVisibleCount.coerceIn(
+    val maxVisibleCap = effectiveMaxVisibleCount.coerceIn(
         NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
         NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
     )
@@ -373,8 +379,8 @@ fun BuiltInNotificationsWidgetCard(
             containerNotifications
         }
     }
-    val groupedSlots = remember(displayedNotifications, behavior.groupNotificationsByApp) {
-        if (!behavior.groupNotificationsByApp) {
+    val groupedSlots = remember(displayedNotifications, effectiveGroupByApp) {
+        if (!effectiveGroupByApp) {
             displayedNotifications.map { NotificationDisplaySlot.Single(it) }
         } else {
             buildNotificationDisplaySlots(displayedNotifications)

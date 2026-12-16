@@ -211,6 +211,8 @@ internal class LauncherUiState {
     var editingNotificationContainer by mutableStateOf<NotificationCardItemContainer?>(null)
     var isCreatingNotificationContainer by mutableStateOf(false)
     var configuringNotificationCardId by mutableStateOf<String?>(null)
+    var configuringNotificationsWidgetId by mutableStateOf<String?>(null)
+    var configuringAppDrawerWidgetId by mutableStateOf<String?>(null)
     var isSnoozedQueueOpen by mutableStateOf(false)
     var appNotificationDialogTarget by mutableStateOf<AppInfo?>(null)
     var isAllNotificationsDialogOpen by mutableStateOf(false)
