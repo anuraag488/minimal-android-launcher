@@ -265,7 +265,7 @@ internal class LauncherUiState {
     var weatherRefreshTick by mutableIntStateOf(0)
     var lastHandledWeatherRefreshTick by mutableIntStateOf(0)
     var weatherScheduleTick by mutableIntStateOf(0)
-    var weatherState by mutableStateOf<WeatherUiState>(WeatherUiState.MissingApiKey)
+    var weatherState by mutableStateOf<WeatherUiState>(WeatherUiState.Loading())
     var lastWeatherFetchKey by mutableStateOf("")
     var upcomingCalendarEvents by mutableStateOf<List<UpcomingCalendarEvent>>(emptyList())
 

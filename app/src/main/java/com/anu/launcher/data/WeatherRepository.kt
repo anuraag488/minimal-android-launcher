@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.location.Address
 import android.location.Geocoder
@@ -12,26 +13,34 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Looper
 import android.text.format.DateFormat
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
 import com.anu.launcher.model.WeatherProviderOption
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -82,6 +91,11 @@ object WeatherRepository {
     private const val KEY_LAST_NAME = "last_name"
     private const val KEY_LAST_SAVED_AT = "last_saved_at"
     private const val CACHED_LOCATION_MAX_AGE_MS = 14L * 24L * 60L * 60L * 1000L // 14 days
+    private const val SNAPSHOT_PREFS_NAME = "weather_snapshot_cache"
+    private const val KEY_SNAPSHOT_JSON = "snapshot_json"
+    private const val CACHED_ICON_FILE_NAME = "weather_cached_icon.png"
+    private const val CACHED_SNAPSHOT_MAX_AGE_MS = 24L * 60L * 60L * 1000L // 24 hours
+    private val snapshotCacheLock = Any()
 
     private data class CachedSunEvents(
         val sunriseText: String? = null,
@@ -161,6 +175,169 @@ object WeatherRepository {
     fun refreshIntervalMillis(minutes: Int): Long =
         minutes.coerceIn(15, 360).toLong() * 60L * 1000L
 
+    suspend fun loadCachedSnapshot(
+        context: Context,
+        provider: WeatherProviderOption,
+        useFahrenheit: Boolean,
+        manualLocation: String,
+        maxAgeMs: Long = CACHED_SNAPSHOT_MAX_AGE_MS
+    ): WeatherSnapshot? = withContext(Dispatchers.IO) {
+        val appCtx = context.applicationContext
+        val rawJson = synchronized(snapshotCacheLock) {
+            runCatching {
+                appCtx
+                    .getSharedPreferences(SNAPSHOT_PREFS_NAME, Context.MODE_PRIVATE)
+                    .getString(KEY_SNAPSHOT_JSON, null)
+            }.getOrNull()
+        } ?: return@withContext null
+
+        runCatching {
+            val obj = JSONObject(rawJson)
+            if (obj.optString("providerKey") != provider.storageKey) return@runCatching null
+            if (!obj.has("useFahrenheit") || obj.optBoolean("useFahrenheit") != useFahrenheit) {
+                return@runCatching null
+            }
+            val savedManualLoc = obj.optString("manualLocation", "").trim()
+            if (!savedManualLoc.equals(manualLocation.trim(), ignoreCase = true)) {
+                return@runCatching null
+            }
+            val fetchedAt = obj.optLong("fetchedAtMillis", 0L)
+            val ageMs = System.currentTimeMillis() - fetchedAt
+            if (fetchedAt <= 0L || ageMs !in 0L..maxAgeMs) return@runCatching null
+
+            val temp = obj.optDouble("temperatureDegrees", Double.NaN)
+            val lat = obj.optDouble("latitude", Double.NaN)
+            val lon = obj.optDouble("longitude", Double.NaN)
+            if (!temp.isFinite() || !lat.isFinite() || !lon.isFinite()) return@runCatching null
+
+            fun optDoubleOrNull(key: String): Double? =
+                if (obj.has(key) && !obj.isNull(key)) obj.optDouble(key, Double.NaN).takeIf { it.isFinite() } else null
+
+            fun optIntOrNull(key: String): Int? =
+                if (obj.has(key) && !obj.isNull(key)) obj.optInt(key, Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE } else null
+
+            fun optLongOrNull(key: String): Long? =
+                if (obj.has(key) && !obj.isNull(key)) obj.optLong(key, Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE } else null
+
+            fun optStrOrNull(key: String): String? =
+                if (obj.has(key) && !obj.isNull(key)) obj.optString(key).takeIf { it.isNotBlank() } else null
+
+            val sunriseEpoch = optLongOrNull("sunriseEpochMillis")
+            val sunsetEpoch = optLongOrNull("sunsetEpochMillis")
+            val is24h = DateFormat.is24HourFormat(appCtx)
+            val sunriseText = sunriseEpoch?.let { formatInstantLocalTime(Instant.ofEpochMilli(it), is24h) }
+                ?: optStrOrNull("sunriseTimeText")
+            val sunsetText = sunsetEpoch?.let { formatInstantLocalTime(Instant.ofEpochMilli(it), is24h) }
+                ?: optStrOrNull("sunsetTimeText")
+
+            val iconBitmap = if (obj.optBoolean("hasIcon", false)) {
+                synchronized(snapshotCacheLock) {
+                    val iconFile = File(appCtx.filesDir, CACHED_ICON_FILE_NAME)
+                    if (iconFile.isFile) {
+                        runCatching { BitmapFactory.decodeFile(iconFile.absolutePath)?.asImageBitmap() }.getOrNull()
+                    } else {
+                        null
+                    }
+                }
+            } else {
+                null
+            }
+
+            WeatherSnapshot(
+                temperatureDegrees = temp,
+                feelsLikeDegrees = optDoubleOrNull("feelsLikeDegrees"),
+                maxTempDegrees = optDoubleOrNull("maxTempDegrees"),
+                minTempDegrees = optDoubleOrNull("minTempDegrees"),
+                unitSymbol = obj.optString("unitSymbol").ifBlank { if (useFahrenheit) "°F" else "°C" },
+                conditionText = obj.optString("conditionText").ifBlank { "Current weather" },
+                iconBitmap = iconBitmap,
+                humidityPercent = optIntOrNull("humidityPercent"),
+                rainProbabilityPercent = optIntOrNull("rainProbabilityPercent"),
+                windSpeedText = optStrOrNull("windSpeedText"),
+                sunriseTimeText = sunriseText,
+                sunsetTimeText = sunsetText,
+                sunriseEpochMillis = sunriseEpoch,
+                sunsetEpochMillis = sunsetEpoch,
+                locationName = obj.optString("locationName").ifBlank { "Local Weather" },
+                latitude = lat,
+                longitude = lon,
+                fetchedAtMillis = fetchedAt,
+                usedCachedLocationFallback = obj.optBoolean("usedCachedLocationFallback", false)
+            )
+        }.getOrNull()
+    }
+
+    private fun saveCachedSnapshot(
+        context: Context,
+        snapshot: WeatherSnapshot,
+        provider: WeatherProviderOption,
+        useFahrenheit: Boolean,
+        manualLocation: String
+    ) {
+        if (!snapshot.temperatureDegrees.isFinite() || !snapshot.latitude.isFinite() || !snapshot.longitude.isFinite()) {
+            return
+        }
+        val appCtx = context.applicationContext
+        synchronized(snapshotCacheLock) {
+            runCatching {
+                val iconFile = File(appCtx.filesDir, CACHED_ICON_FILE_NAME)
+                val iconTmp = File(appCtx.filesDir, "$CACHED_ICON_FILE_NAME.tmp")
+                var savedIcon = false
+                val bmp = snapshot.iconBitmap?.let { runCatching { it.asAndroidBitmap() }.getOrNull() }
+                if (bmp != null && !bmp.isRecycled) {
+                    val compressed = runCatching {
+                        FileOutputStream(iconTmp).use { fos ->
+                            bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)
+                            fos.flush()
+                        }
+                        if (!iconTmp.renameTo(iconFile)) {
+                            iconTmp.copyTo(iconFile, overwrite = true)
+                            runCatching { iconTmp.delete() }
+                        }
+                        true
+                    }.getOrDefault(false)
+                    if (compressed) {
+                        savedIcon = true
+                    } else {
+                        runCatching { iconTmp.delete() }
+                    }
+                } else {
+                    runCatching { if (iconFile.exists()) iconFile.delete() }
+                }
+
+                val obj = JSONObject().apply {
+                    put("providerKey", provider.storageKey)
+                    put("useFahrenheit", useFahrenheit)
+                    put("manualLocation", manualLocation.trim())
+                    put("temperatureDegrees", snapshot.temperatureDegrees)
+                    snapshot.feelsLikeDegrees?.takeIf { it.isFinite() }?.let { put("feelsLikeDegrees", it) }
+                    snapshot.maxTempDegrees?.takeIf { it.isFinite() }?.let { put("maxTempDegrees", it) }
+                    snapshot.minTempDegrees?.takeIf { it.isFinite() }?.let { put("minTempDegrees", it) }
+                    put("unitSymbol", snapshot.unitSymbol)
+                    put("conditionText", snapshot.conditionText)
+                    put("hasIcon", savedIcon)
+                    snapshot.humidityPercent?.let { put("humidityPercent", it) }
+                    snapshot.rainProbabilityPercent?.let { put("rainProbabilityPercent", it) }
+                    snapshot.windSpeedText?.let { put("windSpeedText", it) }
+                    snapshot.sunriseTimeText?.let { put("sunriseTimeText", it) }
+                    snapshot.sunsetTimeText?.let { put("sunsetTimeText", it) }
+                    snapshot.sunriseEpochMillis?.let { put("sunriseEpochMillis", it) }
+                    snapshot.sunsetEpochMillis?.let { put("sunsetEpochMillis", it) }
+                    put("locationName", snapshot.locationName)
+                    put("latitude", snapshot.latitude)
+                    put("longitude", snapshot.longitude)
+                    put("fetchedAtMillis", snapshot.fetchedAtMillis)
+                    put("usedCachedLocationFallback", snapshot.usedCachedLocationFallback)
+                }
+                appCtx
+                    .getSharedPreferences(SNAPSHOT_PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_SNAPSHOT_JSON, obj.toString())
+                    .apply()
+            }
+        }
+    }
+
     fun hasLocationPermission(context: Context): Boolean {
         val coarse = ContextCompat.checkSelfPermission(
             context,
@@ -216,6 +393,7 @@ object WeatherRepository {
                 apiKey = trimmedKey,
                 coords = coords,
                 useFahrenheit = useFahrenheit,
+                manualLocation = manualLocation.trim(),
                 previous = previous,
                 forceFresh = forceFreshLocation,
                 includeForecastDetails = includeForecastDetails
@@ -324,29 +502,35 @@ object WeatherRepository {
             }
 
             val canReusePrevSun = includeSunTimes && isSameWeatherDayAndLocation(previous, coords)
-            WeatherUiState.Loaded(
-                WeatherSnapshot(
-                    temperatureDegrees = degrees,
-                    feelsLikeDegrees = feelsLike,
-                    maxTempDegrees = maxTemp,
-                    minTempDegrees = minTemp,
-                    unitSymbol = unitSymbol,
-                    conditionText = condText.ifEmpty { "Current weather" },
-                    iconBitmap = iconBitmap,
-                    humidityPercent = humidity,
-                    rainProbabilityPercent = rainProb,
-                    windSpeedText = windSpeedText,
-                    sunriseTimeText = sunEvents.sunriseText ?: if (canReusePrevSun) previous?.sunriseTimeText else null,
-                    sunsetTimeText = sunEvents.sunsetText ?: if (canReusePrevSun) previous?.sunsetTimeText else null,
-                    sunriseEpochMillis = sunEvents.sunriseEpochMillis ?: if (canReusePrevSun) previous?.sunriseEpochMillis else null,
-                    sunsetEpochMillis = sunEvents.sunsetEpochMillis ?: if (canReusePrevSun) previous?.sunsetEpochMillis else null,
-                    locationName = coords.displayName,
-                    latitude = coords.latitude,
-                    longitude = coords.longitude,
-                    fetchedAtMillis = System.currentTimeMillis(),
-                    usedCachedLocationFallback = coords.isCachedFallback
-                )
+            val snapshot = WeatherSnapshot(
+                temperatureDegrees = degrees,
+                feelsLikeDegrees = feelsLike,
+                maxTempDegrees = maxTemp,
+                minTempDegrees = minTemp,
+                unitSymbol = unitSymbol,
+                conditionText = condText.ifEmpty { "Current weather" },
+                iconBitmap = iconBitmap,
+                humidityPercent = humidity,
+                rainProbabilityPercent = rainProb,
+                windSpeedText = windSpeedText,
+                sunriseTimeText = sunEvents.sunriseText ?: if (canReusePrevSun) previous?.sunriseTimeText else null,
+                sunsetTimeText = sunEvents.sunsetText ?: if (canReusePrevSun) previous?.sunsetTimeText else null,
+                sunriseEpochMillis = sunEvents.sunriseEpochMillis ?: if (canReusePrevSun) previous?.sunriseEpochMillis else null,
+                sunsetEpochMillis = sunEvents.sunsetEpochMillis ?: if (canReusePrevSun) previous?.sunsetEpochMillis else null,
+                locationName = coords.displayName,
+                latitude = coords.latitude,
+                longitude = coords.longitude,
+                fetchedAtMillis = System.currentTimeMillis(),
+                usedCachedLocationFallback = coords.isCachedFallback
             )
+            saveCachedSnapshot(
+                context = context,
+                snapshot = snapshot,
+                provider = WeatherProviderOption.GOOGLE,
+                useFahrenheit = useFahrenheit,
+                manualLocation = manualLocation.trim()
+            )
+            WeatherUiState.Loaded(snapshot)
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
             WeatherUiState.Error(
@@ -433,6 +617,7 @@ object WeatherRepository {
         apiKey: String,
         coords: ResolvedCoordinates,
         useFahrenheit: Boolean,
+        manualLocation: String,
         previous: WeatherSnapshot?,
         forceFresh: Boolean,
         includeForecastDetails: Boolean
@@ -525,29 +710,35 @@ object WeatherRepository {
             val resolvedMinTemp = owmDaily.minTempDegrees?.let { minOf(it, degrees) }
 
             val canReusePrevSun = isSameWeatherDayAndLocation(previous, coords)
-            return WeatherUiState.Loaded(
-                WeatherSnapshot(
-                    temperatureDegrees = degrees,
-                    feelsLikeDegrees = feelsLike,
-                    maxTempDegrees = resolvedMaxTemp,
-                    minTempDegrees = resolvedMinTemp,
-                    unitSymbol = unitSymbol,
-                    conditionText = condText.ifEmpty { "Current weather" },
-                    iconBitmap = iconBitmap,
-                    humidityPercent = humidity,
-                    rainProbabilityPercent = owmDaily.rainProbabilityPercent,
-                    windSpeedText = windSpeedText,
-                    sunriseTimeText = sunriseInstant?.let { formatInstantLocalTime(it, is24h) } ?: if (canReusePrevSun) previous?.sunriseTimeText else null,
-                    sunsetTimeText = sunsetInstant?.let { formatInstantLocalTime(it, is24h) } ?: if (canReusePrevSun) previous?.sunsetTimeText else null,
-                    sunriseEpochMillis = sunriseInstant?.toEpochMilli() ?: if (canReusePrevSun) previous?.sunriseEpochMillis else null,
-                    sunsetEpochMillis = sunsetInstant?.toEpochMilli() ?: if (canReusePrevSun) previous?.sunsetEpochMillis else null,
-                    locationName = coords.displayName,
-                    latitude = coords.latitude,
-                    longitude = coords.longitude,
-                    fetchedAtMillis = System.currentTimeMillis(),
-                    usedCachedLocationFallback = coords.isCachedFallback
-                )
+            val snapshot = WeatherSnapshot(
+                temperatureDegrees = degrees,
+                feelsLikeDegrees = feelsLike,
+                maxTempDegrees = resolvedMaxTemp,
+                minTempDegrees = resolvedMinTemp,
+                unitSymbol = unitSymbol,
+                conditionText = condText.ifEmpty { "Current weather" },
+                iconBitmap = iconBitmap,
+                humidityPercent = humidity,
+                rainProbabilityPercent = owmDaily.rainProbabilityPercent,
+                windSpeedText = windSpeedText,
+                sunriseTimeText = sunriseInstant?.let { formatInstantLocalTime(it, is24h) } ?: if (canReusePrevSun) previous?.sunriseTimeText else null,
+                sunsetTimeText = sunsetInstant?.let { formatInstantLocalTime(it, is24h) } ?: if (canReusePrevSun) previous?.sunsetTimeText else null,
+                sunriseEpochMillis = sunriseInstant?.toEpochMilli() ?: if (canReusePrevSun) previous?.sunriseEpochMillis else null,
+                sunsetEpochMillis = sunsetInstant?.toEpochMilli() ?: if (canReusePrevSun) previous?.sunsetEpochMillis else null,
+                locationName = coords.displayName,
+                latitude = coords.latitude,
+                longitude = coords.longitude,
+                fetchedAtMillis = System.currentTimeMillis(),
+                usedCachedLocationFallback = coords.isCachedFallback
             )
+            saveCachedSnapshot(
+                context = context,
+                snapshot = snapshot,
+                provider = WeatherProviderOption.OPEN_WEATHER_MAP,
+                useFahrenheit = useFahrenheit,
+                manualLocation = manualLocation
+            )
+            return WeatherUiState.Loaded(snapshot)
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
             return WeatherUiState.Error(
@@ -673,7 +864,11 @@ object WeatherRepository {
 
         if (!hasLocationPermission(context)) return null
         val cachedFallback = loadLastResolvedLocation(context)
-        val loc = getDeviceLocation(context, forceFresh = forceFreshLocation)
+        val loc = getDeviceLocation(
+            context = context,
+            forceFresh = forceFreshLocation,
+            hasCachedFallback = cachedFallback != null
+        )
         if (loc != null) {
             val nearbyCachedName = cachedFallback
                 ?.takeIf {
@@ -746,7 +941,8 @@ object WeatherRepository {
     @SuppressLint("MissingPermission")
     private suspend fun getDeviceLocation(
         context: Context,
-        forceFresh: Boolean = false
+        forceFresh: Boolean = false,
+        hasCachedFallback: Boolean = false
     ): Location? {
         val lm = context.getSystemService(LocationManager::class.java) ?: return null
         val providers = buildList {
@@ -777,57 +973,89 @@ object WeatherRepository {
                 }.getOrDefault(false)
             }
 
-        for (provider in enabledProviders) {
-            val timeoutMs = when {
-                bestLastKnown != null -> 3_500L
-                provider == LocationManager.GPS_PROVIDER -> 6_000L
-                else -> 5_000L
-            }
-            val fresh = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                withTimeoutOrNull(timeoutMs) {
-                    suspendCancellableCoroutine { cont ->
-                        val signal = CancellationSignal()
-                        cont.invokeOnCancellation { signal.cancel() }
-                        runCatching {
-                            lm.getCurrentLocation(
-                                provider,
-                                signal,
-                                ContextCompat.getMainExecutor(context)
-                            ) { location ->
-                                if (cont.isActive) cont.resume(location)
+        if (enabledProviders.isEmpty()) {
+            return bestLastKnown
+        }
+
+        val overallTimeoutMs = when {
+            forceFresh -> 5_000L
+            bestLastKnown != null || hasCachedFallback -> 3_000L
+            else -> 6_000L
+        }
+
+        val fresh = withTimeoutOrNull(overallTimeoutMs) {
+            coroutineScope {
+                val winner = CompletableDeferred<Location?>()
+                val remaining = AtomicInteger(enabledProviders.size)
+                val jobs = enabledProviders.map { provider ->
+                    launch {
+                        var loc: Location? = null
+                        try {
+                            loc = requestSingleProviderLocation(context, lm, provider)
+                        } finally {
+                            if (loc != null) {
+                                winner.complete(loc)
+                            } else if (remaining.decrementAndGet() == 0) {
+                                winner.complete(null)
                             }
-                        }.onFailure {
-                            if (cont.isActive) cont.resume(null)
                         }
                     }
                 }
-            } else {
-                withTimeoutOrNull(timeoutMs) {
-                    suspendCancellableCoroutine { cont ->
-                        val listener = object : LocationListener {
-                            override fun onLocationChanged(location: Location) {
-                                runCatching { lm.removeUpdates(this) }
-                                if (cont.isActive) cont.resume(location)
-                            }
-                        }
-                        cont.invokeOnCancellation {
-                            runCatching { lm.removeUpdates(listener) }
-                        }
-                        runCatching {
-                            @Suppress("DEPRECATION")
-                            lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
-                        }.onFailure {
-                            runCatching { lm.removeUpdates(listener) }
-                            if (cont.isActive) cont.resume(null)
-                        }
-                    }
+                try {
+                    winner.await()
+                } finally {
+                    jobs.forEach { it.cancel() }
                 }
-            }
-            if (fresh != null) {
-                return fresh
             }
         }
-        return bestLastKnown
+        return fresh ?: bestLastKnown
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun requestSingleProviderLocation(
+        context: Context,
+        lm: LocationManager,
+        provider: String
+    ): Location? = suspendCancellableCoroutine { cont ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val signal = CancellationSignal()
+            cont.invokeOnCancellation { signal.cancel() }
+            runCatching {
+                lm.getCurrentLocation(
+                    provider,
+                    signal,
+                    ContextCompat.getMainExecutor(context)
+                ) { location ->
+                    if (cont.isActive) cont.resume(location)
+                }
+            }.onFailure {
+                if (cont.isActive) cont.resume(null)
+            }
+        } else {
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    runCatching { lm.removeUpdates(this) }
+                    if (cont.isActive) cont.resume(location)
+                }
+
+                @Deprecated("Deprecated in Android API 29")
+                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+
+                override fun onProviderEnabled(provider: String) = Unit
+
+                override fun onProviderDisabled(provider: String) = Unit
+            }
+            cont.invokeOnCancellation {
+                runCatching { lm.removeUpdates(listener) }
+            }
+            runCatching {
+                @Suppress("DEPRECATION")
+                lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+            }.onFailure {
+                runCatching { lm.removeUpdates(listener) }
+                if (cont.isActive) cont.resume(null)
+            }
+        }
     }
 
     private suspend fun forwardGeocode(context: Context, query: String): Address? {

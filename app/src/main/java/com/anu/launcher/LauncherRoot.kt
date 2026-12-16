@@ -1646,7 +1646,12 @@ internal fun LauncherRoot(
             onConfigureWeather = { ui.isWeatherConfigOpen = true },
             onRequestLocationPermission = callbacks.onRequestLocationPermission,
             onOpenWeatherDetails = {
-                val loc = (ui.weatherState as? WeatherUiState.Loaded)?.snapshot?.locationName
+                val loc = when (val ws = ui.weatherState) {
+                    is WeatherUiState.Loaded -> ws.snapshot.locationName
+                    is WeatherUiState.Loading -> ws.previous?.locationName
+                    is WeatherUiState.Error -> ws.previous?.locationName
+                    else -> null
+                }
                 callbacks.onOpenWeatherDetails(loc)
             },
             onRequestCalendarPermission = callbacks.onRequestCalendarPermission,

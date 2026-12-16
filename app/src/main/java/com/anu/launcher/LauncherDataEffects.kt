@@ -213,6 +213,7 @@ internal fun LauncherDataEffects(
         val nowMs = System.currentTimeMillis()
         val isManualRefresh = ui.weatherRefreshTick != ui.lastHandledWeatherRefreshTick
         val isScheduledRefresh = ui.weatherScheduleTick != lastHandledWeatherScheduleTick
+        val isInitialBootFetch = ui.lastWeatherFetchKey.isEmpty()
         val isConfigChanged = configKey != ui.lastWeatherFetchKey
         if (isManualRefresh || isConfigChanged) {
             weatherErrorRetryCount = 0
@@ -275,18 +276,29 @@ internal fun LauncherDataEffects(
             activeWeatherToken = fetchToken
             activeWeatherKey = configKey
             ui.lastWeatherFetchKey = configKey
+            val hydratedSnapshot = if (prevSnapshot == null && isInitialBootFetch) {
+                WeatherRepository.loadCachedSnapshot(
+                    context = context,
+                    provider = settings.weatherProvider,
+                    useFahrenheit = settings.weatherUseFahrenheit,
+                    manualLocation = settings.weatherManualLocation
+                )
+            } else {
+                null
+            }
+            val effectivePrevious = if (isConfigChanged && !isInitialBootFetch) null else (prevSnapshot ?: hydratedSnapshot)
             LauncherLogger.d(
                 "WeatherSync",
-                "Fetching weather provider=${settings.weatherProvider.storageKey} manual=$isManualRefresh cfgChanged=$isConfigChanged stale=$isStale sunBoundary=$crossedSunBoundary hasManualLoc=${settings.weatherManualLocation.isNotBlank()}"
+                "Fetching weather provider=${settings.weatherProvider.storageKey} manual=$isManualRefresh cfgChanged=$isConfigChanged stale=$isStale sunBoundary=$crossedSunBoundary hasManualLoc=${settings.weatherManualLocation.isNotBlank()} hydratedCache=${hydratedSnapshot != null}"
             )
-            ui.weatherState = WeatherUiState.Loading(previous = if (isConfigChanged) null else prevSnapshot)
+            ui.weatherState = WeatherUiState.Loading(previous = effectivePrevious)
             val created = weatherFetchScope.async {
                 val fetched = WeatherRepository.fetchCurrentWeather(
                     context = context,
                     apiKey = activeKey,
                     useFahrenheit = settings.weatherUseFahrenheit,
                     manualLocation = settings.weatherManualLocation,
-                    previous = if (isConfigChanged) null else prevSnapshot,
+                    previous = effectivePrevious,
                     forceFreshLocation = isManualRefresh || isCachedFallbackRecheck,
                     includeSunTimes = includeSunTimes,
                     provider = settings.weatherProvider,

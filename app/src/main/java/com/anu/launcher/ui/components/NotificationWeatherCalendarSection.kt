@@ -258,7 +258,7 @@ private fun WeatherSidePane(
                         is WeatherUiState.NeedsLocation -> onRequestLocation()
                         is WeatherUiState.Loaded -> onOpenDetails()
                         is WeatherUiState.Error -> onRefresh()
-                        is WeatherUiState.Loading -> Unit
+                        is WeatherUiState.Loading -> if (weatherState.previous != null) onOpenDetails()
                     }
                 },
                 onLongClick = onLongPress
