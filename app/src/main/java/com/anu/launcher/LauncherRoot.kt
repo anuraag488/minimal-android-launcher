@@ -267,7 +267,11 @@ internal fun LauncherRoot(
     val widgetDragThresholdPx = with(density) { 4.dp.toPx() }
     val resolveDragThresholdPx: (DragPayload) -> Float = { payload ->
         when (payload) {
-            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard, is DragPayload.HomeAppDrawerWidget -> widgetDragThresholdPx
+            is DragPayload.HomeWidget,
+            is DragPayload.HomeNotificationCard,
+            is DragPayload.HomeWeatherCalendarWidget,
+            is DragPayload.HomeNotificationsWidget,
+            is DragPayload.HomeAppDrawerWidget -> widgetDragThresholdPx
             is DragPayload.FolderApp, is DragPayload.FolderShortcut, is DragPayload.FolderContact, is DragPayload.FolderSubfolder -> folderDragThresholdPx
             else -> tileDragThresholdPx
         }
@@ -302,12 +306,22 @@ internal fun LauncherRoot(
         }
     }
 
-    LaunchedEffect(launcherState.pages) {
-        val activeWidgetIds = launcherState.pages
-            .asSequence()
-            .flatMap { it.items.asSequence() }
-            .filterIsInstance<HomeItem.AppDrawerWidget>()
-            .mapTo(HashSet()) { it.id }
+    LaunchedEffect(launcherState.pages, launcherState.settings.showAppDrawerInSmartHub) {
+        val activeWidgetIds = buildSet {
+            launcherState.pages.forEach { page ->
+                page.items.forEach { item ->
+                    when (item) {
+                        is HomeItem.AppDrawerWidget -> add(item.id)
+                        is HomeItem.NotificationCard -> {
+                            if (item.showAppDrawerOverride ?: launcherState.settings.showAppDrawerInSmartHub) {
+                                add("hub_drawer_${item.id}")
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+        }
         ui.widgetSearchQueries.keys.toList().forEach { id ->
             if (id !in activeWidgetIds) ui.widgetSearchQueries.remove(id)
         }
@@ -326,7 +340,7 @@ internal fun LauncherRoot(
         val activeNotifCardIds = launcherState.pages
             .asSequence()
             .flatMap { it.items.asSequence() }
-            .filterIsInstance<HomeItem.NotificationCard>()
+            .filter { it is HomeItem.NotificationCard || it is HomeItem.NotificationsWidget }
             .mapTo(HashSet()) { it.id }
         ui.notifCardScrollControllers.keys.toList().forEach { id ->
             if (id !in activeNotifCardIds) ui.notifCardScrollControllers.remove(id)
@@ -339,37 +353,46 @@ internal fun LauncherRoot(
 
     BackHandler(enabled = true) {
         val currentPage = launcherState.pages.getOrNull(pagerState.currentPage)
-        val currentPageDrawerWidgets = currentPage
-            ?.items
-            ?.filterIsInstance<HomeItem.AppDrawerWidget>()
-            .orEmpty()
-        val activeSearchWidgetId = currentPageDrawerWidgets.firstOrNull {
-            !ui.widgetSearchQueries[it.id].isNullOrEmpty()
-        }?.id
-        val activeAzWidgetId = currentPageDrawerWidgets.firstOrNull {
-            !ui.widgetAzFilterLetters[it.id].isNullOrEmpty()
-        }?.id
-        val activeFilteredWidgetId = currentPageDrawerWidgets.firstOrNull {
-            val m = ui.widgetFilterModes[it.id]
+        val currentPageDrawerWidgetIds = buildList {
+            currentPage?.items?.forEach { item ->
+                when (item) {
+                    is HomeItem.AppDrawerWidget -> add(item.id)
+                    is HomeItem.NotificationCard -> {
+                        if (item.showAppDrawerOverride ?: launcherState.settings.showAppDrawerInSmartHub) {
+                            add("hub_drawer_${item.id}")
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+        val activeSearchWidgetId = currentPageDrawerWidgetIds.firstOrNull { id ->
+            !ui.widgetSearchQueries[id].isNullOrEmpty()
+        }
+        val activeAzWidgetId = currentPageDrawerWidgetIds.firstOrNull { id ->
+            !ui.widgetAzFilterLetters[id].isNullOrEmpty()
+        }
+        val activeFilteredWidgetId = currentPageDrawerWidgetIds.firstOrNull { id ->
+            val m = ui.widgetFilterModes[id]
             m != null && m != DrawerFilterMode.ALL
-        }?.id
+        }
         val closeFullDrawerSearchOverlayAction = ui.fullDrawerSearchOverlayCloser
             ?.takeIf { ui.isDrawerOpen && it.first() }
             ?.second
-        val closeWidgetSearchOverlayAction = currentPageDrawerWidgets.firstNotNullOfOrNull { widget ->
-            val closer = ui.drawerWidgetSearchOverlayClosers[widget.id]
+        val closeWidgetSearchOverlayAction = currentPageDrawerWidgetIds.firstNotNullOfOrNull { id ->
+            val closer = ui.drawerWidgetSearchOverlayClosers[id]
             if (closer != null && closer.first()) closer.second else null
         }
         val scrolledFullDrawerAction = ui.fullDrawerScrollController
             ?.takeIf { ui.isDrawerOpen && it.first() }
             ?.second
-        val scrolledDrawerWidgetAction = currentPageDrawerWidgets.firstNotNullOfOrNull { widget ->
-            val controller = ui.drawerWidgetScrollControllers[widget.id]
+        val scrolledDrawerWidgetAction = currentPageDrawerWidgetIds.firstNotNullOfOrNull { id ->
+            val controller = ui.drawerWidgetScrollControllers[id]
             if (controller != null && controller.first()) controller.second else null
         }
         val currentPageNotifCardIds = currentPage
             ?.items
-            ?.filterIsInstance<HomeItem.NotificationCard>()
+            ?.filter { it is HomeItem.NotificationCard || it is HomeItem.NotificationsWidget }
             ?.mapTo(HashSet()) { it.id }
             .orEmpty()
         val hasExpandedAutoCollapseOnPage = launcherState.settings.collapseAutoCollapseContainersOnBack &&
@@ -377,7 +400,7 @@ internal fun LauncherRoot(
             NotificationUiRuntimeStore.hasExpandedAutoCollapseSections(currentPageNotifCardIds)
         val scrolledNotifCardAction = currentPage
             ?.items
-            ?.filterIsInstance<HomeItem.NotificationCard>()
+            ?.filter { it is HomeItem.NotificationCard || it is HomeItem.NotificationsWidget }
             ?.firstNotNullOfOrNull { card ->
                 val controller = ui.notifCardScrollControllers[card.id]
                 if (controller != null && controller.first()) controller.second else null
@@ -604,6 +627,8 @@ internal fun LauncherRoot(
         is DragPayload.HomeFolder -> payload.itemId
         is DragPayload.HomeWidget -> payload.itemId
         is DragPayload.HomeNotificationCard -> payload.itemId
+        is DragPayload.HomeWeatherCalendarWidget -> payload.itemId
+        is DragPayload.HomeNotificationsWidget -> payload.itemId
         is DragPayload.HomeAppDrawerWidget -> payload.itemId
         is DragPayload.HomePinnedShortcut -> payload.itemId
         is DragPayload.HomeContact -> payload.itemId
@@ -1596,7 +1621,13 @@ internal fun LauncherRoot(
                     ui.resizingWidgetId = null
                     ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, startPos)
                 } else {
-                    if (payload !is DragPayload.HomeWidget && payload !is DragPayload.HomeNotificationCard && payload !is DragPayload.HomeAppDrawerWidget) {
+                    if (
+                        payload !is DragPayload.HomeWidget &&
+                        payload !is DragPayload.HomeNotificationCard &&
+                        payload !is DragPayload.HomeWeatherCalendarWidget &&
+                        payload !is DragPayload.HomeNotificationsWidget &&
+                        payload !is DragPayload.HomeAppDrawerWidget
+                    ) {
                         ui.resizingWidgetId = null
                     }
                     ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))

@@ -396,6 +396,20 @@ private fun PageOverviewCard(
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
+                            is HomeItem.WeatherCalendarWidget -> {
+                                MiniWidgetBlock(
+                                    label = "Weather & Cal",
+                                    accent = palette.primary,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            is HomeItem.NotificationsWidget -> {
+                                MiniWidgetBlock(
+                                    label = "Notifications",
+                                    accent = palette.primary,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                             is HomeItem.AppDrawerWidget -> {
                                 MiniWidgetBlock(
                                     label = "App Drawer",

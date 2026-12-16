@@ -1047,6 +1047,11 @@ object NotificationWidgetConfig {
     const val MAX_HISTORY_LIMIT = 500
     const val HISTORY_LIMIT_STEP = 20
 
+    const val DEFAULT_SMART_HUB_DRAWER_HEIGHT_DP = 280
+    const val MIN_SMART_HUB_DRAWER_HEIGHT_DP = 180
+    const val MAX_SMART_HUB_DRAWER_HEIGHT_DP = 520
+    const val SMART_HUB_DRAWER_HEIGHT_STEP_DP = 20
+
     fun formatSnoozeLabel(minutes: Int): String = when {
         minutes < 60 -> "${minutes}m"
         minutes % 60 == 0 -> "${minutes / 60}h"
@@ -1450,6 +1455,7 @@ data class NotificationCardItemContainer(
 object SmartHubSectionKeys {
     const val WEATHER_CALENDAR = "builtin:weather_calendar"
     const val NOTIFICATIONS = "builtin:notifications"
+    const val APP_DRAWER = "builtin:app_drawer"
     const val CONTAINER_PREFIX = "container:"
     const val WIDGET_PREFIX = "widget:"
 
@@ -1474,12 +1480,14 @@ object SmartHubSectionKeys {
             when {
                 token == WEATHER_CALENDAR -> result.add(token)
                 token == NOTIFICATIONS -> result.add(token)
+                token == APP_DRAWER -> result.add(token)
                 containerIdFrom(token)?.let { it in validContainers } == true -> result.add(token)
                 widgetIdFrom(token)?.let { it in validWidgets } == true -> result.add(token)
             }
         }
         result.add(WEATHER_CALENDAR)
         result.add(NOTIFICATIONS)
+        result.add(APP_DRAWER)
         containerIds.forEach { result.add(forContainer(it)) }
         widgetIds.forEach { result.add(forWidget(it)) }
         return result.toList()
@@ -2237,7 +2245,8 @@ sealed interface HomeItem {
         val enabledHubWidgetIdsOverride: List<String>? = null,
         val sectionOrderOverride: List<String>? = null,
         val notificationIncludePackagesOverride: List<String>? = null,
-        val notificationExcludePackagesOverride: List<String>? = null
+        val notificationExcludePackagesOverride: List<String>? = null,
+        val showAppDrawerOverride: Boolean? = null
     ) : HomeItem {
         val hasCustomOverrides: Boolean
             get() = showNotificationsOverride != null ||
@@ -2251,8 +2260,31 @@ sealed interface HomeItem {
                 enabledHubWidgetIdsOverride != null ||
                 sectionOrderOverride != null ||
                 notificationIncludePackagesOverride != null ||
-                notificationExcludePackagesOverride != null
+                notificationExcludePackagesOverride != null ||
+                showAppDrawerOverride != null
     }
+
+    data class WeatherCalendarWidget(
+        override val id: String,
+        override val col: Int = 0,
+        override val row: Int = 0,
+        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
+        override val rowSpan: Int = 3,
+        val showWeatherOverride: Boolean? = null,
+        val showCalendarOverride: Boolean? = null
+    ) : HomeItem
+
+    data class NotificationsWidget(
+        override val id: String,
+        override val col: Int = 0,
+        override val row: Int = 0,
+        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
+        override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
+        val showCardHeaderOverride: Boolean? = null,
+        val hideCardBackgroundOverride: Boolean? = null,
+        val notificationIncludePackagesOverride: List<String>? = null,
+        val notificationExcludePackagesOverride: List<String>? = null
+    ) : HomeItem
 
     data class AppDrawerWidget(
         override val id: String,
@@ -2327,6 +2359,8 @@ data class LauncherSettings(
     val lockLayoutEditing: Boolean = false,
     val showNotificationsInNotificationCard: Boolean = true,
     val showWeatherCalendarCard: Boolean = true,
+    val showAppDrawerInSmartHub: Boolean = false,
+    val smartHubAppDrawerHeightDp: Int = NotificationWidgetConfig.DEFAULT_SMART_HUB_DRAWER_HEIGHT_DP,
     val pinWeatherCalendarInNotificationCard: Boolean = false,
     val showNotificationBadges: Boolean = true,
     val openNotificationDialogOnAppTap: Boolean = false,
@@ -2832,6 +2866,18 @@ sealed interface DragPayload {
         val rowSpan: Int,
         val sourcePageIndex: Int
     ) : DragPayload
+    data class HomeWeatherCalendarWidget(
+        val itemId: String,
+        val colSpan: Int,
+        val rowSpan: Int,
+        val sourcePageIndex: Int
+    ) : DragPayload
+    data class HomeNotificationsWidget(
+        val itemId: String,
+        val colSpan: Int,
+        val rowSpan: Int,
+        val sourcePageIndex: Int
+    ) : DragPayload
     data class HomeAppDrawerWidget(
         val itemId: String,
         val colSpan: Int,
@@ -2900,7 +2946,11 @@ data class ActiveDrag(
     val totalDistancePx: Float = 0f,
     val promotedToHome: Boolean = false,
     val dragThresholdPx: Float = when (payload) {
-        is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard, is DragPayload.HomeAppDrawerWidget -> 10f
+        is DragPayload.HomeWidget,
+        is DragPayload.HomeNotificationCard,
+        is DragPayload.HomeWeatherCalendarWidget,
+        is DragPayload.HomeNotificationsWidget,
+        is DragPayload.HomeAppDrawerWidget -> 10f
         is DragPayload.FolderApp, is DragPayload.FolderShortcut, is DragPayload.FolderContact, is DragPayload.FolderSubfolder -> 18f
         else -> 28f
     }
@@ -2922,6 +2972,8 @@ data class ActiveDrag(
             is DragPayload.HomeFolder,
             is DragPayload.HomeWidget,
             is DragPayload.HomeNotificationCard,
+            is DragPayload.HomeWeatherCalendarWidget,
+            is DragPayload.HomeNotificationsWidget,
             is DragPayload.HomeAppDrawerWidget,
             is DragPayload.HomePinnedShortcut,
             is DragPayload.HomeContact -> hasEnteredDragMode

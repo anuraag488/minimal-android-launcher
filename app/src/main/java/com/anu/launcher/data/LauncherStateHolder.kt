@@ -412,6 +412,18 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(showWeatherCalendarCard = show)) }
     }
 
+    fun setShowAppDrawerInSmartHub(show: Boolean) {
+        update { it.copy(settings = it.settings.copy(showAppDrawerInSmartHub = show)) }
+    }
+
+    fun setSmartHubAppDrawerHeightDp(heightDp: Int) {
+        val clamped = heightDp.coerceIn(
+            NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
+            NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
+        )
+        update { it.copy(settings = it.settings.copy(smartHubAppDrawerHeightDp = clamped)) }
+    }
+
     fun setPinWeatherCalendarInNotificationCard(pin: Boolean) {
         update { it.copy(settings = it.settings.copy(pinWeatherCalendarInNotificationCard = pin)) }
     }
@@ -769,7 +781,8 @@ class LauncherStateHolder(
         hideCardBackgroundOverride: Boolean? = null,
         sectionOrderOverride: List<String>? = null,
         notificationIncludePackagesOverride: List<String>? = null,
-        notificationExcludePackagesOverride: List<String>? = null
+        notificationExcludePackagesOverride: List<String>? = null,
+        showAppDrawerOverride: Boolean? = null
     ) {
         update { current ->
             val nextPages = current.pages.map { page ->
@@ -787,6 +800,59 @@ class LauncherStateHolder(
                                 enabledContainerIdsOverride = enabledContainerIdsOverride?.distinct(),
                                 enabledHubWidgetIdsOverride = enabledHubWidgetIdsOverride?.distinct(),
                                 sectionOrderOverride = sectionOrderOverride?.distinct(),
+                                notificationIncludePackagesOverride = notificationIncludePackagesOverride?.distinct(),
+                                notificationExcludePackagesOverride = notificationExcludePackagesOverride?.distinct(),
+                                showAppDrawerOverride = showAppDrawerOverride
+                            )
+                        } else {
+                            item
+                        }
+                    }
+                )
+            }
+            current.copy(pages = nextPages)
+        }
+    }
+
+    fun updateWeatherCalendarWidgetOverrides(
+        itemId: String,
+        showWeatherOverride: Boolean?,
+        showCalendarOverride: Boolean?
+    ) {
+        update { current ->
+            val nextPages = current.pages.map { page ->
+                page.copy(
+                    items = page.items.map { item ->
+                        if (item is HomeItem.WeatherCalendarWidget && item.id == itemId) {
+                            item.copy(
+                                showWeatherOverride = showWeatherOverride,
+                                showCalendarOverride = showCalendarOverride
+                            )
+                        } else {
+                            item
+                        }
+                    }
+                )
+            }
+            current.copy(pages = nextPages)
+        }
+    }
+
+    fun updateNotificationsWidgetOverrides(
+        itemId: String,
+        showCardHeaderOverride: Boolean?,
+        hideCardBackgroundOverride: Boolean?,
+        notificationIncludePackagesOverride: List<String>? = null,
+        notificationExcludePackagesOverride: List<String>? = null
+    ) {
+        update { current ->
+            val nextPages = current.pages.map { page ->
+                page.copy(
+                    items = page.items.map { item ->
+                        if (item is HomeItem.NotificationsWidget && item.id == itemId) {
+                            item.copy(
+                                showCardHeaderOverride = showCardHeaderOverride,
+                                hideCardBackgroundOverride = hideCardBackgroundOverride,
                                 notificationIncludePackagesOverride = notificationIncludePackagesOverride?.distinct(),
                                 notificationExcludePackagesOverride = notificationExcludePackagesOverride?.distinct()
                             )
@@ -2730,6 +2796,10 @@ class LauncherStateHolder(
     ) = updateBoundHomeWidgetIdImpl(itemId, newAppWidgetId, providerComponent)
 
     fun addNotificationCardToHome(pageIndex: Int) = addNotificationCardToHomeImpl(pageIndex)
+
+    fun addWeatherCalendarWidgetToHome(pageIndex: Int) = addWeatherCalendarWidgetToHomeImpl(pageIndex)
+
+    fun addNotificationsWidgetToHome(pageIndex: Int) = addNotificationsWidgetToHomeImpl(pageIndex)
 
     fun addAppDrawerWidgetToHome(pageIndex: Int) = addAppDrawerWidgetToHomeImpl(pageIndex)
 

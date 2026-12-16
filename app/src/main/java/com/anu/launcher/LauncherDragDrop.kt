@@ -29,6 +29,8 @@ internal fun shiftHomePayloadPageIndex(payload: DragPayload, delta: Int): DragPa
     is DragPayload.HomeFolder -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
     is DragPayload.HomeWidget -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
     is DragPayload.HomeNotificationCard -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
+    is DragPayload.HomeWeatherCalendarWidget -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
+    is DragPayload.HomeNotificationsWidget -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
     is DragPayload.HomeAppDrawerWidget -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
     is DragPayload.HomePinnedShortcut -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
     is DragPayload.HomeContact -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
@@ -378,6 +380,61 @@ internal fun handleLauncherDragEnd(
                     NotificationUiRuntimeStore.clearCard(context, payload.itemId)
                     stateHolder.removeHomeItem(payload.itemId)
                     callbacks.onShowToast("Notification widget removed")
+                }
+                is HoverTarget.HomeGridSlot -> {
+                    val moved = stateHolder.moveHomeItemToCell(
+                        itemId = payload.itemId,
+                        targetPageIndex = livePageIndex,
+                        targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
+                    )
+                    if (!moved) {
+                        callbacks.onShowToast("Not enough space there")
+                    }
+                }
+                else -> {
+                    if (payload.sourcePageIndex != livePageIndex) {
+                        if (!stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)) {
+                            callbacks.onShowToast("Not enough space on Page ${livePageIndex + 1}")
+                        }
+                    }
+                }
+            }
+        }
+
+        is DragPayload.HomeWeatherCalendarWidget -> {
+            when (finalHover) {
+                HoverTarget.TopRemoveZone -> {
+                    if (ui.resizingWidgetId == payload.itemId) ui.resizingWidgetId = null
+                    stateHolder.removeHomeItem(payload.itemId)
+                    callbacks.onShowToast("Weather & Calendar widget removed")
+                }
+                is HoverTarget.HomeGridSlot -> {
+                    val moved = stateHolder.moveHomeItemToCell(
+                        itemId = payload.itemId,
+                        targetPageIndex = livePageIndex,
+                        targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
+                    )
+                    if (!moved) {
+                        callbacks.onShowToast("Not enough space there")
+                    }
+                }
+                else -> {
+                    if (payload.sourcePageIndex != livePageIndex) {
+                        if (!stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)) {
+                            callbacks.onShowToast("Not enough space on Page ${livePageIndex + 1}")
+                        }
+                    }
+                }
+            }
+        }
+
+        is DragPayload.HomeNotificationsWidget -> {
+            when (finalHover) {
+                HoverTarget.TopRemoveZone -> {
+                    if (ui.resizingWidgetId == payload.itemId) ui.resizingWidgetId = null
+                    NotificationUiRuntimeStore.clearCard(context, payload.itemId)
+                    stateHolder.removeHomeItem(payload.itemId)
+                    callbacks.onShowToast("Notifications widget removed")
                 }
                 is HoverTarget.HomeGridSlot -> {
                     val moved = stateHolder.moveHomeItemToCell(
@@ -1043,6 +1100,8 @@ internal fun computeHoverTarget(
             is DragPayload.HomeFolder,
             is DragPayload.HomeWidget,
             is DragPayload.HomeNotificationCard,
+            is DragPayload.HomeWeatherCalendarWidget,
+            is DragPayload.HomeNotificationsWidget,
             is DragPayload.HomeAppDrawerWidget,
             is DragPayload.HomePinnedShortcut,
             is DragPayload.HomeContact -> {
@@ -1057,6 +1116,8 @@ internal fun computeHoverTarget(
         is DragPayload.HomeFolder -> p.itemId
         is DragPayload.HomeWidget -> p.itemId
         is DragPayload.HomeNotificationCard -> p.itemId
+        is DragPayload.HomeWeatherCalendarWidget -> p.itemId
+        is DragPayload.HomeNotificationsWidget -> p.itemId
         is DragPayload.HomeAppDrawerWidget -> p.itemId
         is DragPayload.HomePinnedShortcut -> p.itemId
         is DragPayload.HomeContact -> p.itemId
@@ -1064,7 +1125,13 @@ internal fun computeHoverTarget(
     }
 
     // 3. Hit-test existing Home apps/folders for merging, swapping, or dropping into folders
-    if (p !is DragPayload.DrawerFolder && p !is DragPayload.HomeNotificationCard && p !is DragPayload.HomeAppDrawerWidget) {
+    if (
+        p !is DragPayload.DrawerFolder &&
+        p !is DragPayload.HomeNotificationCard &&
+        p !is DragPayload.HomeWeatherCalendarWidget &&
+        p !is DragPayload.HomeNotificationsWidget &&
+        p !is DragPayload.HomeAppDrawerWidget
+    ) {
         for (item in page.items) {
             if (item.id == excludedItemId) continue
             val rect = homeTileBounds["$currentPageIndex:${item.id}"] ?: continue
@@ -1099,6 +1166,8 @@ internal fun computeHoverTarget(
                     }
                     is HomeItem.Widget,
                     is HomeItem.NotificationCard,
+                    is HomeItem.WeatherCalendarWidget,
+                    is HomeItem.NotificationsWidget,
                     is HomeItem.AppDrawerWidget,
                     is HomeItem.PinnedShortcutRef,
                     is HomeItem.ContactRef -> Unit
@@ -1123,6 +1192,8 @@ internal fun computeHoverTarget(
         val (colSpan, rowSpan) = when (val pl = drag.payload) {
             is DragPayload.HomeWidget -> pl.colSpan to pl.rowSpan
             is DragPayload.HomeNotificationCard -> pl.colSpan to pl.rowSpan
+            is DragPayload.HomeWeatherCalendarWidget -> pl.colSpan to pl.rowSpan
+            is DragPayload.HomeNotificationsWidget -> pl.colSpan to pl.rowSpan
             is DragPayload.HomeAppDrawerWidget -> pl.colSpan to pl.rowSpan
             else -> iconSpan to iconSpan
         }
@@ -1137,6 +1208,8 @@ internal fun computeHoverTarget(
         val useSubSnap = state.settings.subGridPositioning ||
             drag.payload is DragPayload.HomeWidget ||
             drag.payload is DragPayload.HomeNotificationCard ||
+            drag.payload is DragPayload.HomeWeatherCalendarWidget ||
+            drag.payload is DragPayload.HomeNotificationsWidget ||
             drag.payload is DragPayload.HomeAppDrawerWidget
 
         val snappedCol = if (useSubSnap) {

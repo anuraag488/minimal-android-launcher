@@ -249,6 +249,18 @@ internal fun withPosition(item: HomeItem, rect: GridRect): HomeItem = when (item
         colSpan = rect.colSpan,
         rowSpan = rect.rowSpan
     )
+    is HomeItem.WeatherCalendarWidget -> item.copy(
+        col = rect.col,
+        row = rect.row,
+        colSpan = rect.colSpan,
+        rowSpan = rect.rowSpan
+    )
+    is HomeItem.NotificationsWidget -> item.copy(
+        col = rect.col,
+        row = rect.row,
+        colSpan = rect.colSpan,
+        rowSpan = rect.rowSpan
+    )
     is HomeItem.AppDrawerWidget -> item.copy(
         col = rect.col,
         row = rect.row,

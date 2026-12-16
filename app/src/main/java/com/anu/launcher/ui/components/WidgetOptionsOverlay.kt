@@ -54,6 +54,8 @@ fun WidgetOptionsOverlay(
     onManageQuickContainers: (() -> Unit)? = null,
     onNotificationHistory: (() -> Unit)? = null,
     isWeatherCalendarVisible: Boolean = true,
+    toggleSecondaryLabel: String? = null,
+    toggleSecondaryIconRes: Int? = null,
     onToggleWeatherCalendarCard: (() -> Unit)? = null,
     onTogglePadding: (() -> Unit)? = null,
     onMoveToFolder: (() -> Unit)? = null,
@@ -228,8 +230,8 @@ fun WidgetOptionsOverlay(
 
                 if (onToggleWeatherCalendarCard != null) {
                     ActionMenuRow(
-                        iconRes = if (isWeatherCalendarVisible) R.drawable.ic_visibility_off else R.drawable.ic_weather,
-                        label = if (isWeatherCalendarVisible) "Hide Weather & Calendar card" else "Show Weather & Calendar card"
+                        iconRes = toggleSecondaryIconRes ?: if (isWeatherCalendarVisible) R.drawable.ic_visibility_off else R.drawable.ic_weather,
+                        label = toggleSecondaryLabel ?: if (isWeatherCalendarVisible) "Hide Weather & Calendar card" else "Show Weather & Calendar card"
                     ) {
                         onDismiss()
                         onToggleWeatherCalendarCard()

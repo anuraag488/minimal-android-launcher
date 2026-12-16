@@ -356,7 +356,11 @@ internal class LauncherUiState {
             is DragPayload.FolderShortcut,
             is DragPayload.FolderContact,
             is DragPayload.FolderSubfolder -> touchFallback
-            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard, is DragPayload.HomeAppDrawerWidget -> touchFallback
+            is DragPayload.HomeWidget,
+            is DragPayload.HomeNotificationCard,
+            is DragPayload.HomeWeatherCalendarWidget,
+            is DragPayload.HomeNotificationsWidget,
+            is DragPayload.HomeAppDrawerWidget -> touchFallback
         }
     }
 
@@ -515,7 +519,11 @@ internal class LauncherUiState {
                     touchPosition = resolvedTouch
                 )
             }
-            is DragPayload.HomeWidget, is DragPayload.HomeNotificationCard, is DragPayload.HomeAppDrawerWidget -> Unit
+            is DragPayload.HomeWidget,
+            is DragPayload.HomeNotificationCard,
+            is DragPayload.HomeWeatherCalendarWidget,
+            is DragPayload.HomeNotificationsWidget,
+            is DragPayload.HomeAppDrawerWidget -> Unit
         }
     }
 }

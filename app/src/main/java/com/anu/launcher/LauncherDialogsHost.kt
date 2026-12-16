@@ -511,7 +511,11 @@ private fun LauncherHomeAndSettingsDialogsHost(
             val palette = LocalLauncherPalette.current
             var removePageContents by remember(targetPageIdx) { mutableStateOf(false) }
             val widgetCount = page.items.count {
-                it is HomeItem.Widget || it is HomeItem.NotificationCard || it is HomeItem.AppDrawerWidget
+                it is HomeItem.Widget ||
+                    it is HomeItem.NotificationCard ||
+                    it is HomeItem.WeatherCalendarWidget ||
+                    it is HomeItem.NotificationsWidget ||
+                    it is HomeItem.AppDrawerWidget
             }
             val iconCount = (page.items.size - widgetCount).coerceAtLeast(0)
             val contentSummary = buildList {
@@ -554,8 +558,10 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 onDismiss = { ui.pendingRemovePageIndex = null },
                 onConfirm = {
                     if (removePageContents) {
-                        page.items.filterIsInstance<HomeItem.NotificationCard>().forEach { card ->
-                            NotificationUiRuntimeStore.clearCard(context, card.id)
+                        page.items.forEach { pageItem ->
+                            if (pageItem is HomeItem.NotificationCard || pageItem is HomeItem.NotificationsWidget) {
+                                NotificationUiRuntimeStore.clearCard(context, pageItem.id)
+                            }
                         }
                     }
                     if (stateHolder.removeHomePage(targetPageIdx, removeContents = removePageContents)) {
@@ -975,6 +981,8 @@ private fun LauncherNotificationDialogsHost(
             sectionOrder = launcherState.settings.smartHubSectionOrder,
             showWeatherCalendar = launcherState.settings.showWeatherCalendarCard,
             showNotifications = launcherState.settings.showNotificationsInNotificationCard,
+            showAppDrawer = launcherState.settings.showAppDrawerInSmartHub,
+            appDrawerHeightDp = launcherState.settings.smartHubAppDrawerHeightDp,
             pinWeatherCalendar = launcherState.settings.pinWeatherCalendarInNotificationCard,
             pinNotifications = launcherState.settings.pinNotificationsInSmartHub,
             autoCollapseNotifications = launcherState.settings.autoCollapseEmptyNotifications &&
@@ -983,8 +991,11 @@ private fun LauncherNotificationDialogsHost(
             notificationExcludeCount = launcherState.settings.notificationExcludePackages.size,
             onToggleWeatherCalendar = { stateHolder.setShowWeatherCalendarCard(it) },
             onToggleNotifications = { stateHolder.setShowNotificationsInNotificationCard(it) },
+            onToggleAppDrawer = { stateHolder.setShowAppDrawerInSmartHub(it) },
+            onChangeAppDrawerHeight = { stateHolder.setSmartHubAppDrawerHeightDp(it) },
             onEditWeatherCalendar = { ui.isEditingWeatherCalendarContainer = true },
             onEditNotifications = { ui.isEditingNotificationsContainer = true },
+            onEditAppDrawer = { ui.openSettings(LauncherSettingsSection.APP_DRAWER) },
             onMoveSection = { token, delta -> stateHolder.moveSmartHubSection(token, delta) },
             onResetSectionOrder = {
                 stateHolder.resetSmartHubSectionOrder()
@@ -1102,6 +1113,7 @@ private fun LauncherNotificationDialogsHost(
                 globalPinNotifications = launcherState.settings.pinNotificationsInSmartHub,
                 globalShowCardHeader = launcherState.settings.showNotificationCardHeader,
                 globalShowWeatherCalendar = launcherState.settings.showWeatherCalendarCard,
+                globalShowAppDrawer = launcherState.settings.showAppDrawerInSmartHub,
                 globalPinWeatherCalendar = launcherState.settings.pinWeatherCalendarInNotificationCard,
                 globalHideCardBackground = launcherState.settings.hideNotificationCardBackground,
                 globalSearchPosition = launcherState.settings.notificationCardSearchPosition,
@@ -1110,7 +1122,7 @@ private fun LauncherNotificationDialogsHost(
                 globalExcludePackages = launcherState.settings.notificationExcludePackages,
                 onDismiss = { ui.configuringNotificationCardId = null },
                 onManageGlobalContainers = { ui.isNotificationContainersOpen = true },
-                onSave = { showNotifOv, pinNotifOv, showHeaderOv, showWcOv, pinWcOv, hideBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, sectionOrderOv, includePkgsOv, excludePkgsOv ->
+                onSave = { showNotifOv, pinNotifOv, showHeaderOv, showWcOv, pinWcOv, showAppDrawerOv, hideBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, sectionOrderOv, includePkgsOv, excludePkgsOv ->
                     stateHolder.updateNotificationCardOverrides(
                         itemId = card.id,
                         showNotificationsOverride = showNotifOv,
@@ -1124,7 +1136,8 @@ private fun LauncherNotificationDialogsHost(
                         hideCardBackgroundOverride = hideBgOv,
                         sectionOrderOverride = sectionOrderOv,
                         notificationIncludePackagesOverride = includePkgsOv,
-                        notificationExcludePackagesOverride = excludePkgsOv
+                        notificationExcludePackagesOverride = excludePkgsOv,
+                        showAppDrawerOverride = showAppDrawerOv
                     )
                     ui.configuringNotificationCardId = null
                     callbacks.onShowToast("Updated Smart Hub configuration")
@@ -1596,13 +1609,37 @@ private fun LauncherItemPickerDialogsHost(
                 LauncherBuiltinWidgetOption(
                     id = "launcher_notification_card",
                     label = "Smart Hub",
-                    subtitle = "4×2 cells • Notifications, weather, calendar, containers & widgets",
-                    iconRes = R.drawable.ic_notifications,
-                    searchKeywords = "smart hub notification notifications weather calendar media card containers widgets",
+                    subtitle = "4×2 cells • Multi-section hub for built-in widgets, containers & canvases",
+                    iconRes = R.drawable.ic_widgets,
+                    searchKeywords = "smart hub dashboard notification notifications weather calendar drawer card containers widgets",
                     onSelect = {
                         ui.widgetPickerDestination = null
                         stateHolder.addNotificationCardToHome(dest.pageIndex)
                         callbacks.onShowToast("Smart Hub added")
+                    }
+                ),
+                LauncherBuiltinWidgetOption(
+                    id = "launcher_weather_calendar_widget",
+                    label = "Weather & Calendar",
+                    subtitle = "4×1.5 cells • Standalone live weather & upcoming events",
+                    iconRes = R.drawable.ic_weather,
+                    searchKeywords = "weather forecast temperature calendar events schedule agenda date",
+                    onSelect = {
+                        ui.widgetPickerDestination = null
+                        stateHolder.addWeatherCalendarWidgetToHome(dest.pageIndex)
+                        callbacks.onShowToast("Weather & Calendar widget added")
+                    }
+                ),
+                LauncherBuiltinWidgetOption(
+                    id = "launcher_notifications_widget",
+                    label = "Notifications",
+                    subtitle = "4×2 cells • Standalone notifications, media & quick replies",
+                    iconRes = R.drawable.ic_notifications,
+                    searchKeywords = "notifications alerts messages media reply snooze",
+                    onSelect = {
+                        ui.widgetPickerDestination = null
+                        stateHolder.addNotificationsWidgetToHome(dest.pageIndex)
+                        callbacks.onShowToast("Notifications widget added")
                     }
                 ),
                 LauncherBuiltinWidgetOption(

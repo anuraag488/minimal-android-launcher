@@ -95,6 +95,8 @@ internal fun BoxScope.LauncherDragChromeOverlay(
         drag.payload is DragPayload.HomeFolder ||
         drag.payload is DragPayload.HomeWidget ||
         drag.payload is DragPayload.HomeNotificationCard ||
+        drag.payload is DragPayload.HomeWeatherCalendarWidget ||
+        drag.payload is DragPayload.HomeNotificationsWidget ||
         drag.payload is DragPayload.HomeAppDrawerWidget ||
         drag.payload is DragPayload.HomePinnedShortcut ||
         drag.payload is DragPayload.HomeContact
@@ -1389,6 +1391,7 @@ private fun LauncherInWindowOverlaysPart3(
                         pressedCanvasWidget != null -> "Edit '${pressedCanvasWidget.title}' canvas"
                         pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR -> "Weather & Calendar settings"
                         pressedToken == SmartHubSectionKeys.NOTIFICATIONS -> "Notifications settings"
+                        pressedToken == SmartHubSectionKeys.APP_DRAWER -> "App Drawer settings"
                         else -> null
                     }
                     val onEditContainerAction: (() -> Unit)? = when {
@@ -1407,6 +1410,9 @@ private fun LauncherInWindowOverlaysPart3(
                         pressedToken == SmartHubSectionKeys.NOTIFICATIONS -> {
                             { ui.isEditingNotificationsContainer = true }
                         }
+                        pressedToken == SmartHubSectionKeys.APP_DRAWER -> {
+                            { ui.openSettings(LauncherSettingsSection.APP_DRAWER) }
+                        }
                         else -> null
                     }
                     val removeContainerLabel: String? = when {
@@ -1414,11 +1420,13 @@ private fun LauncherInWindowOverlaysPart3(
                         pressedCanvasWidget != null -> "Remove '${pressedCanvasWidget.title}'"
                         pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR -> "Remove Weather & Calendar"
                         pressedToken == SmartHubSectionKeys.NOTIFICATIONS -> "Remove Notifications"
+                        pressedToken == SmartHubSectionKeys.APP_DRAWER -> "Remove App Drawer"
                         else -> null
                     }
                     fun applyHubOverride(
                         showNotif: Boolean? = item.showNotificationsOverride,
                         showWc: Boolean? = item.showWeatherCalendarOverride,
+                        showAppDrawer: Boolean? = item.showAppDrawerOverride,
                         containerIds: List<String>? = item.enabledContainerIdsOverride,
                         hubWidgetIds: List<String>? = item.enabledHubWidgetIdsOverride
                     ) {
@@ -1435,7 +1443,8 @@ private fun LauncherInWindowOverlaysPart3(
                             hideCardBackgroundOverride = item.hideCardBackgroundOverride,
                             sectionOrderOverride = item.sectionOrderOverride,
                             notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
-                            notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
+                            notificationExcludePackagesOverride = item.notificationExcludePackagesOverride,
+                            showAppDrawerOverride = showAppDrawer
                         )
                     }
                     val onRemoveContainerAction: (() -> Unit)? = when {
@@ -1492,6 +1501,17 @@ private fun LauncherInWindowOverlaysPart3(
                                 }
                             }
                         }
+                        pressedToken == SmartHubSectionKeys.APP_DRAWER -> {
+                            {
+                                if (item.showAppDrawerOverride != null || hubCount > 1) {
+                                    applyHubOverride(showAppDrawer = false)
+                                    callbacks.onShowToast("Removed App Drawer from this Smart Hub")
+                                } else {
+                                    stateHolder.setShowAppDrawerInSmartHub(false)
+                                    callbacks.onShowToast("App Drawer removed from Smart Hub")
+                                }
+                            }
+                        }
                         else -> null
                     }
 
@@ -1501,6 +1521,7 @@ private fun LauncherInWindowOverlaysPart3(
                             ?: when (pressedToken) {
                                 SmartHubSectionKeys.WEATHER_CALENDAR -> "Weather & Calendar"
                                 SmartHubSectionKeys.NOTIFICATIONS -> "Notifications"
+                                SmartHubSectionKeys.APP_DRAWER -> "App Drawer"
                                 else -> "Smart Hub"
                             },
                         spanSubtitle = if (pressedToken != null) {
@@ -1514,6 +1535,7 @@ private fun LauncherInWindowOverlaysPart3(
                         touchPosition = anchor?.center,
                         headerIconRes = when {
                             pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR -> R.drawable.ic_weather
+                            pressedToken == SmartHubSectionKeys.APP_DRAWER -> R.drawable.ic_apps
                             pressedCanvasWidget != null -> R.drawable.ic_widgets
                             pressedQuickContainer != null -> R.drawable.ic_apps
                             else -> R.drawable.ic_notifications
@@ -1556,6 +1578,90 @@ private fun LauncherInWindowOverlaysPart3(
                             NotificationUiRuntimeStore.clearCard(context, item.id)
                             stateHolder.removeHomeItem(item.id)
                             callbacks.onShowToast("Smart Hub removed")
+                        }
+                    )
+                }
+
+                is HomeItem.WeatherCalendarWidget -> {
+                    val showW = item.showWeatherOverride ?: launcherState.settings.showWeatherInNotificationCard
+                    val showC = item.showCalendarOverride ?: launcherState.settings.showCalendarInNotificationCard
+                    WidgetOptionsOverlay(
+                        title = "Weather & Calendar",
+                        spanSubtitle = spanSub,
+                        anchorRect = anchor,
+                        touchPosition = anchor?.center,
+                        headerIconRes = R.drawable.ic_weather,
+                        onDismiss = { ui.widgetMenuTargetId = null },
+                        onResizeAndMove = { ui.resizingWidgetId = item.id },
+                        editContainerLabel = if (showW) "Hide Weather on this widget" else "Show Weather on this widget",
+                        onEditContainer = {
+                            stateHolder.updateWeatherCalendarWidgetOverrides(
+                                itemId = item.id,
+                                showWeatherOverride = !showW,
+                                showCalendarOverride = item.showCalendarOverride
+                            )
+                        },
+                        isWeatherCalendarVisible = showC,
+                        toggleSecondaryLabel = if (showC) "Hide Calendar on this widget" else "Show Calendar on this widget",
+                        toggleSecondaryIconRes = if (showC) R.drawable.ic_visibility_off else R.drawable.ic_calendar,
+                        onToggleWeatherCalendarCard = {
+                            stateHolder.updateWeatherCalendarWidgetOverrides(
+                                itemId = item.id,
+                                showWeatherOverride = item.showWeatherOverride,
+                                showCalendarOverride = !showC
+                            )
+                        },
+                        onWidgetSettings = { ui.isEditingWeatherCalendarContainer = true },
+                        widgetSettingsLabel = "Weather & Calendar settings",
+                        onRemove = {
+                            if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
+                            stateHolder.removeHomeItem(item.id)
+                            callbacks.onShowToast("Weather & Calendar widget removed")
+                        }
+                    )
+                }
+
+                is HomeItem.NotificationsWidget -> {
+                    val showHeader = item.showCardHeaderOverride ?: launcherState.settings.showNotificationCardHeader
+                    val hideBg = item.hideCardBackgroundOverride ?: launcherState.settings.hideNotificationCardBackground
+                    WidgetOptionsOverlay(
+                        title = "Notifications",
+                        spanSubtitle = spanSub,
+                        anchorRect = anchor,
+                        touchPosition = anchor?.center,
+                        headerIconRes = R.drawable.ic_notifications,
+                        onDismiss = { ui.widgetMenuTargetId = null },
+                        onResizeAndMove = { ui.resizingWidgetId = item.id },
+                        editContainerLabel = if (showHeader) "Hide header bar" else "Show header bar",
+                        onEditContainer = {
+                            stateHolder.updateNotificationsWidgetOverrides(
+                                itemId = item.id,
+                                showCardHeaderOverride = !showHeader,
+                                hideCardBackgroundOverride = item.hideCardBackgroundOverride,
+                                notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
+                                notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
+                            )
+                        },
+                        isWeatherCalendarVisible = !hideBg,
+                        toggleSecondaryLabel = if (hideBg) "Show card background" else "Hide card background",
+                        toggleSecondaryIconRes = if (hideBg) R.drawable.ic_visibility else R.drawable.ic_visibility_off,
+                        onToggleWeatherCalendarCard = {
+                            stateHolder.updateNotificationsWidgetOverrides(
+                                itemId = item.id,
+                                showCardHeaderOverride = item.showCardHeaderOverride,
+                                hideCardBackgroundOverride = !hideBg,
+                                notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
+                                notificationExcludePackagesOverride = item.notificationExcludePackagesOverride
+                            )
+                        },
+                        onWidgetSettings = { ui.isEditingNotificationsContainer = true },
+                        widgetSettingsLabel = "Notifications settings",
+                        onNotificationHistory = { ui.isNotificationHistoryOpen = true },
+                        onRemove = {
+                            if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
+                            NotificationUiRuntimeStore.clearCard(context, item.id)
+                            stateHolder.removeHomeItem(item.id)
+                            callbacks.onShowToast("Notifications widget removed")
                         }
                     )
                 }

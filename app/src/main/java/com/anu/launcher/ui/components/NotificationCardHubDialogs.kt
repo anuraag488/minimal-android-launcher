@@ -52,6 +52,7 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import java.util.UUID
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.model.SmartHubCanvasConfig
+import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartHubWidget
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -62,6 +63,8 @@ fun NotificationCardContainersSheetDialog(
     sectionOrder: List<String> = emptyList(),
     showWeatherCalendar: Boolean = true,
     showNotifications: Boolean = true,
+    showAppDrawer: Boolean = false,
+    appDrawerHeightDp: Int = NotificationWidgetConfig.DEFAULT_SMART_HUB_DRAWER_HEIGHT_DP,
     pinWeatherCalendar: Boolean = false,
     pinNotifications: Boolean = false,
     autoCollapseNotifications: Boolean = false,
@@ -69,8 +72,11 @@ fun NotificationCardContainersSheetDialog(
     notificationExcludeCount: Int = 0,
     onToggleWeatherCalendar: (Boolean) -> Unit = {},
     onToggleNotifications: (Boolean) -> Unit = {},
+    onToggleAppDrawer: (Boolean) -> Unit = {},
+    onChangeAppDrawerHeight: (Int) -> Unit = {},
     onEditWeatherCalendar: () -> Unit = {},
     onEditNotifications: () -> Unit = {},
+    onEditAppDrawer: () -> Unit = {},
     onMoveSection: (String, Int) -> Unit = { _, _ -> },
     onResetSectionOrder: () -> Unit = {},
     onCreateSmartHubCanvas: () -> Unit = {},
@@ -150,7 +156,7 @@ fun NotificationCardContainersSheetDialog(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Reorder Weather, Notifications, containers & 3rd-party widgets",
+                            text = "Add & reorder built-in widgets, containers & 3rd-party canvases",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted
                         )
@@ -171,6 +177,21 @@ fun NotificationCardContainersSheetDialog(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                if (!showWeatherCalendar) {
+                    QuickContainerPresetChip("+ Weather & Calendar", highlighted = true) {
+                        onToggleWeatherCalendar(true)
+                    }
+                }
+                if (!showNotifications) {
+                    QuickContainerPresetChip("+ Notifications", highlighted = true) {
+                        onToggleNotifications(true)
+                    }
+                }
+                if (!showAppDrawer) {
+                    QuickContainerPresetChip("+ App Drawer", highlighted = true) {
+                        onToggleAppDrawer(true)
+                    }
+                }
                 QuickContainerPresetChip("+ Pinned") {
                     onCreatePreset(
                         NotificationCardItemContainer(
@@ -517,6 +538,124 @@ fun NotificationCardContainersSheetDialog(
                                             tint = palette.textSecondary,
                                             modifier = Modifier.size(16.dp)
                                         )
+                                    }
+                                }
+                            }
+                        }
+
+                        token == SmartHubSectionKeys.APP_DRAWER -> {
+                            val clampedDrawerH = appDrawerHeightDp.coerceIn(
+                                NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
+                                NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(palette.cardSurfaceSubtle)
+                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                                    .clickable(onClick = onEditAppDrawer)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_apps),
+                                        contentDescription = null,
+                                        tint = palette.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "App Drawer",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.textPrimary
+                                        )
+                                        Text(
+                                            text = "Built-in widget • Height ${clampedDrawerH}dp • Tap for Drawer settings",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textMuted
+                                        )
+                                    }
+                                    LauncherSwitch(
+                                        checked = showAppDrawer,
+                                        onCheckedChange = onToggleAppDrawer
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        TextButton(
+                                            onClick = {
+                                                onChangeAppDrawerHeight(
+                                                    (clampedDrawerH - NotificationWidgetConfig.SMART_HUB_DRAWER_HEIGHT_STEP_DP)
+                                                        .coerceAtLeast(NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP)
+                                                )
+                                            },
+                                            enabled = clampedDrawerH > NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP
+                                        ) {
+                                            Text("−20dp", style = MaterialTheme.typography.labelSmall)
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                onChangeAppDrawerHeight(
+                                                    (clampedDrawerH + NotificationWidgetConfig.SMART_HUB_DRAWER_HEIGHT_STEP_DP)
+                                                        .coerceAtMost(NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP)
+                                                )
+                                            },
+                                            enabled = clampedDrawerH < NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
+                                        ) {
+                                            Text("+20dp", style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (canMoveUp) {
+                                            IconButton(
+                                                onClick = { onMoveSection(token, -1) },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_arrow_up),
+                                                    contentDescription = "Move up",
+                                                    tint = palette.textSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        if (canMoveDown) {
+                                            IconButton(
+                                                onClick = { onMoveSection(token, +1) },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_arrow_down),
+                                                    contentDescription = "Move down",
+                                                    tint = palette.textSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = onEditAppDrawer,
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_edit),
+                                                contentDescription = "App Drawer settings",
+                                                tint = palette.textSecondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }

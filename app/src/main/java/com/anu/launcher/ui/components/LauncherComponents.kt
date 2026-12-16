@@ -1285,6 +1285,8 @@ fun DragFloatingPreview(
             is DragPayload.HomeFolder -> "Drop anywhere on grid, or top to remove"
             is DragPayload.HomeWidget -> "Drop on grid, onto a folder, or top to remove"
             is DragPayload.HomeNotificationCard -> "Drop on grid, or top to remove"
+            is DragPayload.HomeWeatherCalendarWidget -> "Drop on grid, or top to remove"
+            is DragPayload.HomeNotificationsWidget -> "Drop on grid, or top to remove"
             is DragPayload.HomeAppDrawerWidget -> "Drop on grid, or top to remove"
             is DragPayload.HomePinnedShortcut -> "Drop on grid, onto a folder, or top to remove"
             is DragPayload.DrawerContact -> "Drop on folder, or drag up for Home"
@@ -1402,6 +1404,42 @@ fun DragFloatingPreview(
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     DragPreviewLabels("Smart Hub (${HomeGridConfig.formatSubSpan(payload.colSpan)}×${HomeGridConfig.formatSubSpan(payload.rowSpan)})", subtitle, accentColor)
+                }
+                is DragPayload.HomeWeatherCalendarWidget -> {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0x442563EB)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_weather),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    DragPreviewLabels("Weather & Calendar (${HomeGridConfig.formatSubSpan(payload.colSpan)}×${HomeGridConfig.formatSubSpan(payload.rowSpan)})", subtitle, accentColor)
+                }
+                is DragPayload.HomeNotificationsWidget -> {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0x442563EB)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_notifications),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    DragPreviewLabels("Notifications (${HomeGridConfig.formatSubSpan(payload.colSpan)}×${HomeGridConfig.formatSubSpan(payload.rowSpan)})", subtitle, accentColor)
                 }
                 is DragPayload.HomeAppDrawerWidget -> {
                     Box(

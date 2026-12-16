@@ -74,17 +74,39 @@ internal fun LauncherDataEffects(
         )
     }
 
-    val hasNotificationCardOnHome = remember(launcherState.pages) {
-        launcherState.pages.any { page -> page.items.any { it is HomeItem.NotificationCard } }
-    }
-    val anyNotificationCardShowsWeatherCalendar = remember(
+    val anyHomeWidgetNeedsWeather = remember(
         launcherState.pages,
-        launcherState.settings.showWeatherCalendarCard
+        launcherState.settings.showWeatherCalendarCard,
+        launcherState.settings.showWeatherInNotificationCard
     ) {
         launcherState.pages.any { page ->
-            page.items.any {
-                it is HomeItem.NotificationCard &&
-                    (it.showWeatherCalendarOverride ?: launcherState.settings.showWeatherCalendarCard)
+            page.items.any { item ->
+                when (item) {
+                    is HomeItem.WeatherCalendarWidget ->
+                        item.showWeatherOverride ?: launcherState.settings.showWeatherInNotificationCard
+                    is HomeItem.NotificationCard ->
+                        (item.showWeatherCalendarOverride ?: launcherState.settings.showWeatherCalendarCard) &&
+                            launcherState.settings.showWeatherInNotificationCard
+                    else -> false
+                }
+            }
+        }
+    }
+    val anyHomeWidgetNeedsCalendar = remember(
+        launcherState.pages,
+        launcherState.settings.showWeatherCalendarCard,
+        launcherState.settings.showCalendarInNotificationCard
+    ) {
+        launcherState.pages.any { page ->
+            page.items.any { item ->
+                when (item) {
+                    is HomeItem.WeatherCalendarWidget ->
+                        item.showCalendarOverride ?: launcherState.settings.showCalendarInNotificationCard
+                    is HomeItem.NotificationCard ->
+                        (item.showWeatherCalendarOverride ?: launcherState.settings.showWeatherCalendarCard) &&
+                            launcherState.settings.showCalendarInNotificationCard
+                    else -> false
+                }
             }
         }
     }
@@ -111,9 +133,7 @@ internal fun LauncherDataEffects(
     // Strictly pauses when the activity is stopped or the screen is off.
     LaunchedEffect(
         isActivityStarted,
-        hasNotificationCardOnHome,
-        anyNotificationCardShowsWeatherCalendar,
-        launcherState.settings.showWeatherInNotificationCard,
+        anyHomeWidgetNeedsWeather,
         launcherState.settings.weatherProvider,
         launcherState.settings.activeWeatherApiKey,
         launcherState.settings.weatherManualLocation,
@@ -121,13 +141,7 @@ internal fun LauncherDataEffects(
         weatherRefreshIntervalMs,
         ui.weatherState
     ) {
-        if (
-            !isActivityStarted ||
-            !isScreenInteractive() ||
-            !hasNotificationCardOnHome ||
-            !anyNotificationCardShowsWeatherCalendar ||
-            !launcherState.settings.showWeatherInNotificationCard
-        ) {
+        if (!isActivityStarted || !isScreenInteractive() || !anyHomeWidgetNeedsWeather) {
             return@LaunchedEffect
         }
         if (launcherState.settings.activeWeatherApiKey.isBlank()) return@LaunchedEffect
@@ -184,16 +198,9 @@ internal fun LauncherDataEffects(
     DisposableEffect(
         context,
         isActivityStarted,
-        hasNotificationCardOnHome,
-        anyNotificationCardShowsWeatherCalendar,
-        launcherState.settings.showWeatherInNotificationCard
+        anyHomeWidgetNeedsWeather
     ) {
-        if (
-            !isActivityStarted ||
-            !hasNotificationCardOnHome ||
-            !anyNotificationCardShowsWeatherCalendar ||
-            !launcherState.settings.showWeatherInNotificationCard
-        ) {
+        if (!isActivityStarted || !anyHomeWidgetNeedsWeather) {
             return@DisposableEffect onDispose {}
         }
         val cm = context.applicationContext.getSystemService(ConnectivityManager::class.java)
@@ -233,9 +240,7 @@ internal fun LauncherDataEffects(
     var activeWeatherToken by remember { mutableLongStateOf(0L) }
     LaunchedEffect(
         isActivityStarted,
-        hasNotificationCardOnHome,
-        anyNotificationCardShowsWeatherCalendar,
-        launcherState.settings.showWeatherInNotificationCard,
+        anyHomeWidgetNeedsWeather,
         launcherState.settings.weatherProvider,
         launcherState.settings.activeWeatherApiKey,
         launcherState.settings.weatherUseFahrenheit,
@@ -249,7 +254,7 @@ internal fun LauncherDataEffects(
         resumeTick
     ) {
         val settings = launcherState.settings
-        if (!isActivityStarted || !isScreenInteractive() || !hasNotificationCardOnHome || !anyNotificationCardShowsWeatherCalendar || !settings.showWeatherInNotificationCard) {
+        if (!isActivityStarted || !isScreenInteractive() || !anyHomeWidgetNeedsWeather) {
             return@LaunchedEffect
         }
 
@@ -411,15 +416,13 @@ internal fun LauncherDataEffects(
     }
 
     LaunchedEffect(
-        hasNotificationCardOnHome,
-        anyNotificationCardShowsWeatherCalendar,
-        launcherState.settings.showCalendarInNotificationCard,
+        anyHomeWidgetNeedsCalendar,
         launcherState.settings.calendarEventCount,
         hasCalendarPermission,
         resumeTick,
         permissionTick
     ) {
-        if (!hasNotificationCardOnHome || !anyNotificationCardShowsWeatherCalendar || !launcherState.settings.showCalendarInNotificationCard || !hasCalendarPermission) {
+        if (!anyHomeWidgetNeedsCalendar || !hasCalendarPermission) {
             ui.upcomingCalendarEvents = emptyList()
             return@LaunchedEffect
         }

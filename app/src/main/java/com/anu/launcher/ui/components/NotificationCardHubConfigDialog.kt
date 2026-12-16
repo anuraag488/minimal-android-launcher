@@ -60,6 +60,7 @@ fun NotificationCardHubConfigDialog(
     globalPinNotifications: Boolean = false,
     globalShowCardHeader: Boolean = true,
     globalShowWeatherCalendar: Boolean,
+    globalShowAppDrawer: Boolean = false,
     globalPinWeatherCalendar: Boolean,
     globalHideCardBackground: Boolean = false,
     globalSearchPosition: NotificationCardSearchPosition,
@@ -74,6 +75,7 @@ fun NotificationCardHubConfigDialog(
         showCardHeaderOverride: Boolean?,
         showWeatherCalendarOverride: Boolean?,
         pinWeatherCalendarOverride: Boolean?,
+        showAppDrawerOverride: Boolean?,
         hideCardBackgroundOverride: Boolean?,
         searchPositionOverride: NotificationCardSearchPosition?,
         enabledContainerIdsOverride: List<String>?,
@@ -89,6 +91,7 @@ fun NotificationCardHubConfigDialog(
     var showHeaderOv by remember(card.id) { mutableStateOf(card.showCardHeaderOverride) }
     var showWcOv by remember(card.id) { mutableStateOf(card.showWeatherCalendarOverride) }
     var pinWcOv by remember(card.id) { mutableStateOf(card.pinWeatherCalendarOverride) }
+    var showAppDrawerOv by remember(card.id) { mutableStateOf(card.showAppDrawerOverride) }
     var hideBgOv by remember(card.id) { mutableStateOf(card.hideCardBackgroundOverride) }
     var searchPosOv by remember(card.id) { mutableStateOf(card.searchPositionOverride) }
     var useCustomContainers by remember(card.id) { mutableStateOf(card.enabledContainerIdsOverride != null) }
@@ -146,6 +149,7 @@ fun NotificationCardHubConfigDialog(
     }
     val effectiveShowNotif = showNotifOv ?: globalShowNotifications
     val effectiveShowWc = showWcOv ?: globalShowWeatherCalendar
+    val effectiveShowAppDrawer = showAppDrawerOv ?: globalShowAppDrawer
 
     val visibleOrderedTokens = remember(
         customSectionOrder,
@@ -154,7 +158,8 @@ fun NotificationCardHubConfigDialog(
         activeContainerIds,
         activeWidgetIds,
         effectiveShowNotif,
-        effectiveShowWc
+        effectiveShowWc,
+        effectiveShowAppDrawer
     ) {
         SmartHubSectionKeys.sanitizeOrder(
             rawOrder = customSectionOrder,
@@ -164,6 +169,7 @@ fun NotificationCardHubConfigDialog(
             when {
                 tok == SmartHubSectionKeys.WEATHER_CALENDAR -> effectiveShowWc
                 tok == SmartHubSectionKeys.NOTIFICATIONS -> effectiveShowNotif
+                tok == SmartHubSectionKeys.APP_DRAWER -> effectiveShowAppDrawer
                 SmartHubSectionKeys.containerIdFrom(tok) != null ->
                     SmartHubSectionKeys.containerIdFrom(tok) in activeContainerIds
                 SmartHubSectionKeys.widgetIdFrom(tok) != null ->
@@ -302,6 +308,13 @@ fun NotificationCardHubConfigDialog(
                 }
 
                 HubTriStateRow(
+                    title = "App Drawer widget",
+                    globalLabel = if (globalShowAppDrawer) "Global (On)" else "Global (Off)",
+                    value = showAppDrawerOv,
+                    onChange = { showAppDrawerOv = it }
+                )
+
+                HubTriStateRow(
                     title = "Outer Smart Hub background",
                     globalLabel = if (globalHideCardBackground) "Global (Hidden)" else "Global (Shown)",
                     trueLabel = "Hide",
@@ -392,6 +405,7 @@ fun NotificationCardHubConfigDialog(
                             val rowTitle = when {
                                 tok == SmartHubSectionKeys.WEATHER_CALENDAR -> "Weather & Calendar"
                                 tok == SmartHubSectionKeys.NOTIFICATIONS -> "Notifications"
+                                tok == SmartHubSectionKeys.APP_DRAWER -> "App Drawer"
                                 SmartHubSectionKeys.containerIdFrom(tok) != null ->
                                     containersById[SmartHubSectionKeys.containerIdFrom(tok)]?.title ?: "Container"
                                 SmartHubSectionKeys.widgetIdFrom(tok) != null ->
@@ -847,6 +861,7 @@ fun NotificationCardHubConfigDialog(
                         showHeaderOv = null
                         showWcOv = null
                         pinWcOv = null
+                        showAppDrawerOv = null
                         hideBgOv = null
                         searchPosOv = null
                         useCustomContainers = false
@@ -879,6 +894,7 @@ fun NotificationCardHubConfigDialog(
                                 showHeaderOv,
                                 showWcOv,
                                 pinWcOv,
+                                showAppDrawerOv,
                                 hideBgOv,
                                 searchPosOv,
                                 if (useCustomContainers) selectedContainerIds else null,

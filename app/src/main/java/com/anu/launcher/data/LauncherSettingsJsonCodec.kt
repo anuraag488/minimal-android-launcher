@@ -168,6 +168,14 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         lockLayoutEditing = settingsObj?.optBoolean("lockLayoutEditing", false) ?: false,
         showNotificationsInNotificationCard = settingsObj?.optBoolean("showNotificationsInNotificationCard", true) ?: true,
         showWeatherCalendarCard = settingsObj?.optBoolean("showWeatherCalendarCard", true) ?: true,
+        showAppDrawerInSmartHub = settingsObj?.optBoolean("showAppDrawerInSmartHub", false) ?: false,
+        smartHubAppDrawerHeightDp = (
+            settingsObj?.optInt("smartHubAppDrawerHeightDp", NotificationWidgetConfig.DEFAULT_SMART_HUB_DRAWER_HEIGHT_DP)
+                ?: NotificationWidgetConfig.DEFAULT_SMART_HUB_DRAWER_HEIGHT_DP
+            ).coerceIn(
+            NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
+            NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
+        ),
         pinWeatherCalendarInNotificationCard = settingsObj?.optBoolean("pinWeatherCalendarInNotificationCard", false) ?: false,
         showNotificationBadges = settingsObj?.optBoolean("showNotificationBadges", true) ?: true,
         openNotificationDialogOnAppTap = settingsObj?.optBoolean("openNotificationDialogOnAppTap", false) ?: false,
@@ -566,6 +574,8 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("lockLayoutEditing", settings.lockLayoutEditing)
         put("showNotificationsInNotificationCard", settings.showNotificationsInNotificationCard)
         put("showWeatherCalendarCard", settings.showWeatherCalendarCard)
+        put("showAppDrawerInSmartHub", settings.showAppDrawerInSmartHub)
+        put("smartHubAppDrawerHeightDp", settings.smartHubAppDrawerHeightDp)
         put("pinWeatherCalendarInNotificationCard", settings.pinWeatherCalendarInNotificationCard)
         put("showNotificationBadges", settings.showNotificationBadges)
         put("openNotificationDialogOnAppTap", settings.openNotificationDialogOnAppTap)

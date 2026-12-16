@@ -248,6 +248,9 @@ internal fun parseHomeItemsJson(
                         }
                     }.distinct()
                 } else null
+                val showAppDrawerOv = if (obj.has("showAppDrawerOverride") && !obj.isNull("showAppDrawerOverride")) {
+                    obj.optBoolean("showAppDrawerOverride")
+                } else null
                 placed.add(
                     HomeItem.NotificationCard(
                         id = id,
@@ -265,6 +268,75 @@ internal fun parseHomeItemsJson(
                         enabledContainerIdsOverride = containerIdsOv,
                         enabledHubWidgetIdsOverride = hubWidgetIdsOv,
                         sectionOrderOverride = sectionOrderOv,
+                        notificationIncludePackagesOverride = includePkgsOv,
+                        notificationExcludePackagesOverride = excludePkgsOv,
+                        showAppDrawerOverride = showAppDrawerOv
+                    )
+                )
+            }
+            "weather_calendar_widget" -> {
+                val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
+                val rowSpan = obj.optInt("rowSpan", 3).coerceIn(2, subRows)
+                val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
+                val showWeatherOv = if (obj.has("showWeatherOverride") && !obj.isNull("showWeatherOverride")) {
+                    obj.optBoolean("showWeatherOverride")
+                } else null
+                val showCalendarOv = if (obj.has("showCalendarOverride") && !obj.isNull("showCalendarOverride")) {
+                    obj.optBoolean("showCalendarOverride")
+                } else null
+                placed.add(
+                    HomeItem.WeatherCalendarWidget(
+                        id = id,
+                        col = rect.col,
+                        row = rect.row,
+                        colSpan = rect.colSpan,
+                        rowSpan = rect.rowSpan,
+                        showWeatherOverride = showWeatherOv,
+                        showCalendarOverride = showCalendarOv
+                    )
+                )
+            }
+            "notifications_widget" -> {
+                val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
+                val rowSpan = obj.optInt("rowSpan", 2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, subRows)
+                val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
+                val showHeaderOv = if (obj.has("showCardHeaderOverride") && !obj.isNull("showCardHeaderOverride")) {
+                    obj.optBoolean("showCardHeaderOverride")
+                } else null
+                val hideBgOv = if (obj.has("hideCardBackgroundOverride") && !obj.isNull("hideCardBackgroundOverride")) {
+                    obj.optBoolean("hideCardBackgroundOverride")
+                } else null
+                val includePkgsOv = if (obj.has("notificationIncludePackagesOverride") && !obj.isNull("notificationIncludePackagesOverride")) {
+                    val arrInc = obj.optJSONArray("notificationIncludePackagesOverride")
+                    buildList {
+                        if (arrInc != null) {
+                            for (k in 0 until arrInc.length()) {
+                                val pkg = arrInc.optString(k)
+                                if (pkg.isNotBlank()) add(pkg)
+                            }
+                        }
+                    }.distinct()
+                } else null
+                val excludePkgsOv = if (obj.has("notificationExcludePackagesOverride") && !obj.isNull("notificationExcludePackagesOverride")) {
+                    val arrExc = obj.optJSONArray("notificationExcludePackagesOverride")
+                    buildList {
+                        if (arrExc != null) {
+                            for (k in 0 until arrExc.length()) {
+                                val pkg = arrExc.optString(k)
+                                if (pkg.isNotBlank()) add(pkg)
+                            }
+                        }
+                    }.distinct()
+                } else null
+                placed.add(
+                    HomeItem.NotificationsWidget(
+                        id = id,
+                        col = rect.col,
+                        row = rect.row,
+                        colSpan = rect.colSpan,
+                        rowSpan = rect.rowSpan,
+                        showCardHeaderOverride = showHeaderOv,
+                        hideCardBackgroundOverride = hideBgOv,
                         notificationIncludePackagesOverride = includePkgsOv,
                         notificationExcludePackagesOverride = excludePkgsOv
                     )
@@ -371,6 +443,23 @@ internal fun homePagesToJson(
                     if (item.enabledContainerIdsOverride != null) obj.put("enabledContainerIdsOverride", JSONArray(item.enabledContainerIdsOverride))
                     if (item.enabledHubWidgetIdsOverride != null) obj.put("enabledHubWidgetIdsOverride", JSONArray(item.enabledHubWidgetIdsOverride))
                     if (item.sectionOrderOverride != null) obj.put("sectionOrderOverride", JSONArray(item.sectionOrderOverride))
+                    if (item.notificationIncludePackagesOverride != null) obj.put("notificationIncludePackagesOverride", JSONArray(item.notificationIncludePackagesOverride))
+                    if (item.notificationExcludePackagesOverride != null) obj.put("notificationExcludePackagesOverride", JSONArray(item.notificationExcludePackagesOverride))
+                    if (item.showAppDrawerOverride != null) obj.put("showAppDrawerOverride", item.showAppDrawerOverride)
+                }
+                is HomeItem.WeatherCalendarWidget -> {
+                    obj.put("type", "weather_calendar_widget")
+                    obj.put("colSpan", item.colSpan)
+                    obj.put("rowSpan", item.rowSpan)
+                    if (item.showWeatherOverride != null) obj.put("showWeatherOverride", item.showWeatherOverride)
+                    if (item.showCalendarOverride != null) obj.put("showCalendarOverride", item.showCalendarOverride)
+                }
+                is HomeItem.NotificationsWidget -> {
+                    obj.put("type", "notifications_widget")
+                    obj.put("colSpan", item.colSpan)
+                    obj.put("rowSpan", item.rowSpan)
+                    if (item.showCardHeaderOverride != null) obj.put("showCardHeaderOverride", item.showCardHeaderOverride)
+                    if (item.hideCardBackgroundOverride != null) obj.put("hideCardBackgroundOverride", item.hideCardBackgroundOverride)
                     if (item.notificationIncludePackagesOverride != null) obj.put("notificationIncludePackagesOverride", JSONArray(item.notificationIncludePackagesOverride))
                     if (item.notificationExcludePackagesOverride != null) obj.put("notificationExcludePackagesOverride", JSONArray(item.notificationExcludePackagesOverride))
                 }

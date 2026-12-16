@@ -589,6 +589,8 @@ fun BuiltInNotificationCard(
     val effectivePinNotifications = item.pinNotificationsOverride ?: behavior.pinNotificationsAtTop
     val effectiveShowCardHeader = item.showCardHeaderOverride ?: behavior.showCardHeader
     val effectiveShowWeatherCalendar = item.showWeatherCalendarOverride ?: behavior.showWeatherCalendarCard
+    val effectiveShowAppDrawer = item.showAppDrawerOverride ?: quickHub.launcherState.settings.showAppDrawerInSmartHub
+    val smartHubAppDrawerHeightDp = quickHub.launcherState.settings.smartHubAppDrawerHeightDp
     val effectivePinWeatherCalendar = item.pinWeatherCalendarOverride ?: behavior.pinWeatherCalendarAtTop
     val effectiveHideOuterBackground = item.hideCardBackgroundOverride ?: behavior.hideCardBackground
     val effectiveSearchPosition = item.searchPositionOverride ?: quickHub.searchPosition
@@ -1055,6 +1057,7 @@ fun BuiltInNotificationCard(
             val scrollableSectionTokens = remember(
                 orderedHubSectionTokens,
                 hasTopSections,
+                effectiveShowAppDrawer,
                 pinWeatherCalendar,
                 pinNotificationsAtTop,
                 showNotificationsSection,
@@ -1068,6 +1071,7 @@ fun BuiltInNotificationCard(
                         tok == SmartHubSectionKeys.WEATHER_CALENDAR -> hasTopSections && !pinWeatherCalendar
                         tok == SmartHubSectionKeys.NOTIFICATIONS ->
                             showNotificationsSection && !pinNotificationsAtTop && (showHeaderRow || effectiveExpanded)
+                        tok == SmartHubSectionKeys.APP_DRAWER -> effectiveShowAppDrawer
                         SmartHubSectionKeys.containerIdFrom(tok) != null ->
                             visibleQuickContainersById[SmartHubSectionKeys.containerIdFrom(tok)]?.let { !it.pinnedAtTop } == true
                         SmartHubSectionKeys.widgetIdFrom(tok) != null ->
@@ -1093,6 +1097,7 @@ fun BuiltInNotificationCard(
                     }
                     val emitsItem = when {
                         tok == SmartHubSectionKeys.WEATHER_CALENDAR -> true
+                        tok == SmartHubSectionKeys.APP_DRAWER -> true
                         SmartHubSectionKeys.containerIdFrom(tok) != null ->
                             visibleQuickContainersById[SmartHubSectionKeys.containerIdFrom(tok)] != null
                         SmartHubSectionKeys.widgetIdFrom(tok) != null ->
@@ -1916,6 +1921,19 @@ fun BuiltInNotificationCard(
                                 }
                             }
 
+                            token == SmartHubSectionKeys.APP_DRAWER -> {
+                                item(key = "smart_hub_builtin_app_drawer") {
+                                    SmartHubEmbeddedAppDrawerSection(
+                                        hubCardId = item.id,
+                                        quickHub = quickHub,
+                                        heightDp = smartHubAppDrawerHeightDp,
+                                        cardCornerRadius = innerRadius,
+                                        isResizingHub = isResizing,
+                                        onLongPressSection = { onLongPressSection(SmartHubSectionKeys.APP_DRAWER) }
+                                    )
+                                }
+                            }
+
                             token == SmartHubSectionKeys.NOTIFICATIONS -> {
                                 item(key = "notifications_container_card") {
                                     val activeNotifPalette = LocalLauncherPalette.current
@@ -2129,7 +2147,7 @@ fun BuiltInNotificationCard(
                         }
                     }
                 }
-            } else if (!showNotificationsSection && !hasTopSections && visibleQuickContainersById.isEmpty() && activeHubWidgetsById.isEmpty()) {
+            } else if (!showNotificationsSection && !hasTopSections && !effectiveShowAppDrawer && visibleQuickContainersById.isEmpty() && activeHubWidgetsById.isEmpty()) {
                 val emptyHubShape = RoundedCornerShape(innerRadius)
                 Box(
                     modifier = Modifier
@@ -2285,7 +2303,7 @@ fun BuiltInNotificationCard(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NotificationsSectionHeader(
+internal fun NotificationsSectionHeader(
     count: Int,
     unseenCount: Int = 0,
     onMarkAllSeen: (() -> Unit)? = null,
@@ -2697,7 +2715,7 @@ private data class DynamicClippedRoundedRectShape(
     }
 }
 
-private class NotificationBarOffsetHolder {
+internal class NotificationBarOffsetHolder {
     var coords: LayoutCoordinates? = null
     var rootPos: Offset = Offset.Zero
 }
@@ -2728,7 +2746,7 @@ internal fun resolveSmartHubContentPalette(
 }
 
 @Composable
-private fun Modifier.unifiedNotifContainerSurface(
+internal fun Modifier.unifiedNotifContainerSurface(
     palette: LauncherPalette,
     shape: Shape,
     highlightUnseen: Boolean
@@ -2762,7 +2780,7 @@ private fun Modifier.unifiedNotifContainerSurface(
     )
 
 @Composable
-private fun NotificationSectionColumnContent(
+internal fun NotificationSectionColumnContent(
     cardId: String,
     hasNotificationAccess: Boolean,
     hasTopSections: Boolean,
@@ -3065,7 +3083,7 @@ private fun LazyListScope.notificationSectionItems(
     }
 }
 
-private sealed interface NotificationDisplaySlot {
+internal sealed interface NotificationDisplaySlot {
     val slotKey: String
 
     data class Single(val item: ActiveNotificationItem) : NotificationDisplaySlot {
@@ -3081,7 +3099,7 @@ private sealed interface NotificationDisplaySlot {
     }
 }
 
-private fun buildNotificationDisplaySlots(items: List<ActiveNotificationItem>): List<NotificationDisplaySlot> {
+internal fun buildNotificationDisplaySlots(items: List<ActiveNotificationItem>): List<NotificationDisplaySlot> {
     val result = mutableListOf<NotificationDisplaySlot>()
     val byPkg = LinkedHashMap<String, MutableList<ActiveNotificationItem>>()
     val insertionOrder = mutableListOf<Any>() // ActiveNotificationItem for media, or String packageName for first non-media
@@ -3424,7 +3442,7 @@ private class NotifHubBoundarySwipeTracker {
 }
 
 @Composable
-private fun rememberNotifHubBoundarySwipeConnection(
+internal fun rememberNotifHubBoundarySwipeConnection(
     tracker: NotifHubBoundarySwipeTracker,
     enabled: Boolean,
     dragThresholdPx: Float,

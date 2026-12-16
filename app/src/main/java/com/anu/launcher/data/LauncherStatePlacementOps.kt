@@ -858,6 +858,8 @@ internal fun LauncherStateHolder.removeHomeItemImpl(itemId: String) {
         }
         is HomeItem.AppShortcut,
         is HomeItem.NotificationCard,
+        is HomeItem.WeatherCalendarWidget,
+        is HomeItem.NotificationsWidget,
         is HomeItem.AppDrawerWidget,
         is HomeItem.ContactRef -> {
             update(pruneEmptyPages = true) { current ->
@@ -974,6 +976,48 @@ internal fun LauncherStateHolder.addNotificationCardToHomeImpl(pageIndex: Int) {
     }
 }
 
+internal fun LauncherStateHolder.addWeatherCalendarWidgetToHomeImpl(pageIndex: Int) {
+    update { current ->
+        val defaultRowSpan = 3.coerceIn(2, current.subRows)
+        placeItemWithOverflowPage(
+            current = current,
+            targetPageIndex = pageIndex,
+            colSpan = current.subColumns,
+            rowSpan = defaultRowSpan,
+            preferred = null
+        ) { rect ->
+            HomeItem.WeatherCalendarWidget(
+                id = UUID.randomUUID().toString(),
+                col = rect.col,
+                row = rect.row,
+                colSpan = rect.colSpan,
+                rowSpan = rect.rowSpan
+            )
+        }
+    }
+}
+
+internal fun LauncherStateHolder.addNotificationsWidgetToHomeImpl(pageIndex: Int) {
+    update { current ->
+        val defaultRowSpan = (2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subRows)
+        placeItemWithOverflowPage(
+            current = current,
+            targetPageIndex = pageIndex,
+            colSpan = current.subColumns,
+            rowSpan = defaultRowSpan,
+            preferred = null
+        ) { rect ->
+            HomeItem.NotificationsWidget(
+                id = UUID.randomUUID().toString(),
+                col = rect.col,
+                row = rect.row,
+                colSpan = rect.colSpan,
+                rowSpan = rect.rowSpan
+            )
+        }
+    }
+}
+
 internal fun LauncherStateHolder.addAppDrawerWidgetToHomeImpl(pageIndex: Int) {
     update { current ->
         val defaultRowSpan = (3 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subRows)
@@ -1005,7 +1049,10 @@ internal fun LauncherStateHolder.resizeWidgetRectImpl(itemId: String, targetRect
 
     val (minColSpan, minRowSpan) = when (existing) {
         is HomeItem.Widget -> 1 to 1 // 0.5 x 0.5 cell minimum
-        is HomeItem.NotificationCard, is HomeItem.AppDrawerWidget -> 3 to 2 // 1.5 x 1.0 cell minimum
+        is HomeItem.NotificationCard,
+        is HomeItem.WeatherCalendarWidget,
+        is HomeItem.NotificationsWidget,
+        is HomeItem.AppDrawerWidget -> 3 to 2 // 1.5 x 1.0 cell minimum
         else -> return false
     }
 
@@ -1052,6 +1099,18 @@ internal fun LauncherStateHolder.resizeWidgetRectImpl(itemId: String, targetRect
                                 heightDp = (candidate.rowSpan * 48).coerceIn(90, 560)
                             )
                             item is HomeItem.NotificationCard -> item.copy(
+                                col = candidate.col,
+                                row = candidate.row,
+                                colSpan = candidate.colSpan,
+                                rowSpan = candidate.rowSpan
+                            )
+                            item is HomeItem.WeatherCalendarWidget -> item.copy(
+                                col = candidate.col,
+                                row = candidate.row,
+                                colSpan = candidate.colSpan,
+                                rowSpan = candidate.rowSpan
+                            )
+                            item is HomeItem.NotificationsWidget -> item.copy(
                                 col = candidate.col,
                                 row = candidate.row,
                                 colSpan = candidate.colSpan,

@@ -98,6 +98,8 @@ import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.ui.components.AppIconImage
 import com.anu.launcher.ui.components.BuiltInAppDrawerCard
 import com.anu.launcher.ui.components.BuiltInNotificationCard
+import com.anu.launcher.ui.components.BuiltInNotificationsWidgetCard
+import com.anu.launcher.ui.components.BuiltInWeatherCalendarWidgetCard
 import com.anu.launcher.ui.components.LocalNotifiedAppKeys
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.ContactAvatarIcon
@@ -532,7 +534,7 @@ fun HomeScreen(
                             !isDragActive &&
                             resizingWidgetId == null
                         val notifCardsOnPage = remember(page.items) {
-                            page.items.filterIsInstance<HomeItem.NotificationCard>()
+                            page.items.filter { it is HomeItem.NotificationCard || it is HomeItem.NotificationsWidget }
                         }
                         fun computePushOffsetDp(target: HomeItem): Dp {
                             if (!pushBelowActive || notifCardsOnPage.isEmpty()) return 0.dp
@@ -583,7 +585,7 @@ fun HomeScreen(
                         } else {
                             var maxBottomDp = baseCanvasHeightDp
                             page.items.forEach { itItem ->
-                                val itemBottom = if (itItem is HomeItem.NotificationCard) {
+                                val itemBottom = if (itItem is HomeItem.NotificationCard || itItem is HomeItem.NotificationsWidget) {
                                     val mPx = measuredNotifHeightsPx[itItem.id]?.toFloat() ?: 0f
                                     val hDp = if (mPx > 0f) with(density) { mPx.toDp() } else subCellHeightDp * itItem.rowSpan
                                     subCellHeightDp * itItem.row + hDp
@@ -1015,6 +1017,154 @@ fun HomeScreen(
                                                 onRequestCalendarPermission = onRequestCalendarPermission,
                                                 onOpenCalendarEvent = onOpenCalendarEvent,
                                                 onOpenCalendarApp = onOpenCalendarApp,
+                                                onRequestNotificationAccess = onRequestNotificationAccess,
+                                                onOpenNotification = onOpenNotification,
+                                                onTriggerAction = onTriggerNotificationAction,
+                                                onSendDirectReply = onSendDirectReply,
+                                                onDismissNotification = onDismissNotification,
+                                                onCreateRuleFromNotification = onCreateRuleFromNotification,
+                                                onClearAllClearable = onClearAllClearableNotifications,
+                                                onLongPressCard = { guardedOnLongPressWidget(item.id) },
+                                                onFinishResize = onFinishResizeWidget,
+                                                onResizeRect = { newRect ->
+                                                    onResizeWidgetRect(item.id, newRect)
+                                                },
+                                                onStartDrag = { payload, startPos ->
+                                                    onStartHomeDrag(payload, startPos)
+                                                },
+                                                onDragDelta = onHomeDragDelta,
+                                                onEndDrag = { onEndHomeDrag(false) },
+                                                onCancelDrag = onCancelHomeDrag,
+                                                modifier = Modifier
+                                                    .onSizeChanged { sz ->
+                                                        if (useDynamic && sz.height > 0 && measuredNotifHeightsPx[item.id] != sz.height) {
+                                                            measuredNotifHeightsPx[item.id] = sz.height
+                                                        }
+                                                    }
+                                                    .onPlaced { coords ->
+                                                        val h = coords.size.height
+                                                        if (useDynamic && h > 0 && measuredNotifHeightsPx[item.id] != h) {
+                                                            measuredNotifHeightsPx[item.id] = h
+                                                        }
+                                                    }
+                                            )
+                                        }
+                                    }
+
+                                    is HomeItem.WeatherCalendarWidget -> {
+                                        val isWcResizing = resizingWidgetId == item.id
+                                        DisposableEffect(pageIndex, item.id) {
+                                            onDispose { onUnregisterTileBounds(pageIndex, item.id) }
+                                        }
+                                        Box(
+                                            modifier = itemModifier
+                                                .zIndex(if (isWcResizing) 10f else 0f)
+                                                .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
+                                                .onGloballyPositioned { coords ->
+                                                    onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
+                                                }
+                                        ) {
+                                            BuiltInWeatherCalendarWidgetCard(
+                                                item = item,
+                                                pageIndex = pageIndex,
+                                                showWeather = state.settings.showWeatherInNotificationCard,
+                                                weatherState = weatherState,
+                                                showCalendar = state.settings.showCalendarInNotificationCard,
+                                                hasCalendarPermission = hasCalendarPermission,
+                                                upcomingEvents = upcomingCalendarEvents,
+                                                isResizing = isWcResizing,
+                                                cornerRadiusDp = state.settings.notificationCornerRadiusDp,
+                                                outerPaddingDp = state.settings.widgetPaddingDp,
+                                                maxSubColumns = state.subColumns,
+                                                maxSubRows = canvasSubRows,
+                                                subCellWidthPx = subCellWidthPx,
+                                                subCellHeightPx = subCellHeightPx,
+                                                onRefreshWeather = onRefreshWeather,
+                                                onConfigureWeather = onConfigureWeather,
+                                                onRequestLocationPermission = onRequestLocationPermission,
+                                                onOpenWeatherDetails = onOpenWeatherDetails,
+                                                onRequestCalendarPermission = onRequestCalendarPermission,
+                                                onOpenCalendarEvent = onOpenCalendarEvent,
+                                                onOpenCalendarApp = onOpenCalendarApp,
+                                                onLongPressCard = { guardedOnLongPressWidget(item.id) },
+                                                onFinishResize = onFinishResizeWidget,
+                                                onResizeRect = { newRect ->
+                                                    onResizeWidgetRect(item.id, newRect)
+                                                },
+                                                onStartDrag = { payload, startPos ->
+                                                    onStartHomeDrag(payload, startPos)
+                                                },
+                                                onDragDelta = onHomeDragDelta,
+                                                onEndDrag = { onEndHomeDrag(false) },
+                                                onCancelDrag = onCancelHomeDrag
+                                            )
+                                        }
+                                    }
+
+                                    is HomeItem.NotificationsWidget -> {
+                                        val isCardResizing = resizingWidgetId == item.id
+                                        val useDynamic = state.settings.notificationDynamicHeight && !isCardResizing
+                                        val isAutoMaxHeight = state.settings.notificationMaxHeightDp <= NotificationWidgetConfig.MAX_HEIGHT_AUTO
+                                        val canExpandVertically = page.verticalScrollEnabled || state.settings.notificationPushContentBelow
+                                        val pageMaxHeightDp = subCellHeightDp * state.pageMaxSubRows(page)
+                                        val availableBelowDp = if (canExpandVertically) {
+                                            if (isAutoMaxHeight) {
+                                                maxOf(baseCanvasHeightDp, pageMaxHeightDp, 2400.dp)
+                                            } else {
+                                                state.settings.notificationMaxHeightDp.dp
+                                            }
+                                        } else {
+                                            (baseCanvasHeightDp - (subCellHeightDp * item.row)).coerceAtLeast(120.dp)
+                                        }
+                                        val effectiveMaxHeightDp = if (isAutoMaxHeight) {
+                                            availableBelowDp
+                                        } else {
+                                            minOf(state.settings.notificationMaxHeightDp.dp, availableBelowDp)
+                                        }
+                                        val allowUnboundedDynamic = useDynamic && canExpandVertically
+                                        val cardContainerModifier = if (useDynamic) {
+                                            Modifier
+                                                .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row + animatedPushDp)
+                                                .width(subCellWidthDp * item.colSpan)
+                                                .wrapContentHeight(
+                                                    align = Alignment.Top,
+                                                    unbounded = allowUnboundedDynamic
+                                                )
+                                        } else {
+                                            itemModifier
+                                        }
+                                        DisposableEffect(item.id) {
+                                            onDispose { measuredNotifHeightsPx.remove(item.id) }
+                                        }
+                                        DisposableEffect(pageIndex, item.id) {
+                                            onDispose { onUnregisterTileBounds(pageIndex, item.id) }
+                                        }
+                                        Box(
+                                            modifier = cardContainerModifier
+                                                .zIndex(if (isCardResizing) 10f else 0f)
+                                                .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
+                                                .onGloballyPositioned { coords ->
+                                                    onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
+                                                }
+                                        ) {
+                                            BuiltInNotificationsWidgetCard(
+                                                item = item,
+                                                pageIndex = pageIndex,
+                                                notifications = notifications,
+                                                hiddenOngoingCount = hiddenOngoingCount,
+                                                hasNotificationAccess = hasNotificationAccess,
+                                                isResizing = isCardResizing,
+                                                isOnScrollableHomePage = effectiveVerticalScroll,
+                                                dynamicHeight = state.settings.notificationDynamicHeight,
+                                                maxHeightDp = effectiveMaxHeightDp,
+                                                showCloseButton = state.settings.showNotificationCloseButton,
+                                                closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
+                                                cornerRadiusDp = state.settings.notificationCornerRadiusDp,
+                                                outerPaddingDp = state.settings.widgetPaddingDp,
+                                                maxSubColumns = state.subColumns,
+                                                maxSubRows = canvasSubRows,
+                                                subCellWidthPx = subCellWidthPx,
+                                                subCellHeightPx = subCellHeightPx,
                                                 onRequestNotificationAccess = onRequestNotificationAccess,
                                                 onOpenNotification = onOpenNotification,
                                                 onTriggerAction = onTriggerNotificationAction,
