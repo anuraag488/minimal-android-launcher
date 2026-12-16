@@ -416,7 +416,8 @@ internal fun LauncherStateHolder.updateFolderContentsImpl(
         } else {
             cur.customItemOrder
         }
-        current.copy(
+        val removedShortcutIds = cur.shortcutIds.filterNot { it in cleanShortcuts }
+        val updated = current.copy(
             folders = current.folders + (
                 folderId to cur.copy(
                     appKeys = cleanApps,
@@ -427,6 +428,7 @@ internal fun LauncherStateHolder.updateFolderContentsImpl(
                 )
             )
         )
+        pruneOrphanShortcutStats(updated, removedShortcutIds)
     }
 }
 

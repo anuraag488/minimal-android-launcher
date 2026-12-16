@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -444,11 +443,6 @@ internal fun resolveNotificationBorderColor(
     val adjustedArgb = AndroidColor.HSVToColor(hsv)
     val alpha = if (isMedia) 0.82f else 0.72f
     return Color(adjustedArgb).copy(alpha = alpha)
-}
-
-internal class NotificationBarOffsetHolder {
-    var coords: LayoutCoordinates? = null
-    var rootPos: Offset = Offset.Zero
 }
 
 /**

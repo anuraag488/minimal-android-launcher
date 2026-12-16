@@ -132,7 +132,8 @@ internal fun LauncherRoot(
     resumeTick: Int,
     themeConfigTick: Int = 0,
     isActivityStarted: Boolean,
-    permissionTick: Int
+    permissionTick: Int,
+    homeButtonPressTick: Int = 0
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -181,6 +182,12 @@ internal fun LauncherRoot(
     }
 
     val pendingLegacyPinRequest by LegacyPinShortcutHub.pendingRequest.collectAsState()
+    val legacyPersistVersion by LegacyPinShortcutHub.backgroundPersistVersion.collectAsState()
+    LaunchedEffect(legacyPersistVersion) {
+        if (legacyPersistVersion > 0) {
+            stateHolder.reloadFromStorage()
+        }
+    }
     val activeNotifications by NotificationHub.notifications.collectAsState()
     LaunchedEffect(activeNotifications) {
         NotificationSnoozeStore.ensureLoadedAsync(context)
@@ -293,6 +300,45 @@ internal fun LauncherRoot(
 
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(homeButtonPressTick) {
+        if (homeButtonPressTick <= 0) return@LaunchedEffect
+        val hadOverlay = ui.isDrawerOpen ||
+            ui.openFolderTarget != null ||
+            ui.isPagesOverviewOpen ||
+            ui.activePopupWidgetShortcutId != null ||
+            ui.resizingWidgetId != null ||
+            ui.editingSmartHubWidgetId != null ||
+            ui.activeWidgetAzPadOverlay != null ||
+            ui.appMenuTarget != null ||
+            ui.folderOptionsTarget != null ||
+            ui.shortcutMenuTarget != null ||
+            ui.contactMenuTarget != null ||
+            ui.widgetMenuTargetId != null ||
+            ui.canvasWidgetMenuTarget != null ||
+            ui.isHomeMenuOpen ||
+            ui.isSettingsOpen
+        ui.dismissImmediateOverlays()
+        ui.openFolderTarget = null
+        ui.isPagesOverviewOpen = false
+        ui.activePopupWidgetShortcutId = null
+        ui.resizingWidgetId = null
+        ui.editingSmartHubWidgetId = null
+        ui.activeWidgetAzPadOverlay = null
+        ui.isHomeMenuOpen = false
+        ui.isSettingsOpen = false
+        ui.initialSettingsSection = null
+        if (ui.isDrawerOpen) {
+            ui.isDrawerOpen = false
+            ui.drawerAutoFocusSearch = false
+            ui.drawerSearchQuery = ""
+        }
+        keyboardController?.hide()
+        focusManager.clearFocus()
+        if (!hadOverlay && pagerState.currentPage != launcherState.safePrimaryPageIndex) {
+            pagerState.animateScrollToPage(launcherState.safePrimaryPageIndex)
+        }
+    }
 
     LaunchedEffect(pagerState.currentPage) {
         ui.activeWidgetAzPadOverlay = null
@@ -917,6 +963,7 @@ internal fun LauncherRoot(
                 ui.openFolderTarget = null
                 ui.isDrawerOpen = false
                 ui.drawerAutoFocusSearch = false
+                ui.drawerSearchQuery = ""
                 ui.activePopupWidgetShortcutId = sc.id
             }
             action != null -> executeLauncherAction(action)
@@ -924,6 +971,7 @@ internal fun LauncherRoot(
                 ui.openFolderTarget = null
                 ui.isDrawerOpen = false
                 ui.drawerAutoFocusSearch = false
+                ui.drawerSearchQuery = ""
                 ui.isNotificationHistoryOpen = true
             }
             else -> callbacks.onLaunchPinnedShortcut(sc)
@@ -986,11 +1034,11 @@ internal fun LauncherRoot(
             onBackupLayout = requestBackupLayout,
             onRestoreLayout = callbacks.onRestoreLayout,
             onRequestContactsPermission = callbacks.onRequestContactsPermission,
-            onLaunchApp = { app, _ ->
+            onLaunchApp = { app ->
                 latestLaunchOrPreviewApp(app)
             },
-            onLaunchPinnedShortcut = { sc, _ -> executePinnedShortcut(sc) },
-            onLaunchAvailableShortcut = { item, _ ->
+            onLaunchPinnedShortcut = { sc -> executePinnedShortcut(sc) },
+            onLaunchAvailableShortcut = { item ->
                 val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
                 stateHolder.recordAppShortcutLaunch(cached)
                 if (!AppRepository.launchShortcutInfo(context, item.shortcutInfo)) {
@@ -998,16 +1046,16 @@ internal fun LauncherRoot(
                 }
             },
             onPinAvailableShortcut = { item -> ui.pendingPinSearchShortcut = item },
-            onOpenContact = { contact, _ ->
+            onOpenContact = { contact ->
                 stateHolder.recordContactInteraction(contact)
                 callbacks.onOpenContact(contact)
             },
-            onDialContact = { contact, _ ->
+            onDialContact = { contact ->
                 stateHolder.recordContactInteraction(contact)
                 val phone = contact.primaryPhone
                 if (phone.isNullOrBlank()) callbacks.onOpenContact(contact) else callbacks.onDialContact(phone)
             },
-            onMessageContact = { contact, _ ->
+            onMessageContact = { contact ->
                 stateHolder.recordContactInteraction(contact)
                 val phone = contact.primaryPhone
                 if (phone.isNullOrBlank()) callbacks.onOpenContact(contact) else callbacks.onMessageContact(phone)
@@ -1025,7 +1073,7 @@ internal fun LauncherRoot(
                     recentSearchItemId = recentId
                 )
             },
-            onFolderClick = { folder, _ ->
+            onFolderClick = { folder ->
                 stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
                 val anchor = ui.drawerTileBounds["folder:${folder.id}"] ?: ui.drawerTileBounds["recent_folder:${folder.id}"]
                 ui.openFolderTarget = FolderContextTarget(
@@ -1410,9 +1458,7 @@ internal fun LauncherRoot(
                 }
             },
             onDeleteSmartHubWidgetSlot = { containerId, slotId ->
-                if (ui.editingSmartHubWidgetId == "$containerId:$slotId" ||
-                    ui.editingSmartHubWidgetId == "$containerId:slot:$slotId"
-                ) {
+                if (ui.editingSmartHubWidgetId == "$containerId:slot:$slotId") {
                     ui.editingSmartHubWidgetId = null
                 }
                 stateHolder.deleteSmartHubWidgetSlot(containerId, slotId)
@@ -1493,15 +1539,23 @@ internal fun LauncherRoot(
                 }
             },
             onLongPressCanvasWidget = { containerId, slotId, anchor ->
-                ui.canvasWidgetMenuTarget = CanvasWidgetMenuTarget(
-                    containerId = containerId,
-                    slotId = slotId,
-                    anchorRect = anchor
-                )
+                if (stateHolder.state.settings.lockLayoutEditing) {
+                    callbacks.onShowToast("Layout editing is locked")
+                } else {
+                    ui.canvasWidgetMenuTarget = CanvasWidgetMenuTarget(
+                        containerId = containerId,
+                        slotId = slotId,
+                        anchorRect = anchor
+                    )
+                }
             },
             onLongPressSmartHubContainer = { cardId, sectionToken ->
-                ui.widgetMenuSmartHubContainerToken = sectionToken
-                ui.widgetMenuTargetId = cardId
+                if (stateHolder.state.settings.lockLayoutEditing) {
+                    callbacks.onShowToast("Layout editing is locked")
+                } else {
+                    ui.widgetMenuSmartHubContainerToken = sectionToken
+                    ui.widgetMenuTargetId = cardId
+                }
             }
         )
     }

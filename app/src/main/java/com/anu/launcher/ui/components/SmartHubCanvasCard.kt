@@ -71,6 +71,11 @@ import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlin.math.roundToInt
 
+private class CanvasItemBoundsHolder {
+    var bounds: Rect? = null
+    var coords: LayoutCoordinates? = null
+}
+
 private data class CanvasDragState(
     val isWidget: Boolean,
     val itemId: String,
@@ -114,22 +119,19 @@ internal fun SmartHubCanvasCard(
     val density = LocalDensity.current
     val isLauncherStarted = LocalIsLauncherStarted.current
     val settings = bridge.launcherState.settings
+    val isEditLocked = settings.lockLayoutEditing
 
     var expanded by remember(hubWidget.id, hubWidget.autoCollapse, hubWidget.showHeader) {
         mutableStateOf(!(hubWidget.autoCollapse && hubWidget.showHeader))
     }
 
     val canvasEditPrefix = "${hubWidget.id}:"
-    val isCanvasEditing = editingSlotToken != null &&
+    val isCanvasEditing = !isEditLocked && editingSlotToken != null &&
         (editingSlotToken == "canvas:${hubWidget.id}" || editingSlotToken.startsWith(canvasEditPrefix))
 
     val selectedWidgetId = editingSlotToken
         ?.takeIf { it.startsWith("${hubWidget.id}:slot:") }
         ?.removePrefix("${hubWidget.id}:slot:")
-        ?: editingSlotToken
-            ?.takeIf { it.startsWith(canvasEditPrefix) && !it.startsWith("${hubWidget.id}:icon:") }
-            ?.removePrefix(canvasEditPrefix)
-            ?.takeIf { sid -> hubWidget.slots.any { it.id == sid } }
 
     val selectedIconId = editingSlotToken
         ?.takeIf { it.startsWith("${hubWidget.id}:icon:") }
@@ -235,25 +237,27 @@ internal fun SmartHubCanvasCard(
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = {
-                        if (isCanvasEditing) {
-                            onSetEditingSlotToken(null)
-                        } else {
-                            expanded = true
-                            onSetEditingSlotToken("canvas:${hubWidget.id}")
-                        }
-                    },
-                    modifier = Modifier.size(24.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(if (isCanvasEditing) R.drawable.ic_check else R.drawable.ic_edit),
-                        contentDescription = if (isCanvasEditing) "Done editing canvas" else "Edit canvas",
-                        tint = if (isCanvasEditing) palette.primary else palette.textMuted,
-                        modifier = Modifier.size(14.dp)
-                    )
+                if (!isEditLocked) {
+                    IconButton(
+                        onClick = {
+                            if (isCanvasEditing) {
+                                onSetEditingSlotToken(null)
+                            } else {
+                                expanded = true
+                                onSetEditingSlotToken("canvas:${hubWidget.id}")
+                            }
+                        },
+                        modifier = Modifier.size(24.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(if (isCanvasEditing) R.drawable.ic_check else R.drawable.ic_edit),
+                            contentDescription = if (isCanvasEditing) "Done editing canvas" else "Edit canvas",
+                            tint = if (isCanvasEditing) palette.primary else palette.textMuted,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(2.dp))
                 }
-                Spacer(modifier = Modifier.width(2.dp))
                 Icon(
                     painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
                     contentDescription = if (expanded) "Collapse canvas" else "Expand canvas",
@@ -471,9 +475,11 @@ internal fun SmartHubCanvasCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textMuted
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SubGridNudgePill(label = "+ Add Widget", highlighted = true, onClick = onAddWidgetToContainer)
-                    SubGridNudgePill(label = "+ Add Icons", highlighted = true, onClick = onAddIconsToCanvas)
+                if (!isEditLocked) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SubGridNudgePill(label = "+ Add Widget", highlighted = true, onClick = onAddWidgetToContainer)
+                        SubGridNudgePill(label = "+ Add Icons", highlighted = true, onClick = onAddIconsToCanvas)
+                    }
                 }
             }
         } else {
@@ -577,8 +583,7 @@ internal fun SmartHubCanvasCard(
                         val yPx = (slot.row * subCellHeightPx).roundToInt()
                         val wDp = subCellWidthDp * slot.colSpan
                         val hDp = subCellHeightDp * slot.rowSpan
-                        var slotBounds by remember(slot.id) { mutableStateOf<Rect?>(null) }
-                        var slotCoords by remember(slot.id) { mutableStateOf<LayoutCoordinates?>(null) }
+                        val slotPosHolder = remember(slot.id) { CanvasItemBoundsHolder() }
 
                         Box(
                             modifier = Modifier
@@ -586,8 +591,8 @@ internal fun SmartHubCanvasCard(
                                 .width(wDp)
                                 .height(hDp)
                                 .onGloballyPositioned { coords ->
-                                    slotCoords = coords
-                                    slotBounds = coords.boundsInRoot()
+                                    slotPosHolder.coords = coords
+                                    slotPosHolder.bounds = coords.boundsInRoot()
                                 }
                                 .zIndex(when {
                                     isThisDragging -> 6f
@@ -636,7 +641,7 @@ internal fun SmartHubCanvasCard(
                                                 if (isCanvasEditing) {
                                                     onSetEditingSlotToken("${hubWidget.id}:slot:${slot.id}")
                                                 } else {
-                                                    onLongPressWidget(slot.id, slotBounds)
+                                                    onLongPressWidget(slot.id, slotPosHolder.bounds)
                                                 }
                                             }
                                         )
@@ -668,7 +673,7 @@ internal fun SmartHubCanvasCard(
                                         isDark = palette.isDark,
                                         suppressLongPress = { isCanvasEditing },
                                         onLongPress = {
-                                            onLongPressWidget(slot.id, slotBounds)
+                                            onLongPressWidget(slot.id, slotPosHolder.bounds)
                                         }
                                     )
                                 }
@@ -697,7 +702,7 @@ internal fun SmartHubCanvasCard(
                                                         ?: return@detectDragGestures
                                                     startRect = cur.gridRect()
                                                     acc = Offset.Zero
-                                                    val coords = slotCoords?.takeIf { it.isAttached }
+                                                    val coords = slotPosHolder.coords?.takeIf { it.isAttached }
                                                     if (coords != null) {
                                                         startRoot = coords.localToRoot(localOffset)
                                                         hasRootAnchor = true
@@ -717,7 +722,7 @@ internal fun SmartHubCanvasCard(
                                                 },
                                                 onDrag = { change, dragAmount ->
                                                     change.consume()
-                                                    val coords = slotCoords?.takeIf { it.isAttached }
+                                                    val coords = slotPosHolder.coords?.takeIf { it.isAttached }
                                                     acc = if (hasRootAnchor && coords != null) {
                                                         coords.localToRoot(change.position) - startRoot
                                                     } else {
@@ -792,8 +797,7 @@ internal fun SmartHubCanvasCard(
                             val minSideDp = minOf(wDp, hDp)
                             val iconSizeDp = ((minSideDp - 24.dp).coerceIn(26.dp, 50.dp) * (settings.iconSizePercent / 100f))
                                 .coerceIn(24.dp, (minSideDp - 18.dp).coerceAtLeast(24.dp))
-                            var tileBounds by remember(iconItem.id) { mutableStateOf<Rect?>(null) }
-                            var iconCoords by remember(iconItem.id) { mutableStateOf<LayoutCoordinates?>(null) }
+                            val iconPosHolder = remember(iconItem.id) { CanvasItemBoundsHolder() }
 
                             Box(
                                 modifier = Modifier
@@ -801,8 +805,8 @@ internal fun SmartHubCanvasCard(
                                     .width(wDp)
                                     .height(hDp)
                                     .onGloballyPositioned { coords ->
-                                        iconCoords = coords
-                                        tileBounds = coords.boundsInRoot()
+                                        iconPosHolder.coords = coords
+                                        iconPosHolder.bounds = coords.boundsInRoot()
                                     }
                                     .zIndex(when {
                                         isThisDragging -> 7f
@@ -850,7 +854,7 @@ internal fun SmartHubCanvasCard(
                                                                 ?: return@detectDragGestures
                                                             startRect = cur.gridRect()
                                                             acc = Offset.Zero
-                                                            val coords = iconCoords?.takeIf { it.isAttached }
+                                                            val coords = iconPosHolder.coords?.takeIf { it.isAttached }
                                                             if (coords != null) {
                                                                 startRoot = coords.localToRoot(localOffset)
                                                                 hasRootAnchor = true
@@ -870,7 +874,7 @@ internal fun SmartHubCanvasCard(
                                                         },
                                                         onDrag = { change, dragAmount ->
                                                             change.consume()
-                                                            val coords = iconCoords?.takeIf { it.isAttached }
+                                                            val coords = iconPosHolder.coords?.takeIf { it.isAttached }
                                                             acc = if (hasRootAnchor && coords != null) {
                                                                 coords.localToRoot(change.position) - startRoot
                                                             } else {
@@ -914,11 +918,11 @@ internal fun SmartHubCanvasCard(
                                                     if (hubWidget.autoCollapse && hubWidget.showHeader) {
                                                         expanded = false
                                                     }
-                                                    triggerQuickHubTileClick(resolvedTile, tileBounds, bridge)
+                                                    triggerQuickHubTileClick(resolvedTile, iconPosHolder.bounds, bridge)
                                                 },
                                                 onLongClick = {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    onLongPressIcon(iconItem.id, resolvedTile, tileBounds)
+                                                    onLongPressIcon(iconItem.id, resolvedTile, iconPosHolder.bounds)
                                                 }
                                             )
                                         }

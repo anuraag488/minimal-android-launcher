@@ -157,6 +157,7 @@ object AppRepository {
                         val cached = renderedAppIconCache[appKey]
                         val iconBitmap = if (
                             cached != null &&
+                            cached.bitmap != null &&
                             lastUpdateTime > 0L &&
                             cached.lastUpdateTime == lastUpdateTime &&
                             cached.versionCode == versionCode
@@ -171,7 +172,7 @@ object AppRepository {
                                     normalizeSize = normalizeIconSizes
                                 )
                             }.getOrNull()
-                            if (lastUpdateTime > 0L) {
+                            if (fresh != null && lastUpdateTime > 0L) {
                                 renderedAppIconCache[appKey] = CachedRenderedAppIcon(
                                     lastUpdateTime = lastUpdateTime,
                                     versionCode = versionCode,

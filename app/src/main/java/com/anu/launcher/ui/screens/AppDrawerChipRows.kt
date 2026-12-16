@@ -59,9 +59,10 @@ import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import androidx.compose.runtime.CompositionLocalProvider
 import com.anu.launcher.model.LauncherBuiltinShortcuts
-import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.components.CompactChipTrailingBadges
 import com.anu.launcher.ui.components.LocalIconBadgeAppearance
+import com.anu.launcher.ui.components.aggregateAllNotificationsBadge
+import com.anu.launcher.ui.components.aggregateFolderNotificationBadge
 import com.anu.launcher.ui.components.estimateCompactChipTrailingBadgesWidthDp
 
 private class DrawerChipPositionHolder {
@@ -72,41 +73,16 @@ private class DrawerChipPositionHolder {
 private fun drawerFolderBadgeInfo(
     folder: LauncherFolder,
     state: LauncherState,
-    appsByKey: Map<String, AppInfo>,
     badgesByPackage: Map<String, NotificationBadgeInfo>
-): NotificationBadgeInfo? {
-    val allAppKeys = if (SmartFolders.isSmartFolder(folder.id)) {
-        folder.appKeys
-    } else {
-        state.collectFolderAppKeysRecursive(folder.id)
-    }
-    var total = 0
-    var anyUnseen = false
-    val seenPkgs = HashSet<String>()
-    allAppKeys.forEach { ak ->
-        val pkg = appsByKey[ak]?.packageName ?: return@forEach
-        if (seenPkgs.add(pkg)) {
-            badgesByPackage[pkg]?.let { info ->
-                total += info.count
-                if (info.hasUnseen) anyUnseen = true
-            }
-        }
-    }
-    return if (total > 0) NotificationBadgeInfo(total, anyUnseen) else null
-}
+): NotificationBadgeInfo? = aggregateFolderNotificationBadge(folder, state.folders, badgesByPackage)
 
 private fun drawerShortcutBadgeInfo(
     shortcut: PinnedShortcut,
     badgesByPackage: Map<String, NotificationBadgeInfo>
-): NotificationBadgeInfo? {
-    if (!LauncherBuiltinShortcuts.isAllNotifications(shortcut)) return null
-    var total = 0
-    var anyUnseen = false
-    badgesByPackage.values.forEach { info ->
-        total += info.count
-        if (info.hasUnseen) anyUnseen = true
-    }
-    return if (total > 0) NotificationBadgeInfo(total, anyUnseen) else null
+): NotificationBadgeInfo? = if (LauncherBuiltinShortcuts.isAllNotifications(shortcut)) {
+    aggregateAllNotificationsBadge(badgesByPackage)
+} else {
+    null
 }
 
 internal fun drawerRecentSearchBadgeInfo(
@@ -117,7 +93,7 @@ internal fun drawerRecentSearchBadgeInfo(
 ): NotificationBadgeInfo? = when (recent) {
     is ResolvedRecentSearch.AppItem -> badgesByPackage[recent.app.packageName]
     is ResolvedRecentSearch.ShortcutItem -> drawerShortcutBadgeInfo(recent.shortcut, badgesByPackage)
-    is ResolvedRecentSearch.FolderItem -> drawerFolderBadgeInfo(recent.folder, state, appsByKey, badgesByPackage)
+    is ResolvedRecentSearch.FolderItem -> drawerFolderBadgeInfo(recent.folder, state, badgesByPackage)
     is ResolvedRecentSearch.ContactItem -> null
 }
 
@@ -456,7 +432,7 @@ internal fun LazyGridScope.drawerFolderChipRows(
         env = env,
         labelOf = { it.name },
         extraWidthDpOf = { folder ->
-            val count = drawerFolderBadgeInfo(folder, env.state, env.appsByKey, env.notificationBadgesByPackage)?.count ?: 0
+            val count = drawerFolderBadgeInfo(folder, env.state, env.notificationBadgesByPackage)?.count ?: 0
             estimateCompactChipTrailingBadgesWidthDp(
                 appearance = env.badgeAppearance,
                 chipScale = env.chipMetrics.sizePercent / 100f,
@@ -492,7 +468,7 @@ internal fun LazyGridScope.drawerFolderChipRows(
                         textStyle = chipTextStyle,
                         maxChipWidth = maxChipWidth,
                         isTransparentSurface = isTransparentDrawerSurface,
-                        notificationBadge = drawerFolderBadgeInfo(folder, state, appsByKey, notificationBadgesByPackage),
+                        notificationBadge = drawerFolderBadgeInfo(folder, state, notificationBadgesByPackage),
                         isLinkedBadge = state.isFolderLinked(folder.id),
                         fillLabelWeight = isFixedCols,
                         modifier = cellModifier,

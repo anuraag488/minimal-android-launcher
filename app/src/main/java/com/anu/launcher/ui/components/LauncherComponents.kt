@@ -440,6 +440,56 @@ fun AppIconImage(
 
 val LocalLauncherFolders = compositionLocalOf<Map<String, LauncherFolder>> { emptyMap() }
 
+internal fun aggregateAllNotificationsBadge(
+    badgesByPackage: Map<String, NotificationBadgeInfo>
+): NotificationBadgeInfo? {
+    if (badgesByPackage.isEmpty()) return null
+    var totalCount = 0
+    var anyUnseen = false
+    badgesByPackage.values.forEach { info ->
+        if (info.count > 0) {
+            totalCount += info.count
+            if (info.hasUnseen) anyUnseen = true
+        }
+    }
+    return if (totalCount > 0) NotificationBadgeInfo(totalCount, anyUnseen) else null
+}
+
+internal fun aggregateFolderNotificationBadge(
+    folder: LauncherFolder,
+    allFolders: Map<String, LauncherFolder>,
+    badgesByPackage: Map<String, NotificationBadgeInfo>
+): NotificationBadgeInfo? {
+    if (badgesByPackage.isEmpty()) return null
+    val packages = HashSet<String>()
+    val visited = HashSet<String>()
+    val queue = ArrayDeque<LauncherFolder>()
+    queue.add(folder)
+    visited.add(folder.id)
+    while (queue.isNotEmpty()) {
+        val cur = queue.removeFirst()
+        cur.appKeys.forEach { key ->
+            val pkg = key.substringBefore('/')
+            if (pkg.isNotBlank()) packages.add(pkg)
+        }
+        cur.childFolderIds.forEach { cid ->
+            if (visited.add(cid)) {
+                allFolders[cid]?.let { queue.addLast(it) }
+            }
+        }
+    }
+    var totalCount = 0
+    var anyUnseen = false
+    packages.forEach { pkg ->
+        val info = badgesByPackage[pkg]
+        if (info != null && info.count > 0) {
+            totalCount += info.count
+            if (info.hasUnseen) anyUnseen = true
+        }
+    }
+    return if (totalCount > 0) NotificationBadgeInfo(totalCount, anyUnseen) else null
+}
+
 private sealed interface MiniFolderPreviewItem {
     data class BitmapOrInitial(val bitmap: ImageBitmap?, val label: String) : MiniFolderPreviewItem
     data class NestedFolderBadge(val label: String) : MiniFolderPreviewItem
@@ -471,37 +521,8 @@ fun FolderPreviewIcon(
         folder.childFolderIds,
         allFolders
     ) {
-        if (!showNotificationBadge || notificationBadges.isEmpty()) {
-            null
-        } else {
-            val packages = HashSet<String>()
-            val visited = HashSet<String>()
-            val queue = ArrayDeque<LauncherFolder>()
-            queue.add(folder)
-            visited.add(folder.id)
-            while (queue.isNotEmpty()) {
-                val cur = queue.removeFirst()
-                cur.appKeys.forEach { key ->
-                    val pkg = key.substringBefore('/')
-                    if (pkg.isNotBlank()) packages.add(pkg)
-                }
-                cur.childFolderIds.forEach { cid ->
-                    if (visited.add(cid)) {
-                        allFolders[cid]?.let { queue.addLast(it) }
-                    }
-                }
-            }
-            var totalCount = 0
-            var anyUnseen = false
-            packages.forEach { pkg ->
-                val info = notificationBadges[pkg]
-                if (info != null && info.count > 0) {
-                    totalCount += info.count
-                    if (info.hasUnseen) anyUnseen = true
-                }
-            }
-            if (totalCount > 0) NotificationBadgeInfo(totalCount, anyUnseen) else null
-        }
+        if (!showNotificationBadge) null
+        else aggregateFolderNotificationBadge(folder, allFolders, notificationBadges)
     }
     val previewBitmaps = remember(
         folder.childFolderIds,
@@ -1113,8 +1134,7 @@ fun AllNotificationsShortcutIcon(
         lerp(Color(0xFFF8FAFC), palette.primaryContainer, 0.35f)
     }
     val allBadges = LocalNotificationBadgesByPackage.current
-    val totalCount = remember(allBadges) { allBadges.values.sumOf { it.count } }
-    val anyUnseen = remember(allBadges) { allBadges.values.any { it.hasUnseen } }
+    val allCountBadge = remember(allBadges) { aggregateAllNotificationsBadge(allBadges) }
 
     Box(modifier = modifier.size(size)) {
         Box(
@@ -1133,7 +1153,7 @@ fun AllNotificationsShortcutIcon(
             )
         }
         IconTileCornerBadges(
-            countBadge = if (totalCount > 0) NotificationBadgeInfo(totalCount, anyUnseen) else null,
+            countBadge = allCountBadge,
             isPinned = isPinnedBadge
         )
     }
@@ -1257,17 +1277,22 @@ fun DragFloatingPreview(
 ) {
     val subtitle = when (hoverTarget) {
         is HoverTarget.DrawerApp -> "Drop to create drawer folder"
-        is HoverTarget.HomeApp -> "Drop to create folder"
+        is HoverTarget.HomeApp -> when (payload) {
+            is DragPayload.HomeFolder,
+            is DragPayload.HomePinnedShortcut,
+            is DragPayload.HomeContact -> "Drop to swap"
+            else -> "Drop to create folder"
+        }
         is HoverTarget.DrawerFolder -> {
             val name = folders[hoverTarget.folderId]?.name ?: "folder"
             "Drop to add to $name"
         }
         is HoverTarget.HomeFolder -> {
             val name = folders[hoverTarget.folderId]?.name ?: "folder"
-            if (payload is DragPayload.HomeWidget) {
-                "Drop to place widget in $name"
-            } else {
-                "Drop to add to $name"
+            when (payload) {
+                is DragPayload.HomeFolder -> "Drop to swap"
+                is DragPayload.HomeWidget -> "Drop to place widget in $name"
+                else -> "Drop to add to $name"
             }
         }
         is HoverTarget.HomeGridSlot -> {

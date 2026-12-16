@@ -840,6 +840,18 @@ fun NotificationRuleEditorSheetDialog(
                         value = autoTapQuery,
                         onValueChange = { autoTapQuery = it },
                         label = { Text("Button label contains") },
+                        isError = autoTapQuery.isBlank(),
+                        supportingText = if (autoTapQuery.isBlank()) {
+                            {
+                                Text(
+                                    text = "Enter part of the notification button label to match",
+                                    color = palette.danger,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        } else {
+                            null
+                        },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1021,6 +1033,7 @@ fun NotificationRuleEditorSheetDialog(
                 val hasInvalidRegex = titleRegexError != null || textRegexError != null
                 val canSaveRule = draftRule.hasAnyAction &&
                     !hasInvalidRegex &&
+                    !(actionAutoTap && autoTapQuery.isBlank()) &&
                     !((actionAutoDismiss || actionSnooze) && !draftRule.hasAnyCondition)
                 TextButton(
                     enabled = canSaveRule,

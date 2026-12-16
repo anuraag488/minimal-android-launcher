@@ -1021,13 +1021,13 @@ fun FolderOpenOverlay(
                                             folderWidget = fw,
                                             appWidgetHost = appWidgetHost,
                                             appWidgetManager = appWidgetManager,
-                                            isEditing = editingWidgetId == fw.id,
+                                            isEditing = !isEditLocked && editingWidgetId == fw.id,
                                             paddingDp = when (fw.removePadding) {
                                                 true -> 0
                                                 false -> defaultWidgetPaddingDp.takeIf { it > 0 } ?: LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
                                                 null -> defaultWidgetPaddingDp
                                             },
-                                            onLongPress = { editingWidgetId = fw.id },
+                                            onLongPress = { if (!isEditLocked) editingWidgetId = fw.id },
                                             onFinishEdit = { editingWidgetId = null },
                                             onResizeDeltaDp = { delta ->
                                                 onResizeFolderWidget(fw.id, delta)

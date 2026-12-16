@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,42 +35,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.data.AppRepository
-import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.WeatherUiState
-import com.anu.launcher.model.AvailableAppShortcutItem
-import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.DragPayload
-import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.GridRect
-import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
-import com.anu.launcher.ui.screens.AppDrawerOverlay
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.LocalWallpaperBlurBackdrop
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -137,13 +122,9 @@ fun BuiltInWeatherCalendarWidgetCard(
         )
     }
 
-    val barPosHolder = remember(item.id) { NotificationBarOffsetHolder() }
     val latestItem by rememberUpdatedState(item)
     val latestPage by rememberUpdatedState(pageIndex)
     val latestStartDrag by rememberUpdatedState(onStartDrag)
-    val latestDragDelta by rememberUpdatedState(onDragDelta)
-    val latestEndDrag by rememberUpdatedState(onEndDrag)
-    val latestCancelDrag by rememberUpdatedState(onCancelDrag)
 
     Box(modifier = modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalLauncherPalette provides contentPalette) {
@@ -203,54 +184,7 @@ fun BuiltInWeatherCalendarWidgetCard(
         }
 
         if (isResizing) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(14.dp)
-                    .onGloballyPositioned { coords ->
-                        barPosHolder.coords = coords
-                        barPosHolder.rootPos = coords.positionInRoot()
-                    }
-                    .pointerInput(item.id) {
-                        var lastRootPos = Offset.Zero
-                        detectDragGestures(
-                            onDragStart = { localOffset ->
-                                val cur = latestItem
-                                val startRoot = barPosHolder.coords
-                                    ?.takeIf { it.isAttached }
-                                    ?.localToRoot(localOffset)
-                                    ?: (barPosHolder.rootPos + localOffset)
-                                lastRootPos = startRoot
-                                latestStartDrag(
-                                    DragPayload.HomeWeatherCalendarWidget(
-                                        itemId = cur.id,
-                                        colSpan = cur.colSpan,
-                                        rowSpan = cur.rowSpan,
-                                        sourcePageIndex = latestPage
-                                    ),
-                                    startRoot
-                                )
-                            },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                val curRoot = barPosHolder.coords
-                                    ?.takeIf { it.isAttached }
-                                    ?.localToRoot(change.position)
-                                val rootDelta = if (curRoot != null) {
-                                    val d = curRoot - lastRootPos
-                                    lastRootPos = curRoot
-                                    d
-                                } else {
-                                    dragAmount
-                                }
-                                latestDragDelta(rootDelta)
-                            },
-                            onDragEnd = { latestEndDrag() },
-                            onDragCancel = { latestCancelDrag() }
-                        )
-                    }
-            )
-            WidgetResizeHandlesOverlay(
+            HomeWidgetResizeFrame(
                 itemId = item.id,
                 currentRect = item.gridRect(),
                 minColSpan = 3,
@@ -259,14 +193,23 @@ fun BuiltInWeatherCalendarWidgetCard(
                 maxSubRows = maxSubRows,
                 subCellWidthPx = subCellWidthPx,
                 subCellHeightPx = subCellHeightPx,
-                onResizeRect = onResizeRect
-            )
-            WidgetResizeFloatingDoneChip(
-                spanLabel = "${HomeGridConfig.formatSubSpan(item.colSpan)}×${HomeGridConfig.formatSubSpan(item.rowSpan)}",
-                onFinish = onFinishResize,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 14.dp)
+                onFinishResize = onFinishResize,
+                onResizeRect = onResizeRect,
+                onStartDrag = { startRoot ->
+                    val cur = latestItem
+                    latestStartDrag(
+                        DragPayload.HomeWeatherCalendarWidget(
+                            itemId = cur.id,
+                            colSpan = cur.colSpan,
+                            rowSpan = cur.rowSpan,
+                            sourcePageIndex = latestPage
+                        ),
+                        startRoot
+                    )
+                },
+                onDragDelta = onDragDelta,
+                onEndDrag = onEndDrag,
+                onCancelDrag = onCancelDrag
             )
         }
     }
@@ -478,13 +421,9 @@ fun BuiltInNotificationsWidgetCard(
     }
 
     var menuNotification by remember(item.id) { mutableStateOf<ActiveNotificationItem?>(null) }
-    val barPosHolder = remember(item.id) { NotificationBarOffsetHolder() }
     val latestItem by rememberUpdatedState(item)
     val latestPage by rememberUpdatedState(pageIndex)
     val latestStartDrag by rememberUpdatedState(onStartDrag)
-    val latestDragDelta by rememberUpdatedState(onDragDelta)
-    val latestEndDrag by rememberUpdatedState(onEndDrag)
-    val latestCancelDrag by rememberUpdatedState(onCancelDrag)
 
     val outerSizeModifier = modifier.fillMaxSize()
     val outerPadDpVal = if (isResizing) {
@@ -588,6 +527,7 @@ fun BuiltInNotificationsWidgetCard(
                     }
                     LazyColumn(
                         state = listState,
+                        userScrollEnabled = !isResizing,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
@@ -610,31 +550,34 @@ fun BuiltInNotificationsWidgetCard(
                         verticalArrangement = Arrangement.spacedBy(itemSpacingDp),
                         contentPadding = PaddingValues(bottom = 2.dp)
                     ) {
-                        item(key = "standalone_notif_body") {
-                            NotificationSectionColumnContent(
-                                cardId = item.id,
-                                hasNotificationAccess = hasNotificationAccess,
-                                hasTopSections = false,
-                                containerNotifications = containerNotifications,
-                                hiddenOngoingCount = hiddenOngoingCount,
-                                groupedSlots = groupedSlots,
-                                truncatedCount = truncatedCount,
-                                behavior = effectiveBehavior,
-                                quickHub = quickHub,
-                                showCloseButton = showCloseButton,
-                                closeButtonOnLeft = closeButtonOnLeft,
-                                innerRadius = innerRadius,
-                                itemSpacingDp = itemSpacingDp,
-                                onRequestNotificationAccess = onRequestNotificationAccess,
-                                onOpenNotification = onOpenNotificationWithAutoCollapse,
-                                onTriggerAction = onTriggerAction,
-                                onSendDirectReply = onSendDirectReply,
-                                onDismissNotification = onDismissNotification,
-                                onSelectMenuNotification = { menuNotification = it },
-                                onLongPressCard = onLongPressCard,
-                                embeddedInContainer = !effectiveHideOuterBackground
-                            )
-                        }
+                        notificationSectionItems(
+                            cardId = item.id,
+                            hasNotificationAccess = hasNotificationAccess,
+                            hasTopSections = false,
+                            containerNotifications = containerNotifications,
+                            hiddenOngoingCount = hiddenOngoingCount,
+                            groupedSlots = groupedSlots,
+                            truncatedCount = truncatedCount,
+                            behavior = effectiveBehavior,
+                            quickHub = quickHub,
+                            showCloseButton = showCloseButton,
+                            closeButtonOnLeft = closeButtonOnLeft,
+                            innerRadius = innerRadius,
+                            itemSpacingDp = itemSpacingDp,
+                            onRequestNotificationAccess = onRequestNotificationAccess,
+                            onOpenNotification = onOpenNotificationWithAutoCollapse,
+                            onTriggerAction = onTriggerAction,
+                            onSendDirectReply = onSendDirectReply,
+                            onDismissNotification = onDismissNotification,
+                            onSelectMenuNotification = { menuNotification = it },
+                            onLongPressCard = onLongPressCard,
+                            embeddedInContainer = !effectiveHideOuterBackground,
+                            groupScrollPastTopPx = if (effectiveBehavior.stickyContainerHeaders) {
+                                { slotKey -> lazyItemScrolledPastPx(listState, slotKey) }
+                            } else {
+                                null
+                            }
+                        )
                     }
                 }
             }
@@ -667,54 +610,7 @@ fun BuiltInNotificationsWidgetCard(
         }
 
         if (isResizing) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(14.dp)
-                    .onGloballyPositioned { coords ->
-                        barPosHolder.coords = coords
-                        barPosHolder.rootPos = coords.positionInRoot()
-                    }
-                    .pointerInput(item.id) {
-                        var lastRootPos = Offset.Zero
-                        detectDragGestures(
-                            onDragStart = { localOffset ->
-                                val cur = latestItem
-                                val startRoot = barPosHolder.coords
-                                    ?.takeIf { it.isAttached }
-                                    ?.localToRoot(localOffset)
-                                    ?: (barPosHolder.rootPos + localOffset)
-                                lastRootPos = startRoot
-                                latestStartDrag(
-                                    DragPayload.HomeNotificationsWidget(
-                                        itemId = cur.id,
-                                        colSpan = cur.colSpan,
-                                        rowSpan = cur.rowSpan,
-                                        sourcePageIndex = latestPage
-                                    ),
-                                    startRoot
-                                )
-                            },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                val curRoot = barPosHolder.coords
-                                    ?.takeIf { it.isAttached }
-                                    ?.localToRoot(change.position)
-                                val rootDelta = if (curRoot != null) {
-                                    val d = curRoot - lastRootPos
-                                    lastRootPos = curRoot
-                                    d
-                                } else {
-                                    dragAmount
-                                }
-                                latestDragDelta(rootDelta)
-                            },
-                            onDragEnd = { latestEndDrag() },
-                            onDragCancel = { latestCancelDrag() }
-                        )
-                    }
-            )
-            WidgetResizeHandlesOverlay(
+            HomeWidgetResizeFrame(
                 itemId = item.id,
                 currentRect = item.gridRect(),
                 minColSpan = 3,
@@ -723,14 +619,23 @@ fun BuiltInNotificationsWidgetCard(
                 maxSubRows = maxSubRows,
                 subCellWidthPx = subCellWidthPx,
                 subCellHeightPx = subCellHeightPx,
-                onResizeRect = onResizeRect
-            )
-            WidgetResizeFloatingDoneChip(
-                spanLabel = "${HomeGridConfig.formatSubSpan(item.colSpan)}×${HomeGridConfig.formatSubSpan(item.rowSpan)}",
-                onFinish = onFinishResize,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 14.dp)
+                onFinishResize = onFinishResize,
+                onResizeRect = onResizeRect,
+                onStartDrag = { startRoot ->
+                    val cur = latestItem
+                    latestStartDrag(
+                        DragPayload.HomeNotificationsWidget(
+                            itemId = cur.id,
+                            colSpan = cur.colSpan,
+                            rowSpan = cur.rowSpan,
+                            sourcePageIndex = latestPage
+                        ),
+                        startRoot
+                    )
+                },
+                onDragDelta = onDragDelta,
+                onEndDrag = onEndDrag,
+                onCancelDrag = onCancelDrag
             )
         }
     }
@@ -739,7 +644,6 @@ fun BuiltInNotificationsWidgetCard(
 /**
  * Embedded App Drawer built-in widget section hosted inside a Smart Hub card.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SmartHubEmbeddedAppDrawerSection(
     hubCardId: String,
@@ -749,87 +653,12 @@ internal fun SmartHubEmbeddedAppDrawerSection(
     isResizingHub: Boolean,
     onLongPressSection: () -> Unit
 ) {
-    val context = LocalContext.current
     val palette = LocalLauncherPalette.current
-    val bridge = LocalAppDrawerWidgetHostBridge.current
-    val haptic = LocalHapticFeedback.current
-    val focusManager = LocalFocusManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val state = quickHub.launcherState
-    val widgetId = "hub_drawer_$hubCardId"
-
-    DisposableEffect(widgetId) {
-        onDispose {
-            bridge?.onWidgetSearchFocusChange?.invoke(widgetId, false)
-            bridge?.onUpdateWidgetAzPadOverlay?.invoke(null)
-            bridge?.onUnregisterWidgetScrollController?.invoke(widgetId)
-            bridge?.onUnregisterWidgetSearchOverlayCloser?.invoke(widgetId)
-        }
-    }
-
-    var fallbackSearchQuery by remember(widgetId) { mutableStateOf("") }
-    var fallbackAzLetter by remember(widgetId) { mutableStateOf<String?>(null) }
-    var fallbackFilterMode by remember(widgetId) { mutableStateOf(DrawerFilterMode.ALL) }
-    val widgetSearchQuery = bridge?.getWidgetSearchQuery?.invoke(widgetId) ?: fallbackSearchQuery
-    val widgetAzLetter = bridge?.getWidgetAzLetter?.invoke(widgetId) ?: fallbackAzLetter
-    val widgetFilterMode = bridge?.getWidgetFilterMode?.invoke(widgetId) ?: fallbackFilterMode
-    val setWidgetSearchQuery: (String) -> Unit = { q ->
-        if (bridge != null) bridge.onWidgetSearchQueryChange(widgetId, q) else fallbackSearchQuery = q
-    }
-    val setWidgetAzLetter: (String?) -> Unit = { letter ->
-        if (bridge != null) bridge.onWidgetAzLetterChange(widgetId, letter) else fallbackAzLetter = letter
-    }
-    val selectWidgetFilterMode: (DrawerFilterMode) -> Unit = { mode ->
-        if (bridge != null) bridge.onWidgetSelectFilterMode(widgetId, mode) else fallbackFilterMode = mode
-    }
-
-    var widgetAppShortcuts by remember(widgetId) { mutableStateOf<List<AvailableAppShortcutItem>>(emptyList()) }
-    var widgetContacts by remember(widgetId) { mutableStateOf<List<ContactInfo>>(emptyList()) }
-    val hasContactsPermission = bridge?.hasContactsPermission ?: false
-    val refreshKey = bridge?.refreshKey ?: 0
-
-    LaunchedEffect(
-        widgetSearchQuery,
-        state.settings.iconShape,
-        state.settings.reshapeLegacyIcons,
-        state.settings.normalizeIconSizes,
-        refreshKey
-    ) {
-        val q = widgetSearchQuery.trim()
-        if (q.isEmpty()) {
-            widgetAppShortcuts = emptyList()
-            return@LaunchedEffect
-        }
-        delay(90L)
-        widgetAppShortcuts = AppRepository.searchAppShortcuts(
-            context = context,
-            query = q,
-            iconShape = state.settings.iconShape,
-            reshapeLegacyIcons = state.settings.reshapeLegacyIcons,
-            normalizeIconSizes = state.settings.normalizeIconSizes
-        )
-    }
-
-    LaunchedEffect(widgetSearchQuery, hasContactsPermission, state.settings.iconShape, refreshKey) {
-        val q = widgetSearchQuery.trim()
-        if (q.isEmpty() || !hasContactsPermission) {
-            widgetContacts = emptyList()
-            return@LaunchedEffect
-        }
-        delay(100L)
-        widgetContacts = ContactsRepository.searchContacts(
-            context = context,
-            query = q,
-            iconShape = state.settings.iconShape
-        )
-    }
-
     val safeHeightDp = heightDp.coerceIn(
         NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
         NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
     ).dp
     val sectionShape = RoundedCornerShape(cardCornerRadius)
-    val canRegisterBounds = bridge != null && !bridge.isFullDrawerOpen && !isResizingHub
     val sectionProvidesBlur = LocalParentHasWallpaperBlur.current || LocalWallpaperBlurBackdrop.current != null
 
     Box(
@@ -856,182 +685,21 @@ internal fun SmartHubEmbeddedAppDrawerSection(
             .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
         CompositionLocalProvider(LocalParentHasWallpaperBlur provides sectionProvidesBlur) {
-            AppDrawerOverlay(
-                state = state,
+            EmbeddedAppDrawerHost(
+                widgetId = "hub_drawer_$hubCardId",
+                state = quickHub.launcherState,
                 allApps = quickHub.allApps,
                 appsByKey = quickHub.appsByKey,
                 shortcutIcons = quickHub.shortcutIcons,
                 cachedContactPhotos = quickHub.cachedContactPhotos,
-                appShortcutSearchResults = widgetAppShortcuts,
-                contactSearchResults = widgetContacts,
-                hasContactsPermission = hasContactsPermission,
                 notifications = quickHub.notifications,
-                searchQuery = widgetSearchQuery,
-                selectedAzLetter = widgetAzLetter,
-                filterMode = widgetFilterMode,
-                onSelectFilterMode = selectWidgetFilterMode,
-                onSelectSortMode = { mode -> bridge?.onSelectSortMode?.invoke(mode) },
-                autoFocusSearch = false,
-                refreshKey = refreshKey,
-                isDraggingOverHome = bridge?.getIsDraggingOverHome?.invoke() == true,
-                isDraggingDrawerAppInDrawer = bridge != null && !bridge.isFullDrawerOpen && bridge.getIsDraggingDrawerAppInDrawer(),
-                draggedAppKey = if (bridge != null && !bridge.isFullDrawerOpen) bridge.getDraggedAppKey() else null,
-                draggedShortcutId = if (bridge != null && !bridge.isFullDrawerOpen) bridge.getDraggedShortcutId() else null,
-                draggedContactLookupKey = if (bridge != null && !bridge.isFullDrawerOpen) bridge.getDraggedContactLookupKey() else null,
-                hoverTarget = if (bridge != null && !bridge.isFullDrawerOpen) bridge.getHoverTarget() else null,
-                onSearchAutoFocusConsumed = {},
-                onRegisterDrawerBounds = { key, rect ->
-                    if (canRegisterBounds) bridge?.onRegisterDrawerBounds?.invoke(key, rect)
-                },
-                onUnregisterDrawerBounds = { key ->
-                    if (canRegisterBounds) bridge?.onUnregisterDrawerBounds?.invoke(key)
-                },
-                onRegisterDrawerTopY = { topY ->
-                    if (canRegisterBounds) bridge?.onRegisterDrawerTopY?.invoke(topY)
-                },
-                onSearchQueryChange = { q ->
-                    setWidgetSearchQuery(q)
-                    if (q.isNotBlank()) setWidgetAzLetter(null)
-                },
-                onSelectAzLetter = { setWidgetAzLetter(it) },
-                onClose = {
-                    setWidgetSearchQuery("")
-                    setWidgetAzLetter(null)
-                },
-                onCreateDrawerFolder = { bridge?.onCreateDrawerFolder?.invoke() },
-                onReorderPinnedItems = { bridge?.onReorderPinnedItems?.invoke() },
-                onAddDrawerShortcut = { bridge?.onAddDrawerShortcut?.invoke() },
-                onAddDrawerContact = { bridge?.onAddDrawerContact?.invoke() },
-                onCreateContact = { bridge?.onCreateContact?.invoke() },
-                onOpenSettings = { bridge?.onOpenSettings?.invoke() },
-                onBackupLayout = { bridge?.onBackupLayout?.invoke() },
-                onRestoreLayout = { bridge?.onRestoreLayout?.invoke() },
-                onRequestContactsPermission = { bridge?.onRequestContactsPermission?.invoke() },
-                onLaunchApp = { app ->
-                    val wasSearch = widgetSearchQuery.isNotBlank()
-                    setWidgetSearchQuery("")
-                    keyboardController?.hide()
-                    focusManager.clearFocus()
-                    if (!isResizingHub) {
-                        if (bridge != null) bridge.onLaunchApp(app, wasSearch)
-                        else quickHub.onLaunchApp(app)
-                    }
-                },
-                onLaunchPinnedShortcut = { sc ->
-                    val wasSearch = widgetSearchQuery.isNotBlank()
-                    setWidgetSearchQuery("")
-                    keyboardController?.hide()
-                    focusManager.clearFocus()
-                    if (!isResizingHub) {
-                        bridge?.onLaunchPinnedShortcut?.invoke(sc, wasSearch)
-                            ?: quickHub.onLaunchShortcut(sc)
-                    }
-                },
-                onLaunchAvailableShortcut = { scItem ->
-                    val wasSearch = widgetSearchQuery.isNotBlank()
-                    setWidgetSearchQuery("")
-                    keyboardController?.hide()
-                    focusManager.clearFocus()
-                    if (!isResizingHub) {
-                        bridge?.onLaunchAvailableShortcut?.invoke(scItem, wasSearch)
-                    }
-                },
-                onPinAvailableShortcut = { scItem ->
-                    bridge?.onPinAvailableShortcut?.invoke(scItem)
-                },
-                onOpenContact = { contact ->
-                    val wasSearch = widgetSearchQuery.isNotBlank()
-                    setWidgetSearchQuery("")
-                    keyboardController?.hide()
-                    focusManager.clearFocus()
-                    if (!isResizingHub) {
-                        bridge?.onOpenContact?.invoke(contact, wasSearch)
-                            ?: quickHub.onOpenContact(contact)
-                    }
-                },
-                onDialContact = { contact ->
-                    val wasSearch = widgetSearchQuery.isNotBlank()
-                    setWidgetSearchQuery("")
-                    keyboardController?.hide()
-                    focusManager.clearFocus()
-                    if (!isResizingHub) {
-                        bridge?.onDialContact?.invoke(contact, wasSearch)
-                    }
-                },
-                onMessageContact = { contact ->
-                    val wasSearch = widgetSearchQuery.isNotBlank()
-                    setWidgetSearchQuery("")
-                    keyboardController?.hide()
-                    focusManager.clearFocus()
-                    if (!isResizingHub) {
-                        bridge?.onMessageContact?.invoke(contact, wasSearch)
-                    }
-                },
-                onLongPressContact = { contact ->
-                    bridge?.onLongPressContact?.invoke(contact)
-                },
-                onFolderClick = { folder ->
-                    keyboardController?.hide()
-                    focusManager.clearFocus()
-                    val wasSearch = widgetSearchQuery.isNotBlank()
-                    if (!isResizingHub) {
-                        if (bridge != null) bridge.onFolderClick(folder, wasSearch)
-                        else quickHub.onOpenFolder(folder, null)
-                    }
-                },
-                onLongPressRecentSearchItem = { recentItem, rect ->
-                    bridge?.onLongPressRecentSearchItem?.invoke(recentItem, rect)
-                },
-                onClearRecentSearches = {
-                    bridge?.onClearRecentSearches?.invoke()
-                },
-                onStartDrag = { payload, startPos ->
-                    if (!isResizingHub) bridge?.onStartDrag?.invoke(payload, startPos)
-                },
-                onDragDelta = { delta ->
-                    if (!isResizingHub) bridge?.onDragDelta?.invoke(delta)
-                },
-                onEndDrag = { wasShort ->
-                    if (!isResizingHub) bridge?.onEndDrag?.invoke(wasShort)
-                },
-                onCancelDrag = {
-                    bridge?.onCancelDrag?.invoke()
-                },
-                isEmbeddedWidget = true,
-                onEmbeddedWidgetOptionsClick = if (!state.settings.lockLayoutEditing && !isResizingHub) {
-                    {
-                        keyboardController?.hide()
-                        focusManager.clearFocus()
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onLongPressSection()
-                    }
-                } else {
-                    null
-                },
-                onEmbeddedSwipeDownAtTop = null,
-                onEmbeddedSwipeUpAtBottom = null,
-                onSearchFocusChange = { focused ->
-                    bridge?.onWidgetSearchFocusChange?.invoke(widgetId, focused)
-                },
-                onExternalAzPadOverlayChange = { overlayState ->
-                    if (!isResizingHub) {
-                        bridge?.onUpdateWidgetAzPadOverlay?.invoke(overlayState)
-                    } else {
-                        bridge?.onUpdateWidgetAzPadOverlay?.invoke(null)
-                    }
-                },
-                onRegisterScrollController = { isScrolled, scrollToTop ->
-                    bridge?.onRegisterWidgetScrollController?.invoke(widgetId, isScrolled, scrollToTop)
-                },
-                onUnregisterScrollController = {
-                    bridge?.onUnregisterWidgetScrollController?.invoke(widgetId)
-                },
-                onRegisterSearchOverlayCloser = { isOpen, close ->
-                    bridge?.onRegisterWidgetSearchOverlayCloser?.invoke(widgetId, isOpen, close)
-                },
-                onUnregisterSearchOverlayCloser = {
-                    bridge?.onUnregisterWidgetSearchOverlayCloser?.invoke(widgetId)
-                }
+                isResizing = isResizingHub,
+                enableBoundarySwipes = false,
+                onFallbackLaunchApp = quickHub.onLaunchApp,
+                onFallbackLaunchShortcut = quickHub.onLaunchShortcut,
+                onFallbackOpenContact = quickHub.onOpenContact,
+                onFallbackFolderClick = { folder -> quickHub.onOpenFolder(folder, null) },
+                onWidgetOptionsClick = onLongPressSection
             )
         }
     }

@@ -124,11 +124,28 @@ internal fun placeItemWithOverflowPage(
         }
     }
 
-    // 3. Only append a new page when every existing page has no space that fits
-    val newPageRSpan = rowSpan.coerceIn(1, current.subRows)
-    val item = builder(GridRect(0, 0, safeCSpan, newPageRSpan))
-    val newPage = HomePage(id = UUID.randomUUID().toString(), items = listOf(item))
-    return current.copy(pages = current.pages + newPage)
+    // 3. Append a new page if below MAX_PAGES; otherwise auto-expand target page vertically
+    if (current.pages.size < HomeGridConfig.MAX_PAGES) {
+        val newPageRSpan = rowSpan.coerceIn(1, current.subRows)
+        val item = builder(GridRect(0, 0, safeCSpan, newPageRSpan))
+        val newPage = HomePage(id = UUID.randomUUID().toString(), items = listOf(item))
+        return current.copy(pages = current.pages + newPage)
+    }
+    val expandedSubRows = maxOf(current.subRows, HomeGridConfig.MAX_SCROLLABLE_SUB_ROWS)
+    val expandedRSpan = rowSpan.coerceIn(1, expandedSubRows)
+    val expandedSlot = findFreeCellInList(
+        items = targetPage.items,
+        subColumns = subCols,
+        subRows = expandedSubRows,
+        colSpan = safeCSpan,
+        rowSpan = expandedRSpan,
+        preferred = null
+    ) ?: return current
+    val item = builder(expandedSlot)
+    val nextPages = current.pages.mapIndexed { idx, page ->
+        if (idx == idxSafe) page.copy(items = page.items + item, verticalScrollEnabled = true) else page
+    }
+    return current.copy(pages = nextPages)
 }
 
 internal fun resolveClosestValidResizeRect(

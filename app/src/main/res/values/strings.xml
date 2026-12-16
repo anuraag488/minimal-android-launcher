@@ -24,6 +24,6 @@
     <string name="move_to_folder">Move to folder</string>
     <string name="notifications_title">Notifications</string>
     <string name="accessibility_lock_service_label">Minimal Launcher Lock Screen</string>
-    <string name="accessibility_lock_description">Allows Minimal Launcher to lock your screen when you tap the built-in Lock Screen shortcut. Does not read screen content.</string>
+    <string name="accessibility_lock_description">Allows Minimal Launcher to lock the screen, open Notification Shade, Quick Settings, or Recents via launcher shortcuts and gestures. Does not read screen content.</string>
     <string name="notification_listener_label">Minimal Launcher Notifications</string>
 </resources>

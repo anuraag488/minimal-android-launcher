@@ -22,7 +22,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,7 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
-import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.NotificationCardItemContainer
@@ -264,7 +262,7 @@ fun NotificationCardHubConfigDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                HubTriStateRow(
+                StandaloneTriStateRow(
                     title = "Notifications section",
                     globalLabel = if (globalShowNotifications) "Global (On)" else "Global (Off)",
                     value = showNotifOv,
@@ -272,7 +270,7 @@ fun NotificationCardHubConfigDialog(
                 )
 
                 if (effectiveShowNotif) {
-                    HubTriStateRow(
+                    StandaloneTriStateRow(
                         title = "Pin Notifications at top",
                         globalLabel = if (globalPinNotifications) "Global (Pin)" else "Global (Normal)",
                         trueLabel = "Pin",
@@ -281,7 +279,7 @@ fun NotificationCardHubConfigDialog(
                         onChange = { pinNotifOv = it }
                     )
 
-                    HubTriStateRow(
+                    StandaloneTriStateRow(
                         title = "Notifications header bar",
                         globalLabel = if (globalShowCardHeader) "Global (Show)" else "Global (Hide)",
                         value = showHeaderOv,
@@ -289,7 +287,7 @@ fun NotificationCardHubConfigDialog(
                     )
                 }
 
-                HubTriStateRow(
+                StandaloneTriStateRow(
                     title = "Weather & Calendar card",
                     globalLabel = if (globalShowWeatherCalendar) "Global (On)" else "Global (Off)",
                     value = showWcOv,
@@ -297,7 +295,7 @@ fun NotificationCardHubConfigDialog(
                 )
 
                 if (effectiveShowWc) {
-                    HubTriStateRow(
+                    StandaloneTriStateRow(
                         title = "Pin Weather & Calendar at top",
                         globalLabel = if (globalPinWeatherCalendar) "Global (Pin)" else "Global (Normal)",
                         trueLabel = "Pin",
@@ -307,14 +305,14 @@ fun NotificationCardHubConfigDialog(
                     )
                 }
 
-                HubTriStateRow(
+                StandaloneTriStateRow(
                     title = "App Drawer widget",
                     globalLabel = if (globalShowAppDrawer) "Global (On)" else "Global (Off)",
                     value = showAppDrawerOv,
                     onChange = { showAppDrawerOv = it }
                 )
 
-                HubTriStateRow(
+                StandaloneTriStateRow(
                     title = "Outer Smart Hub background",
                     globalLabel = if (globalHideCardBackground) "Global (Hidden)" else "Global (Shown)",
                     trueLabel = "Hide",
@@ -331,7 +329,7 @@ fun NotificationCardHubConfigDialog(
                         color = palette.textPrimary
                     )
                     val posOptions: List<Pair<NotificationCardSearchPosition?, String>> = listOf(
-                        null to "Global (${globalSearchPosition.label})",
+                        null to "Global",
                         NotificationCardSearchPosition.OFF to "Off",
                         NotificationCardSearchPosition.BOTTOM_LEFT to "Left",
                         NotificationCardSearchPosition.BOTTOM_CENTER to "Center",
@@ -358,7 +356,7 @@ fun NotificationCardHubConfigDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = if (opt == null) "Global" else lbl,
+                                    text = lbl,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (sel) palette.onPrimaryContainer else palette.textPrimary,
@@ -473,227 +471,55 @@ fun NotificationCardHubConfigDialog(
                         onCheckedChange = { useCustomAppFilters = it }
                     )
                     if (useCustomAppFilters) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
-                                .padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { showIncludePicker = !showIncludePicker }
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (customIncludePkgs.isNotEmpty()) {
-                                            "Include apps (only ${customIncludePkgs.size} selected)"
-                                        } else {
-                                            "Include apps (All apps)"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.textPrimary
-                                    )
-                                    Text(
-                                        text = "Only notifications from selected apps appear in this hub",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textMuted
-                                    )
+                        StandaloneAppFilterPickerBlock(
+                            title = if (customIncludePkgs.isNotEmpty()) {
+                                "Include apps (only ${customIncludePkgs.size} selected)"
+                            } else {
+                                "Include apps (All apps)"
+                            },
+                            subtitle = "Only notifications from selected apps appear in this hub",
+                            expanded = showIncludePicker,
+                            onToggleExpanded = { showIncludePicker = !showIncludePicker },
+                            searchQuery = includeSearch,
+                            onSearchQueryChange = { includeSearch = it },
+                            selectedPackages = customIncludePkgs,
+                            uniqueApps = uniqueApps,
+                            iconShape = iconShape,
+                            onTogglePackage = { pkg ->
+                                customIncludePkgs = if (pkg in customIncludePkgs) {
+                                    customIncludePkgs - pkg
+                                } else {
+                                    customExcludePkgs = customExcludePkgs - pkg
+                                    (customIncludePkgs + pkg).distinct()
                                 }
-                                Icon(
-                                    painter = painterResource(if (showIncludePicker) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
-                                    contentDescription = null,
-                                    tint = palette.textMuted,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            if (showIncludePicker) {
-                                val incSet = customIncludePkgs.toSet()
-                                val filtered = remember(uniqueApps, includeSearch, incSet) {
-                                    val q = includeSearch.trim()
-                                    if (q.isEmpty()) {
-                                        uniqueApps.sortedByDescending { it.packageName in incSet }
-                                    } else {
-                                        uniqueApps.mapNotNull { app ->
-                                            val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
-                                            if (rank >= 0) app to rank else null
-                                        }.sortedWith(
-                                            compareBy<Pair<AppInfo, Int>> { it.second }.thenBy { it.first.label.lowercase() }
-                                        ).map { it.first }
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    OutlinedTextField(
-                                        value = includeSearch,
-                                        onValueChange = { includeSearch = it },
-                                        placeholder = { Text("Search apps to include…") },
-                                        singleLine = true,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (customIncludePkgs.isNotEmpty()) {
-                                        TextButton(onClick = { customIncludePkgs = emptyList() }) {
-                                            Text("Clear", color = palette.danger, style = MaterialTheme.typography.labelSmall)
-                                        }
-                                    }
-                                }
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 150.dp)
-                                        .verticalScroll(rememberScrollState())
-                                ) {
-                                    filtered.take(80).forEach { app ->
-                                        val sel = app.packageName in incSet
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    customIncludePkgs = if (sel) customIncludePkgs - app.packageName
-                                                    else (customIncludePkgs + app.packageName).distinct()
-                                                }
-                                                .padding(vertical = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Checkbox(
-                                                checked = sel,
-                                                onCheckedChange = { checked ->
-                                                    customIncludePkgs = if (checked) (customIncludePkgs + app.packageName).distinct()
-                                                    else customIncludePkgs - app.packageName
-                                                }
-                                            )
-                                            AppIconImage(app = app, size = 20.dp, iconShape = iconShape)
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = app.label,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = palette.textPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            },
+                            onClear = { customIncludePkgs = emptyList() }
+                        )
 
-                            HorizontalDivider(color = palette.divider)
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { showExcludePicker = !showExcludePicker }
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (customExcludePkgs.isNotEmpty()) {
-                                            "Exclude apps (${customExcludePkgs.size} hidden)"
-                                        } else {
-                                            "Exclude apps (None)"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.textPrimary
-                                    )
-                                    Text(
-                                        text = "Hide notifications from selected apps in this hub",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textMuted
-                                    )
+                        StandaloneAppFilterPickerBlock(
+                            title = if (customExcludePkgs.isNotEmpty()) {
+                                "Exclude apps (${customExcludePkgs.size} hidden)"
+                            } else {
+                                "Exclude apps (None)"
+                            },
+                            subtitle = "Hide notifications from selected apps in this hub",
+                            expanded = showExcludePicker,
+                            onToggleExpanded = { showExcludePicker = !showExcludePicker },
+                            searchQuery = excludeSearch,
+                            onSearchQueryChange = { excludeSearch = it },
+                            selectedPackages = customExcludePkgs,
+                            uniqueApps = uniqueApps,
+                            iconShape = iconShape,
+                            onTogglePackage = { pkg ->
+                                customExcludePkgs = if (pkg in customExcludePkgs) {
+                                    customExcludePkgs - pkg
+                                } else {
+                                    customIncludePkgs = customIncludePkgs - pkg
+                                    (customExcludePkgs + pkg).distinct()
                                 }
-                                Icon(
-                                    painter = painterResource(if (showExcludePicker) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
-                                    contentDescription = null,
-                                    tint = palette.textMuted,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            if (showExcludePicker) {
-                                val excSet = customExcludePkgs.toSet()
-                                val filtered = remember(uniqueApps, excludeSearch, excSet) {
-                                    val q = excludeSearch.trim()
-                                    if (q.isEmpty()) {
-                                        uniqueApps.sortedByDescending { it.packageName in excSet }
-                                    } else {
-                                        uniqueApps.mapNotNull { app ->
-                                            val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
-                                            if (rank >= 0) app to rank else null
-                                        }.sortedWith(
-                                            compareBy<Pair<AppInfo, Int>> { it.second }.thenBy { it.first.label.lowercase() }
-                                        ).map { it.first }
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    OutlinedTextField(
-                                        value = excludeSearch,
-                                        onValueChange = { excludeSearch = it },
-                                        placeholder = { Text("Search apps to exclude…") },
-                                        singleLine = true,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (customExcludePkgs.isNotEmpty()) {
-                                        TextButton(onClick = { customExcludePkgs = emptyList() }) {
-                                            Text("Clear", color = palette.danger, style = MaterialTheme.typography.labelSmall)
-                                        }
-                                    }
-                                }
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 150.dp)
-                                        .verticalScroll(rememberScrollState())
-                                ) {
-                                    filtered.take(80).forEach { app ->
-                                        val sel = app.packageName in excSet
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    customExcludePkgs = if (sel) customExcludePkgs - app.packageName
-                                                    else (customExcludePkgs + app.packageName).distinct()
-                                                }
-                                                .padding(vertical = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Checkbox(
-                                                checked = sel,
-                                                onCheckedChange = { checked ->
-                                                    customExcludePkgs = if (checked) (customExcludePkgs + app.packageName).distinct()
-                                                    else customExcludePkgs - app.packageName
-                                                }
-                                            )
-                                            AppIconImage(app = app, size = 20.dp, iconShape = iconShape)
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = app.label,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = palette.textPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                            },
+                            onClear = { customExcludePkgs = emptyList() }
+                        )
                     }
                 }
 
@@ -917,58 +743,4 @@ fun NotificationCardHubConfigDialog(
     }
 }
 
-@Composable
-private fun HubTriStateRow(
-    title: String,
-    globalLabel: String,
-    value: Boolean?,
-    trueLabel: String = "Show",
-    falseLabel: String = "Hide",
-    onChange: (Boolean?) -> Unit
-) {
-    val palette = LocalLauncherPalette.current
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.textPrimary
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            val options: List<Pair<Boolean?, String>> = listOf(
-                null to globalLabel,
-                true to trueLabel,
-                false to falseLabel
-            )
-            options.forEach { (opt, lbl) ->
-                val sel = value == opt
-                Box(
-                    modifier = Modifier
-                        .weight(if (opt == null) 1.4f else 1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (sel) palette.primaryContainer else palette.cardSurfaceSubtle)
-                        .border(
-                            width = if (sel) 1.5.dp else 1.dp,
-                            color = if (sel) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(10.dp)
-                        )
-                        .clickable { onChange(opt) }
-                        .padding(vertical = 7.dp, horizontal = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = lbl,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (sel) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
+

@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -256,14 +257,9 @@ fun GridWidgetCard(
             appWidgetManager.getAppWidgetInfo(widgetItem.appWidgetId)
         }
     }
-    val spanLabel = "${HomeGridConfig.formatSubSpan(widgetItem.colSpan)}×${HomeGridConfig.formatSubSpan(widgetItem.rowSpan)}"
-    val barPosHolder = remember(widgetItem.id) { WidgetBarOffsetHolder() }
     val latestWidget by rememberUpdatedState(widgetItem)
     val latestPage by rememberUpdatedState(pageIndex)
     val latestStartDrag by rememberUpdatedState(onStartWidgetDrag)
-    val latestDragDelta by rememberUpdatedState(onWidgetDragDelta)
-    val latestEndDrag by rememberUpdatedState(onEndWidgetDrag)
-    val latestCancelDrag by rememberUpdatedState(onCancelWidgetDrag)
 
     val safePadDp = paddingDp.coerceIn(
         LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
@@ -345,57 +341,8 @@ fun GridWidgetCard(
             }
         }
 
-        // Pure Option 2 resize overlay: drag anywhere inside to move, drag 8 border handles to resize, tap ✓ or outside to finish
         if (isResizing) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(14.dp)
-                    .onGloballyPositioned { coords ->
-                        barPosHolder.coords = coords
-                        barPosHolder.rootPos = coords.positionInRoot()
-                    }
-                    .pointerInput(widgetItem.id) {
-                        var lastRootPos = Offset.Zero
-                        detectDragGestures(
-                            onDragStart = { localOffset ->
-                                val w = latestWidget
-                                val startRoot = barPosHolder.coords
-                                    ?.takeIf { it.isAttached }
-                                    ?.localToRoot(localOffset)
-                                    ?: (barPosHolder.rootPos + localOffset)
-                                lastRootPos = startRoot
-                                latestStartDrag(
-                                    DragPayload.HomeWidget(
-                                        itemId = w.id,
-                                        appWidgetId = w.appWidgetId,
-                                        colSpan = w.colSpan,
-                                        rowSpan = w.rowSpan,
-                                        sourcePageIndex = latestPage
-                                    ),
-                                    startRoot
-                                )
-                            },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                val curRoot = barPosHolder.coords
-                                    ?.takeIf { it.isAttached }
-                                    ?.localToRoot(change.position)
-                                val rootDelta = if (curRoot != null) {
-                                    val d = curRoot - lastRootPos
-                                    lastRootPos = curRoot
-                                    d
-                                } else {
-                                    dragAmount
-                                }
-                                latestDragDelta(rootDelta)
-                            },
-                            onDragEnd = { latestEndDrag() },
-                            onDragCancel = { latestCancelDrag() }
-                        )
-                    }
-            )
-            WidgetResizeHandlesOverlay(
+            HomeWidgetResizeFrame(
                 itemId = widgetItem.id,
                 currentRect = widgetItem.gridRect(),
                 minColSpan = 1,
@@ -404,14 +351,24 @@ fun GridWidgetCard(
                 maxSubRows = maxSubRows,
                 subCellWidthPx = subCellWidthPx,
                 subCellHeightPx = subCellHeightPx,
-                onResizeRect = onResizeRect
-            )
-            WidgetResizeFloatingDoneChip(
-                spanLabel = spanLabel,
-                onFinish = onFinishResize,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 14.dp)
+                onFinishResize = onFinishResize,
+                onResizeRect = onResizeRect,
+                onStartDrag = { startRoot ->
+                    val w = latestWidget
+                    latestStartDrag(
+                        DragPayload.HomeWidget(
+                            itemId = w.id,
+                            appWidgetId = w.appWidgetId,
+                            colSpan = w.colSpan,
+                            rowSpan = w.rowSpan,
+                            sourcePageIndex = latestPage
+                        ),
+                        startRoot
+                    )
+                },
+                onDragDelta = onWidgetDragDelta,
+                onEndDrag = onEndWidgetDrag,
+                onCancelDrag = onCancelWidgetDrag
             )
         }
     }
@@ -1005,6 +962,87 @@ private class WidgetViewAppliedState {
         lastHeightInt = -1
         lastIsDark = null
     }
+}
+
+@Composable
+internal fun BoxScope.HomeWidgetResizeFrame(
+    itemId: String,
+    currentRect: GridRect,
+    minColSpan: Int,
+    minRowSpan: Int,
+    maxSubColumns: Int,
+    maxSubRows: Int,
+    subCellWidthPx: Float,
+    subCellHeightPx: Float,
+    onFinishResize: () -> Unit,
+    onResizeRect: (GridRect) -> Boolean,
+    onStartDrag: (startRoot: Offset) -> Unit,
+    onDragDelta: (Offset) -> Unit,
+    onEndDrag: () -> Unit,
+    onCancelDrag: () -> Unit
+) {
+    val barPosHolder = remember(itemId) { WidgetBarOffsetHolder() }
+    val latestStartDrag by rememberUpdatedState(onStartDrag)
+    val latestDragDelta by rememberUpdatedState(onDragDelta)
+    val latestEndDrag by rememberUpdatedState(onEndDrag)
+    val latestCancelDrag by rememberUpdatedState(onCancelDrag)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(14.dp)
+            .onGloballyPositioned { coords ->
+                barPosHolder.coords = coords
+                barPosHolder.rootPos = coords.positionInRoot()
+            }
+            .pointerInput(itemId) {
+                var lastRootPos = Offset.Zero
+                detectDragGestures(
+                    onDragStart = { localOffset ->
+                        val startRoot = barPosHolder.coords
+                            ?.takeIf { it.isAttached }
+                            ?.localToRoot(localOffset)
+                            ?: (barPosHolder.rootPos + localOffset)
+                        lastRootPos = startRoot
+                        latestStartDrag(startRoot)
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        val curRoot = barPosHolder.coords
+                            ?.takeIf { it.isAttached }
+                            ?.localToRoot(change.position)
+                        val rootDelta = if (curRoot != null) {
+                            val d = curRoot - lastRootPos
+                            lastRootPos = curRoot
+                            d
+                        } else {
+                            dragAmount
+                        }
+                        latestDragDelta(rootDelta)
+                    },
+                    onDragEnd = { latestEndDrag() },
+                    onDragCancel = { latestCancelDrag() }
+                )
+            }
+    )
+    WidgetResizeHandlesOverlay(
+        itemId = itemId,
+        currentRect = currentRect,
+        minColSpan = minColSpan,
+        minRowSpan = minRowSpan,
+        maxSubColumns = maxSubColumns,
+        maxSubRows = maxSubRows,
+        subCellWidthPx = subCellWidthPx,
+        subCellHeightPx = subCellHeightPx,
+        onResizeRect = onResizeRect
+    )
+    WidgetResizeFloatingDoneChip(
+        spanLabel = "${HomeGridConfig.formatSubSpan(currentRect.colSpan)}×${HomeGridConfig.formatSubSpan(currentRect.rowSpan)}",
+        onFinish = onFinishResize,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 14.dp)
+    )
 }
 
 @Composable

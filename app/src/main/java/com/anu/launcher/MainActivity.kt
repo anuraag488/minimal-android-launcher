@@ -43,7 +43,6 @@ import com.anu.launcher.data.LauncherStorage
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.CreateShortcutActivityItem
-import com.anu.launcher.model.LauncherActionType
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.WidgetDestination
@@ -81,6 +80,7 @@ class MainActivity : ComponentActivity() {
     private var themeConfigTick by mutableIntStateOf(0)
     private var lastNightMode: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
     private var permissionTick by mutableIntStateOf(0)
+    private var homeButtonPressTick by mutableIntStateOf(0)
     private var isActivityStarted by mutableStateOf(false)
     private var lastAppliedWindowBlurPx: Int = -1
 
@@ -403,7 +403,6 @@ class MainActivity : ComponentActivity() {
                         },
                         onLaunchPinnedShortcut = { pinned ->
                             when {
-                                LauncherBuiltinShortcuts.resolveAction(pinned) == LauncherActionType.LOCK_SCREEN -> performLockScreen()
                                 LauncherBuiltinShortcuts.isBuiltin(pinned) -> Unit
                                 !AppRepository.launchPinnedShortcut(this@MainActivity, pinned) -> {
                                     showToast("Unable to open shortcut")
@@ -460,7 +459,8 @@ class MainActivity : ComponentActivity() {
                     resumeTick = resumeTick,
                     themeConfigTick = themeConfigTick,
                     isActivityStarted = isActivityStarted,
-                    permissionTick = permissionTick
+                    permissionTick = permissionTick,
+                    homeButtonPressTick = homeButtonPressTick
                 )
             }
         }
@@ -478,6 +478,13 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIncomingPinIntent(intent)
+        if (
+            isActivityStarted &&
+            intent.action == Intent.ACTION_MAIN &&
+            intent.hasCategory(Intent.CATEGORY_HOME)
+        ) {
+            homeButtonPressTick++
+        }
     }
 
     override fun onResume() {
@@ -924,9 +931,12 @@ class MainActivity : ComponentActivity() {
                         showToast("Popup widget '${popupSc.label}' added to Page ${pinDest.pageIndex + 1}")
                     }
                     is PinDestination.FolderTarget -> {
-                        stateHolder.addPinnedShortcutToFolder(popupSc, pinDest.folderId)
-                        val fName = stateHolder.state.folders[pinDest.folderId]?.name ?: "folder"
-                        showToast("Popup widget '${popupSc.label}' added to $fName")
+                        if (stateHolder.addPinnedShortcutToFolder(popupSc, pinDest.folderId)) {
+                            val fName = stateHolder.state.folders[pinDest.folderId]?.name ?: "folder"
+                            showToast("Popup widget '${popupSc.label}' added to $fName")
+                        } else {
+                            runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                        }
                     }
                     PinDestination.DrawerTarget -> {
                         stateHolder.addPinnedShortcutToDrawer(popupSc)
@@ -1007,12 +1017,7 @@ class MainActivity : ComponentActivity() {
         }
 
         val deleteIntent = Intent(Intent.ACTION_DELETE, pkgUri)
-        val launched = runCatching { startActivity(deleteIntent) }.isSuccess ||
-            runCatching {
-                @Suppress("DEPRECATION")
-                startActivity(Intent(Intent.ACTION_UNINSTALL_PACKAGE, pkgUri))
-            }.isSuccess
-        if (!launched) {
+        if (runCatching { startActivity(deleteIntent) }.isFailure) {
             showToast("Opening App Info to uninstall")
             openAppInfo(app)
         }

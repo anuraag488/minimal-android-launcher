@@ -61,10 +61,7 @@ data class DrawerPickerSelection(
     val shortcutIds: List<String> = emptyList(),
     val contactLookupKeys: List<String> = emptyList(),
     val folderIds: List<String> = emptyList()
-) {
-    val totalCount: Int
-        get() = appKeys.size + shortcutIds.size + contactLookupKeys.size + folderIds.size
-}
+)
 
 private enum class DrawerPickerCategory(val label: String) {
     ALL("All"),

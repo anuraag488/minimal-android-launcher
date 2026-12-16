@@ -1481,26 +1481,56 @@ class LauncherStateHolder(
                             widget.canvasIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
                         val minNeededRows = ((maxItemSubRow + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
                             .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
-                        val fittedRows = maxOf(safeRows, minNeededRows)
-                        val effSubRows = fittedRows * SmartHubCanvasConfig.SUBGRID_SCALE
+                        var fittedRows = maxOf(safeRows, minNeededRows)
+                        val placedRects = mutableListOf<GridRect>()
+
+                        fun placeNonOverlapping(desiredCol: Int, desiredRow: Int, cs: Int, rs: Int): GridRect {
+                            val maxSubRows = SmartHubCanvasConfig.MAX_ROWS * SmartHubCanvasConfig.SUBGRID_SCALE
+                            val safeRs = rs.coerceAtMost(maxSubRows)
+                            val effSubRowsNow = (fittedRows * SmartHubCanvasConfig.SUBGRID_SCALE).coerceAtLeast(safeRs)
+                            val c = desiredCol.coerceIn(0, (subCols - cs).coerceAtLeast(0))
+                            val r = desiredRow.coerceIn(0, (effSubRowsNow - safeRs).coerceAtLeast(0))
+                            val direct = GridRect(c, r, cs, safeRs)
+                            if (placedRects.none { it.overlaps(direct) }) {
+                                placedRects.add(direct)
+                                return direct
+                            }
+                            var free = findFirstFreeCanvasRect(placedRects, subCols, effSubRowsNow, cs, safeRs)
+                            while (free == null && fittedRows < SmartHubCanvasConfig.MAX_ROWS) {
+                                fittedRows++
+                                free = findFirstFreeCanvasRect(
+                                    placedRects,
+                                    subCols,
+                                    fittedRows * SmartHubCanvasConfig.SUBGRID_SCALE,
+                                    cs,
+                                    safeRs
+                                )
+                            }
+                            val resolved = free ?: direct
+                            placedRects.add(resolved)
+                            return resolved
+                        }
+
                         val clampedSlots = sanitizedSlots.map { s ->
                             val cs = s.colSpan.coerceIn(SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN, subCols)
-                            val rs = s.rowSpan.coerceIn(SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN, effSubRows)
+                            val rs = s.rowSpan.coerceIn(SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN, SmartHubCanvasConfig.MAX_ROWS * SmartHubCanvasConfig.SUBGRID_SCALE)
+                            val rect = placeNonOverlapping(s.col, s.row, cs, rs)
                             s.copy(
-                                col = s.col.coerceIn(0, (subCols - cs).coerceAtLeast(0)),
-                                row = s.row.coerceIn(0, (effSubRows - rs).coerceAtLeast(0)),
-                                colSpan = cs,
-                                rowSpan = rs
+                                col = rect.col,
+                                row = rect.row,
+                                colSpan = rect.colSpan,
+                                rowSpan = rect.rowSpan
                             )
                         }
                         val clampedIcons = widget.canvasIcons.map { ic ->
                             val cs = ic.colSpan.coerceIn(SmartHubCanvasConfig.SUBGRID_SCALE, subCols)
-                            val rs = ic.rowSpan.coerceIn(SmartHubCanvasConfig.SUBGRID_SCALE, effSubRows)
+                            val rs = ic.rowSpan.coerceIn(SmartHubCanvasConfig.SUBGRID_SCALE, SmartHubCanvasConfig.MAX_ROWS * SmartHubCanvasConfig.SUBGRID_SCALE)
+                            val rect = placeNonOverlapping(ic.col, ic.row, cs, rs)
                             ic.copy(
-                                col = ic.col.coerceIn(0, (subCols - cs).coerceAtLeast(0)),
-                                row = ic.row.coerceIn(0, (effSubRows - rs).coerceAtLeast(0)),
-                                colSpan = cs,
-                                rowSpan = rs
+                                col = rect.col,
+                                row = rect.row,
+                                colSpan = rect.colSpan,
+                                rowSpan = rect.rowSpan
                             )
                         }
                         widget.copy(

@@ -55,7 +55,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -457,6 +456,8 @@ private fun SwipeableNotificationRowContent(
                                                 NotificationSwipeAction.SNOOZE -> latestOnSnooze(latestDefaultSnooze)
                                                 NotificationSwipeAction.OFF -> Unit
                                             }
+                                            delay(700L)
+                                            offsetX.snapTo(0f)
                                         }
                                     } else {
                                         scope.launch {
@@ -1517,6 +1518,18 @@ private fun adaptRemoteViewsTextContrast(root: View, palette: LauncherPalette) {
     visit(root, ancestorHasBackground = false)
 }
 
+private class RemoteViewsAppliedState {
+    var lastAppliedRef: RemoteViews? = null
+    var lastAppliedLayoutId: Int = 0
+    var lastTintKey: Int = 0
+
+    fun reset() {
+        lastAppliedRef = null
+        lastAppliedLayoutId = 0
+        lastTintKey = 0
+    }
+}
+
 @Composable
 private fun NotificationRemoteViewsHost(
     notificationKey: String,
@@ -1531,9 +1544,7 @@ private fun NotificationRemoteViewsHost(
     val latestOnOpen by rememberUpdatedState(onOpen)
     val latestOnLongPress by rememberUpdatedState(onLongPress)
     val latestOnFailed by rememberUpdatedState(onInflateFailed)
-    var lastAppliedRef by remember(notificationKey, palette.isDark) { mutableStateOf<RemoteViews?>(null) }
-    var lastAppliedLayoutId by remember(notificationKey, palette.isDark) { mutableIntStateOf(0) }
-    var lastTintKey by remember(notificationKey, palette.isDark) { mutableIntStateOf(0) }
+    val applied = remember(notificationKey, palette.isDark) { RemoteViewsAppliedState() }
     val currentTintKey = remember(palette.textPrimary, palette.textSecondary, palette.cardSurfaceElevated) {
         var h = palette.textPrimary.hashCode()
         h = 31 * h + palette.textSecondary.hashCode()
@@ -1568,10 +1579,10 @@ private fun NotificationRemoteViewsHost(
                     true
                 }
                 val themedCtx = themedRemoteViewsContext(container.context, palette.isDark)
-                if (lastAppliedRef === primaryRemoteViews && container.childCount > 0) {
-                    if (lastTintKey != currentTintKey) {
+                if (applied.lastAppliedRef === primaryRemoteViews && container.childCount > 0) {
+                    if (applied.lastTintKey != currentTintKey) {
                         container.getChildAt(0)?.let { adaptRemoteViewsTextContrast(it, palette) }
-                        lastTintKey = currentTintKey
+                        applied.lastTintKey = currentTintKey
                     }
                     return@AndroidView
                 }
@@ -1579,16 +1590,16 @@ private fun NotificationRemoteViewsHost(
                 // Fast in-place reapply when layout resource ID is unchanged (prevents flicker on live updates)
                 val existingChild = container.getChildAt(0)
                 val reapplied = existingChild != null &&
-                    lastAppliedLayoutId != 0 &&
-                    lastAppliedLayoutId == primaryRemoteViews.layoutId &&
+                    applied.lastAppliedLayoutId != 0 &&
+                    applied.lastAppliedLayoutId == primaryRemoteViews.layoutId &&
                     runCatching {
                         primaryRemoteViews.reapply(themedCtx, existingChild)
                     }.isSuccess
 
                 if (reapplied) {
                     adaptRemoteViewsTextContrast(existingChild, palette)
-                    lastAppliedRef = primaryRemoteViews
-                    lastTintKey = currentTintKey
+                    applied.lastAppliedRef = primaryRemoteViews
+                    applied.lastTintKey = currentTintKey
                     return@AndroidView
                 }
 
@@ -1613,14 +1624,12 @@ private fun NotificationRemoteViewsHost(
                     adaptRemoteViewsTextContrast(inflated, palette)
                     container.removeAllViews()
                     container.addView(inflated)
-                    lastAppliedRef = primaryRemoteViews
-                    lastAppliedLayoutId = appliedLayoutId
-                    lastTintKey = currentTintKey
+                    applied.lastAppliedRef = primaryRemoteViews
+                    applied.lastAppliedLayoutId = appliedLayoutId
+                    applied.lastTintKey = currentTintKey
                 } else {
                     container.removeAllViews()
-                    lastAppliedRef = null
-                    lastAppliedLayoutId = 0
-                    lastTintKey = 0
+                    applied.reset()
                     latestOnFailed()
                 }
             },
@@ -1628,9 +1637,7 @@ private fun NotificationRemoteViewsHost(
                 container.setOnClickListener(null)
                 container.setOnLongClickListener(null)
                 container.removeAllViews()
-                lastAppliedRef = null
-                lastAppliedLayoutId = 0
-                lastTintKey = 0
+                applied.reset()
             }
         )
     }

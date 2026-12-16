@@ -599,7 +599,7 @@ fun AppDrawerWidgetConfigDialog(
 }
 
 @Composable
-private fun StandaloneTriStateRow(
+internal fun StandaloneTriStateRow(
     title: String,
     globalLabel: String,
     value: Boolean?,
@@ -703,7 +703,7 @@ private fun <T> StandaloneChoiceRow(
 }
 
 @Composable
-private fun StandaloneAppFilterPickerBlock(
+internal fun StandaloneAppFilterPickerBlock(
     title: String,
     subtitle: String,
     expanded: Boolean,

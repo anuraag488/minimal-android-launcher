@@ -45,7 +45,6 @@ object NotificationHistoryStore {
     private val lock = Any()
     @Volatile
     private var loaded = false
-    private var lastSyncedActiveKeys: Set<String> = emptySet()
 
     private val _entries = MutableStateFlow<List<NotificationHistoryEntry>>(emptyList())
     val entries: StateFlow<List<NotificationHistoryEntry>> = _entries.asStateFlow()
@@ -103,19 +102,13 @@ object NotificationHistoryStore {
             val current = _entries.value.toMutableList()
             var changed = false
 
-            if (lastSyncedActiveKeys.isNotEmpty()) {
-                val disappeared = lastSyncedActiveKeys - activeKeys
-                if (disappeared.isNotEmpty()) {
-                    for (i in current.indices) {
-                        val e = current[i]
-                        if (!e.dismissed && e.notificationKey in disappeared) {
-                            current[i] = e.copy(dismissed = true, dismissedAtMillis = nowMs)
-                            changed = true
-                        }
-                    }
+            for (i in current.indices) {
+                val e = current[i]
+                if (!e.dismissed && e.notificationKey !in activeKeys) {
+                    current[i] = e.copy(dismissed = true, dismissedAtMillis = nowMs)
+                    changed = true
                 }
             }
-            lastSyncedActiveKeys = activeKeys
 
             val existingSignatures = current.mapTo(HashSet()) { it.dedupSignature }
             fun upsertNotification(item: ActiveNotificationItem, markDismissed: Boolean) {

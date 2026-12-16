@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,9 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -52,7 +49,6 @@ import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.GridRect
-import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.NotificationCardSearchPosition
@@ -109,7 +105,6 @@ fun BuiltInNotificationCard(
     isOnScrollableHomePage: Boolean = false,
     visibleViewportHeightDp: Dp = Dp.Unspecified,
     pageScrollOffsetFromCardTopPx: () -> Float = { 0f },
-    showFloatingSearchInsideCard: Boolean = true,
     showCloseButton: Boolean = true,
     closeButtonOnLeft: Boolean,
     cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
@@ -254,13 +249,9 @@ fun BuiltInNotificationCard(
             showWidgetBorders = behavior.showWidgetBorders
         )
     }
-    val barPosHolder = remember(item.id) { NotificationBarOffsetHolder() }
     val latestItem by rememberUpdatedState(item)
     val latestPage by rememberUpdatedState(pageIndex)
     val latestStartDrag by rememberUpdatedState(onStartDrag)
-    val latestDragDelta by rememberUpdatedState(onDragDelta)
-    val latestEndDrag by rememberUpdatedState(onEndDrag)
-    val latestCancelDrag by rememberUpdatedState(onCancelDrag)
 
     val includePkgSet = remember(effectiveIncludePackages) { effectiveIncludePackages.toSet() }
     val excludePkgSet = remember(effectiveExcludePackages) { effectiveExcludePackages.toSet() }
@@ -1477,73 +1468,9 @@ fun BuiltInNotificationCard(
 
         }
 
-        if (hasFloatingSearch && showFloatingSearchInsideCard) {
-            val searchAlign = when (effectiveSearchPosition) {
-                NotificationCardSearchPosition.BOTTOM_LEFT -> Alignment.BottomStart
-                NotificationCardSearchPosition.BOTTOM_CENTER -> Alignment.BottomCenter
-                NotificationCardSearchPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
-                NotificationCardSearchPosition.OFF -> Alignment.BottomEnd
-            }
-            NotificationCardFloatingSearchCluster(
-                bridge = quickHub,
-                position = effectiveSearchPosition,
-                onWidgetOptionsClick = onLongPressCard,
-                modifier = Modifier
-                    .align(searchAlign)
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
-            )
-        }
-
         // Pure Option 2 resize overlay: drag anywhere inside to move, drag 8 border handles to resize, tap ✓ or outside to finish
         if (isResizing) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(14.dp)
-                    .onGloballyPositioned { coords ->
-                        barPosHolder.coords = coords
-                        barPosHolder.rootPos = coords.positionInRoot()
-                    }
-                    .pointerInput(item.id) {
-                        var lastRootPos = Offset.Zero
-                        detectDragGestures(
-                            onDragStart = { localOffset ->
-                                val cur = latestItem
-                                val startRoot = barPosHolder.coords
-                                    ?.takeIf { it.isAttached }
-                                    ?.localToRoot(localOffset)
-                                    ?: (barPosHolder.rootPos + localOffset)
-                                lastRootPos = startRoot
-                                latestStartDrag(
-                                    DragPayload.HomeNotificationCard(
-                                        itemId = cur.id,
-                                        colSpan = cur.colSpan,
-                                        rowSpan = cur.rowSpan,
-                                        sourcePageIndex = latestPage
-                                    ),
-                                    startRoot
-                                )
-                            },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                val curRoot = barPosHolder.coords
-                                    ?.takeIf { it.isAttached }
-                                    ?.localToRoot(change.position)
-                                val rootDelta = if (curRoot != null) {
-                                    val d = curRoot - lastRootPos
-                                    lastRootPos = curRoot
-                                    d
-                                } else {
-                                    dragAmount
-                                }
-                                latestDragDelta(rootDelta)
-                            },
-                            onDragEnd = { latestEndDrag() },
-                            onDragCancel = { latestCancelDrag() }
-                        )
-                    }
-            )
-            WidgetResizeHandlesOverlay(
+            HomeWidgetResizeFrame(
                 itemId = item.id,
                 currentRect = item.gridRect(),
                 minColSpan = 3,
@@ -1552,14 +1479,23 @@ fun BuiltInNotificationCard(
                 maxSubRows = maxSubRows,
                 subCellWidthPx = subCellWidthPx,
                 subCellHeightPx = subCellHeightPx,
-                onResizeRect = onResizeRect
-            )
-            WidgetResizeFloatingDoneChip(
-                spanLabel = "${HomeGridConfig.formatSubSpan(item.colSpan)}×${HomeGridConfig.formatSubSpan(item.rowSpan)}",
-                onFinish = onFinishResize,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 14.dp)
+                onFinishResize = onFinishResize,
+                onResizeRect = onResizeRect,
+                onStartDrag = { startRoot ->
+                    val cur = latestItem
+                    latestStartDrag(
+                        DragPayload.HomeNotificationCard(
+                            itemId = cur.id,
+                            colSpan = cur.colSpan,
+                            rowSpan = cur.rowSpan,
+                            sourcePageIndex = latestPage
+                        ),
+                        startRoot
+                    )
+                },
+                onDragDelta = onDragDelta,
+                onEndDrag = onEndDrag,
+                onCancelDrag = onCancelDrag
             )
         }
     }

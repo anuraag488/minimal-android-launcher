@@ -572,6 +572,7 @@ internal fun rememberAppDrawerCatalogData(
         hiddenContactsInHighlights,
         pinnedDrawerAppKeySet,
         pinnedDrawerShortcutIdSet,
+        newlyInstalledDrawerAppKeys,
         notifiedDrawerAppKeys,
         appsByKey,
         drawerCols,
@@ -582,7 +583,7 @@ internal fun rememberAppDrawerCatalogData(
             emptyList()
         } else {
             val maxItems = MostUsedConfig.resolveDrawerLimit(state.settings.mostUsedDrawerLimit, drawerCols)
-            val eligibleAppKeys = appsByKey.keys - hiddenAppsInHighlights - pinnedDrawerAppKeySet - notifiedDrawerAppKeys
+            val eligibleAppKeys = appsByKey.keys - hiddenAppsInHighlights - pinnedDrawerAppKeySet - newlyInstalledDrawerAppKeys - notifiedDrawerAppKeys
             state.topMostUsedEntries(
                 limit = maxItems + hiddenShortcutsInHighlights.size + pinnedDrawerShortcutIdSet.size + hiddenContactsInHighlights.size,
                 availableAppKeys = eligibleAppKeys,
@@ -771,6 +772,7 @@ internal fun rememberAppDrawerCatalogData(
         drawerFolders,
         pinnedDrawerAppKeySet,
         pinnedDrawerShortcutIdSet,
+        newlyInstalledDrawerAppKeys,
         mostUsedTiles,
         notifiedDrawerAppKeys,
         hiddenAppsInHighlights,
@@ -795,7 +797,7 @@ internal fun rememberAppDrawerCatalogData(
             state.recentSearchItems.mapNotNull { item ->
                 when (item) {
                     is RecentSearchItem.App -> {
-                        if (!state.settings.recentSearchIncludeApps || item.appKey in pinnedDrawerAppKeySet || item.appKey in muApps || item.appKey in notifiedDrawerAppKeys || item.appKey in hiddenAppsInHighlights) null
+                        if (!state.settings.recentSearchIncludeApps || item.appKey in pinnedDrawerAppKeySet || item.appKey in newlyInstalledDrawerAppKeys || item.appKey in muApps || item.appKey in notifiedDrawerAppKeys || item.appKey in hiddenAppsInHighlights) null
                         else appsByKey[item.appKey]?.let { ResolvedRecentSearch.AppItem(item, it) }
                     }
                     is RecentSearchItem.Shortcut -> {
@@ -929,8 +931,7 @@ internal fun rememberAppDrawerAzData(
     filterMode: DrawerFilterMode,
     isAnyDragActive: Boolean,
     azRailPosition: DrawerAzRailPosition,
-    isBottomAzPadMode: Boolean,
-    showSections: Boolean
+    isBottomAzPadMode: Boolean
 ): AppDrawerAzData {
     val isSearching = catalog.isSearching
     val showOtherAppsSection = catalog.showOtherAppsSection

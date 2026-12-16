@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import com.anu.launcher.model.AppSearchMatcher
-import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -23,7 +21,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,7 +34,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
@@ -318,255 +314,55 @@ fun SmartHubNotificationsSettingsDialog(
                     color = palette.primary
                 )
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(palette.cardSurfaceSubtle)
-                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Include apps picker
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { showIncludeAppsPicker = !showIncludeAppsPicker }
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (settings.notificationIncludePackages.isNotEmpty()) {
-                                    "Include apps (only ${settings.notificationIncludePackages.size} selected)"
-                                } else {
-                                    "Include apps (All apps)"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.textPrimary
-                            )
-                            Text(
-                                text = "When selected, only notifications from these apps appear in this container",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.textMuted
-                            )
+                StandaloneAppFilterPickerBlock(
+                    title = if (settings.notificationIncludePackages.isNotEmpty()) {
+                        "Include apps (only ${settings.notificationIncludePackages.size} selected)"
+                    } else {
+                        "Include apps (All apps)"
+                    },
+                    subtitle = "When selected, only notifications from these apps appear in this container",
+                    expanded = showIncludeAppsPicker,
+                    onToggleExpanded = { showIncludeAppsPicker = !showIncludeAppsPicker },
+                    searchQuery = includeAppSearch,
+                    onSearchQueryChange = { includeAppSearch = it },
+                    selectedPackages = settings.notificationIncludePackages,
+                    uniqueApps = uniqueApps,
+                    iconShape = settings.iconShape,
+                    onTogglePackage = { pkg ->
+                        val next = if (pkg in settings.notificationIncludePackages) {
+                            settings.notificationIncludePackages - pkg
+                        } else {
+                            settings.notificationIncludePackages + pkg
                         }
-                        Icon(
-                            painter = painterResource(if (showIncludeAppsPicker) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
-                            contentDescription = null,
-                            tint = palette.textMuted,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                        stateHolder.setNotificationIncludePackages(next)
+                    },
+                    onClear = { stateHolder.setNotificationIncludePackages(emptyList()) }
+                )
 
-                    if (showIncludeAppsPicker) {
-                        val includeSet = settings.notificationIncludePackages.toSet()
-                        val filteredIncludeApps = remember(uniqueApps, includeAppSearch, includeSet) {
-                            val q = includeAppSearch.trim()
-                            if (q.isEmpty()) {
-                                uniqueApps.sortedByDescending { it.packageName in includeSet }
-                            } else {
-                                uniqueApps.mapNotNull { app ->
-                                    val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
-                                    if (rank >= 0) app to rank else null
-                                }.sortedWith(
-                                    compareBy<Pair<AppInfo, Int>> { it.second }.thenBy { it.first.label.lowercase() }
-                                ).map { it.first }
-                            }
+                StandaloneAppFilterPickerBlock(
+                    title = if (settings.notificationExcludePackages.isNotEmpty()) {
+                        "Exclude apps (${settings.notificationExcludePackages.size} hidden)"
+                    } else {
+                        "Exclude apps (None)"
+                    },
+                    subtitle = "Hide notifications from selected apps in this container",
+                    expanded = showExcludeAppsPicker,
+                    onToggleExpanded = { showExcludeAppsPicker = !showExcludeAppsPicker },
+                    searchQuery = excludeAppSearch,
+                    onSearchQueryChange = { excludeAppSearch = it },
+                    selectedPackages = settings.notificationExcludePackages,
+                    uniqueApps = uniqueApps,
+                    iconShape = settings.iconShape,
+                    onTogglePackage = { pkg ->
+                        val next = if (pkg in settings.notificationExcludePackages) {
+                            settings.notificationExcludePackages - pkg
+                        } else {
+                            settings.notificationExcludePackages + pkg
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = includeAppSearch,
-                                onValueChange = { includeAppSearch = it },
-                                placeholder = { Text("Search apps to include…") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (settings.notificationIncludePackages.isNotEmpty()) {
-                                TextButton(onClick = { stateHolder.setNotificationIncludePackages(emptyList()) }) {
-                                    Text("Clear", color = palette.danger, style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 170.dp)
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            filteredIncludeApps.take(80).forEach { app ->
-                                val isSel = app.packageName in includeSet
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            val next = if (isSel) {
-                                                settings.notificationIncludePackages - app.packageName
-                                            } else {
-                                                settings.notificationIncludePackages + app.packageName
-                                            }
-                                            stateHolder.setNotificationIncludePackages(next)
-                                        }
-                                        .padding(vertical = 2.dp, horizontal = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Checkbox(
-                                        checked = isSel,
-                                        onCheckedChange = { checked ->
-                                            val next = if (checked) {
-                                                settings.notificationIncludePackages + app.packageName
-                                            } else {
-                                                settings.notificationIncludePackages - app.packageName
-                                            }
-                                            stateHolder.setNotificationIncludePackages(next)
-                                        }
-                                    )
-                                    AppIconImage(
-                                        app = app,
-                                        size = 20.dp,
-                                        iconShape = settings.iconShape
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = app.label,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = palette.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = palette.divider)
-
-                    // Exclude apps picker
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { showExcludeAppsPicker = !showExcludeAppsPicker }
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (settings.notificationExcludePackages.isNotEmpty()) {
-                                    "Exclude apps (${settings.notificationExcludePackages.size} hidden)"
-                                } else {
-                                    "Exclude apps (None)"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.textPrimary
-                            )
-                            Text(
-                                text = "Hide notifications from selected apps in this container",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.textMuted
-                            )
-                        }
-                        Icon(
-                            painter = painterResource(if (showExcludeAppsPicker) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
-                            contentDescription = null,
-                            tint = palette.textMuted,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-
-                    if (showExcludeAppsPicker) {
-                        val excludeSet = settings.notificationExcludePackages.toSet()
-                        val filteredExcludeApps = remember(uniqueApps, excludeAppSearch, excludeSet) {
-                            val q = excludeAppSearch.trim()
-                            if (q.isEmpty()) {
-                                uniqueApps.sortedByDescending { it.packageName in excludeSet }
-                            } else {
-                                uniqueApps.mapNotNull { app ->
-                                    val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
-                                    if (rank >= 0) app to rank else null
-                                }.sortedWith(
-                                    compareBy<Pair<AppInfo, Int>> { it.second }.thenBy { it.first.label.lowercase() }
-                                ).map { it.first }
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = excludeAppSearch,
-                                onValueChange = { excludeAppSearch = it },
-                                placeholder = { Text("Search apps to exclude…") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (settings.notificationExcludePackages.isNotEmpty()) {
-                                TextButton(onClick = { stateHolder.setNotificationExcludePackages(emptyList()) }) {
-                                    Text("Clear", color = palette.danger, style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 170.dp)
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            filteredExcludeApps.take(80).forEach { app ->
-                                val isSel = app.packageName in excludeSet
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            val next = if (isSel) {
-                                                settings.notificationExcludePackages - app.packageName
-                                            } else {
-                                                settings.notificationExcludePackages + app.packageName
-                                            }
-                                            stateHolder.setNotificationExcludePackages(next)
-                                        }
-                                        .padding(vertical = 2.dp, horizontal = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Checkbox(
-                                        checked = isSel,
-                                        onCheckedChange = { checked ->
-                                            val next = if (checked) {
-                                                settings.notificationExcludePackages + app.packageName
-                                            } else {
-                                                settings.notificationExcludePackages - app.packageName
-                                            }
-                                            stateHolder.setNotificationExcludePackages(next)
-                                        }
-                                    )
-                                    AppIconImage(
-                                        app = app,
-                                        size = 20.dp,
-                                        iconShape = settings.iconShape
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = app.label,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = palette.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                        stateHolder.setNotificationExcludePackages(next)
+                    },
+                    onClear = { stateHolder.setNotificationExcludePackages(emptyList()) }
+                )
 
                 HorizontalDivider(color = palette.divider)
 

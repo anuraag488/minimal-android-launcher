@@ -526,7 +526,6 @@ fun HomeScreen(
                         val smartHubCardsOnPage = remember(page.items) {
                             page.items.filterIsInstance<HomeItem.NotificationCard>()
                         }
-                        val canvasHeightDp = baseCanvasHeightDp
                         val effectiveVerticalScroll = page.verticalScrollEnabled
                         LaunchedEffect(effectiveVerticalScroll) {
                             if (!effectiveVerticalScroll && pageScrollState.value > 0) {
@@ -596,7 +595,7 @@ fun HomeScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(canvasHeightDp)
+                                .height(baseCanvasHeightDp)
                         ) {
                         // Subtle grid cell guides while dragging over this page
                         if (isDropTargetActive && pagerState.currentPage == pageIndex) {
@@ -878,7 +877,6 @@ fun HomeScreen(
                                                         0f
                                                     }
                                                 },
-                                                showFloatingSearchInsideCard = false,
                                                 showCloseButton = state.settings.showNotificationCloseButton,
                                                 closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
                                                 cornerRadiusDp = state.settings.notificationCornerRadiusDp,
@@ -1180,7 +1178,7 @@ fun HomeScreen(
                         }
 
                         // Viewport-pinned Floating Search cluster: always stays fixed at bottom of screen
-                        if (!isDragActive && resizingWidgetId == null && smartHubCardsOnPage.isNotEmpty()) {
+                        if (!isDragActive && resizingWidgetId == null && !isEditingSmartHubCanvas && smartHubCardsOnPage.isNotEmpty()) {
                             val quickHub = LocalNotificationCardQuickHubBridge.current
                             val pinnedSearchCards = remember(smartHubCardsOnPage, quickHub.searchPosition) {
                                 val seenPos = LinkedHashSet<NotificationCardSearchPosition>()
@@ -1204,6 +1202,7 @@ fun HomeScreen(
                                     bridge = quickHub,
                                     position = pos,
                                     onWidgetOptionsClick = { guardedOnLongPressWidget(card.id) },
+                                    isCurrentPage = pagerState.currentPage == pageIndex,
                                     modifier = Modifier
                                         .align(searchAlign)
                                         .zIndex(20f)

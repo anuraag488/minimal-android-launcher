@@ -42,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -442,6 +443,14 @@ internal fun DrawerSearchAndOverflowRow(
                     }
                     var textFieldValueState by remember {
                         mutableStateOf(TextFieldValue(text = searchQuery, selection = TextRange(searchQuery.length)))
+                    }
+                    LaunchedEffect(searchQuery) {
+                        if (textFieldValueState.text != searchQuery) {
+                            textFieldValueState = TextFieldValue(
+                                text = searchQuery,
+                                selection = TextRange(searchQuery.length)
+                            )
+                        }
                     }
                     val currentTextFieldValue = if (textFieldValueState.text != searchQuery) {
                         TextFieldValue(text = searchQuery, selection = TextRange(searchQuery.length))

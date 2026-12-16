@@ -618,7 +618,6 @@ data class CompactChipMetrics(
     val iconLabelGapDp: Float,
     val chipSpacingDp: Float,
     val cornerRadiusDp: Float,
-    val pinIconSizeDp: Float,
     val estimatedHeightDp: Float
 )
 
@@ -667,7 +666,6 @@ object CompactChipConfig {
             iconLabelGapDp = 6f * scale,
             chipSpacingDp = (6f * scale).coerceIn(4f, 10f),
             cornerRadiusDp = safeRadius,
-            pinIconSizeDp = (11f * scale).coerceIn(9f, 16f),
             estimatedHeightDp = maxOf(iconDp, textSp + 4f) + vPadDp * 2f + 2f
         )
     }
@@ -2599,11 +2597,6 @@ data class LauncherState(
 
     fun pageMaxSubRows(page: HomePage): Int =
         if (page.verticalScrollEnabled) maxOf(subRows, HomeGridConfig.MAX_SCROLLABLE_SUB_ROWS) else subRows
-
-    fun pageMaxSubRows(pageIndex: Int): Int {
-        val page = pages.getOrNull(pageIndex) ?: return subRows
-        return pageMaxSubRows(page)
-    }
 
     fun pageCanvasSubRows(page: HomePage, includeEditBuffer: Boolean = false): Int {
         if (!page.verticalScrollEnabled) return subRows

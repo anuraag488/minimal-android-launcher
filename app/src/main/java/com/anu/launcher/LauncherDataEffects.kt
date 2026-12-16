@@ -183,10 +183,16 @@ internal fun LauncherDataEffects(
                 }
                 val retryDelaysMs = longArrayOf(15_000L, 35_000L, 75_000L, 180_000L)
                 val attempt = weatherErrorRetryCount
-                if (attempt >= retryDelaysMs.size) return@LaunchedEffect
-                delay(retryDelaysMs[attempt])
+                val retryDelayMs = if (attempt < retryDelaysMs.size) {
+                    retryDelaysMs[attempt]
+                } else {
+                    weatherRefreshIntervalMs
+                }
+                delay(retryDelayMs)
                 if (isActivityStarted && isScreenInteractive()) {
-                    weatherErrorRetryCount = attempt + 1
+                    if (attempt < retryDelaysMs.size) {
+                        weatherErrorRetryCount = attempt + 1
+                    }
                     ui.weatherScheduleTick++
                 }
             }
@@ -238,6 +244,13 @@ internal fun LauncherDataEffects(
     var activeWeatherDeferred by remember { mutableStateOf<Deferred<WeatherUiState>?>(null) }
     var activeWeatherKey by remember { mutableStateOf<Any?>(null) }
     var activeWeatherToken by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(isActivityStarted, anyHomeWidgetNeedsWeather) {
+        if (!isActivityStarted || !anyHomeWidgetNeedsWeather) {
+            activeWeatherDeferred?.cancel()
+            activeWeatherDeferred = null
+            activeWeatherKey = null
+        }
+    }
     LaunchedEffect(
         isActivityStarted,
         anyHomeWidgetNeedsWeather,
@@ -259,7 +272,8 @@ internal fun LauncherDataEffects(
         }
 
         val activeKey = settings.activeWeatherApiKey
-        val configKey = "${settings.weatherProvider.storageKey}|$activeKey|${settings.weatherUseFahrenheit}|${settings.weatherManualLocation}|$hasLocationPermission|$includeSunTimes|$includeOwmForecast"
+        val coreConfigKey = "${settings.weatherProvider.storageKey}|$activeKey|${settings.weatherUseFahrenheit}|${settings.weatherManualLocation}|$hasLocationPermission"
+        val configKey = "$coreConfigKey|$includeSunTimes|$includeOwmForecast"
         val prevSnapshot = when (val cur = ui.weatherState) {
             is WeatherUiState.Loaded -> cur.snapshot
             is WeatherUiState.Error -> cur.previous
@@ -367,7 +381,8 @@ internal fun LauncherDataEffects(
             activeWeatherToken = fetchToken
             activeWeatherKey = configKey
             ui.lastWeatherFetchKey = configKey
-            val effectivePrevious = if (isConfigChanged && !isInitialBootFetch) null else effectiveSnapshot
+            val isCoreConfigChanged = !isInitialBootFetch && !ui.lastWeatherFetchKey.startsWith("$coreConfigKey|")
+            val effectivePrevious = if (isCoreConfigChanged) null else effectiveSnapshot
             LauncherLogger.d(
                 "WeatherSync",
                 "Fetching weather provider=${settings.weatherProvider.storageKey} manual=$isManualRefresh cfgChanged=$isConfigChanged stale=$isStale sunBoundary=$crossedSunBoundary hasManualLoc=${settings.weatherManualLocation.isNotBlank()} hydratedCache=${hydratedSnapshot != null}"
@@ -516,7 +531,7 @@ internal fun LauncherDataEffects(
         launcherState.cachedContacts,
         hasContactsPermission,
         launcherState.settings.iconShape,
-        resumeTick
+        permissionTick
     ) {
         ui.cachedContactPhotos = ContactsRepository.loadContactPhotos(
             context = context,

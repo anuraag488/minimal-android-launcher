@@ -1331,7 +1331,7 @@ fun MinimalLauncherTheme(
 
     val isTransparentTheme = themeMode == ThemeModeOption.TRANSPARENT
     val isWallpaperMode = themeMode == ThemeModeOption.WALLPAPER
-    val wallpaperColors = remember(context, wallpaperTick) {
+    val wallpaperColors = remember(context, wallpaperTick, refreshTick) {
         readWallpaperColors(context)
     }
     val extractedSwatches = remember(wallpaperColors) {
@@ -1435,6 +1435,19 @@ fun MinimalLauncherTheme(
         )
     }
 
+    val systemReducedMotion = remember(context, refreshTick) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
+    }
+    val activeMotionScheme = remember(themeMotionStyle, systemReducedMotion) {
+        if (systemReducedMotion || themeMotionStyle == ThemeMotionStyleOption.STANDARD) {
+            MotionScheme.standard()
+        } else {
+            MotionScheme.expressive()
+        }
+    }
+
     var widgetBlurBackdrop by remember { mutableStateOf<WallpaperBlurBackdrop?>(null) }
     var previousBlurBackdrop by remember { mutableStateOf<WallpaperBlurBackdrop?>(null) }
     val blurCrossfade = remember { Animatable(1f) }
@@ -1479,17 +1492,9 @@ fun MinimalLauncherTheme(
             previousBlurBackdrop = oldBackdrop
             widgetBlurBackdrop = loaded
             blurCrossfade.snapTo(0f)
-            val reduceMotionNow = runCatching {
-                Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-            }.getOrDefault(false)
-            val crossfadeMotion = if (reduceMotionNow || themeMotionStyle == ThemeMotionStyleOption.STANDARD) {
-                MotionScheme.standard()
-            } else {
-                MotionScheme.expressive()
-            }
             blurCrossfade.animateTo(
                 targetValue = 1f,
-                animationSpec = crossfadeMotion.slowEffectsSpec()
+                animationSpec = activeMotionScheme.slowEffectsSpec()
             )
             previousBlurBackdrop = null
         } else {
@@ -1513,18 +1518,6 @@ fun MinimalLauncherTheme(
     )
     val dynamicShapes = remember(safeCornerRadiusDp) { buildLauncherShapes(safeCornerRadiusDp) }
     val dynamicTypography = remember(themeFontStyle) { buildLauncherTypography(themeFontStyle) }
-    val systemReducedMotion = remember(context, refreshTick) {
-        runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        }.getOrDefault(false)
-    }
-    val activeMotionScheme = remember(themeMotionStyle, systemReducedMotion) {
-        if (systemReducedMotion || themeMotionStyle == ThemeMotionStyleOption.STANDARD) {
-            MotionScheme.standard()
-        } else {
-            MotionScheme.expressive()
-        }
-    }
     val rippleConfiguration = remember(palette.primary, palette.isDark, palette.isTransparentTheme) {
         val rippleColor = if (palette.isTransparentTheme && palette.isDark) {
             ColorMath.mixOklab(Color.White, palette.primary, 0.35f)

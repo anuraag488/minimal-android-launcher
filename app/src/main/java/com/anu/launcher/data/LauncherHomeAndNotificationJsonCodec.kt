@@ -36,10 +36,27 @@ import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.model.SmartHubWidgetSlot
 
 
+private fun JSONObject.optBooleanOrNull(key: String): Boolean? =
+    if (has(key) && !isNull(key)) optBoolean(key) else null
+
+private fun JSONObject.optStringOrNull(key: String): String? =
+    if (has(key) && !isNull(key)) optString(key).takeIf { it.isNotBlank() } else null
+
+private fun JSONObject.optStringListOrNull(key: String): List<String>? {
+    if (!has(key) || isNull(key)) return null
+    val arr = optJSONArray(key) ?: return emptyList()
+    return buildList {
+        for (i in 0 until arr.length()) {
+            val s = arr.optString(i)
+            if (s.isNotBlank()) add(s)
+        }
+    }.distinct()
+}
+
 internal fun parseHomePagesJson(
     pagesArray: JSONArray?,
     foldersMap: Map<String, LauncherFolder>,
-    shortcutsMap: MutableMap<String, PinnedShortcut>,
+    shortcutsMap: Map<String, PinnedShortcut>,
     contactsMap: Map<String, CachedContact>,
     settings: LauncherSettings
 ): List<HomePage> {
@@ -69,7 +86,7 @@ internal fun parseHomePagesJson(
 internal fun parseHomeItemsJson(
     arr: JSONArray,
     foldersMap: Map<String, LauncherFolder>,
-    shortcutsMap: MutableMap<String, PinnedShortcut>,
+    shortcutsMap: Map<String, PinnedShortcut>,
     contactsMap: Map<String, CachedContact>,
     settings: LauncherSettings,
     verticalScrollEnabled: Boolean = false
@@ -151,11 +168,7 @@ internal fun parseHomeItemsJson(
                 val colSpan = obj.optInt("colSpan", subCols).coerceIn(1, subCols)
                 val rowSpan = obj.optInt("rowSpan", 2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(1, subRows)
 
-                val removePadding = if (obj.has("removePadding") && !obj.isNull("removePadding")) {
-                    obj.optBoolean("removePadding")
-                } else {
-                    null
-                }
+                val removePadding = obj.optBooleanOrNull("removePadding")
                 if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID || providerComponent != null) {
                     val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
                     placed.add(
@@ -177,85 +190,20 @@ internal fun parseHomeItemsJson(
                 val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
                 val rowSpan = obj.optInt("rowSpan", 2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, subRows)
                 val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
-                val showNotifOv = if (obj.has("showNotificationsOverride") && !obj.isNull("showNotificationsOverride")) {
-                    obj.optBoolean("showNotificationsOverride")
-                } else null
-                val showWcOv = if (obj.has("showWeatherCalendarOverride") && !obj.isNull("showWeatherCalendarOverride")) {
-                    obj.optBoolean("showWeatherCalendarOverride")
-                } else null
-                val pinWcOv = if (obj.has("pinWeatherCalendarOverride") && !obj.isNull("pinWeatherCalendarOverride")) {
-                    obj.optBoolean("pinWeatherCalendarOverride")
-                } else null
-                val searchPosOv = if (obj.has("searchPositionOverride") && !obj.isNull("searchPositionOverride")) {
-                    NotificationCardSearchPosition.fromStorageKey(obj.optString("searchPositionOverride"))
-                } else null
-                val containerIdsOv = if (obj.has("enabledContainerIdsOverride") && !obj.isNull("enabledContainerIdsOverride")) {
-                    val arrIds = obj.optJSONArray("enabledContainerIdsOverride")
-                    buildList {
-                        if (arrIds != null) {
-                            for (k in 0 until arrIds.length()) {
-                                val cid = arrIds.optString(k)
-                                if (cid.isNotBlank()) add(cid)
-                            }
-                        }
-                    }.distinct()
-                } else null
-                val pinNotifOv = if (obj.has("pinNotificationsOverride") && !obj.isNull("pinNotificationsOverride")) {
-                    obj.optBoolean("pinNotificationsOverride")
-                } else null
-                val showHeaderOv = if (obj.has("showCardHeaderOverride") && !obj.isNull("showCardHeaderOverride")) {
-                    obj.optBoolean("showCardHeaderOverride")
-                } else null
-                val hideBgOv = if (obj.has("hideCardBackgroundOverride") && !obj.isNull("hideCardBackgroundOverride")) {
-                    obj.optBoolean("hideCardBackgroundOverride")
-                } else null
-                val hubWidgetIdsOv = if (obj.has("enabledHubWidgetIdsOverride") && !obj.isNull("enabledHubWidgetIdsOverride")) {
-                    val arrWIds = obj.optJSONArray("enabledHubWidgetIdsOverride")
-                    buildList {
-                        if (arrWIds != null) {
-                            for (k in 0 until arrWIds.length()) {
-                                val wid = arrWIds.optString(k)
-                                if (wid.isNotBlank()) add(wid)
-                            }
-                        }
-                    }.distinct()
-                } else null
-                val sectionOrderOv = if (obj.has("sectionOrderOverride") && !obj.isNull("sectionOrderOverride")) {
-                    val arrOrd = obj.optJSONArray("sectionOrderOverride")
-                    buildList {
-                        if (arrOrd != null) {
-                            for (k in 0 until arrOrd.length()) {
-                                val tok = arrOrd.optString(k)
-                                if (tok.isNotBlank()) add(tok)
-                            }
-                        }
-                    }.distinct()
-                } else null
-                val includePkgsOv = if (obj.has("notificationIncludePackagesOverride") && !obj.isNull("notificationIncludePackagesOverride")) {
-                    val arrInc = obj.optJSONArray("notificationIncludePackagesOverride")
-                    buildList {
-                        if (arrInc != null) {
-                            for (k in 0 until arrInc.length()) {
-                                val pkg = arrInc.optString(k)
-                                if (pkg.isNotBlank()) add(pkg)
-                            }
-                        }
-                    }.distinct()
-                } else null
-                val excludePkgsOv = if (obj.has("notificationExcludePackagesOverride") && !obj.isNull("notificationExcludePackagesOverride")) {
-                    val arrExc = obj.optJSONArray("notificationExcludePackagesOverride")
-                    buildList {
-                        if (arrExc != null) {
-                            for (k in 0 until arrExc.length()) {
-                                val pkg = arrExc.optString(k)
-                                if (pkg.isNotBlank()) add(pkg)
-                            }
-                        }
-                    }.distinct()
-                } else null
-                val showAppDrawerOv = if (obj.has("showAppDrawerOverride") && !obj.isNull("showAppDrawerOverride")) {
-                    obj.optBoolean("showAppDrawerOverride")
-                } else null
+                val showNotifOv = obj.optBooleanOrNull("showNotificationsOverride")
+                val showWcOv = obj.optBooleanOrNull("showWeatherCalendarOverride")
+                val pinWcOv = obj.optBooleanOrNull("pinWeatherCalendarOverride")
+                val searchPosOv = obj.optStringOrNull("searchPositionOverride")
+                    ?.let { NotificationCardSearchPosition.fromStorageKey(it) }
+                val containerIdsOv = obj.optStringListOrNull("enabledContainerIdsOverride")
+                val pinNotifOv = obj.optBooleanOrNull("pinNotificationsOverride")
+                val showHeaderOv = obj.optBooleanOrNull("showCardHeaderOverride")
+                val hideBgOv = obj.optBooleanOrNull("hideCardBackgroundOverride")
+                val hubWidgetIdsOv = obj.optStringListOrNull("enabledHubWidgetIdsOverride")
+                val sectionOrderOv = obj.optStringListOrNull("sectionOrderOverride")
+                val includePkgsOv = obj.optStringListOrNull("notificationIncludePackagesOverride")
+                val excludePkgsOv = obj.optStringListOrNull("notificationExcludePackagesOverride")
+                val showAppDrawerOv = obj.optBooleanOrNull("showAppDrawerOverride")
                 placed.add(
                     HomeItem.NotificationCard(
                         id = id,
@@ -283,12 +231,8 @@ internal fun parseHomeItemsJson(
                 val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
                 val rowSpan = obj.optInt("rowSpan", 3).coerceIn(2, subRows)
                 val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
-                val showWeatherOv = if (obj.has("showWeatherOverride") && !obj.isNull("showWeatherOverride")) {
-                    obj.optBoolean("showWeatherOverride")
-                } else null
-                val showCalendarOv = if (obj.has("showCalendarOverride") && !obj.isNull("showCalendarOverride")) {
-                    obj.optBoolean("showCalendarOverride")
-                } else null
+                val showWeatherOv = obj.optBooleanOrNull("showWeatherOverride")
+                val showCalendarOv = obj.optBooleanOrNull("showCalendarOverride")
                 placed.add(
                     HomeItem.WeatherCalendarWidget(
                         id = id,
@@ -305,37 +249,11 @@ internal fun parseHomeItemsJson(
                 val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
                 val rowSpan = obj.optInt("rowSpan", 2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, subRows)
                 val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
-                val showHeaderOv = if (obj.has("showCardHeaderOverride") && !obj.isNull("showCardHeaderOverride")) {
-                    obj.optBoolean("showCardHeaderOverride")
-                } else null
-                val hideBgOv = if (obj.has("hideCardBackgroundOverride") && !obj.isNull("hideCardBackgroundOverride")) {
-                    obj.optBoolean("hideCardBackgroundOverride")
-                } else null
-                val includePkgsOv = if (obj.has("notificationIncludePackagesOverride") && !obj.isNull("notificationIncludePackagesOverride")) {
-                    val arrInc = obj.optJSONArray("notificationIncludePackagesOverride")
-                    buildList {
-                        if (arrInc != null) {
-                            for (k in 0 until arrInc.length()) {
-                                val pkg = arrInc.optString(k)
-                                if (pkg.isNotBlank()) add(pkg)
-                            }
-                        }
-                    }.distinct()
-                } else null
-                val excludePkgsOv = if (obj.has("notificationExcludePackagesOverride") && !obj.isNull("notificationExcludePackagesOverride")) {
-                    val arrExc = obj.optJSONArray("notificationExcludePackagesOverride")
-                    buildList {
-                        if (arrExc != null) {
-                            for (k in 0 until arrExc.length()) {
-                                val pkg = arrExc.optString(k)
-                                if (pkg.isNotBlank()) add(pkg)
-                            }
-                        }
-                    }.distinct()
-                } else null
-                val groupOv = if (obj.has("groupNotificationsOverride") && !obj.isNull("groupNotificationsOverride")) {
-                    obj.optBoolean("groupNotificationsOverride")
-                } else null
+                val showHeaderOv = obj.optBooleanOrNull("showCardHeaderOverride")
+                val hideBgOv = obj.optBooleanOrNull("hideCardBackgroundOverride")
+                val includePkgsOv = obj.optStringListOrNull("notificationIncludePackagesOverride")
+                val excludePkgsOv = obj.optStringListOrNull("notificationExcludePackagesOverride")
+                val groupOv = obj.optBooleanOrNull("groupNotificationsOverride")
                 val maxVisOv = if (obj.has("maxVisibleCountOverride") && !obj.isNull("maxVisibleCountOverride")) {
                     obj.optInt("maxVisibleCountOverride", NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT)
                         .coerceIn(NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT, NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT)

@@ -501,8 +501,7 @@ fun AppDrawerOverlay(
         filterMode = filterMode,
         isAnyDragActive = isAnyDragActive,
         azRailPosition = azRailPosition,
-        isBottomAzPadMode = isBottomAzPadMode,
-        showSections = showSections
+        isBottomAzPadMode = isBottomAzPadMode
     )
 
     LaunchedEffect(isAnyDragActive, catalog.isSearching, isBottomAzPadMode) {
@@ -806,11 +805,11 @@ fun AppDrawerOverlay(
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
+                    val isFlatSorted = !catalog.isSearching && state.settings.drawerSortMode != DrawerSortMode.SMART
                     if (
                         filterMode == DrawerFilterMode.ALL &&
                         azData.azFilterResult == null &&
-                        (state.settings.drawerSortMode == DrawerSortMode.SMART && azData.activeOrderedSections.isEmpty() ||
-                            state.settings.drawerSortMode != DrawerSortMode.SMART && catalog.sortedFlatTiles.isEmpty()) &&
+                        (if (isFlatSorted) catalog.sortedFlatTiles.isEmpty() else azData.activeOrderedSections.isEmpty()) &&
                         catalog.visibleAppShortcuts.isEmpty() &&
                         catalog.visibleContacts.isEmpty() &&
                         !showContactsPermissionBanner
@@ -1427,14 +1426,7 @@ private fun DrawerTopHeaderSection(
             }
             Spacer(modifier = Modifier.height(6.dp))
         } else if (!isBottomSearch && !(state.settings.showDrawerBottomBar || isSearching || chrome.isOverlaySearchBarOpen || chrome.isBuiltInKeyboardVisible)) {
-            if (isSearching && topResultLabel != null) {
-                Text(
-                    text = hintText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.primary,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-            }
+            // Top bar hidden and not searching
         } else if (!isBottomSearch && isBottomAzPadMode) {
             DrawerAzPadControlCluster(
                 state = state,

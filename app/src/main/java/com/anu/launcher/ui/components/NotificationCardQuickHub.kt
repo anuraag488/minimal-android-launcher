@@ -877,20 +877,20 @@ internal fun NotificationCardQuickContainerCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     lazyRowItems(items, key = { "${container.id}_${it.uniqueKey}" }) { tile ->
-                        var tileBounds by remember(tile.uniqueKey) { mutableStateOf<Rect?>(null) }
+                        val tileBoundsHolder = remember(tile.uniqueKey) { QuickHubBoundsHolder() }
                         Column(
                             modifier = Modifier
                                 .width(tileWidth)
-                                .onGloballyPositioned { tileBounds = it.boundsInRoot() }
+                                .onGloballyPositioned { tileBoundsHolder.rect = it.boundsInRoot() }
                                 .clip(RoundedCornerShape(12.dp))
                                 .combinedClickable(
                                     onClick = {
                                         onTileActivated()
-                                        triggerQuickHubTileClick(tile, tileBounds, bridge)
+                                        triggerQuickHubTileClick(tile, tileBoundsHolder.rect, bridge)
                                     },
                                     onLongClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        triggerQuickHubTileLongPress(tile, tileBounds, bridge)
+                                        triggerQuickHubTileLongPress(tile, tileBoundsHolder.rect, bridge)
                                     }
                                 )
                                 .padding(vertical = 2.dp, horizontal = 2.dp),
@@ -1002,20 +1002,20 @@ internal fun NotificationCardQuickContainerCard(
                                 horizontalArrangement = Arrangement.spacedBy(hGap)
                             ) {
                                 rowItems.forEach { tile ->
-                                    var tileBounds by remember(tile.uniqueKey) { mutableStateOf<Rect?>(null) }
+                                    val tileBoundsHolder = remember(tile.uniqueKey) { QuickHubBoundsHolder() }
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .onGloballyPositioned { tileBounds = it.boundsInRoot() }
+                                            .onGloballyPositioned { tileBoundsHolder.rect = it.boundsInRoot() }
                                             .clip(RoundedCornerShape(12.dp))
                                             .combinedClickable(
                                                 onClick = {
                                                     onTileActivated()
-                                                    triggerQuickHubTileClick(tile, tileBounds, bridge)
+                                                    triggerQuickHubTileClick(tile, tileBoundsHolder.rect, bridge)
                                                 },
                                                 onLongClick = {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    triggerQuickHubTileLongPress(tile, tileBounds, bridge)
+                                                    triggerQuickHubTileLongPress(tile, tileBoundsHolder.rect, bridge)
                                                 }
                                             )
                                             .padding(vertical = 2.dp, horizontal = 2.dp),
@@ -1092,8 +1092,8 @@ private fun QuickHubCompactChipItem(
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
     val badgeAppearance = LocalIconBadgeAppearance.current
-    var tileBounds by remember(tile.uniqueKey) { mutableStateOf<Rect?>(null) }
-    val tileBadge = quickHubChipBadgeInfo(tile, bridge.launcherState, bridge.appsByKey, badgesByPackage)
+    val tileBoundsHolder = remember(tile.uniqueKey) { QuickHubBoundsHolder() }
+    val tileBadge = quickHubChipBadgeInfo(tile, bridge.launcherState, badgesByPackage)
     val isTilePinned = when (tile) {
         is QuickHubTileItem.AppTile -> tile.isPinned
         is QuickHubTileItem.ShortcutTile -> tile.isPinned
@@ -1109,18 +1109,18 @@ private fun QuickHubCompactChipItem(
     }
     Row(
         modifier = modifier
-            .onGloballyPositioned { tileBounds = it.boundsInRoot() }
+            .onGloballyPositioned { tileBoundsHolder.rect = it.boundsInRoot() }
             .clip(chipShape)
             .background(chipBg)
             .border(0.75.dp, palette.borderSubtle, chipShape)
             .combinedClickable(
                 onClick = {
                     onAfterClick()
-                    triggerQuickHubTileClick(tile, tileBounds, bridge)
+                    triggerQuickHubTileClick(tile, tileBoundsHolder.rect, bridge)
                 },
                 onLongClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    triggerQuickHubTileLongPress(tile, tileBounds, bridge)
+                    triggerQuickHubTileLongPress(tile, tileBoundsHolder.rect, bridge)
                 }
             )
             .padding(
@@ -1245,46 +1245,26 @@ internal fun QuickHubTileIcon(
     }
 }
 
+private class QuickHubBoundsHolder {
+    var rect: Rect? = null
+}
+
 private fun quickHubChipBadgeInfo(
     tile: QuickHubTileItem,
     state: LauncherState,
-    appsByKey: Map<String, AppInfo>,
     badgesByPackage: Map<String, NotificationBadgeInfo>
 ): NotificationBadgeInfo? = when (tile) {
     is QuickHubTileItem.AppTile -> badgesByPackage[tile.app.packageName]
-    is QuickHubTileItem.ShortcutTile -> {
-        if (LauncherBuiltinShortcuts.isAllNotifications(tile.shortcut)) {
-            var total = 0
-            var anyUnseen = false
-            badgesByPackage.values.forEach { info ->
-                total += info.count
-                if (info.hasUnseen) anyUnseen = true
-            }
-            if (total > 0) NotificationBadgeInfo(total, anyUnseen) else null
-        } else {
-            null
-        }
+    is QuickHubTileItem.ShortcutTile -> if (LauncherBuiltinShortcuts.isAllNotifications(tile.shortcut)) {
+        aggregateAllNotificationsBadge(badgesByPackage)
+    } else {
+        null
     }
-    is QuickHubTileItem.FolderTile -> {
-        val allAppKeys = if (SmartFolders.isSmartFolder(tile.folder.id)) {
-            tile.folder.appKeys
-        } else {
-            state.collectFolderAppKeysRecursive(tile.folder.id)
-        }
-        var total = 0
-        var anyUnseen = false
-        val seenPkgs = HashSet<String>()
-        allAppKeys.forEach { ak ->
-            val pkg = appsByKey[ak]?.packageName ?: return@forEach
-            if (seenPkgs.add(pkg)) {
-                badgesByPackage[pkg]?.let { info ->
-                    total += info.count
-                    if (info.hasUnseen) anyUnseen = true
-                }
-            }
-        }
-        if (total > 0) NotificationBadgeInfo(total, anyUnseen) else null
-    }
+    is QuickHubTileItem.FolderTile -> aggregateFolderNotificationBadge(
+        folder = tile.folder,
+        allFolders = state.folders,
+        badgesByPackage = badgesByPackage
+    )
     else -> null
 }
 
@@ -1339,6 +1319,7 @@ internal fun NotificationCardFloatingSearchCluster(
     bridge: NotificationCardQuickHubBridge,
     position: NotificationCardSearchPosition,
     onWidgetOptionsClick: () -> Unit,
+    isCurrentPage: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
@@ -1394,13 +1375,13 @@ internal fun NotificationCardFloatingSearchCluster(
     }
 
     val isLauncherStarted = LocalIsLauncherStarted.current
-    LaunchedEffect(isLauncherStarted) {
-        if (!isLauncherStarted) {
+    LaunchedEffect(isLauncherStarted, isCurrentPage) {
+        if (!isLauncherStarted || !isCurrentPage) {
             collapseSearchCluster()
         }
     }
 
-    BackHandler(enabled = showExtraButtons || sortMenuExpanded || filterMenuExpanded || overflowMenuExpanded) {
+    BackHandler(enabled = isCurrentPage && (showExtraButtons || sortMenuExpanded || filterMenuExpanded || overflowMenuExpanded)) {
         collapseSearchCluster()
     }
 

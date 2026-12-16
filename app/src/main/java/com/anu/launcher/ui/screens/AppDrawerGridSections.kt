@@ -723,8 +723,8 @@ private fun rememberDrawerGridFlingBehavior(
 
             override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
                 val atTop = gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
-                if (atTop && initialVelocity <= 0f) return 0f
-                if (!gridState.canScrollForward && initialVelocity >= 0f) return 0f
+                if (atTop && initialVelocity <= 0f) return initialVelocity
+                if (!gridState.canScrollForward && initialVelocity >= 0f) return initialVelocity
 
                 return when (scrollMode) {
                     DrawerScrollMode.CONTINUOUS -> 0f

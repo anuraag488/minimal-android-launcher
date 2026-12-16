@@ -35,7 +35,6 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalView
@@ -319,7 +318,7 @@ object WallpaperBlurRepository {
         val canvas = Canvas(out)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-        if (drawable is BitmapDrawable && drawable.bitmap != null) {
+        if (drawable is BitmapDrawable && drawable.bitmap != null && !drawable.bitmap.isRecycled) {
             val rawBmp = drawable.bitmap
             val safeBmp = if (rawBmp.config == Bitmap.Config.HARDWARE) {
                 rawBmp.copy(Bitmap.Config.ARGB_8888, false)
@@ -397,10 +396,6 @@ object WallpaperBlurRepository {
 
         var divsum = (div + 1) shr 1
         divsum *= divsum
-        val dv = IntArray(256 * divsum)
-        for (idx in dv.indices) {
-            dv[idx] = idx / divsum
-        }
 
         val stack = Array(div) { IntArray(3) }
         var stackpointer: Int
@@ -442,9 +437,9 @@ object WallpaperBlurRepository {
             stackpointer = radius
             x = 0
             while (x < w) {
-                r[yi] = dv[rsum]
-                g[yi] = dv[gsum]
-                b[yi] = dv[bsum]
+                r[yi] = rsum / divsum
+                g[yi] = gsum / divsum
+                b[yi] = bsum / divsum
 
                 rsum -= routsum
                 gsum -= goutsum
@@ -521,7 +516,7 @@ object WallpaperBlurRepository {
             stackpointer = radius
             y = 0
             while (y < h) {
-                pix[yi] = (0xFF000000.toInt()) or (dv[rsum] shl 16) or (dv[gsum] shl 8) or dv[bsum]
+                pix[yi] = (0xFF000000.toInt()) or ((rsum / divsum) shl 16) or ((gsum / divsum) shl 8) or (bsum / divsum)
 
                 rsum -= routsum
                 gsum -= goutsum
@@ -608,7 +603,6 @@ fun Modifier.wallpaperBlurBackdrop(
     }
 
     return this
-        .onPlaced { coords -> syncScreenPosition(coords) }
         .onGloballyPositioned { coords -> syncScreenPosition(coords) }
         .clip(shape)
         .drawBehind {

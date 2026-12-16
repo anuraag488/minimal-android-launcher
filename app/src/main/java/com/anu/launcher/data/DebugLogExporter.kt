@@ -62,7 +62,7 @@ object DebugLogExporter {
 
     fun hasSavedErrorLog(context: Context): Boolean = LauncherLogger.hasSavedErrorLog(context)
 
-    fun clearSavedCrashLog(context: Context): Boolean {
+    private fun clearSavedCrashLog(context: Context): Boolean {
         val file = File(context.applicationContext.filesDir, CRASH_FILE_NAME)
         if (!file.exists()) return false
         return runCatching { file.delete() }.getOrDefault(false)

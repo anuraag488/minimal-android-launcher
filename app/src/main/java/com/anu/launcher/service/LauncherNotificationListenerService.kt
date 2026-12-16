@@ -162,9 +162,6 @@ data class ActiveNotificationItem(
     val channelId: String? = null,
     val channelName: String? = null
 ) {
-    val hasCustomContentView: Boolean
-        get() = customBigContentView != null || customContentView != null
-
     val primaryCustomView: RemoteViews?
         get() = customBigContentView ?: customContentView
 
@@ -1408,21 +1405,26 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             }
         }
 
-        // 2. Apply posted/updated notifications (only parse the posted keys)
+        // 2a. Pre-populate rawActiveByKey with the entire batch first so summaries arriving
+        // in the same batch before their children see the children and skip rule/history side effects
         drainedPosted.values.forEach { sbn ->
-            val key = sbn.key
-            val prevRaw = rawActiveByKey.put(key, sbn)
+            val prevRaw = rawActiveByKey.put(sbn.key, sbn)
             if (prevRaw != null && !isGroupSummary(prevRaw)) {
                 val prevGid = groupIdOf(prevRaw)
                 if (prevGid != null && prevGid != groupIdOf(sbn)) {
                     affectedGroups.add(prevGid)
                 }
             }
+            if (!isGroupSummary(sbn)) {
+                groupIdOf(sbn)?.let { affectedGroups.add(it) }
+            }
+        }
+
+        // 2b. Parse posted/updated notifications
+        drainedPosted.values.forEach { sbn ->
+            val key = sbn.key
             val isSummary = isGroupSummary(sbn)
             val gid = groupIdOf(sbn)
-            if (!isSummary && gid != null) {
-                affectedGroups.add(gid)
-            }
             if (isSummary && gid != null && hasActiveNonSummaryChild(gid)) {
                 if (parsedByKey.remove(key) != null) {
                     stateChanged = true
