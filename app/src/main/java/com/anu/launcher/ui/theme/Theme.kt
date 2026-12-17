@@ -1451,11 +1451,7 @@ fun MinimalLauncherTheme(
 
     val blurCrossfade = remember { Animatable(1f) }
     val blurRenderState = remember {
-        WallpaperBlurRenderState(
-            initialEnabled = widgetBlurEnabled,
-            initialGrainEnabled = widgetBlurEnabled && widgetBlurGrainEnabled,
-            progressProvider = { blurCrossfade.value }
-        )
+        WallpaperBlurRenderState(progressProvider = { blurCrossfade.value })
     }
     var widgetBlurStatus by remember {
         mutableStateOf(if (widgetBlurEnabled) WallpaperBlurStatus.UNAVAILABLE else WallpaperBlurStatus.DISABLED)
@@ -1470,9 +1466,9 @@ fun MinimalLauncherTheme(
         configuration.screenWidthDp,
         configuration.screenHeightDp
     ) {
-        blurRenderState.isEnabled = widgetBlurEnabled
-        blurRenderState.grainEnabled = widgetBlurEnabled && widgetBlurGrainEnabled
         if (!widgetBlurEnabled) {
+            blurRenderState.isEnabled = false
+            blurRenderState.grainEnabled = false
             blurRenderState.previous = null
             blurRenderState.current = null
             blurCrossfade.snapTo(1f)
@@ -1493,14 +1489,20 @@ fun MinimalLauncherTheme(
         )
         widgetBlurStatus = status
         val oldBackdrop = blurRenderState.current
-        if (loaded != null && oldBackdrop === loaded && blurRenderState.previous == null) {
-            return@LaunchedEffect
-        }
         if (loaded == null) {
+            blurRenderState.isEnabled = false
+            blurRenderState.grainEnabled = false
             blurRenderState.previous = null
             blurRenderState.current = null
             blurCrossfade.snapTo(1f)
-        } else if (oldBackdrop != null && oldBackdrop !== loaded) {
+            return@LaunchedEffect
+        }
+        blurRenderState.isEnabled = true
+        blurRenderState.grainEnabled = widgetBlurGrainEnabled
+        if (oldBackdrop === loaded && blurRenderState.previous == null) {
+            return@LaunchedEffect
+        }
+        if (oldBackdrop != null && oldBackdrop !== loaded) {
             blurRenderState.previous = oldBackdrop
             blurRenderState.current = loaded
             blurCrossfade.snapTo(0f)

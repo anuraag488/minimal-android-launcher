@@ -722,15 +722,24 @@ internal fun StandaloneAppFilterPickerBlock(
     val selectedSet = remember(selectedPackages) { selectedPackages.toSet() }
     val filteredApps = remember(uniqueApps, searchQuery, selectedSet) {
         val q = searchQuery.trim()
-        val list = if (q.isEmpty()) {
-            uniqueApps
+        if (q.isEmpty()) {
+            if (selectedSet.isEmpty()) {
+                uniqueApps
+            } else {
+                uniqueApps.sortedWith(
+                    compareByDescending<AppInfo> { it.packageName in selectedSet }
+                        .thenBy { it.label.lowercase() }
+                )
+            }
         } else {
-            uniqueApps.filter { AppSearchMatcher.labelOrPackageMatchRank(it.label, it.packageName, q) >= 0 }
+            uniqueApps.mapNotNull { app ->
+                val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
+                if (rank >= 0) app to rank else null
+            }.sortedWith(
+                compareBy<Pair<AppInfo, Int>> { it.second }
+                    .thenBy { it.first.label.lowercase() }
+            ).map { it.first }
         }
-        list.sortedWith(
-            compareByDescending<AppInfo> { it.packageName in selectedSet }
-                .thenBy { it.label.lowercase() }
-        )
     }
 
     Column(

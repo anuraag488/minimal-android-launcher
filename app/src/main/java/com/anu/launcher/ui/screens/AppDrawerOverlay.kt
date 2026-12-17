@@ -585,16 +585,43 @@ fun AppDrawerOverlay(
     }
 
     val hasVisibleOtherAppsSection = DrawerSectionOption.OTHER_APPS in azData.activeOrderedSections
+    val isFlatSortedMode = !catalog.isSearching && state.settings.drawerSortMode != DrawerSortMode.SMART
     val restTilesByStableKey = remember(catalog.restUnifiedTiles) {
         catalog.restUnifiedTiles.associateBy { it.stableKey }
+    }
+    val sortedTilesByStableKey = remember(catalog.sortedFlatTiles) {
+        catalog.sortedFlatTiles.associateBy { it.stableKey }
     }
     val currentVisibleRailLabelState = remember(
         azData.azRailEntries,
         restTilesByStableKey,
-        hasVisibleOtherAppsSection
+        sortedTilesByStableKey,
+        hasVisibleOtherAppsSection,
+        isFlatSortedMode
     ) {
         derivedStateOf {
             if (azData.azRailEntries.isEmpty()) return@derivedStateOf null
+            if (isFlatSortedMode) {
+                if (sortedTilesByStableKey.isEmpty()) return@derivedStateOf "★"
+                val visibleItems = gridState.layoutInfo.visibleItemsInfo
+                for (info in visibleItems) {
+                    val keyStr = info.key as? String ?: continue
+                    val tile = when {
+                        keyStr.startsWith("sorted_chip_row_") -> {
+                            val restPart = keyStr.removePrefix("sorted_chip_row_")
+                            val firstUnderscore = restPart.indexOf('_')
+                            if (firstUnderscore >= 0) sortedTilesByStableKey[restPart.substring(firstUnderscore + 1)] else null
+                        }
+                        keyStr.startsWith("sorted_") -> sortedTilesByStableKey[keyStr.removePrefix("sorted_")]
+                        else -> null
+                    }
+                    if (tile != null) {
+                        val ch = tile.sortLabel.trimStart().firstOrNull()?.uppercaseChar()
+                        return@derivedStateOf if (ch != null && ch in 'A'..'Z') ch.toString() else "#"
+                    }
+                }
+                return@derivedStateOf "★"
+            }
             if (!hasVisibleOtherAppsSection || restTilesByStableKey.isEmpty()) return@derivedStateOf "★"
             val visibleItems = gridState.layoutInfo.visibleItemsInfo
             for (info in visibleItems) {
@@ -820,7 +847,7 @@ fun AppDrawerOverlay(
                     onWidgetOptionsClick = onEmbeddedWidgetOptionsClick
                 )
                 val sheetHasWallpaperBlur = LocalParentHasWallpaperBlur.current ||
-                    (!isEmbeddedWidget && LocalWallpaperBlurRenderState.current.current != null)
+                    (!isEmbeddedWidget && LocalWallpaperBlurRenderState.current.isEnabled)
                 CompositionLocalProvider(LocalParentHasWallpaperBlur provides sheetHasWallpaperBlur) {
                 DrawerTopHeaderSection(
                     state = state,

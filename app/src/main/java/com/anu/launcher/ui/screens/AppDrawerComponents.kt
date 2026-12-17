@@ -233,7 +233,7 @@ internal fun DrawerAzFastScrollRail(
                 color = if (isScrubbing) palette.primary.copy(alpha = 0.7f) else palette.borderSubtle,
                 shape = railShape
             )
-            .pointerInput(entries) {
+            .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val list = latestEntries
@@ -241,29 +241,34 @@ internal fun DrawerAzFastScrollRail(
 
                     var lastIdx = -1
                     fun dispatchAt(yPx: Float) {
+                        val currentList = latestEntries
+                        if (currentList.isEmpty() || size.height <= 0) return
                         val clampedRatio = (yPx / size.height.toFloat()).coerceIn(0f, 0.9999f)
-                        val idx = (clampedRatio * list.size).toInt().coerceIn(0, list.lastIndex)
+                        val idx = (clampedRatio * currentList.size).toInt().coerceIn(0, currentList.lastIndex)
                         if (idx != lastIdx) {
                             lastIdx = idx
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            latestOnScrubChange(list[idx], clampedRatio)
+                            latestOnScrubChange(currentList[idx], clampedRatio)
                         }
                     }
 
-                    down.consume()
-                    dispatchAt(down.position.y)
+                    try {
+                        down.consume()
+                        dispatchAt(down.position.y)
 
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
                             change.consume()
-                            break
+                            dispatchAt(change.position.y)
                         }
-                        change.consume()
-                        dispatchAt(change.position.y)
+                    } finally {
+                        latestOnScrubEnd()
                     }
-                    latestOnScrubEnd()
                 }
             }
             .padding(vertical = 4.dp),

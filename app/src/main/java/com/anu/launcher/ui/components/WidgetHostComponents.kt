@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.runtime.DisposableEffect
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.content.res.Configuration
@@ -621,10 +622,20 @@ internal fun WidgetResizeHandlesOverlay(
 ) {
     var activeHandle by remember(itemId) { mutableStateOf<WidgetResizeHandle?>(null) }
 
+    fun setHandleActive(handle: WidgetResizeHandle, active: Boolean) {
+        if (active) {
+            activeHandle = handle
+        } else if (activeHandle == handle) {
+            activeHandle = null
+        }
+    }
+
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val compactCorners = maxWidth < 96.dp || maxHeight < 96.dp
-        val showHorizontalEdges = maxWidth >= 78.dp
-        val showVerticalEdges = maxHeight >= 78.dp
+        val showTopEdge = maxWidth >= 78.dp || activeHandle == WidgetResizeHandle.TOP
+        val showBottomEdge = maxWidth >= 78.dp || activeHandle == WidgetResizeHandle.BOTTOM
+        val showLeftEdge = maxHeight >= 78.dp || activeHandle == WidgetResizeHandle.LEFT
+        val showRightEdge = maxHeight >= 78.dp || activeHandle == WidgetResizeHandle.RIGHT
 
         // 4 Corners (always available)
         ResizeHandleGrip(
@@ -639,7 +650,7 @@ internal fun WidgetResizeHandlesOverlay(
             subCellHeightPx = subCellHeightPx,
             isActive = activeHandle == WidgetResizeHandle.TOP_LEFT,
             compact = compactCorners,
-            onActiveChange = { active -> activeHandle = if (active) WidgetResizeHandle.TOP_LEFT else null },
+            onActiveChange = { active -> setHandleActive(WidgetResizeHandle.TOP_LEFT, active) },
             onResizeRect = onResizeRect,
             modifier = Modifier.align(Alignment.TopStart)
         )
@@ -655,7 +666,7 @@ internal fun WidgetResizeHandlesOverlay(
             subCellHeightPx = subCellHeightPx,
             isActive = activeHandle == WidgetResizeHandle.TOP_RIGHT,
             compact = compactCorners,
-            onActiveChange = { active -> activeHandle = if (active) WidgetResizeHandle.TOP_RIGHT else null },
+            onActiveChange = { active -> setHandleActive(WidgetResizeHandle.TOP_RIGHT, active) },
             onResizeRect = onResizeRect,
             modifier = Modifier.align(Alignment.TopEnd)
         )
@@ -671,7 +682,7 @@ internal fun WidgetResizeHandlesOverlay(
             subCellHeightPx = subCellHeightPx,
             isActive = activeHandle == WidgetResizeHandle.BOTTOM_LEFT,
             compact = compactCorners,
-            onActiveChange = { active -> activeHandle = if (active) WidgetResizeHandle.BOTTOM_LEFT else null },
+            onActiveChange = { active -> setHandleActive(WidgetResizeHandle.BOTTOM_LEFT, active) },
             onResizeRect = onResizeRect,
             modifier = Modifier.align(Alignment.BottomStart)
         )
@@ -687,13 +698,13 @@ internal fun WidgetResizeHandlesOverlay(
             subCellHeightPx = subCellHeightPx,
             isActive = activeHandle == WidgetResizeHandle.BOTTOM_RIGHT,
             compact = compactCorners,
-            onActiveChange = { active -> activeHandle = if (active) WidgetResizeHandle.BOTTOM_RIGHT else null },
+            onActiveChange = { active -> setHandleActive(WidgetResizeHandle.BOTTOM_RIGHT, active) },
             onResizeRect = onResizeRect,
             modifier = Modifier.align(Alignment.BottomEnd)
         )
 
         // Top & Bottom Edge Handles
-        if (showHorizontalEdges) {
+        if (showTopEdge) {
             ResizeHandleGrip(
                 itemId = itemId,
                 handle = WidgetResizeHandle.TOP,
@@ -706,10 +717,12 @@ internal fun WidgetResizeHandlesOverlay(
                 subCellHeightPx = subCellHeightPx,
                 isActive = activeHandle == WidgetResizeHandle.TOP,
                 compact = compactCorners,
-                onActiveChange = { active -> activeHandle = if (active) WidgetResizeHandle.TOP else null },
+                onActiveChange = { active -> setHandleActive(WidgetResizeHandle.TOP, active) },
                 onResizeRect = onResizeRect,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
+        }
+        if (showBottomEdge) {
             ResizeHandleGrip(
                 itemId = itemId,
                 handle = WidgetResizeHandle.BOTTOM,
@@ -722,14 +735,14 @@ internal fun WidgetResizeHandlesOverlay(
                 subCellHeightPx = subCellHeightPx,
                 isActive = activeHandle == WidgetResizeHandle.BOTTOM,
                 compact = compactCorners,
-                onActiveChange = { active -> activeHandle = if (active) WidgetResizeHandle.BOTTOM else null },
+                onActiveChange = { active -> setHandleActive(WidgetResizeHandle.BOTTOM, active) },
                 onResizeRect = onResizeRect,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
 
         // Left & Right Edge Handles
-        if (showVerticalEdges) {
+        if (showLeftEdge) {
             ResizeHandleGrip(
                 itemId = itemId,
                 handle = WidgetResizeHandle.LEFT,
@@ -742,10 +755,12 @@ internal fun WidgetResizeHandlesOverlay(
                 subCellHeightPx = subCellHeightPx,
                 isActive = activeHandle == WidgetResizeHandle.LEFT,
                 compact = compactCorners,
-                onActiveChange = { active -> activeHandle = if (active) WidgetResizeHandle.LEFT else null },
+                onActiveChange = { active -> setHandleActive(WidgetResizeHandle.LEFT, active) },
                 onResizeRect = onResizeRect,
                 modifier = Modifier.align(Alignment.CenterStart)
             )
+        }
+        if (showRightEdge) {
             ResizeHandleGrip(
                 itemId = itemId,
                 handle = WidgetResizeHandle.RIGHT,
@@ -758,7 +773,7 @@ internal fun WidgetResizeHandlesOverlay(
                 subCellHeightPx = subCellHeightPx,
                 isActive = activeHandle == WidgetResizeHandle.RIGHT,
                 compact = compactCorners,
-                onActiveChange = { active -> activeHandle = if (active) WidgetResizeHandle.RIGHT else null },
+                onActiveChange = { active -> setHandleActive(WidgetResizeHandle.RIGHT, active) },
                 onResizeRect = onResizeRect,
                 modifier = Modifier.align(Alignment.CenterEnd)
             )
@@ -795,6 +810,10 @@ private fun ResizeHandleGrip(
     val latestSubH by rememberUpdatedState(subCellHeightPx)
     val latestOnActive by rememberUpdatedState(onActiveChange)
     val latestOnResizeRect by rememberUpdatedState(onResizeRect)
+
+    DisposableEffect(itemId, handle) {
+        onDispose { latestOnActive(false) }
+    }
 
     val touchModifier = when {
         handle.isCorner -> Modifier.size(if (compact) 24.dp else 28.dp)

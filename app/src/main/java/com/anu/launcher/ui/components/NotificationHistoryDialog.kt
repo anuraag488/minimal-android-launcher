@@ -889,12 +889,19 @@ fun SnoozedNotificationsSheetDialog(
     onRemoveEntry: (String) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val context = LocalContext.current
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(entries.size) {
         if (entries.isEmpty()) return@LaunchedEffect
         while (true) {
-            nowMillis = System.currentTimeMillis()
+            val now = System.currentTimeMillis()
+            nowMillis = now
+            NotificationSnoozeStore.pruneExpiredOrReappeared(
+                activeKeys = emptySet(),
+                nowMillis = now,
+                context = context
+            )
             delay(15_000L)
         }
     }

@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.ui.platform.LocalConfiguration
 import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,6 +68,7 @@ fun PopupWidgetDialog(
         LauncherBuiltinShortcuts.MIN_POPUP_WIDGET_HEIGHT_DP,
         LauncherBuiltinShortcuts.MAX_POPUP_WIDGET_HEIGHT_DP
     )
+    val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp.coerceIn(240.dp, 680.dp)
     val cardShape = MaterialTheme.shapes.extraLarge
 
     Dialog(
@@ -86,7 +88,7 @@ fun PopupWidgetDialog(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
-                    .heightIn(max = 640.dp)
+                    .heightIn(max = maxDialogHeight)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -263,7 +265,7 @@ fun PopupWidgetDialog(
                                 providerInfo = providerInfo,
                                 appWidgetHost = appWidgetHost,
                                 widthDp = maxWidth.value.coerceAtLeast(140f),
-                                heightDp = safeHeightDp.toFloat().coerceAtLeast(100f),
+                                heightDp = maxHeight.value.coerceAtLeast(100f),
                                 isDark = palette.isDark,
                                 suppressLongPress = { true },
                                 onLongPress = {}
