@@ -2176,7 +2176,7 @@ private fun LauncherItemPickerDialogsHost(
                 LauncherBuiltinWidgetOption(
                     id = "launcher_weather_calendar_widget",
                     label = "Weather & Calendar",
-                    subtitle = "5×2 cells • Standalone live weather & upcoming events",
+                    subtitle = "4×1.5 cells • Standalone live weather & upcoming events",
                     iconRes = R.drawable.ic_weather,
                     searchKeywords = "weather forecast temperature calendar events schedule agenda date",
                     onSelect = {

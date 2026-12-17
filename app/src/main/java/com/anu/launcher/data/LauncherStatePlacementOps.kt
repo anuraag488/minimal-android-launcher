@@ -1033,12 +1033,11 @@ internal fun LauncherStateHolder.addNotificationCardToHomeImpl(pageIndex: Int) {
 
 internal fun LauncherStateHolder.addWeatherCalendarWidgetToHomeImpl(pageIndex: Int) {
     update { current ->
-        val defaultColSpan = (5 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subColumns)
-        val defaultRowSpan = (2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subRows)
+        val defaultRowSpan = 3.coerceIn(2, current.subRows)
         placeItemWithOverflowPage(
             current = current,
             targetPageIndex = pageIndex,
-            colSpan = defaultColSpan,
+            colSpan = current.subColumns,
             rowSpan = defaultRowSpan,
             preferred = null
         ) { rect ->
