@@ -207,6 +207,9 @@ internal fun parseHomeItemsJson(
                 val includePkgsOv = obj.optStringListOrNull("notificationIncludePackagesOverride")
                 val excludePkgsOv = obj.optStringListOrNull("notificationExcludePackagesOverride")
                 val showAppDrawerOv = obj.optBooleanOrNull("showAppDrawerOverride")
+                val groupNotifOv = obj.optBooleanOrNull("groupNotificationsOverride")
+                val maxVisOv = obj.optIntOrNull("maxVisibleCountOverride")
+                    ?.coerceIn(NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT, NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT)
                 placed.add(
                     HomeItem.NotificationCard(
                         id = id,
@@ -226,7 +229,9 @@ internal fun parseHomeItemsJson(
                         sectionOrderOverride = sectionOrderOv,
                         notificationIncludePackagesOverride = includePkgsOv,
                         notificationExcludePackagesOverride = excludePkgsOv,
-                        showAppDrawerOverride = showAppDrawerOv
+                        showAppDrawerOverride = showAppDrawerOv,
+                        groupNotificationsOverride = groupNotifOv,
+                        maxVisibleCountOverride = maxVisOv
                     )
                 )
             }
@@ -421,6 +426,8 @@ internal fun homePagesToJson(
                     if (item.notificationIncludePackagesOverride != null) obj.put("notificationIncludePackagesOverride", JSONArray(item.notificationIncludePackagesOverride))
                     if (item.notificationExcludePackagesOverride != null) obj.put("notificationExcludePackagesOverride", JSONArray(item.notificationExcludePackagesOverride))
                     if (item.showAppDrawerOverride != null) obj.put("showAppDrawerOverride", item.showAppDrawerOverride)
+                    if (item.groupNotificationsOverride != null) obj.put("groupNotificationsOverride", item.groupNotificationsOverride)
+                    if (item.maxVisibleCountOverride != null) obj.put("maxVisibleCountOverride", item.maxVisibleCountOverride)
                 }
                 is HomeItem.WeatherCalendarWidget -> {
                     obj.put("type", "weather_calendar_widget")

@@ -970,6 +970,25 @@ private fun GroupedAppNotificationCard(
                 NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
                 NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
             ) / 100f
+            val canShowGroupClose = showCloseButton && clearableKeys.isNotEmpty()
+            val groupCloseScale = behavior.controlButtonScalePercent.coerceIn(
+                NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
+                NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT
+            ) / 100f
+            if (canShowGroupClose && closeButtonOnLeft) {
+                IconButton(
+                    onClick = { clearableKeys.forEach(onDismissNotification) },
+                    modifier = Modifier.size((26f * groupCloseScale).coerceIn(18f, 38f).dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = "Clear $appName notifications",
+                        tint = palette.textMuted,
+                        modifier = Modifier.size((15f * groupCloseScale).coerceIn(11f, 22f).dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+            }
             if (appIcon != null) {
                 Image(
                     bitmap = appIcon,
@@ -1042,11 +1061,7 @@ private fun GroupedAppNotificationCard(
                     )
                 }
             }
-            if (showCloseButton && clearableKeys.isNotEmpty()) {
-                val groupCloseScale = behavior.controlButtonScalePercent.coerceIn(
-                    NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
-                    NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT
-                ) / 100f
+            if (canShowGroupClose && !closeButtonOnLeft) {
                 IconButton(
                     onClick = { clearableKeys.forEach(onDismissNotification) },
                     modifier = Modifier.size((26f * groupCloseScale).coerceIn(18f, 38f).dp)

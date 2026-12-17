@@ -2288,7 +2288,9 @@ sealed interface HomeItem {
         val sectionOrderOverride: List<String>? = null,
         val notificationIncludePackagesOverride: List<String>? = null,
         val notificationExcludePackagesOverride: List<String>? = null,
-        val showAppDrawerOverride: Boolean? = null
+        val showAppDrawerOverride: Boolean? = null,
+        val groupNotificationsOverride: Boolean? = null,
+        val maxVisibleCountOverride: Int? = null
     ) : HomeItem {
         val hasCustomOverrides: Boolean
             get() = showNotificationsOverride != null ||
@@ -2303,7 +2305,9 @@ sealed interface HomeItem {
                 sectionOrderOverride != null ||
                 notificationIncludePackagesOverride != null ||
                 notificationExcludePackagesOverride != null ||
-                showAppDrawerOverride != null
+                showAppDrawerOverride != null ||
+                groupNotificationsOverride != null ||
+                maxVisibleCountOverride != null
     }
 
     data class WeatherCalendarWidget(

@@ -43,6 +43,7 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.NotificationCardItemContainer
 import com.anu.launcher.model.NotificationCardSearchPosition
+import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -65,6 +66,8 @@ fun NotificationCardHubConfigDialog(
     globalSectionOrder: List<String> = emptyList(),
     globalIncludePackages: List<String> = emptyList(),
     globalExcludePackages: List<String> = emptyList(),
+    globalGroupByApp: Boolean = false,
+    globalMaxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
     onDismiss: () -> Unit,
     onManageGlobalContainers: () -> Unit,
     onSave: (
@@ -80,13 +83,20 @@ fun NotificationCardHubConfigDialog(
         enabledHubWidgetIdsOverride: List<String>?,
         sectionOrderOverride: List<String>?,
         notificationIncludePackagesOverride: List<String>?,
-        notificationExcludePackagesOverride: List<String>?
+        notificationExcludePackagesOverride: List<String>?,
+        groupNotificationsOverride: Boolean?,
+        maxVisibleCountOverride: Int?
     ) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     var showNotifOv by remember(card.id) { mutableStateOf(card.showNotificationsOverride) }
     var pinNotifOv by remember(card.id) { mutableStateOf(card.pinNotificationsOverride) }
     var showHeaderOv by remember(card.id) { mutableStateOf(card.showCardHeaderOverride) }
+    var groupNotifOv by remember(card.id) { mutableStateOf(card.groupNotificationsOverride) }
+    var useCustomMaxVisible by remember(card.id) { mutableStateOf(card.maxVisibleCountOverride != null) }
+    var customMaxVisible by remember(card.id) {
+        mutableStateOf(card.maxVisibleCountOverride ?: globalMaxVisibleCount)
+    }
     var showWcOv by remember(card.id) { mutableStateOf(card.showWeatherCalendarOverride) }
     var pinWcOv by remember(card.id) { mutableStateOf(card.pinWeatherCalendarOverride) }
     var showAppDrawerOv by remember(card.id) { mutableStateOf(card.showAppDrawerOverride) }
@@ -285,6 +295,39 @@ fun NotificationCardHubConfigDialog(
                         value = showHeaderOv,
                         onChange = { showHeaderOv = it }
                     )
+
+                    StandaloneTriStateRow(
+                        title = "Group notifications by app",
+                        globalLabel = if (globalGroupByApp) "Global (On)" else "Global (Off)",
+                        trueLabel = "Group",
+                        falseLabel = "Flat",
+                        value = groupNotifOv,
+                        onChange = { groupNotifOv = it }
+                    )
+
+                    SettingToggleRow(
+                        title = "Custom max visible notifications",
+                        subtitle = if (useCustomMaxVisible) {
+                            if (customMaxVisible == 0) "Unlimited notifications in this Smart Hub"
+                            else "Show up to $customMaxVisible notifications in this Smart Hub"
+                        } else {
+                            "Following global limit (${if (globalMaxVisibleCount == 0) "All" else globalMaxVisibleCount.toString()})"
+                        },
+                        checked = useCustomMaxVisible,
+                        onCheckedChange = { useCustomMaxVisible = it }
+                    )
+                    if (useCustomMaxVisible) {
+                        SettingSliderRow(
+                            title = "Max visible notifications",
+                            subtitle = "0 = show all notifications",
+                            value = customMaxVisible,
+                            min = NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
+                            max = NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT,
+                            step = 1,
+                            valueSuffix = "",
+                            onValueChange = { customMaxVisible = it }
+                        )
+                    }
                 }
 
                 StandaloneTriStateRow(
@@ -700,6 +743,9 @@ fun NotificationCardHubConfigDialog(
                             containerIds = allContainers.map { it.id },
                             widgetIds = allHubWidgets.map { it.id }
                         )
+                        groupNotifOv = null
+                        useCustomMaxVisible = false
+                        customMaxVisible = globalMaxVisibleCount
                         useCustomAppFilters = false
                         customIncludePkgs = globalIncludePackages
                         customExcludePkgs = globalExcludePackages
@@ -727,7 +773,9 @@ fun NotificationCardHubConfigDialog(
                                 if (useCustomWidgets) selectedHubWidgetIds else null,
                                 if (useCustomOrder) customSectionOrder else null,
                                 if (useCustomAppFilters) customIncludePkgs else null,
-                                if (useCustomAppFilters) customExcludePkgs else null
+                                if (useCustomAppFilters) customExcludePkgs else null,
+                                groupNotifOv,
+                                if (useCustomMaxVisible) customMaxVisible else null
                             )
                         }
                     ) {

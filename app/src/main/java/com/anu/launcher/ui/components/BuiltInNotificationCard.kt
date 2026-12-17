@@ -155,6 +155,8 @@ fun BuiltInNotificationCard(
     val effectiveSearchPosition = item.searchPositionOverride ?: quickHub.searchPosition
     val effectiveIncludePackages = item.notificationIncludePackagesOverride ?: behavior.includePackages
     val effectiveExcludePackages = item.notificationExcludePackagesOverride ?: behavior.excludePackages
+    val effectiveGroupByApp = item.groupNotificationsOverride ?: behavior.groupNotificationsByApp
+    val effectiveMaxVisibleCount = item.maxVisibleCountOverride ?: behavior.maxVisibleCount
     val effectiveBehavior = remember(
         behavior,
         effectiveShowNotifications,
@@ -164,7 +166,9 @@ fun BuiltInNotificationCard(
         effectivePinWeatherCalendar,
         effectiveHideOuterBackground,
         effectiveIncludePackages,
-        effectiveExcludePackages
+        effectiveExcludePackages,
+        effectiveGroupByApp,
+        effectiveMaxVisibleCount
     ) {
         behavior.copy(
             showNotifications = effectiveShowNotifications,
@@ -174,7 +178,9 @@ fun BuiltInNotificationCard(
             pinWeatherCalendarAtTop = effectivePinWeatherCalendar,
             hideCardBackground = effectiveHideOuterBackground,
             includePackages = effectiveIncludePackages,
-            excludePackages = effectiveExcludePackages
+            excludePackages = effectiveExcludePackages,
+            groupNotificationsByApp = effectiveGroupByApp,
+            maxVisibleCount = effectiveMaxVisibleCount
         )
     }
     val activeHubWidgets = remember(quickHub.smartHubWidgets, item.enabledHubWidgetIdsOverride) {
@@ -303,7 +309,7 @@ fun BuiltInNotificationCard(
         NotificationWidgetConfig.MIN_CONTAINER_SPACING_DP,
         NotificationWidgetConfig.MAX_CONTAINER_SPACING_DP
     ).dp
-    val maxVisibleCap = behavior.maxVisibleCount.coerceIn(
+    val maxVisibleCap = effectiveBehavior.maxVisibleCount.coerceIn(
         NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
         NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
     )
@@ -314,8 +320,8 @@ fun BuiltInNotificationCard(
             containerNotifications
         }
     }
-    val groupedSlots = remember(displayedNotifications, behavior.groupNotificationsByApp) {
-        if (!behavior.groupNotificationsByApp) {
+    val groupedSlots = remember(displayedNotifications, effectiveBehavior.groupNotificationsByApp) {
+        if (!effectiveBehavior.groupNotificationsByApp) {
             displayedNotifications.map { NotificationDisplaySlot.Single(it) }
         } else {
             buildNotificationDisplaySlots(displayedNotifications)
@@ -1052,7 +1058,7 @@ fun BuiltInNotificationCard(
                                                 hiddenOngoingCount = hiddenOngoingCount,
                                                 groupedSlots = groupedSlots,
                                                 truncatedCount = truncatedCount,
-                                                behavior = behavior,
+                                                behavior = effectiveBehavior,
                                                 quickHub = quickHub,
                                                 showCloseButton = showCloseButton,
                                                 closeButtonOnLeft = closeButtonOnLeft,
@@ -1241,7 +1247,7 @@ fun BuiltInNotificationCard(
                                                 hiddenOngoingCount = hiddenOngoingCount,
                                                 groupedSlots = groupedSlots,
                                                 truncatedCount = truncatedCount,
-                                                behavior = behavior,
+                                                behavior = effectiveBehavior,
                                                 quickHub = quickHub,
                                                 showCloseButton = showCloseButton,
                                                 closeButtonOnLeft = closeButtonOnLeft,
@@ -1424,13 +1430,13 @@ fun BuiltInNotificationCard(
                                 else -> Modifier
                             }
                         )
-                        .combinedClickable(onClick = {}, onLongClick = onLongPressCard)
+                        .combinedClickable(onClick = onLongPressCard, onLongClick = onLongPressCard)
                         .padding(horizontal = 12.dp, vertical = 12.dp)
                         .padding(bottom = if (hasFloatingSearch) 40.dp else 0.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Add Weather, Calendar, Notifications, Containers or Widgets in Smart Hub settings",
+                        text = "Empty Smart Hub • Tap or hold to customize & add sections",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textMuted
                     )

@@ -1444,7 +1444,9 @@ private fun LauncherInWindowOverlaysPart3(
                             sectionOrderOverride = item.sectionOrderOverride,
                             notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
                             notificationExcludePackagesOverride = item.notificationExcludePackagesOverride,
-                            showAppDrawerOverride = showAppDrawer
+                            showAppDrawerOverride = showAppDrawer,
+                            groupNotificationsOverride = item.groupNotificationsOverride,
+                            maxVisibleCountOverride = item.maxVisibleCountOverride
                         )
                     }
                     val onRemoveContainerAction: (() -> Unit)? = when {

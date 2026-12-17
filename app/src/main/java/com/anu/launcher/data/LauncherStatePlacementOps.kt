@@ -1,7 +1,12 @@
 package com.anu.launcher.data
 
 import com.anu.launcher.model.CachedContact
+import com.anu.launcher.model.DrawerAzRailPosition
+import com.anu.launcher.model.DrawerLayoutStyle
 import com.anu.launcher.model.DrawerPinnedItemKeys
+import com.anu.launcher.model.DrawerSearchBarPosition
+import com.anu.launcher.model.NotificationCardSearchPosition
+import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.FolderItemOrderKeys
 import com.anu.launcher.model.GridCell
@@ -958,6 +963,7 @@ internal fun LauncherStateHolder.updateBoundHomeWidgetIdImpl(
 
 internal fun LauncherStateHolder.addNotificationCardToHomeImpl(pageIndex: Int) {
     update { current ->
+        val hasExisting = current.pages.any { page -> page.items.any { it is HomeItem.NotificationCard } }
         val defaultRowSpan = (2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subRows)
         placeItemWithOverflowPage(
             current = current,
@@ -966,13 +972,36 @@ internal fun LauncherStateHolder.addNotificationCardToHomeImpl(pageIndex: Int) {
             rowSpan = defaultRowSpan,
             preferred = null
         ) { rect ->
-            HomeItem.NotificationCard(
-                id = UUID.randomUUID().toString(),
-                col = rect.col,
-                row = rect.row,
-                colSpan = rect.colSpan,
-                rowSpan = rect.rowSpan
-            )
+            if (hasExisting) {
+                HomeItem.NotificationCard(
+                    id = UUID.randomUUID().toString(),
+                    col = rect.col,
+                    row = rect.row,
+                    colSpan = rect.colSpan,
+                    rowSpan = rect.rowSpan,
+                    showNotificationsOverride = false,
+                    pinNotificationsOverride = false,
+                    showCardHeaderOverride = true,
+                    showWeatherCalendarOverride = false,
+                    pinWeatherCalendarOverride = false,
+                    hideCardBackgroundOverride = false,
+                    searchPositionOverride = NotificationCardSearchPosition.OFF,
+                    enabledContainerIdsOverride = emptyList(),
+                    enabledHubWidgetIdsOverride = emptyList(),
+                    sectionOrderOverride = null,
+                    notificationIncludePackagesOverride = emptyList(),
+                    notificationExcludePackagesOverride = emptyList(),
+                    showAppDrawerOverride = false
+                )
+            } else {
+                HomeItem.NotificationCard(
+                    id = UUID.randomUUID().toString(),
+                    col = rect.col,
+                    row = rect.row,
+                    colSpan = rect.colSpan,
+                    rowSpan = rect.rowSpan
+                )
+            }
         }
     }
 }
@@ -1000,6 +1029,7 @@ internal fun LauncherStateHolder.addWeatherCalendarWidgetToHomeImpl(pageIndex: I
 
 internal fun LauncherStateHolder.addNotificationsWidgetToHomeImpl(pageIndex: Int) {
     update { current ->
+        val hasExisting = current.pages.any { page -> page.items.any { it is HomeItem.NotificationsWidget } }
         val defaultRowSpan = (2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subRows)
         placeItemWithOverflowPage(
             current = current,
@@ -1008,19 +1038,36 @@ internal fun LauncherStateHolder.addNotificationsWidgetToHomeImpl(pageIndex: Int
             rowSpan = defaultRowSpan,
             preferred = null
         ) { rect ->
-            HomeItem.NotificationsWidget(
-                id = UUID.randomUUID().toString(),
-                col = rect.col,
-                row = rect.row,
-                colSpan = rect.colSpan,
-                rowSpan = rect.rowSpan
-            )
+            if (hasExisting) {
+                HomeItem.NotificationsWidget(
+                    id = UUID.randomUUID().toString(),
+                    col = rect.col,
+                    row = rect.row,
+                    colSpan = rect.colSpan,
+                    rowSpan = rect.rowSpan,
+                    showCardHeaderOverride = true,
+                    hideCardBackgroundOverride = false,
+                    notificationIncludePackagesOverride = emptyList(),
+                    notificationExcludePackagesOverride = emptyList(),
+                    groupNotificationsOverride = false,
+                    maxVisibleCountOverride = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT
+                )
+            } else {
+                HomeItem.NotificationsWidget(
+                    id = UUID.randomUUID().toString(),
+                    col = rect.col,
+                    row = rect.row,
+                    colSpan = rect.colSpan,
+                    rowSpan = rect.rowSpan
+                )
+            }
         }
     }
 }
 
 internal fun LauncherStateHolder.addAppDrawerWidgetToHomeImpl(pageIndex: Int) {
     update { current ->
+        val hasExisting = current.pages.any { page -> page.items.any { it is HomeItem.AppDrawerWidget } }
         val defaultRowSpan = (3 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subRows)
         placeItemWithOverflowPage(
             current = current,
@@ -1029,13 +1076,31 @@ internal fun LauncherStateHolder.addAppDrawerWidgetToHomeImpl(pageIndex: Int) {
             rowSpan = defaultRowSpan,
             preferred = null
         ) { rect ->
-            HomeItem.AppDrawerWidget(
-                id = UUID.randomUUID().toString(),
-                col = rect.col,
-                row = rect.row,
-                colSpan = rect.colSpan,
-                rowSpan = rect.rowSpan
-            )
+            if (hasExisting) {
+                HomeItem.AppDrawerWidget(
+                    id = UUID.randomUUID().toString(),
+                    col = rect.col,
+                    row = rect.row,
+                    colSpan = rect.colSpan,
+                    rowSpan = rect.rowSpan,
+                    layoutStyleOverride = DrawerLayoutStyle.ICON_GRID,
+                    columnsOverride = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
+                    searchBarPositionOverride = DrawerSearchBarPosition.TOP,
+                    showBottomBarOverride = true,
+                    showSectionsOverride = false,
+                    hiddenSectionsOverride = emptySet(),
+                    hideHomeAppsOverride = false,
+                    azRailPositionOverride = DrawerAzRailPosition.OFF
+                )
+            } else {
+                HomeItem.AppDrawerWidget(
+                    id = UUID.randomUUID().toString(),
+                    col = rect.col,
+                    row = rect.row,
+                    colSpan = rect.colSpan,
+                    rowSpan = rect.rowSpan
+                )
+            }
         }
     }
 }

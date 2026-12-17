@@ -111,12 +111,40 @@ fun NotificationCardContainersSheetDialog(
             widgetIds = hubWidgets.map { it.id }
         )
     }
-    val defaultOrder = remember(containers, hubWidgets) {
+    val visibleTokens = remember(
+        orderedTokens,
+        showWeatherCalendar,
+        showNotifications,
+        showAppDrawer
+    ) {
+        orderedTokens.filter { token ->
+            when (token) {
+                SmartHubSectionKeys.WEATHER_CALENDAR -> showWeatherCalendar
+                SmartHubSectionKeys.NOTIFICATIONS -> showNotifications
+                SmartHubSectionKeys.APP_DRAWER -> showAppDrawer
+                else -> true
+            }
+        }
+    }
+    val defaultVisibleOrder = remember(
+        containers,
+        hubWidgets,
+        showWeatherCalendar,
+        showNotifications,
+        showAppDrawer
+    ) {
         SmartHubSectionKeys.sanitizeOrder(
             rawOrder = emptyList(),
             containerIds = containers.map { it.id },
             widgetIds = hubWidgets.map { it.id }
-        )
+        ).filter { token ->
+            when (token) {
+                SmartHubSectionKeys.WEATHER_CALENDAR -> showWeatherCalendar
+                SmartHubSectionKeys.NOTIFICATIONS -> showNotifications
+                SmartHubSectionKeys.APP_DRAWER -> showAppDrawer
+                else -> true
+            }
+        }
     }
 
     LauncherBottomSheetDialog(
@@ -350,6 +378,24 @@ fun NotificationCardContainersSheetDialog(
             HorizontalDivider(color = palette.divider)
             Spacer(modifier = Modifier.height(8.dp))
 
+            if (visibleTokens.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.cardSurfaceSubtle)
+                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 18.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No sections in Smart Hub • Tap any + chip above to add built-in widgets, containers, or canvases",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted
+                    )
+                }
+            }
+
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -357,9 +403,9 @@ fun NotificationCardContainersSheetDialog(
                     .heightIn(max = 420.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                itemsIndexed(orderedTokens, key = { _, tok -> tok }) { idx, token ->
+                itemsIndexed(visibleTokens, key = { _, tok -> tok }) { idx, token ->
                     val canMoveUp = idx > 0
-                    val canMoveDown = idx < orderedTokens.lastIndex
+                    val canMoveDown = idx < visibleTokens.lastIndex
                     when {
                         token == SmartHubSectionKeys.WEATHER_CALENDAR -> {
                             Column(
@@ -399,11 +445,8 @@ fun NotificationCardContainersSheetDialog(
                                             color = palette.textMuted
                                         )
                                     }
-                                    LauncherSwitch(
-                                        checked = showWeatherCalendar,
-                                        onCheckedChange = onToggleWeatherCalendar
-                                    )
                                 }
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.End,
@@ -446,6 +489,12 @@ fun NotificationCardContainersSheetDialog(
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
+                                    ConfirmableDangerIconButton(
+                                        contentDescription = "Remove Weather & Calendar",
+                                        iconSize = 16.dp,
+                                        buttonSize = 28.dp,
+                                        onConfirm = { onToggleWeatherCalendar(false) }
+                                    )
                                 }
                             }
                         }
@@ -492,11 +541,8 @@ fun NotificationCardContainersSheetDialog(
                                             color = palette.textMuted
                                         )
                                     }
-                                    LauncherSwitch(
-                                        checked = showNotifications,
-                                        onCheckedChange = onToggleNotifications
-                                    )
                                 }
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.End,
@@ -539,6 +585,12 @@ fun NotificationCardContainersSheetDialog(
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
+                                    ConfirmableDangerIconButton(
+                                        contentDescription = "Remove Notifications",
+                                        iconSize = 16.dp,
+                                        buttonSize = 28.dp,
+                                        onConfirm = { onToggleNotifications(false) }
+                                    )
                                 }
                             }
                         }
@@ -581,10 +633,6 @@ fun NotificationCardContainersSheetDialog(
                                             color = palette.textMuted
                                         )
                                     }
-                                    LauncherSwitch(
-                                        checked = showAppDrawer,
-                                        onCheckedChange = onToggleAppDrawer
-                                    )
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -656,6 +704,12 @@ fun NotificationCardContainersSheetDialog(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
+                                        ConfirmableDangerIconButton(
+                                            contentDescription = "Remove App Drawer",
+                                            iconSize = 16.dp,
+                                            buttonSize = 28.dp,
+                                            onConfirm = { onToggleAppDrawer(false) }
+                                        )
                                     }
                                 }
                             }
@@ -953,7 +1007,7 @@ fun NotificationCardContainersSheetDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (orderedTokens != defaultOrder) {
+                if (visibleTokens != defaultVisibleOrder) {
                     TextButton(onClick = onResetSectionOrder) {
                         Text("Reset order", color = palette.textSecondary)
                     }

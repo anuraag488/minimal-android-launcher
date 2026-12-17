@@ -1123,9 +1123,11 @@ private fun LauncherNotificationDialogsHost(
                 globalSectionOrder = launcherState.settings.smartHubSectionOrder,
                 globalIncludePackages = launcherState.settings.notificationIncludePackages,
                 globalExcludePackages = launcherState.settings.notificationExcludePackages,
+                globalGroupByApp = launcherState.settings.groupNotificationsByApp,
+                globalMaxVisibleCount = launcherState.settings.notificationMaxVisibleCount,
                 onDismiss = { ui.configuringNotificationCardId = null },
                 onManageGlobalContainers = { ui.isNotificationContainersOpen = true },
-                onSave = { showNotifOv, pinNotifOv, showHeaderOv, showWcOv, pinWcOv, showAppDrawerOv, hideBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, sectionOrderOv, includePkgsOv, excludePkgsOv ->
+                onSave = { showNotifOv, pinNotifOv, showHeaderOv, showWcOv, pinWcOv, showAppDrawerOv, hideBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, sectionOrderOv, includePkgsOv, excludePkgsOv, groupNotifOv, maxVisOv ->
                     stateHolder.updateNotificationCardOverrides(
                         itemId = card.id,
                         showNotificationsOverride = showNotifOv,
@@ -1140,7 +1142,9 @@ private fun LauncherNotificationDialogsHost(
                         sectionOrderOverride = sectionOrderOv,
                         notificationIncludePackagesOverride = includePkgsOv,
                         notificationExcludePackagesOverride = excludePkgsOv,
-                        showAppDrawerOverride = showAppDrawerOv
+                        showAppDrawerOverride = showAppDrawerOv,
+                        groupNotificationsOverride = groupNotifOv,
+                        maxVisibleCountOverride = maxVisOv
                     )
                     ui.configuringNotificationCardId = null
                     callbacks.onShowToast("Updated Smart Hub configuration")
@@ -1693,8 +1697,9 @@ private fun LauncherItemPickerDialogsHost(
                     searchKeywords = "smart hub dashboard notification notifications weather calendar drawer card containers widgets",
                     onSelect = {
                         ui.widgetPickerDestination = null
+                        val hadHub = launcherState.pages.any { p -> p.items.any { it is HomeItem.NotificationCard } }
                         stateHolder.addNotificationCardToHome(dest.pageIndex)
-                        callbacks.onShowToast("Smart Hub added")
+                        callbacks.onShowToast(if (hadHub) "Empty Smart Hub added" else "Smart Hub added")
                     }
                 ),
                 LauncherBuiltinWidgetOption(
