@@ -655,7 +655,7 @@ internal fun StandaloneTriStateRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> StandaloneChoiceRow(
+internal fun <T> StandaloneChoiceRow(
     title: String,
     selected: T,
     options: List<Pair<T, String>>,
