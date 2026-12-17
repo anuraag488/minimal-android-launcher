@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.AppSearchMatcher
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -603,21 +604,33 @@ fun NotificationRuleEditorSheetDialog(
                                 Text("Clear selection (Any app)", color = palette.primary)
                             }
                         }
-                        val filteredApps = remember(uniqueApps, appSearch) {
+                        val filteredApps = remember(uniqueApps, appSearch, selectedPackages) {
                             val q = appSearch.trim()
-                            if (q.isEmpty()) uniqueApps
-                            else uniqueApps.filter {
-                                it.label.contains(q, ignoreCase = true) ||
-                                    it.packageName.contains(q, ignoreCase = true)
+                            if (q.isEmpty()) {
+                                if (selectedPackages.isEmpty()) {
+                                    uniqueApps
+                                } else {
+                                    uniqueApps.sortedWith(
+                                        compareByDescending<AppInfo> { it.packageName in selectedPackages }
+                                            .thenBy { it.label.lowercase() }
+                                    )
+                                }
+                            } else {
+                                uniqueApps.mapNotNull { app ->
+                                    val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
+                                    if (rank >= 0) app to rank else null
+                                }.sortedWith(
+                                    compareBy<Pair<AppInfo, Int>> { it.second }
+                                        .thenBy { it.first.label.lowercase() }
+                                ).map { it.first }
                             }
                         }
-                        Column(
+                        LazyColumn(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 180.dp)
-                                .verticalScroll(rememberScrollState())
                         ) {
-                            filteredApps.forEach { app ->
+                            items(filteredApps, key = { it.packageName }) { app ->
                                 val checked = app.packageName in selectedPackages
                                 Row(
                                     modifier = Modifier

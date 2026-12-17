@@ -1597,7 +1597,6 @@ private fun NotificationRemoteViewsHost(
                     latestOnLongPress()
                     true
                 }
-                val themedCtx = themedRemoteViewsContext(container.context, palette.isDark)
                 if (applied.lastAppliedRef === primaryRemoteViews && container.childCount > 0) {
                     if (applied.lastTintKey != currentTintKey) {
                         container.getChildAt(0)?.let { adaptRemoteViewsTextContrast(it, palette) }
@@ -1605,6 +1604,8 @@ private fun NotificationRemoteViewsHost(
                     }
                     return@AndroidView
                 }
+
+                val themedCtx = themedRemoteViewsContext(container.context, palette.isDark)
 
                 // Fast in-place reapply when layout resource ID is unchanged (prevents flicker on live updates)
                 val existingChild = container.getChildAt(0)

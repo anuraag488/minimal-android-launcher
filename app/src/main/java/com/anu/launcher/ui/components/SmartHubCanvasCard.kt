@@ -76,6 +76,7 @@ import kotlin.math.roundToInt
 private class CanvasItemBoundsHolder {
     var bounds: Rect? = null
     var coords: LayoutCoordinates? = null
+    var dragCoords: LayoutCoordinates? = null
 }
 
 private data class CanvasDragState(
@@ -691,6 +692,7 @@ internal fun SmartHubCanvasCard(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .onGloballyPositioned { slotPosHolder.dragCoords = it }
                                         .pointerInput(slot.id, subCols, subRows, subCellWidthPx, subCellHeightPx, snapStep) {
                                             detectTapGestures(
                                                 onTap = {
@@ -709,7 +711,7 @@ internal fun SmartHubCanvasCard(
                                                         ?: return@detectDragGestures
                                                     startRect = cur.gridRect()
                                                     acc = Offset.Zero
-                                                    val coords = slotPosHolder.coords?.takeIf { it.isAttached }
+                                                    val coords = (slotPosHolder.dragCoords ?: slotPosHolder.coords)?.takeIf { it.isAttached }
                                                     if (coords != null) {
                                                         startRoot = coords.localToRoot(localOffset)
                                                         hasRootAnchor = true
@@ -729,7 +731,7 @@ internal fun SmartHubCanvasCard(
                                                 },
                                                 onDrag = { change, dragAmount ->
                                                     change.consume()
-                                                    val coords = slotPosHolder.coords?.takeIf { it.isAttached }
+                                                    val coords = (slotPosHolder.dragCoords ?: slotPosHolder.coords)?.takeIf { it.isAttached }
                                                     acc = if (hasRootAnchor && coords != null) {
                                                         coords.localToRoot(change.position) - startRoot
                                                     } else {
@@ -849,6 +851,7 @@ internal fun SmartHubCanvasCard(
                                     .then(
                                         if (isCanvasEditing) {
                                             Modifier
+                                                .onGloballyPositioned { iconPosHolder.dragCoords = it }
                                                 .pointerInput(iconItem.id, subCols, subRows, subCellWidthPx, subCellHeightPx, snapStep) {
                                                     detectTapGestures(
                                                         onTap = {
@@ -867,7 +870,7 @@ internal fun SmartHubCanvasCard(
                                                                 ?: return@detectDragGestures
                                                             startRect = cur.gridRect()
                                                             acc = Offset.Zero
-                                                            val coords = iconPosHolder.coords?.takeIf { it.isAttached }
+                                                            val coords = (iconPosHolder.dragCoords ?: iconPosHolder.coords)?.takeIf { it.isAttached }
                                                             if (coords != null) {
                                                                 startRoot = coords.localToRoot(localOffset)
                                                                 hasRootAnchor = true
@@ -887,7 +890,7 @@ internal fun SmartHubCanvasCard(
                                                         },
                                                         onDrag = { change, dragAmount ->
                                                             change.consume()
-                                                            val coords = iconPosHolder.coords?.takeIf { it.isAttached }
+                                                            val coords = (iconPosHolder.dragCoords ?: iconPosHolder.coords)?.takeIf { it.isAttached }
                                                             acc = if (hasRootAnchor && coords != null) {
                                                                 coords.localToRoot(change.position) - startRoot
                                                             } else {

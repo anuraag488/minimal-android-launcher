@@ -336,10 +336,10 @@ fun HomeScreen(
             HorizontalPager(
                 state = pagerState,
                 key = { index -> state.pages.getOrNull(index)?.id ?: index },
-                beyondViewportPageCount = when {
-                    isDragActive -> state.pages.size.coerceAtLeast(1)
-                    state.pages.size <= 3 -> (state.pages.size - 1).coerceAtLeast(1)
-                    else -> 1
+                beyondViewportPageCount = if (state.pages.size <= 3) {
+                    (state.pages.size - 1).coerceAtLeast(1)
+                } else {
+                    1
                 },
                 userScrollEnabled = state.pages.size > 1 && !isDragActive && resizingWidgetId == null && !isEditingSmartHubCanvas,
                 modifier = Modifier
@@ -532,6 +532,24 @@ fun HomeScreen(
                             page.items.filterIsInstance<HomeItem.NotificationCard>()
                         }
                         val effectiveVerticalScroll = page.verticalScrollEnabled
+                        val lastPageScrollEndMs = remember(page.id) { longArrayOf(0L) }
+                        LaunchedEffect(pageScrollState) {
+                            var wasScrolling = false
+                            snapshotFlow { pageScrollState.isScrollInProgress }
+                                .collect { scrolling ->
+                                    if (wasScrolling && !scrolling) {
+                                        lastPageScrollEndMs[0] = SystemClock.uptimeMillis()
+                                    }
+                                    wasScrolling = scrolling
+                                }
+                        }
+                        val isPageWidgetLongPressSuppressed: () -> Boolean = {
+                            isWidgetLongPressSuppressed() ||
+                                (effectiveVerticalScroll && (
+                                    pageScrollState.isScrollInProgress ||
+                                        (SystemClock.uptimeMillis() - lastPageScrollEndMs[0]) < 250L
+                                    ))
+                        }
                         LaunchedEffect(effectiveVerticalScroll) {
                             if (!effectiveVerticalScroll && pageScrollState.value > 0) {
                                 pageScrollState.scrollTo(0)
@@ -748,8 +766,12 @@ fun HomeScreen(
                                                 maxSubRows = canvasSubRows,
                                                 subCellWidthPx = subCellWidthPx,
                                                 subCellHeightPx = subCellHeightPx,
-                                                suppressLongPress = isWidgetLongPressSuppressed,
-                                                onLongPressWidget = { guardedOnLongPressWidget(item.id) },
+                                                suppressLongPress = isPageWidgetLongPressSuppressed,
+                                                onLongPressWidget = {
+                                                    if (!isPageWidgetLongPressSuppressed()) {
+                                                        onLongPressWidget(item.id)
+                                                    }
+                                                },
                                                 onFinishResize = onFinishResizeWidget,
                                                 onResizeRect = { newRect ->
                                                     onResizeWidgetRect(item.id, newRect)

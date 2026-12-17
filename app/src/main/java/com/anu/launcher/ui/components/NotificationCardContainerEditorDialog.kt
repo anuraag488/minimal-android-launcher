@@ -1606,7 +1606,12 @@ private fun ContainerTokenSmallIcon(
     val iconShape = launcherState.settings.iconShape
     when {
         token.startsWith("app:") -> appsByKey[token.removePrefix("app:")]?.let { app ->
-            AppIconImage(app = app, size = iconSize, iconShape = iconShape)
+            AppIconImage(
+                app = app,
+                size = iconSize,
+                iconShape = iconShape,
+                showNotificationBadge = false
+            )
             Spacer(modifier = Modifier.width(8.dp))
         }
         token.startsWith("shortcut:") -> launcherState.pinnedShortcuts[token.removePrefix("shortcut:")]?.let { sc ->
@@ -1635,7 +1640,8 @@ private fun ContainerTokenSmallIcon(
                 appsByKey = appsByKey,
                 isLinked = false,
                 size = iconSize,
-                iconShape = iconShape
+                iconShape = iconShape,
+                showNotificationBadge = false
             )
             Spacer(modifier = Modifier.width(8.dp))
         }

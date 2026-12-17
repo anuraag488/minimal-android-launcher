@@ -379,7 +379,7 @@ internal fun AppDrawerGridViewport(
 
                 val drawerFlingBehavior = rememberDrawerGridFlingBehavior(
                     gridState = gridState,
-                    scrollMode = state.settings.drawerScrollMode,
+                    scrollMode = if (catalog.isSearching) DrawerScrollMode.CONTINUOUS else state.settings.drawerScrollMode,
                     exactRowPitchPx = exactRowPitchPx,
                     rowsPerPage = rowsPerPage
                 )

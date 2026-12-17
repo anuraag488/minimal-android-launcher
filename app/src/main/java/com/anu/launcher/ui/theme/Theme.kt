@@ -1451,7 +1451,11 @@ fun MinimalLauncherTheme(
 
     val blurCrossfade = remember { Animatable(1f) }
     val blurRenderState = remember {
-        WallpaperBlurRenderState(progressProvider = { blurCrossfade.value })
+        WallpaperBlurRenderState(
+            initialEnabled = widgetBlurEnabled,
+            initialGrainEnabled = widgetBlurEnabled && widgetBlurGrainEnabled,
+            progressProvider = { blurCrossfade.value }
+        )
     }
     var widgetBlurStatus by remember {
         mutableStateOf(if (widgetBlurEnabled) WallpaperBlurStatus.UNAVAILABLE else WallpaperBlurStatus.DISABLED)
@@ -1466,6 +1470,8 @@ fun MinimalLauncherTheme(
         configuration.screenWidthDp,
         configuration.screenHeightDp
     ) {
+        blurRenderState.isEnabled = widgetBlurEnabled
+        blurRenderState.grainEnabled = widgetBlurEnabled && widgetBlurGrainEnabled
         if (!widgetBlurEnabled) {
             blurRenderState.previous = null
             blurRenderState.current = null

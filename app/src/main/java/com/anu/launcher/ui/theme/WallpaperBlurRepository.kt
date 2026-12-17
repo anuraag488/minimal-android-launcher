@@ -65,10 +65,14 @@ data class WallpaperBlurBackdrop(
 
 @Stable
 class WallpaperBlurRenderState(
+    initialEnabled: Boolean = false,
+    initialGrainEnabled: Boolean = false,
     initialCurrent: WallpaperBlurBackdrop? = null,
     initialPrevious: WallpaperBlurBackdrop? = null,
     val progressProvider: () -> Float = { 1f }
 ) {
+    var isEnabled by mutableStateOf(initialEnabled)
+    var grainEnabled by mutableStateOf(initialGrainEnabled)
     var current by mutableStateOf(initialCurrent)
     var previous by mutableStateOf(initialPrevious)
 }
@@ -583,11 +587,11 @@ fun Modifier.wallpaperBlurBackdrop(
 ): Modifier {
     if (!ignoreParentBlur && LocalParentHasWallpaperBlur.current) return this
     val renderState = LocalWallpaperBlurRenderState.current
-    if (renderState.current == null && renderState.previous == null) return this
+    if (!renderState.isEnabled) return this
     val view = LocalView.current
     val screenPosState = remember { mutableStateOf(Offset.Unspecified) }
     val windowLoc = remember { IntArray(2) }
-    val grainRequested = renderState.current?.grainEnabled ?: renderState.previous?.grainEnabled ?: false
+    val grainRequested = renderState.grainEnabled
     val grainBrush = remember(grainRequested) {
         if (grainRequested) WallpaperBlurRepository.getFrostGrainBrush() else null
     }
@@ -607,14 +611,15 @@ fun Modifier.wallpaperBlurBackdrop(
     }
 
     return this
-        .onGloballyPositioned { coords -> if (enabled) syncScreenPosition(coords) }
+        .onGloballyPositioned { coords -> syncScreenPosition(coords) }
         .clip(shape)
         .drawBehind {
             if (!enabled) return@drawBehind
-            val topLeft = screenPosState.value
-            if (topLeft == Offset.Unspecified) return@drawBehind
             val prev = renderState.previous
             val curr = renderState.current
+            if (curr == null && prev == null) return@drawBehind
+            val topLeft = screenPosState.value
+            if (topLeft == Offset.Unspecified) return@drawBehind
             val progress = renderState.progressProvider().coerceIn(0f, 1f)
 
             translate(left = -topLeft.x, top = -topLeft.y) {
